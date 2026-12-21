@@ -352,7 +352,7 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request) {
 	dls, _ := s.Svc.Store.Downloads(r.Context(), id)
 	files, _ := s.Svc.Store.Files(r.Context(), id)
 	writeJSON(w, map[string]any{"media": sum, "episodes": eps, "downloads": s.downloadViews(r.Context(), dls), "files": files,
-		"subtitleLanguages": s.Svc.SubtitleLanguages()})
+		"subtitleLanguages": s.Svc.SubtitleLanguages(), "canFindSubtitles": s.Svc.CanFindSubtitles()})
 }
 
 func (s *Server) patchMedia(w http.ResponseWriter, r *http.Request) {

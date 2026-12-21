@@ -62,6 +62,13 @@ func (s *Service) SubtitleLanguages() []string {
 	return langs
 }
 
+// CanFindSubtitles reports whether missing subtitles can be downloaded, which
+// takes an OpenSubtitles API key.
+func (s *Service) CanFindSubtitles() bool {
+	os := s.Subtitles()
+	return len(s.SubtitleLanguages()) > 0 && os != nil && os.Configured()
+}
+
 // ProcessSubtitles makes sure a library file has subtitles in every wanted
 // language: an embedded track or sidecar counts; otherwise one is fetched
 // from OpenSubtitles.

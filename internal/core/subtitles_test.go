@@ -57,6 +57,26 @@ func TestProcessSubtitles(t *testing.T) {
 	}
 }
 
+func TestCanFindSubtitles(t *testing.T) {
+	svc, _ := newService(t, nil)
+	st := svc.Settings()
+	st.Subtitles.Enabled, st.Subtitles.Languages, st.Subtitles.OpenSubtitlesAPIKey = true, []string{"en"}, ""
+	_ = svc.SaveSettings(context.Background(), st)
+	if svc.CanFindSubtitles() {
+		t.Fatal("possible without an API key")
+	}
+	st.Subtitles.OpenSubtitlesAPIKey = "key"
+	_ = svc.SaveSettings(context.Background(), st)
+	if !svc.CanFindSubtitles() {
+		t.Fatal("not possible with an API key")
+	}
+	st.Subtitles.Enabled = false
+	_ = svc.SaveSettings(context.Background(), st)
+	if svc.CanFindSubtitles() {
+		t.Fatal("possible while switched off")
+	}
+}
+
 func TestSubtitleLanguages(t *testing.T) {
 	svc, _ := newService(t, nil)
 	st := svc.Settings()

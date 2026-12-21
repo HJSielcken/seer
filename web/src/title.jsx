@@ -251,7 +251,7 @@ export function Media({ id }) {
 
   if (error && !data) return <Error error={error} />;
   if (!data) return <Spinner />;
-  const { episodes, downloads, files = [], subtitleLanguages = [] } = data;
+  const { episodes, downloads, files = [], subtitleLanguages = [], canFindSubtitles } = data;
   const seasons = [...new Set(episodes.map((e) => e.season))].sort((a, b) => (a === 0) - (b === 0) || a - b);
   const now = today();
   const active = downloads.filter(isLive);
@@ -351,7 +351,7 @@ export function Media({ id }) {
 
       {files.length > 0 && (
         <Drawer title={`Files (${files.length})`} open={showFiles} onToggle={() => setShowFiles(!showFiles)}>
-          <div class="files">{files.map((f) => <FileRow key={f.id} f={f} wanted={subtitleLanguages} reload={reload} />)}</div>
+          <div class="files">{files.map((f) => <FileRow key={f.id} f={f} wanted={subtitleLanguages} canFind={canFindSubtitles} reload={reload} />)}</div>
         </Drawer>
       )}
       {can('manage_downloads') && past.length > 0 && (
@@ -367,8 +367,9 @@ export function Media({ id }) {
 
 const subLabels = { embedded: 'in the file', sidecar: '.srt', downloaded: 'downloaded', missing: 'missing' };
 
-// FileRow offers to look for subtitles only while a wanted language is missing.
-function FileRow({ f, wanted, reload }) {
+// FileRow offers to look for subtitles only while a wanted language is missing
+// and OpenSubtitles is set up.
+function FileRow({ f, wanted, canFind, reload }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const run = async () => {
@@ -385,7 +386,7 @@ function FileRow({ f, wanted, reload }) {
         <span class="muted small">{bytes(f.size)}</span>
         {langs.map(([l, st]) => <span key={l} class={`tag ${st === 'missing' ? 'missing' : 'have'}`}>{l.toUpperCase()} {subLabels[st] || st}</span>)}
         {!langs.length && wanted.length > 0 && <span class="muted small">Subtitles not checked yet</span>}
-        {can('manage_library') && missing.length > 0 && <button class="small" disabled={busy} onClick={run} title={`Look for ${missing.join(', ').toUpperCase()} now: in the file, next to it, and then on OpenSubtitles (needs an API key)`}>{busy ? 'Looking…' : 'Find subtitles'}</button>}
+        {can('manage_library') && canFind && missing.length > 0 && <button class="small" disabled={busy} onClick={run} title={`Look for ${missing.join(', ').toUpperCase()} now: in the file, next to it, and then on OpenSubtitles`}>{busy ? 'Looking…' : 'Find subtitles'}</button>}
       </div>
       <Error error={err} />
     </div>
