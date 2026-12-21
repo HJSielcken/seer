@@ -462,29 +462,41 @@ type rowSpec struct {
 func homeRows(typ, region string) []rowSpec {
 	day := func(t time.Time) string { return t.Format("2006-01-02") }
 	if typ == "tv" {
+		// Talk shows, news, reality and soaps crowd out actual series.
+		const noFiller = "10763|10764|10766|10767"
 		return []rowSpec{
 			{"trending", "Trending this week", "/trending/tv/week", nil},
 			{"new", "New series", "/discover/tv", func(t time.Time) url.Values {
 				return url.Values{"first_air_date.gte": {day(t.AddDate(0, -4, 0))}, "first_air_date.lte": {day(t)},
-					"sort_by": {"popularity.desc"}, "vote_count.gte": {"20"}, "with_original_language": {"en"}}
+					"sort_by": {"popularity.desc"}, "vote_count.gte": {"30"}, "without_genres": {noFiller}}
 			}},
-			{"airing", "Airing this week", "/tv/on_the_air", nil},
-			{"top", "All-time favourites", "/tv/top_rated", nil},
+			{"airing", "New episodes this week", "/discover/tv", func(t time.Time) url.Values {
+				return url.Values{"air_date.gte": {day(t.AddDate(0, 0, -7))}, "air_date.lte": {day(t.AddDate(0, 0, 7))},
+					"sort_by": {"popularity.desc"}, "vote_count.gte": {"100"}, "without_genres": {noFiller}}
+			}},
+			{"top", "All-time favourites", "/discover/tv", func(time.Time) url.Values {
+				return url.Values{"sort_by": {"vote_average.desc"}, "vote_count.gte": {"3000"}, "without_genres": {noFiller + "|16"}}
+			}},
 		}
 	}
 	return []rowSpec{
 		{"trending", "Trending this week", "/trending/movie/week", nil},
 		{"digital", "New to stream or buy", "/discover/movie", func(t time.Time) url.Values {
-			// Digital (4) or physical (5) releases in the last ~2 months:
+			// Digital (4) or physical (5) release in the last two months of
+			// a film that premiered within the last year (no re-releases):
 			// the movies you can actually download now.
 			return url.Values{"with_release_type": {"4|5"}, "release_date.gte": {day(t.AddDate(0, -2, 0))},
-				"release_date.lte": {day(t)}, "region": {region}, "sort_by": {"popularity.desc"}, "vote_count.gte": {"20"}}
+				"release_date.lte": {day(t)}, "primary_release_date.gte": {day(t.AddDate(-1, 0, 0))},
+				"sort_by": {"popularity.desc"}, "vote_count.gte": {"50"}}
 		}},
 		{"soon", "Coming to digital soon", "/discover/movie", func(t time.Time) url.Values {
 			return url.Values{"with_release_type": {"4|5"}, "release_date.gte": {day(t.AddDate(0, 0, 1))},
-				"release_date.lte": {day(t.AddDate(0, 2, 0))}, "region": {region}, "sort_by": {"popularity.desc"}}
+				"release_date.lte": {day(t.AddDate(0, 2, 0))}, "primary_release_date.gte": {day(t.AddDate(0, -8, 0))},
+				"sort_by": {"popularity.desc"}}
 		}},
-		{"top", "All-time favourites", "/movie/top_rated", nil},
+		{"top", "All-time favourites", "/discover/movie", func(time.Time) url.Values {
+			return url.Values{"sort_by": {"vote_average.desc"}, "vote_count.gte": {"10000"}}
+		}},
 	}
 }
 
