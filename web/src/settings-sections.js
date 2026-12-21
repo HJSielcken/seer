@@ -11,6 +11,8 @@ export const SECTIONS = [
     terms: ['Movies library', 'Series library', 'Path prefix', 'Path mapping', 'Rename files', 'Remove torrent after import', 'Blocked file extensions', 'Strikes'] },
   { key: 'jellyfin', label: 'Jellyfin', about: 'What plays it', check: 'Jellyfin',
     terms: ['URL', 'API key', 'Public URL for links', 'Import library now'] },
+  { key: 'arr', label: 'Sonarr and Radarr', about: 'Move your library over',
+    terms: ['Import from Sonarr', 'Import from Radarr', 'Monitored', 'Quality profiles', 'Blocklist', 'Migrate'] },
   { key: 'subtitles', label: 'Subtitles', about: 'Languages and OpenSubtitles', check: 'OpenSubtitles',
     terms: ['Find subtitles after import', 'Languages', 'OpenSubtitles API key', 'Username', 'Password', 'Hearing-impaired cues'] },
   { key: 'tmdb', label: 'TMDB', about: 'Titles, artwork and dates', check: 'TMDB',

@@ -207,6 +207,8 @@ type Target struct {
 	// EpisodeCount is the number of episodes in the season; it bounds the
 	// size of season packs. Zero = unknown.
 	EpisodeCount int
+	// Resolutions wanted for this title, best first; empty uses the profile.
+	Resolutions []string
 }
 
 // Scored is a release with its evaluation.
@@ -218,6 +220,9 @@ type Scored struct {
 }
 
 func (s Scored) Accepted() bool { return len(s.Rejected) == 0 }
+
+// Resolutions seer can tell apart, best first.
+var Resolutions = []string{"2160p", "1080p", "720p", "576p", "480p"}
 
 var sourceScore = map[string]int{"remux": 50, "bluray": 40, "webdl": 35, "webrip": 30, "hdtv": 20, "dvd": 10}
 
@@ -277,6 +282,9 @@ func Evaluate(r Release, t Target, p config.Profile) Scored {
 	resolutions := p.Resolutions
 	if t.Type == "tv" && len(p.TVResolutions) > 0 {
 		resolutions = p.TVResolutions
+	}
+	if len(t.Resolutions) > 0 {
+		resolutions = t.Resolutions
 	}
 	idx := -1
 	for i, res := range resolutions {

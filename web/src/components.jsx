@@ -97,6 +97,22 @@ export function Check({ label, checked, onChange, disabled }) {
   );
 }
 
+const qualities = [['2160p'], ['2160p', '1080p'], ['1080p'], ['1080p', '720p'], ['720p'], ['720p', '480p']];
+
+// QualitySelect picks the resolutions of one title or profile, best first. An
+// empty list follows the quality settings, shown when defaults is given.
+export function QualitySelect({ value, onChange, defaults, disabled }) {
+  const cur = value || [];
+  const key = (l) => l.join(', then ');
+  const list = !cur.length || qualities.some((l) => key(l) === key(cur)) ? qualities : [cur, ...qualities];
+  return (
+    <select value={key(cur)} disabled={disabled} onChange={(e) => onChange(list.find((l) => key(l) === e.currentTarget.value) || [])}>
+      <option value="">As in Settings{defaults?.length ? ` (${key(defaults)})` : ''}</option>
+      {list.map((l) => <option key={key(l)} value={key(l)}>{l.length === 1 ? `Only ${l[0]}` : key(l)}</option>)}
+    </select>
+  );
+}
+
 // Drawer is a heading that opens and closes the part under it.
 export function Drawer({ title, open, onToggle, children, small }) {
   return (

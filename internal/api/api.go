@@ -78,6 +78,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/settings/test/{service}", s.testService)
 	mux.HandleFunc("POST /api/jellyfin/sync", s.jellyfinSync)
 	mux.HandleFunc("GET /api/qbittorrent/paths", s.qbitPaths)
+	mux.HandleFunc("POST /api/arr/preview", s.arrPreview)
+	mux.HandleFunc("GET /api/arr/import", s.arrStatus)
+	mux.HandleFunc("POST /api/arr/import", s.arrStart)
 	mux.Handle("/", s.static())
 	return s.logging(s.auth(mux))
 }
@@ -365,11 +368,22 @@ func (s *Server) patchMedia(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Monitored *bool `json:"monitored"`
+		Monitored   *bool     `json:"monitored"`
+		Resolutions *[]string `json:"resolutions"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return
+	}
+	if body.Resolutions != nil {
+		if err := core.CheckResolutions(*body.Resolutions); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		if err := s.Svc.Store.SetResolutions(r.Context(), id, *body.Resolutions); err != nil {
+			fail(w, err)
+			return
+		}
 	}
 	if body.Monitored != nil {
 		if err := s.Svc.Store.SetMonitored(r.Context(), id, *body.Monitored); err != nil {

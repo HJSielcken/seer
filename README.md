@@ -28,7 +28,8 @@ Torznab feed from Jackett/Prowlarr in the meantime.
    the site supports it). Each release is parsed (resolution, source, codec,
    season/episode) and checked against the quality profile: resolutions in
    order of preference (default 2160p then 1080p for movies, 1080p then 720p for TV), size limits, minimum seeders, blocked
-   and preferred words. Cams are always rejected.
+   and preferred words. Cams are always rejected. A title can have its own
+   resolutions instead.
 3. For a finished season with nothing on disk seer prefers a **season pack**,
    otherwise it grabs single episodes. Unaired episodes are skipped.
 4. The best release is sent to **qBittorrent** (category `movies` or
@@ -78,6 +79,26 @@ the library folders under Library and import. If qBittorrent or Jellyfin see
 the files under another path, set that under Library and import too. **Test
 folders** there checks that seer can reach and write to them.
 
+### Moving from Sonarr and Radarr
+
+Settings → **Sonarr and Radarr** does a one-time import. Enter the URL and API
+key of either or both; seer only reads from them (v3 API) and does not store
+the keys. You first see what was found and confirm before anything is added:
+
+- **Monitored** series, seasons, episodes and movies. What is missing or not
+  out yet becomes a request, and seer starts searching for what is missing.
+  Stop Sonarr and Radarr first, or both download the same titles.
+- **Quality**: each profile becomes a list of resolutions, which you can change
+  in the preview. It is stored per title and can be changed on the title's page.
+  Size limits and words still come from Settings → Quality.
+- **Blocklist**: by release name, and by torrent hash when their history still
+  has it.
+- **Files**: found at the same path, or below seer's library folder when
+  Sonarr or Radarr has its root folder mounted elsewhere. Files that seer can't
+  find still count as present, so nothing is downloaded again.
+
+Running it again adds nothing twice.
+
 ### Environment
 
 | Variable | Default | |
@@ -110,5 +131,5 @@ go test ./...
 
 Layout: `cmd/seer` (main), `internal/core` (requests, search, grab, poll),
 `internal/release` (name parsing + scoring), `internal/indexer`,
-`internal/qbit`, `internal/tmdb`, `internal/jellyfin`, `internal/store`
+`internal/qbit`, `internal/arr` (reads Sonarr and Radarr), `internal/tmdb`, `internal/jellyfin`, `internal/store`
 (SQLite), `internal/api` (HTTP), `web/` (Preact UI, embedded in the binary).

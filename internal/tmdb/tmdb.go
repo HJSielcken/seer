@@ -320,6 +320,26 @@ func (c *Client) Movie(ctx context.Context, id int64) (Movie, error) {
 	return m, err
 }
 
+// Find looks up a TMDB id by an id from elsewhere; source is "tvdb_id" or
+// "imdb_id". It returns 0 when TMDB does not know the id.
+func (c *Client) Find(ctx context.Context, typ, source, id string) (int64, error) {
+	var res struct {
+		Movies []rawResult `json:"movie_results"`
+		Shows  []rawResult `json:"tv_results"`
+	}
+	if err := c.get(ctx, "/find/"+url.PathEscape(id), url.Values{"external_source": {source}}, &res); err != nil {
+		return 0, err
+	}
+	list := res.Movies
+	if typ == "tv" {
+		list = res.Shows
+	}
+	if len(list) == 0 {
+		return 0, nil
+	}
+	return list[0].ID, nil
+}
+
 type SeasonSummary struct {
 	SeasonNumber int    `json:"season_number"`
 	Name         string `json:"name"`
