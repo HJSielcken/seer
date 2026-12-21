@@ -222,8 +222,20 @@ export function Media({ id }) {
 
 // ------------------------------------------------------------ Manual search
 
+const sorters = {
+  score: (a, b) => (a.rejected.length > 0) - (b.rejected.length > 0) || b.score - a.score,
+  seeders: (a, b) => b.seeders - a.seeders,
+  size: (a, b) => b.size - a.size,
+};
+
 function Releases({ mediaId, season, episode, onClose, onGrab }) {
-  const qs = season || episode ? `?season=${season}&episode=${episode}` : '';
+  const [text, setText] = useState('');
+  const [q, setQ] = useState('');
+  const [sort, setSort] = useState('score');
+  const params = new URLSearchParams();
+  if (season || episode) { params.set('season', season); params.set('episode', episode); }
+  if (q) params.set('q', q);
+  const qs = params.toString() ? `?${params}` : '';
   const { data, error, loading } = useFetch(`/media/${mediaId}/releases${qs}`);
   const [showRejected, setShowRejected] = useState(false);
   const [err, setErr] = useState(null);
@@ -234,7 +246,7 @@ function Releases({ mediaId, season, episode, onClose, onGrab }) {
       onGrab();
     } catch (e) { setErr(e); }
   };
-  const list = (data?.releases || []).filter((r) => showRejected || !r.rejected.length);
+  const list = (data?.releases || []).filter((r) => showRejected || !r.rejected.length).sort(sorters[sort]);
   const rejected = (data?.releases || []).filter((r) => r.rejected.length).length;
   const label = episode ? `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : season ? `Season ${season}` : '';
   return (
@@ -243,6 +255,15 @@ function Releases({ mediaId, season, episode, onClose, onGrab }) {
         <strong>Releases {label}</strong>
         <button class="small" onClick={onClose}>Close</button>
       </div>
+      <form class="release-tools" onSubmit={(e) => { e.preventDefault(); setQ(text.trim()); }}>
+        <input type="search" placeholder="Custom search text (optional)" value={text} onInput={(e) => setText(e.currentTarget.value)} />
+        <button type="submit" class="small">Search</button>
+        <select value={sort} onChange={(e) => setSort(e.currentTarget.value)}>
+          <option value="score">Best first</option>
+          <option value="seeders">Most seeders</option>
+          <option value="size">Largest</option>
+        </select>
+      </form>
       {loading && <Spinner />}
       <Error error={error || err} />
       {data?.errors?.map((e) => <div class="warn" key={e}>{e}</div>)}

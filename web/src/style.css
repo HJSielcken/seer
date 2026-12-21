@@ -111,3 +111,6 @@ input.search { font-size: 1.05rem; padding: .7rem 1rem; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .files { display: flex; flex-direction: column; gap: .3rem; }
 .files code { word-break: break-all; }
+.release-tools { display: flex; gap: .4rem; margin-bottom: .6rem; }
+.release-tools input { flex: 1; min-width: 0; }
+select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: .3rem; }

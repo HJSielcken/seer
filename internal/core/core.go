@@ -331,12 +331,18 @@ func (s *Service) evaluate(ctx context.Context, rs []release.Release, t release.
 
 // ManualSearch returns scored releases for a movie, a season (episode 0) or
 // an episode, best first. Rejected releases are included with reasons.
-func (s *Service) ManualSearch(ctx context.Context, mediaID int64, season, episode int) ([]release.Scored, []string, error) {
+// A non-empty text replaces the title in the query (and drops the IMDb id),
+// for releases named differently from TMDB.
+func (s *Service) ManualSearch(ctx context.Context, mediaID int64, season, episode int, text string) ([]release.Scored, []string, error) {
 	m, err := s.Store.Media(ctx, mediaID)
 	if err != nil {
 		return nil, nil, err
 	}
-	rs, errs := s.SearchReleases(ctx, s.query(m, season, episode))
+	q := s.query(m, season, episode)
+	if text = strings.TrimSpace(text); text != "" {
+		q.Title, q.IMDBID, q.Year = text, "", 0
+	}
+	rs, errs := s.SearchReleases(ctx, q)
 	return s.evaluate(ctx, rs, s.target(m, season, episode)), errStrings(errs), nil
 }
 

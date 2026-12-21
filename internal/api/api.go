@@ -378,7 +378,7 @@ func (s *Server) releases(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	rs, errs, err := s.Svc.ManualSearch(r.Context(), id, queryInt(r, "season"), queryInt(r, "episode"))
+	rs, errs, err := s.Svc.ManualSearch(r.Context(), id, queryInt(r, "season"), queryInt(r, "episode"), r.URL.Query().Get("q"))
 	if err != nil {
 		fail(w, err)
 		return
