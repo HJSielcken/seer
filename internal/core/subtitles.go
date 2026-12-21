@@ -58,11 +58,15 @@ func (s *Service) ProcessSubtitles(ctx context.Context, f store.File) error {
 		return err
 	}
 	var tracks []subs.Track
-	if ext := strings.ToLower(filepath.Ext(f.Path)); ext == ".mkv" || ext == ".webm" {
-		var err error
-		if tracks, err = subs.MKVSubtitleTracks(f.Path); err != nil {
-			s.Log.Debug("read mkv tracks", "file", f.Path, "err", err)
-		}
+	var terr error
+	switch strings.ToLower(filepath.Ext(f.Path)) {
+	case ".mkv", ".webm":
+		tracks, terr = subs.MKVSubtitleTracks(f.Path)
+	case ".mp4", ".m4v", ".mov":
+		tracks, terr = subs.MP4SubtitleTracks(f.Path)
+	}
+	if terr != nil {
+		s.Log.Debug("read subtitle tracks", "file", f.Path, "err", terr)
 	}
 	m, err := s.Store.Media(ctx, f.MediaID)
 	if err != nil {

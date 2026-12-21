@@ -4,10 +4,12 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/binary"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -116,5 +118,58 @@ func TestOpenSubtitles(t *testing.T) {
 	}
 	if _, err := o.Download(ctx, 2); err != ErrQuota {
 		t.Fatalf("expected quota error, got %v", err)
+	}
+}
+
+func box(typ string, parts ...[]byte) []byte {
+	body := bytes.Join(parts, nil)
+	b := make([]byte, 8, 8+len(body))
+	binary.BigEndian.PutUint32(b, uint32(8+len(body)))
+	copy(b[4:], typ)
+	return append(b, body...)
+}
+
+func mp4Track(handler, lang, name string, elng string) []byte {
+	hdlr := append(append(make([]byte, 8), handler...), make([]byte, 12)...)
+	hdlr = append(hdlr, name+"\x00"...)
+	mdhd := make([]byte, 22)
+	if lang != "" {
+		v := uint16(lang[0]-0x60)<<10 | uint16(lang[1]-0x60)<<5 | uint16(lang[2]-0x60)
+		binary.BigEndian.PutUint16(mdhd[20:], v)
+	}
+	stsd := append(make([]byte, 8), box("tx3g", make([]byte, 8))...)
+	mdia := [][]byte{box("mdhd", mdhd), box("hdlr", hdlr), box("minf", box("stbl", box("stsd", stsd)))}
+	if elng != "" {
+		mdia = append(mdia, box("elng", make([]byte, 4), []byte(elng+"\x00")))
+	}
+	return box("trak", box("tkhd", make([]byte, 84)), box("mdia", mdia...))
+}
+
+func TestMP4SubtitleTracks(t *testing.T) {
+	moov := box("moov", box("mvhd", make([]byte, 100)),
+		mp4Track("vide", "und", "VideoHandler", ""),
+		mp4Track("soun", "jpn", "SoundHandler", ""),
+		mp4Track("sbtl", "eng", "English", ""),
+		mp4Track("text", "ita", "Italian Forced", ""),
+		mp4Track("sbtl", "dut", "Nederlands", "nl-NL"))
+	// moov after a large mdat, as in most downloaded files.
+	file := bytes.Join([][]byte{box("ftyp", []byte("isom\x00\x00\x02\x00isomiso2")), box("mdat", make([]byte, 5000)), moov}, nil)
+	got, err := parseMP4(bytes.NewReader(file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Track{
+		{Language: "eng", Codec: "tx3g", Name: "English"},
+		{Language: "ita", Codec: "tx3g", Name: "Italian Forced", Forced: true},
+		{Language: "nl-NL", Codec: "tx3g", Name: "Nederlands"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+	if !SameLanguage(got[0].Language, "en") || !SameLanguage(got[2].Language, "nl") {
+		t.Fatal("language match")
+	}
+	if _, err := parseMP4(strings.NewReader("not a video file at all")); err == nil {
+		t.Fatal("expected error for non-mp4")
 	}
 }
