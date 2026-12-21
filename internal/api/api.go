@@ -50,6 +50,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/downloads", s.downloads)
 	mux.HandleFunc("DELETE /api/downloads/{id}", s.deleteDownload)
 	mux.HandleFunc("POST /api/downloads/{id}/{action}", s.downloadAction)
+	mux.HandleFunc("GET /api/downloads/{id}/files", s.downloadFiles)
 	mux.HandleFunc("GET /api/transfer", s.transfer)
 	mux.HandleFunc("GET /api/settings", s.getSettings)
 	mux.HandleFunc("PUT /api/settings", s.putSettings)
@@ -741,4 +742,23 @@ func (s *Server) addToLibrary(w http.ResponseWriter, r *http.Request) {
 	sum, _ := s.Svc.Summarize(r.Context(), m)
 	w.WriteHeader(http.StatusCreated)
 	writeJSON(w, sum)
+}
+
+func (s *Server) downloadFiles(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	d, err := s.Svc.Store.Download(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	files, err := s.Svc.DownloadFiles(r.Context(), d)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, files)
 }

@@ -854,6 +854,45 @@ func (s *Service) fail(ctx context.Context, d *store.Download, reason string) {
 	s.Enqueue(d.MediaID)
 }
 
+// TorrentFile is a file of a download with seer's view on it.
+type TorrentFile struct {
+	qbit.File
+	Kind string `json:"kind"` // video, sample, subtitle, blocked, other
+}
+
+// DownloadFiles lists the files of a download as qBittorrent reports them.
+func (s *Service) DownloadFiles(ctx context.Context, d store.Download) ([]TorrentFile, error) {
+	files, err := s.Torrent().Files(ctx, d.QbitID())
+	if err != nil {
+		return nil, err
+	}
+	blocked := map[string]bool{}
+	for _, e := range s.Settings().Import.BlockedExtensions {
+		e = strings.ToLower(strings.TrimSpace(e))
+		if e != "" && !strings.HasPrefix(e, ".") {
+			e = "." + e
+		}
+		blocked[e] = true
+	}
+	out := make([]TorrentFile, 0, len(files))
+	for _, f := range files {
+		ext := strings.ToLower(filepath.Ext(f.Name))
+		kind := "other"
+		switch {
+		case blocked[ext]:
+			kind = "blocked"
+		case isVideo(f.Name, f.Size):
+			kind = "video"
+		case videoExts[ext]:
+			kind = "sample"
+		case ext == ".srt" || ext == ".ass" || ext == ".sub" || ext == ".idx":
+			kind = "subtitle"
+		}
+		out = append(out, TorrentFile{File: f, Kind: kind})
+	}
+	return out, nil
+}
+
 // hasMetadata reports whether qBittorrent knows the torrent's file list.
 func (s *Service) hasMetadata(ctx context.Context, hash string) bool {
 	files, err := s.Torrent().Files(ctx, hash)

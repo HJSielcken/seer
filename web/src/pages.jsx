@@ -1,3 +1,4 @@
+import { Fragment } from 'preact';
 import { useState, useEffect } from 'preact/hooks';
 import { api, img, bytes, eta } from './api.js';
 import { useFetch } from './hooks.js';
@@ -467,8 +468,56 @@ const stateLabels = {
   stoppedUP: 'Done', queuedUP: 'Done', forcedUP: 'Seeding', error: 'Error', missingFiles: 'Missing files',
 };
 
+const kindLabels = { video: 'video', sample: 'sample, skipped', subtitle: 'subtitle', blocked: 'blocked', other: 'not imported' };
+
+function TorrentDetails({ d }) {
+  const live = d.status === 'downloading' || d.status === 'queued' || d.status === 'completed';
+  const { data, error } = useFetch(live ? `/downloads/${d.id}/files` : null, live ? 3000 : 0);
+  const t = d.live;
+  const info = [
+    ['Status in seer', d.status],
+    t && ['qBittorrent state', `${stateLabels[t.state] || t.state} (${t.state})`],
+    ['Info hash', d.infoHash + (d.clientHash ? ` (qBittorrent id ${d.clientHash})` : '')],
+    ['Indexer', d.indexer],
+    ['Score', d.score],
+    ['Save path', d.savePath || t?.save_path],
+    ['Content path', d.contentPath || t?.content_path],
+    t && ['Downloaded', `${bytes(t.downloaded)} of ${bytes(t.size)}`],
+    t && ['Ratio', t.ratio?.toFixed(2)],
+    t && ['Category', t.category],
+    ['Added', d.addedAt?.replace('T', ' ').slice(0, 19)],
+    ['Updated', d.updatedAt?.replace('T', ' ').slice(0, 19)],
+    d.strikes ? ['Strikes', d.strikes] : null,
+    d.error ? ['Last error', d.error] : null,
+  ].filter((x) => x && x[1] !== undefined && x[1] !== '');
+  return (
+    <div class="torrent-details">
+      <dl>{info.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{String(v)}</dd></Fragment>)}</dl>
+      {live && <h4>Files</h4>}
+      {live && !data && !error && <Spinner />}
+      {live && error && <div class="muted small">Files unavailable: {error.message}</div>}
+      {data && !data.length && <div class="muted small">No file list yet (fetching metadata).</div>}
+      {data?.map((f) => (
+        <div class={`tfile ${f.kind} ${f.priority === 0 ? 'skipped' : ''}`} key={f.name}>
+          <div class="tfile-name small">{f.name}</div>
+          <div class="muted small stats">
+            <span>{bytes(f.size)}</span>
+            <span>{Math.floor(f.progress * 100)}%</span>
+            <span class={`kind ${f.kind}`}>{kindLabels[f.kind]}</span>
+            {f.priority === 0 && <span>not downloading</span>}
+            {f.availability >= 0 && f.progress < 1 && <span>availability {f.availability.toFixed(2)}</span>}
+          </div>
+          <Progress value={f.progress} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function DownloadList({ items, reload }) {
   const [busy, setBusy] = useState(null);
+  const [open, setOpen] = useState({});
+  const toggle = (id) => setOpen({ ...open, [id]: !open[id] });
   const act = async (d, action) => {
     setBusy(d.id + action);
     try { await api.post(`/downloads/${d.id}/${action}`); } catch (e) { alert(e.message); }
@@ -497,7 +546,9 @@ export function DownloadList({ items, reload }) {
             <div class="download-main">
               {d.mediaTitle && <a href={`#/media/${d.mediaId}`}><strong>{d.mediaTitle}</strong></a>}
               <span class="muted">{ep(d)}</span>
-              <div class="small release-title">{d.title}</div>
+              <div class="small release-title expander" onClick={() => toggle(d.id)}>
+                <span class="caret">{open[d.id] ? '▾' : '▸'}</span> {d.title}
+              </div>
               <div class="muted small stats">
                 <span class={`state ${t?.state || d.status}`}>{active || d.status === 'completed' ? state : d.status}</span>
                 <span>{bytes(d.size)}</span>
@@ -531,6 +582,7 @@ export function DownloadList({ items, reload }) {
                   <button class="small" onClick={() => forget(d)} title="Remove this entry from the list">✕ Remove entry</button>
                 </div>
               )}
+              {open[d.id] && <TorrentDetails d={d} />}
             </div>
           </div>
         );

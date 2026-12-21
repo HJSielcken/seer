@@ -214,10 +214,11 @@ func (c *Client) Delete(ctx context.Context, deleteFiles bool, hashes ...string)
 }
 
 type File struct {
-	Name     string  `json:"name"` // path relative to the save path
-	Size     int64   `json:"size"`
-	Progress float64 `json:"progress"`
-	Priority int     `json:"priority"`
+	Name         string  `json:"name"` // path relative to the save path
+	Size         int64   `json:"size"`
+	Progress     float64 `json:"progress"`
+	Priority     int     `json:"priority"` // 0 = do not download
+	Availability float64 `json:"availability"`
 }
 
 // Files lists the files of a torrent. It is empty until metadata is known.

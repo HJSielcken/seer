@@ -156,3 +156,16 @@ select { font: inherit; color: var(--text); background: var(--bg); border: 1px s
 .list .thumb { width: 34px; }
 @media (max-width: 640px) { .list th:nth-child(3), .list td:nth-child(3), .list th:nth-child(6), .list td:nth-child(6) { display: none; } }
 .library-search { margin-bottom: .6rem; }
+.expander { cursor: pointer; }
+.caret { color: var(--muted); }
+.torrent-details { margin-top: .6rem; border-top: 1px solid var(--line); padding-top: .5rem; }
+.torrent-details dl { display: grid; grid-template-columns: max-content 1fr; gap: .15rem .8rem; font-size: .82rem; margin: 0 0 .5rem; }
+.torrent-details dt { color: var(--muted); }
+.torrent-details dd { margin: 0; word-break: break-all; }
+.torrent-details h4 { margin: .6rem 0 .3rem; font-size: .9rem; }
+.tfile { padding: .35rem 0; border-top: 1px solid var(--line); }
+.tfile-name { word-break: break-all; }
+.tfile.skipped { opacity: .55; }
+.kind.video { color: var(--ok); }
+.kind.blocked { color: var(--bad); font-weight: 600; }
+.kind.sample, .kind.other { color: var(--muted); }
