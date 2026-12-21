@@ -74,6 +74,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/settings", s.putSettings)
 	mux.HandleFunc("POST /api/settings/test/{service}", s.testService)
 	mux.HandleFunc("POST /api/jellyfin/sync", s.jellyfinSync)
+	mux.HandleFunc("GET /api/qbittorrent/paths", s.qbitPaths)
 	mux.Handle("/", s.static())
 	return s.logging(s.auth(mux))
 }
@@ -807,3 +808,22 @@ func (s *Server) downloadFiles(w http.ResponseWriter, r *http.Request) {
 }
 
 func truthy(v string) bool { b, _ := strconv.ParseBool(v); return b }
+
+// qbitPaths tells the settings page where qBittorrent puts the movie and
+// TV categories, as placeholders for the save path fields.
+func (s *Server) qbitPaths(w http.ResponseWriter, r *http.Request) {
+	q, ok := s.Svc.Torrent().(interface {
+		CategoryPaths(context.Context) (map[string]string, string, error)
+	})
+	if !ok {
+		writeErr(w, http.StatusNotImplemented, errors.New("not supported"))
+		return
+	}
+	paths, def, err := q.CategoryPaths(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	st := s.Svc.Settings().QBittorrent
+	writeJSON(w, map[string]string{"movies": paths[st.MovieCategory], "tv": paths[st.TVCategory], "default": def})
+}

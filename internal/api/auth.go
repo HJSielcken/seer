@@ -300,6 +300,23 @@ func (s *Server) patchUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	me := currentUser(r)
+	target, err := s.Svc.Store.User(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	// Non-admins with "manage users" may only manage non-admins, never
+	// themselves, and only hand out what they have themselves (never admin).
+	if !me.Admin {
+		if target.Admin {
+			writeErr(w, http.StatusForbidden, errors.New("only admins can change an admin"))
+			return
+		}
+		if body.Permissions != nil && target.ID == me.ID {
+			writeErr(w, http.StatusForbidden, errors.New("you can't change your own permissions"))
+			return
+		}
+	}
 	if body.Permissions != nil {
 		for _, p := range *body.Permissions {
 			if !slices.Contains(store.AllPermissions, p) {
@@ -307,15 +324,25 @@ func (s *Server) patchUser(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		// Only admins hand out admin; nobody takes their own away.
-		if slices.Contains(*body.Permissions, store.PermAdmin) && !me.Admin {
-			writeErr(w, http.StatusForbidden, errors.New("only admins can make someone an admin"))
-			return
-		}
-		if id == me.ID && me.Can(store.PermManageUsers) && !slices.Contains(*body.Permissions, store.PermManageUsers) &&
-			!slices.Contains(*body.Permissions, store.PermAdmin) && !me.JellyfinAdmin {
-			writeErr(w, http.StatusBadRequest, errors.New("you can't take away your own user management"))
-			return
+		if !me.Admin {
+			grantable := func(p string) bool { return p != store.PermAdmin && me.Can(p) }
+			final := []string{}
+			for _, p := range *body.Permissions {
+				switch {
+				case grantable(p):
+					final = append(final, p)
+				case !slices.Contains(target.Permissions, p):
+					writeErr(w, http.StatusForbidden, errors.New("you can only give permissions you have yourself"))
+					return
+				}
+			}
+			// Keep what the target has that this user can't hand out.
+			for _, p := range target.Permissions {
+				if !grantable(p) && !slices.Contains(final, p) {
+					final = append(final, p)
+				}
+			}
+			*body.Permissions = final
 		}
 		if err := s.Svc.Store.SetPermissions(r.Context(), id, *body.Permissions); err != nil {
 			fail(w, err)
@@ -338,8 +365,13 @@ func (s *Server) patchUser(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if id == currentUser(r).ID {
+	me := currentUser(r)
+	if id == me.ID {
 		writeErr(w, http.StatusBadRequest, errors.New("you can't remove yourself"))
+		return
+	}
+	if t, err := s.Svc.Store.User(r.Context(), id); err == nil && t.Admin && !me.Admin {
+		writeErr(w, http.StatusForbidden, errors.New("only admins can remove an admin"))
 		return
 	}
 	if err := s.Svc.Store.DeleteUser(r.Context(), id); err != nil {

@@ -228,7 +228,14 @@ function Indexers() {
   );
 }
 
+// pathHint explains an empty save path field using what qBittorrent reports.
+const pathHint = (p, cat) => p
+  ? `Empty uses the "${cat}" category's folder in qBittorrent (shown greyed, as qBittorrent sees it). Recommended.`
+  : `Empty uses the "${cat}" category's folder in qBittorrent (recommended). Couldn't read it from qBittorrent; it is created on the first download.`;
+
 function QBittorrent() {
+  const { s } = useContext(Draft);
+  const { data: folders } = useFetch('/qbittorrent/paths');
   return (
     <>
       <Group title="Connection">
@@ -240,8 +247,8 @@ function QBittorrent() {
       <Group title="Categories and folders">
         <Field path="qbittorrent.movieCategory" label="Movie category" />
         <Field path="qbittorrent.tvCategory" label="Series category" />
-        <Field path="paths.moviesSavePath" label="Movies download folder" hint="Leave empty to use the category's save path (recommended)." />
-        <Field path="paths.tvSavePath" label="Series download folder" hint="Leave empty to use the category's save path (recommended)." />
+        <Field path="paths.moviesSavePath" label="Movies download folder" placeholder={folders?.movies || ''} hint={pathHint(folders?.movies, s.qbittorrent.movieCategory)} />
+        <Field path="paths.tvSavePath" label="Series download folder" placeholder={folders?.tv || ''} hint={pathHint(folders?.tv, s.qbittorrent.tvCategory)} />
       </Group>
     </>
   );
