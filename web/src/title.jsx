@@ -419,7 +419,7 @@ function SubtitlePicker({ f, lang, canFind, onClose, onDone }) {
             <div>
               <strong class="wrap">{s.release || 'Unknown release'}</strong>
               <div class="stats muted small">
-                <span class="state">{Math.floor(s.score)}% match</span>
+                <span>{Math.floor(s.score)}% match</span>
                 <span>{s.rating > 0 ? `★ ${s.rating.toFixed(1)}${s.votes ? ` (${plural(s.votes, 'vote')})` : ''}` : 'Not rated'}</span>
                 <span>{plural(s.downloads, 'download')}</span>
                 {s.hashMatch && <span class="good">Made for this file</span>}

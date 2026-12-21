@@ -99,6 +99,9 @@ func TestPickMinimum(t *testing.T) {
 	if _, ok := Pick(releases("Dune.2021.Extended.1080p.WEB.x264"), movie); ok {
 		t.Error("another edition from another source was picked")
 	}
+	if s, ok := Pick(releases("Dune.2021.1080p.AMZN.WEBRip.x264-AAA"), movie); ok {
+		t.Errorf("a web subtitle was picked for a BluRay: %+v", s)
+	}
 	if _, ok := Pick(releases("Dune.2021.720p.BluRay"), movie); !ok {
 		t.Error("the same source was not picked")
 	}

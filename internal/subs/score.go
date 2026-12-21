@@ -10,7 +10,7 @@ import (
 
 // Subtitles are scored the way Bazarr does it: every property a subtitle
 // shares with the video adds points, and the score is the percentage of the
-// points possible. The weights and the default minimum scores are Bazarr's.
+// points possible. The weights are Bazarr's.
 var (
 	episodeWeights = map[string]int{"hash": 359, "series": 160, "year": 90, "season": 30, "episode": 30,
 		"source": 25, "group": 20, "audio": 1, "resolution": 1, "codec": 1, "service": 1, "hearing": 1}
@@ -22,9 +22,10 @@ const (
 	maxEpisodeScore = 360
 	maxMovieScore   = 180
 
-	// Lowest percentages that are downloaded without asking.
+	// Lowest percentages that are downloaded without asking. Bazarr has 70 for
+	// movies, but a subtitle for any other source already gets 72.
 	MinEpisodeScore = 90
-	MinMovieScore   = 70
+	MinMovieScore   = 80
 )
 
 // Video is the file that subtitles are compared with.
