@@ -487,7 +487,7 @@ func homeRows(typ, region string) []rowSpec {
 			// the movies you can actually download now.
 			return url.Values{"with_release_type": {"4|5"}, "release_date.gte": {day(t.AddDate(0, -3, 0))},
 				"release_date.lte": {day(t)}, "primary_release_date.gte": {day(t.AddDate(-1, 0, 0))},
-				"sort_by": {"popularity.desc"}, "vote_count.gte": {"20"}}
+				"sort_by": {"popularity.desc"}, "vote_count.gte": {"10"}}
 		}},
 		{"soon", "Coming to digital soon", "/discover/movie", func(t time.Time) url.Values {
 			return url.Values{"with_release_type": {"4|5"}, "release_date.gte": {day(t.AddDate(0, 0, 1))},
@@ -524,7 +524,17 @@ func (c *Client) Home(ctx context.Context, typ string) ([]Row, error) {
 				errs[i] = err
 				return
 			}
-			rows[i] = Row{Key: sp.key, Title: sp.title, Results: p.results(typ)}
+			res := p.results(typ)
+			// Discover rows lose titles to the rows above them (deduped
+			// below), so take a second page to keep them full.
+			if sp.query != nil && p.TotalPages > 1 {
+				q.Set("page", "2")
+				var p2 page
+				if c.get(ctx, sp.path, q, &p2) == nil {
+					res = append(res, p2.results(typ)...)
+				}
+			}
+			rows[i] = Row{Key: sp.key, Title: sp.title, Results: res}
 		}(i, sp)
 	}
 	wg.Wait()
@@ -543,6 +553,9 @@ func (c *Client) Home(ctx context.Context, typ string) ([]Row, error) {
 				seen[x.TMDBID] = true
 				keep = append(keep, x)
 			}
+		}
+		if len(keep) > 20 {
+			keep = keep[:20]
 		}
 		r.Results = keep
 		if len(keep) > 0 {
