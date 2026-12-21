@@ -829,8 +829,14 @@ func (s *Service) afterImport(ctx context.Context, d store.Download, paths []str
 				mapped = append(mapped, dir)
 			}
 		}
-		if err := j.MediaUpdated(ctx, mapped); err != nil {
-			s.Log.Warn("jellyfin path refresh failed, scanning all", "err", err)
+		// A path update is enough for items Jellyfin already knows; a new
+		// movie or show folder is only picked up reliably by a library scan.
+		m, _ := s.Store.Media(ctx, d.MediaID)
+		err := j.MediaUpdated(ctx, mapped)
+		if err != nil || m.JellyfinID == "" {
+			if err != nil {
+				s.Log.Warn("jellyfin path refresh failed, scanning all", "err", err)
+			}
 			if err := j.Refresh(ctx); err != nil {
 				s.Log.Warn("jellyfin refresh", "err", err)
 			}
