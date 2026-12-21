@@ -169,6 +169,19 @@ var migrations = []string{
 	UPDATE users SET permissions = '["request","auto_approve"]' WHERE auto_approve = 1 AND admin = 0;
 	UPDATE users SET permissions = '["request"]' WHERE auto_approve = 0 AND admin = 0;`,
 	`ALTER TABLE users ADD COLUMN gone INTEGER NOT NULL DEFAULT 0;`,
+	// SQLite hands out the id of a deleted last row again, so history of a
+	// removed title ended up at the next one added. media_ids remembers the
+	// highest id ever deleted (see UpsertMedia), deleting detaches history,
+	// and the update repairs rows that already point at another title.
+	`CREATE TABLE media_ids (last INTEGER NOT NULL);
+	INSERT INTO media_ids VALUES (0);
+	CREATE TRIGGER media_deleted AFTER DELETE ON media BEGIN
+		UPDATE media_ids SET last = MAX(last, OLD.id);
+		UPDATE events SET media_id = 0 WHERE media_id = OLD.id;
+	END;
+	UPDATE events SET media_id = 0 WHERE media_id != 0 AND NOT EXISTS (
+		SELECT 1 FROM media m WHERE m.id = events.media_id
+			AND events.title = m.title || CASE WHEN m.year > 0 THEN ' (' || m.year || ')' ELSE '' END);`,
 }
 
 func (s *Store) migrate() error {
@@ -278,9 +291,10 @@ func (s *Store) UpsertMedia(ctx context.Context, m *Media) error {
 	if m.AddedAt.IsZero() {
 		m.AddedAt = time.Now().UTC()
 	}
-	err := s.db.QueryRowContext(ctx, `INSERT INTO media (type, tmdb_id, imdb_id, tvdb_id, title, original_title,
+	err := s.db.QueryRowContext(ctx, `INSERT INTO media (id, type, tmdb_id, imdb_id, tvdb_id, title, original_title,
 		year, overview, poster_path, backdrop_path, release_date, monitored, has_file, jellyfin_id, added_at)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		VALUES ((SELECT MAX(COALESCE((SELECT MAX(id) FROM media), 0), last) + 1 FROM media_ids),
+			?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(type, tmdb_id) DO UPDATE SET imdb_id = excluded.imdb_id, tvdb_id = excluded.tvdb_id,
 			title = excluded.title, original_title = excluded.original_title, year = excluded.year,
 			overview = excluded.overview, poster_path = excluded.poster_path,

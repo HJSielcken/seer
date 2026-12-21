@@ -1,23 +1,110 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { useRoute } from './hooks.js';
+import { useFetch, useRoute } from './hooks.js';
 import { api, session, can } from './api.js';
-import { Discover, Details, Library, Media, Activity } from './pages.jsx';
-import { Requests, Calendar, System, Login, Profile, Users, UserEdit } from './more.jsx';
+import { Home } from './home.jsx';
+import { Search } from './search.jsx';
+import { Details, Media } from './title.jsx';
+import { Library } from './library.jsx';
+import { Activity } from './activity.jsx';
+import { Requests, Calendar, System, Login } from './more.jsx';
+import { Profile, Users, UserEdit } from './users.jsx';
 import { Settings } from './settings.jsx';
 import { Spinner } from './components.jsx';
+import { Overlays, Modal } from './dialog.jsx';
+import { Icon } from './icons.jsx';
+import { PaletteHost, keys, openPalette } from './palette.jsx';
+import { visiblePages } from './commands.js';
+import { finish, finishLabel, isLive } from './format.js';
+import { initTheme, setTheme, useTheme } from './theme.js';
+import './fonts.css';
 import './style.css';
 
-const nav = [
-  ['/', 'Discover', '🔍'],
-  ['/library', 'Library', '🎬'],
-  ['/requests', 'Requests', '🙋'],
-  ['/calendar', 'Calendar', '📅'],
-  ['/activity', 'Activity', '⬇', 'manage_downloads'],
-  ['/users', 'Users', '👥', 'manage_users'],
-  ['/system', 'System', '🩺', 'manage_settings'],
-  ['/settings', 'Settings', '⚙', 'manage_settings'],
-];
+initTheme();
+
+function ThemeSwitch() {
+  const { choice } = useTheme();
+  return (
+    <div class="theme" role="group" aria-label="Theme">
+      {[['system', 'screen', 'Same as this device'], ['light', 'sun', 'Light'], ['dark', 'moon', 'Dark']].map(([v, i, l]) => (
+        <button key={v} aria-pressed={choice === v} aria-label={l} title={l} onClick={() => setTheme(v)}><Icon name={i} /></button>
+      ))}
+    </div>
+  );
+}
+
+const isActive = (route, p) => (p === '/' ? route === '/' || route.startsWith('/discover')
+  : route.startsWith(p) || (p === '/library' && route.startsWith('/media')) || (p === '/search' && route.startsWith('/tmdb')));
+
+function NavLink({ page, route, count, onClick }) {
+  const on = isActive(route, page.path);
+  return (
+    <a href={'#' + page.path} class={on ? 'on' : ''} aria-current={on ? 'page' : undefined} onClick={onClick}>
+      <Icon name={page.icon} size={20} /><span class="label">{page.label}</span>
+      {count > 0 && <span class="count" title={`${count} waiting for approval`}>{count}</span>}
+    </a>
+  );
+}
+
+// NextUp is the line at the bottom of the sidebar: what finishes first.
+function NextUp() {
+  const { data } = useFetch('/downloads?status=downloading,queued', 15000);
+  const next = (data || []).filter(isLive).map((d) => ({ d, t: finish(d) })).filter((x) => x.t).sort((a, b) => a.t - b.t)[0];
+  if (!next) return null;
+  return <a class="nextup" href="#/activity"><b>{finishLabel(next.t)}</b><span>{next.d.mediaTitle || next.d.title} is ready</span></a>;
+}
+
+function Shell({ route, auth, logout, children }) {
+  const [more, setMore] = useState(false);
+  const { data: waiting } = useFetch(can('manage_requests') ? '/requests?status=pending' : null, 60000);
+  const count = (p) => (p.path === '/requests' ? waiting?.length || 0 : 0);
+  const pages = visiblePages();
+  const tabs = ['/', '/search', '/library', can('manage_downloads') ? '/activity' : '/requests'].map((p) => pages.find((x) => x.path === p));
+  const rest = pages.filter((p) => !tabs.includes(p));
+  const account = auth.loginRequired && (
+    <div class="account">
+      <a href="#/profile" class={route.startsWith('/profile') ? 'on' : ''} title="My settings" onClick={() => setMore(false)}><Icon name="user" size={20} /><span class="label">{auth.user.name}</span></a>
+      <button class="icon" onClick={logout} aria-label="Sign out" title="Sign out"><Icon name="out" /></button>
+    </div>
+  );
+  return (
+    <div class="shell">
+      <a class="skip" href="#main" onClick={(e) => { e.preventDefault(); document.querySelector('main').focus(); }}>Skip to content</a>
+      <aside class="side">
+        <a class="logo" href="#/">seer</a>
+        <div class="finders">
+          <button onClick={() => openPalette('search')}><Icon name="search" />Search<kbd>{keys.search}</kbd></button>
+          <button onClick={() => openPalette('command')}><Icon name="terminal" />Commands<kbd>{keys.command}</kbd></button>
+        </div>
+        <nav aria-label="Pages">{pages.map((p) => <NavLink key={p.path} page={p} route={route} count={count(p)} />)}</nav>
+        <div class="side-end">
+          {can('manage_downloads') && <NextUp />}
+          <ThemeSwitch />
+          {account}
+        </div>
+      </aside>
+      <main tabindex={-1}>{children}</main>
+      <nav class="tabbar" aria-label="Pages">
+        {tabs.map((p) => <NavLink key={p.path} page={p} route={route} count={count(p)} />)}
+        <button class={rest.some((p) => isActive(route, p.path)) || route.startsWith('/profile') ? 'on' : ''} aria-expanded={more} onClick={() => setMore(true)}>
+          <Icon name="more" size={20} /><span class="label">More</span>
+          {rest.reduce((n, p) => n + count(p), 0) > 0 && <span class="count">{rest.reduce((n, p) => n + count(p), 0)}</span>}
+        </button>
+      </nav>
+      {more && (
+        <Modal label="More" class="sheet" onClose={() => setMore(false)}>
+          <div class="sheet-head"><h2>More</h2><button class="icon plain" aria-label="Close" onClick={() => setMore(false)}><Icon name="x" /></button></div>
+          <nav aria-label="More pages">
+            {rest.map((p) => <NavLink key={p.path} page={p} route={route} count={count(p)} onClick={() => setMore(false)} />)}
+            <button onClick={() => { setMore(false); openPalette('command'); }}><Icon name="terminal" size={20} /><span class="label">Commands</span></button>
+          </nav>
+          <ThemeSwitch />
+          {account}
+        </Modal>
+      )}
+    </div>
+  );
+}
 
 function App() {
   const route = useRoute();
@@ -36,6 +123,7 @@ function App() {
   let page, m;
   if ((m = route.match(/^\/tmdb\/(movie|tv)\/(\d+)/))) page = <Details key={route} type={m[1]} id={m[2]} />;
   else if ((m = route.match(/^\/media\/(\d+)/))) page = <Media key={route} id={m[1]} />;
+  else if (route.startsWith('/search')) page = <Search key={route} initial={new URLSearchParams(route.split('?')[1]).get('q')} />;
   else if (route.startsWith('/library')) page = <Library />;
   else if (route.startsWith('/requests')) page = <Requests />;
   else if (route.startsWith('/calendar')) page = <Calendar />;
@@ -44,26 +132,13 @@ function App() {
   else if (route.startsWith('/users') && can('manage_users')) page = <Users />;
   else if (route.startsWith('/activity') && can('manage_downloads')) page = <Activity />;
   else if (route.startsWith('/system') && can('manage_settings')) page = <System />;
-  else if (route.startsWith('/settings') && can('manage_settings')) page = <Settings />;
-  else page = <Discover />;
-  const active = (p) => (p === '/' ? route === '/' || route.startsWith('/tmdb') : route.startsWith(p) || (p === '/library' && route.startsWith('/media')));
+  else if (route.startsWith('/settings') && can('manage_settings')) page = <Settings section={route.split('/')[2] || ''} />;
+  else page = <Home />;
   return (
     <>
-      <header>
-        <a class="logo" href="#/">seer</a>
-        <nav>
-          {nav.filter(([, , , perm]) => !perm || can(perm)).map(([p, l, i]) => (
-            <a key={p} href={'#' + p} class={active(p) ? 'on' : ''}><span class="icon">{i}</span><span class="label">{l}</span></a>
-          ))}
-        </nav>
-        {auth.loginRequired && (
-          <div class="who">
-            <a class={`small ${route.startsWith('/profile') ? 'on' : ''}`} href="#/profile" title="My settings">{me.name}</a>
-            <button class="small ghost" onClick={logout}>Sign out</button>
-          </div>
-        )}
-      </header>
-      <main>{page}</main>
+      <Shell route={route} auth={auth} logout={logout}>{page}</Shell>
+      <PaletteHost me={me} loginRequired={auth.loginRequired} logout={logout} />
+      <Overlays />
     </>
   );
 }

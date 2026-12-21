@@ -1,0 +1,130 @@
+// This week: what lands when, then what is popular to request.
+import { useState } from 'preact/hooks';
+import { api, can, img } from './api.js';
+import { useFetch } from './hooks.js';
+import { Badge, Error, HitCard, Seg, Spinner, Thumb } from './components.jsx';
+import { toast } from './dialog.jsx';
+import { Icon } from './icons.jsx';
+import { addDays, dlEpisodes, epCode, finish, finishLabel, iso, plural } from './format.js';
+
+export const entryLabel = (e) => e.kind === 'episode'
+  ? (e.episodes > 1 ? `${epCode(e.season)} · ${e.episodes} episodes` : `${epCode(e.season, e.episode)}${e.episodeTitle ? ` · ${e.episodeTitle}` : ''}`)
+  : e.kind === 'digital' ? 'Digital / Blu-ray release' : 'In cinemas';
+
+function Slot({ href, poster, time, title, sub, live, state }) {
+  return (
+    <a class={`slot ${live ? 'live' : ''}`} href={href}>
+      {poster && <img src={img(poster)} alt="" loading="lazy" />}
+      <span class="slot-text">
+        {time && <b class="slot-time">{time}</b>}
+        <strong>{title}</strong>
+        <span class="small muted">{sub}</span>
+        {state}
+      </span>
+    </a>
+  );
+}
+
+function Week() {
+  const start = new Date();
+  const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+  const first = iso(days[0]);
+  const { data, error } = useFetch(`/calendar?from=${first}&to=${iso(days[6])}`);
+  const { data: dls } = useFetch(can('manage_downloads') ? '/downloads?status=downloading,queued' : null, 10000);
+  const entries = data?.entries || [];
+  const running = (dls || []).map((d) => ({ d, t: finish(d) }));
+  const on = (k) => running.filter(({ t }) => (t ? iso(t) === k : k === first)).sort((a, b) => (a.t || Infinity) - (b.t || Infinity));
+  const landing = on(first).length;
+  const later = entries.filter((e) => e.date > first).length;
+  return (
+    <>
+      <div class="page-head">
+        <h1>{start.toLocaleDateString('en-GB', { weekday: 'long' })}<br />{start.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}</h1>
+        <p class="lead">
+          {can('manage_downloads') && <>{landing ? `${plural(landing, 'download')} running.` : 'Nothing is downloading.'}<br /></>}
+          {data ? (later ? `${plural(later, 'release')} later this week.` : 'Nothing else is planned this week.') : ''}<br />
+          <a href="#/calendar">Four weeks in the calendar</a>
+        </p>
+      </div>
+      <Error error={error} />
+      <div class="week">
+        {days.map((d, i) => {
+          const k = iso(d);
+          const live = on(k);
+          const items = entries.filter((e) => e.date === k);
+          return (
+            <div key={k} class={`week-day ${i === 0 ? 'today' : ''} ${live.length + items.length ? '' : 'empty'}`}>
+              <h2>{d.toLocaleDateString('en-GB', { weekday: 'short' })} <span>{d.getDate()}</span></h2>
+              {live.slice(0, 4).map(({ d: x, t }, j) => (
+                <Slot key={'d' + x.id} live href={`#/media/${x.mediaId}`} poster={j < 2 && x.posterPath} time={finishLabel(t).replace('Tomorrow ', '') || 'Later'}
+                  title={x.mediaTitle || x.title} sub={[dlEpisodes(x), `${Math.floor(x.progress * 100)}%`].filter(Boolean).join(', ')} />
+              ))}
+              {live.length > 4 && <a class="small" href="#/activity">{live.length - 4} more in Activity</a>}
+              {items.map((e, j) => (
+                <Slot key={j} href={`#/media/${e.mediaId}`} poster={e.posterPath} title={e.title} sub={entryLabel(e)}
+                  state={e.hasFile ? <Badge status="available" /> : !e.monitored ? <span class="small muted">Not monitored</span> : null} />
+              ))}
+              {!live.length && !items.length && <p class="muted small">{data ? 'Nothing planned' : ''}</p>}
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+function Ranked({ row, reload }) {
+  const [all, setAll] = useState(false);
+  const [busy, setBusy] = useState(null);
+  const request = async (r) => {
+    setBusy(r.tmdbId);
+    try {
+      await api.post('/requests', { type: r.type, tmdbId: r.tmdbId, seasons: [] });
+      toast(can('auto_approve') ? `${r.title} requested. seer is searching for it.` : `${r.title} requested. It waits for approval.`);
+      await reload();
+    } catch (e) { toast(e.message, true); }
+    setBusy(null);
+  };
+  return (
+    <>
+      <ol class="ranked">
+        {row.results.slice(0, all ? undefined : 10).map((r, i) => (
+          <li key={r.type + r.tmdbId}>
+            <b class="rank">{i + 1}</b>
+            <a class="rank-main" href={`#/tmdb/${r.type}/${r.tmdbId}`}>
+              <Thumb path={r.posterPath} />
+              <span><strong>{r.title}</strong><span class="muted small">{[r.year, r.voteAverage ? `★ ${r.voteAverage.toFixed(1)}` : null].filter(Boolean).join(' · ')}</span></span>
+            </a>
+            {r.status ? <Badge status={r.status} /> : can('request') && (r.type === 'movie'
+              ? <button disabled={busy === r.tmdbId} aria-label={`Request ${r.title}`} onClick={() => request(r)}><Icon name="plus" size={16} />Request</button>
+              : <a class="button" aria-label={`Pick seasons of ${r.title}`} href={`#/tmdb/tv/${r.tmdbId}`}>Pick seasons</a>)}
+          </li>
+        ))}
+      </ol>
+      {row.results.length > 10 && <button class="plain" onClick={() => setAll(!all)}>{all ? 'Show the first 10' : `Show all ${row.results.length}`}</button>}
+    </>
+  );
+}
+
+export function Home() {
+  const [type, setType] = useState(localStorage.getItem('discoverType') || 'movie');
+  const pick = (t) => { setType(t); localStorage.setItem('discoverType', t); };
+  const { data, error, reload } = useFetch(`/discover/home?type=${type}`);
+  return (
+    <section>
+      <Week />
+      <div class="section-head">
+        <h2>Popular to request</h2>
+        <Seg label="Type" value={type} onChange={pick} options={[['movie', 'Movies'], ['tv', 'Series']]} />
+      </div>
+      <Error error={error} />
+      {!data && !error && <Spinner />}
+      {data?.map((row, i) => (
+        <div class="row-section" key={row.key}>
+          <h3>{row.title}</h3>
+          {i === 0 ? <Ranked row={row} reload={reload} /> : <div class="scroller">{row.results.map((r) => <HitCard key={r.type + r.tmdbId} r={r} />)}</div>}
+        </div>
+      ))}
+    </section>
+  );
+}
