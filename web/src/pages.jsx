@@ -383,13 +383,13 @@ export function Media({ id }) {
       {activeDls.length > 0 && (
         <>
           <h3>Downloading</h3>
-          <DownloadList items={activeDls} reload={reload} />
+          <DownloadList items={activeDls} reload={reload} compact />
         </>
       )}
       {pastDls.length > 0 && (
         <>
           <h3>History</h3>
-          <DownloadList items={pastDls} reload={reload} />
+          <DownloadList items={pastDls} reload={reload} compact />
         </>
       )}
     </section>
@@ -545,7 +545,7 @@ function TorrentDetails({ d }) {
   );
 }
 
-export function DownloadList({ items, reload }) {
+export function DownloadList({ items, reload, compact }) {
   const [busy, setBusy] = useState(null);
   const [open, setOpen] = useState({});
   const toggle = (id) => setOpen({ ...open, [id]: !open[id] });
@@ -573,9 +573,9 @@ export function DownloadList({ items, reload }) {
         const state = t ? stateLabels[t.state] || t.state : d.status;
         return (
           <div class="download" key={d.id}>
-            {d.posterPath && <img class="thumb" src={img(d.posterPath, 'w92')} alt="" />}
+            {!compact && d.posterPath && <img class="thumb" src={img(d.posterPath, 'w92')} alt="" />}
             <div class="download-main">
-              {d.mediaTitle && <a href={`#/media/${d.mediaId}`}><strong>{d.mediaTitle}</strong></a>}
+              {!compact && d.mediaTitle && <a href={`#/media/${d.mediaId}`}><strong>{d.mediaTitle}</strong></a>}
               <span class="muted">{ep(d)}</span>
               <div class="small release-title expander" onClick={() => toggle(d.id)}>
                 <span class="caret">{open[d.id] ? '▾' : '▸'}</span> {d.title}
