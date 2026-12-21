@@ -6,30 +6,21 @@ import { Badge, Card, Error, ExtLinks, Poster, Progress, Spinner } from './compo
 
 // ------------------------------------------------------------ Discover
 
-const rows = {
-  movie: [['trending-movies', 'Trending movies'], ['popular-movies', 'Popular'], ['now-playing', 'In cinemas'],
-    ['upcoming', 'Upcoming'], ['top-movies', 'Top rated']],
-  tv: [['trending-tv', 'Trending series'], ['popular-tv', 'Popular'], ['airing', 'On the air this week'],
-    ['top-tv', 'Top rated']],
-};
-
 function hitCard(r, hideType) {
   return <Card key={r.type + r.tmdbId} href={`#/tmdb/${r.type}/${r.tmdbId}`} poster={r.posterPath} title={r.title}
     year={r.year} type={r.type} status={r.status} rating={r.voteAverage} hideType={hideType} />;
 }
 
-function Row({ list, title }) {
-  const { data, error } = useFetch(`/discover/list/${list}`);
+function Rows({ type }) {
+  const { data, error } = useFetch(`/discover/home?type=${type}`);
   if (error) return <Error error={error} />;
-  return (
-    <div class="row-section">
-      <h2>{title}</h2>
-      <div class="scroller">
-        {!data && <Spinner />}
-        {data?.results?.map((r) => hitCard(r, true))}
-      </div>
+  if (!data) return <Spinner />;
+  return data.map((row) => (
+    <div class="row-section" key={row.key}>
+      <h2>{row.title}</h2>
+      <div class="scroller">{row.results.map((r) => hitCard(r, true))}</div>
     </div>
-  );
+  ));
 }
 
 export function Discover() {
@@ -61,7 +52,7 @@ export function Discover() {
           {data && !data.results?.length && <p class="muted">Nothing found.</p>}
         </>
       ) : (
-        rows[type].map(([list, title]) => <Row key={list} list={list} title={title} />)
+        <Rows type={type} />
       )}
     </section>
   );

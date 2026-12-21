@@ -35,6 +35,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/discover/search", s.search)
 	mux.HandleFunc("GET /api/discover/trending", s.trending)
 	mux.HandleFunc("GET /api/discover/list/{name}", s.discoverList)
+	mux.HandleFunc("GET /api/discover/home", s.discoverHome)
 	mux.HandleFunc("GET /api/tmdb/movie/{id}", s.tmdbMovie)
 	mux.HandleFunc("GET /api/tmdb/tv/{id}", s.tmdbShow)
 	mux.HandleFunc("POST /api/requests", s.createRequest)
@@ -210,6 +211,28 @@ func (s *Server) trending(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, map[string]any{"results": s.annotate(r.Context(), rs), "totalPages": pages})
+}
+
+func (s *Server) discoverHome(w http.ResponseWriter, r *http.Request) {
+	typ := r.URL.Query().Get("type")
+	if typ != "tv" {
+		typ = "movie"
+	}
+	rows, err := s.Svc.TMDB().Home(r.Context(), typ)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	type row struct {
+		Key     string `json:"key"`
+		Title   string `json:"title"`
+		Results []Hit  `json:"results"`
+	}
+	out := make([]row, 0, len(rows))
+	for _, rw := range rows {
+		out = append(out, row{rw.Key, rw.Title, s.annotate(r.Context(), rw.Results)})
+	}
+	writeJSON(w, out)
 }
 
 func (s *Server) discoverList(w http.ResponseWriter, r *http.Request) {

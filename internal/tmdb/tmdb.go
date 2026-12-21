@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -444,4 +445,97 @@ func year(date string) int {
 	}
 	y, _ := strconv.Atoi(date[:4])
 	return y
+}
+
+// Row is one Discover row.
+type Row struct {
+	Key     string   `json:"key"`
+	Title   string   `json:"title"`
+	Results []Result `json:"results"`
+}
+
+type rowSpec struct {
+	key, title, path string
+	query            func(today time.Time) url.Values
+}
+
+func homeRows(typ, region string) []rowSpec {
+	day := func(t time.Time) string { return t.Format("2006-01-02") }
+	if typ == "tv" {
+		return []rowSpec{
+			{"trending", "Trending this week", "/trending/tv/week", nil},
+			{"new", "New series", "/discover/tv", func(t time.Time) url.Values {
+				return url.Values{"first_air_date.gte": {day(t.AddDate(0, -4, 0))}, "first_air_date.lte": {day(t)},
+					"sort_by": {"popularity.desc"}, "vote_count.gte": {"20"}, "with_original_language": {"en"}}
+			}},
+			{"airing", "Airing this week", "/tv/on_the_air", nil},
+			{"top", "All-time favourites", "/tv/top_rated", nil},
+		}
+	}
+	return []rowSpec{
+		{"trending", "Trending this week", "/trending/movie/week", nil},
+		{"digital", "New to stream or buy", "/discover/movie", func(t time.Time) url.Values {
+			// Digital (4) or physical (5) releases in the last ~2 months:
+			// the movies you can actually download now.
+			return url.Values{"with_release_type": {"4|5"}, "release_date.gte": {day(t.AddDate(0, -2, 0))},
+				"release_date.lte": {day(t)}, "region": {region}, "sort_by": {"popularity.desc"}, "vote_count.gte": {"20"}}
+		}},
+		{"soon", "Coming to digital soon", "/discover/movie", func(t time.Time) url.Values {
+			return url.Values{"with_release_type": {"4|5"}, "release_date.gte": {day(t.AddDate(0, 0, 1))},
+				"release_date.lte": {day(t.AddDate(0, 2, 0))}, "region": {region}, "sort_by": {"popularity.desc"}}
+		}},
+		{"top", "All-time favourites", "/movie/top_rated", nil},
+	}
+}
+
+// Home returns the Discover rows for movies or tv. Items already shown in
+// an earlier row are left out of later rows.
+func (c *Client) Home(ctx context.Context, typ string) ([]Row, error) {
+	region := strings.ToUpper(c.Region)
+	if region == "" {
+		region = "NL"
+	}
+	specs := homeRows(typ, region)
+	rows := make([]Row, len(specs))
+	errs := make([]error, len(specs))
+	var wg sync.WaitGroup
+	for i, sp := range specs {
+		wg.Add(1)
+		go func(i int, sp rowSpec) {
+			defer wg.Done()
+			q := url.Values{}
+			if sp.query != nil {
+				q = sp.query(time.Now())
+			}
+			var p page
+			if err := c.get(ctx, sp.path, q, &p); err != nil {
+				errs[i] = err
+				return
+			}
+			rows[i] = Row{Key: sp.key, Title: sp.title, Results: p.results(typ)}
+		}(i, sp)
+	}
+	wg.Wait()
+	seen := map[int64]bool{}
+	out := []Row{}
+	for i, r := range rows {
+		if errs[i] != nil {
+			if i == 0 {
+				return nil, errs[i]
+			}
+			continue
+		}
+		var keep []Result
+		for _, x := range r.Results {
+			if !seen[x.TMDBID] {
+				seen[x.TMDBID] = true
+				keep = append(keep, x)
+			}
+		}
+		r.Results = keep
+		if len(keep) > 0 {
+			out = append(out, r)
+		}
+	}
+	return out, nil
 }
