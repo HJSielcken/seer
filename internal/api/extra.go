@@ -21,7 +21,7 @@ type requestView struct {
 func (s *Server) listRequests(w http.ResponseWriter, r *http.Request) {
 	u := currentUser(r)
 	userID := r.URL.Query().Get("user")
-	if !u.Admin {
+	if !u.Can(store.PermManageRequests) {
 		userID = u.ID // users only see their own
 	}
 	reqs, err := s.Svc.Store.Requests(r.Context(), userID, r.URL.Query().Get("status"), queryInt(r, "limit"))

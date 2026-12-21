@@ -194,9 +194,13 @@ type Webhook struct {
 
 // Users controls who may sign in with Jellyfin and what they may request.
 type Users struct {
-	// AutoApprove lets new non-admin users' requests through without review.
-	AutoApprove bool `json:"autoApprove"`
-	// WeeklyLimit caps requests per non-admin user per 7 days; 0 = no limit.
+	// DefaultPermissions are given to Jellyfin users seen for the first
+	// time (Jellyfin admins are always admins).
+	DefaultPermissions []string `json:"defaultPermissions"`
+	// AutoApprove is the old switch for new users; kept for old settings.
+	AutoApprove bool `json:"autoApprove,omitempty"`
+	// WeeklyLimit caps requests per user per 7 days; 0 = no limit. Users
+	// who can manage requests have no limit.
 	WeeklyLimit int `json:"weeklyLimit"`
 	// Allowed restricts sign-in to these Jellyfin user names; empty = all.
 	Allowed []string `json:"allowed"`
@@ -261,6 +265,7 @@ func Default() Settings {
 			TVLibrary:      getenv("SEER_TV_LIBRARY", "/data/Series"),
 			JellyfinMap:    PathMap{From: getenv("SEER_JELLYFIN_MAP_FROM", "/data"), To: getenv("SEER_JELLYFIN_MAP_TO", "/media")},
 		},
+		Users:  Users{DefaultPermissions: []string{"request"}},
 		Notify: Notify{Email: Email{Port: 587, Events: []string{"requested", "imported", "failed"}}},
 		Subtitles: Subtitles{
 			Enabled:               true,

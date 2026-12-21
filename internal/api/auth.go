@@ -37,20 +37,28 @@ func (s *Server) loginRequired() bool {
 	return s.Env.AuthPassword != "" || s.Svc.Settings().Jellyfin.URL != ""
 }
 
-// Routes everyone signed in may use; everything else is for admins.
-func userAllowed(method, path string) bool {
+// permFor names the permission a route needs; "" means any signed-in user.
+func permFor(method, path string) string {
+	get := method == http.MethodGet
 	switch {
-	case strings.HasPrefix(path, "/api/auth/"),
-		method == http.MethodGet && strings.HasPrefix(path, "/api/discover/"),
-		method == http.MethodGet && strings.HasPrefix(path, "/api/tmdb/"),
-		method == http.MethodGet && path == "/api/library",
-		method == http.MethodGet && strings.HasPrefix(path, "/api/media/") && !strings.HasSuffix(path, "/releases"),
-		method == http.MethodGet && path == "/api/calendar",
-		path == "/api/requests" && (method == http.MethodGet || method == http.MethodPost),
-		path == "/api/me":
-		return true
+	case strings.HasPrefix(path, "/api/auth/"), path == "/api/me",
+		get && (strings.HasPrefix(path, "/api/discover/") || strings.HasPrefix(path, "/api/tmdb/")),
+		get && (path == "/api/library" || path == "/api/calendar" || path == "/api/history" || path == "/api/requests"),
+		get && strings.HasPrefix(path, "/api/media/") && !strings.HasSuffix(path, "/releases"):
+		return ""
+	case path == "/api/requests" && method == http.MethodPost:
+		return store.PermRequest
+	case strings.HasPrefix(path, "/api/requests/"):
+		return store.PermManageRequests
+	case strings.HasPrefix(path, "/api/users"):
+		return store.PermManageUsers
+	case strings.HasPrefix(path, "/api/downloads"), path == "/api/transfer":
+		return store.PermManageDownloads
+	case path == "/api/library", strings.HasPrefix(path, "/api/media/"), strings.HasPrefix(path, "/api/files/"):
+		return store.PermManageLibrary
 	}
-	return false
+	// Settings, system, indexer and notification tests, Jellyfin sync.
+	return store.PermManageSettings
 }
 
 func (s *Server) auth(next http.Handler) http.Handler {
@@ -73,8 +81,8 @@ func (s *Server) auth(next http.Handler) http.Handler {
 			}
 			u = store.User{ID: "local", Name: "local", Admin: true}
 		}
-		if !u.Admin && !userAllowed(r.Method, path) {
-			writeErr(w, http.StatusForbidden, errors.New("only admins can do that"))
+		if p := permFor(r.Method, path); p != "" && !u.Can(p) {
+			writeErr(w, http.StatusForbidden, errors.New("you don't have permission for that"))
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, u)))
@@ -102,9 +110,9 @@ func (s *Server) checkLocal(user, pass string) bool {
 }
 
 func (s *Server) localAdmin(ctx context.Context, name string) store.User {
-	u, err := s.Svc.Store.UpsertUser(ctx, store.User{ID: "local", Name: name, Admin: true, AutoApprove: true})
+	u, err := s.Svc.Store.UpsertUser(ctx, store.User{ID: "local", Name: name, JellyfinAdmin: true}, false)
 	if err != nil {
-		return store.User{ID: "local", Name: name, Admin: true, AutoApprove: true}
+		return store.User{ID: "local", Name: name, Admin: true, JellyfinAdmin: true}
 	}
 	return u
 }
@@ -178,7 +186,11 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusForbidden, errors.New("this Jellyfin account has no access to seer"))
 			return
 		}
-		user, err = s.Svc.Store.UpsertUser(r.Context(), store.User{ID: ju.ID, Name: ju.Name, Admin: ju.Admin, AutoApprove: ju.Admin || st.AutoApprove})
+		perms := st.DefaultPermissions
+		if st.AutoApprove && !slices.Contains(perms, store.PermAutoApprove) {
+			perms = append(slices.Clone(perms), store.PermAutoApprove)
+		}
+		user, err = s.Svc.Store.UpsertUser(r.Context(), store.User{ID: ju.ID, Name: ju.Name, JellyfinAdmin: ju.Admin, Permissions: perms}, true)
 		if err != nil {
 			fail(w, err)
 			return
@@ -221,26 +233,30 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) patchMe(w http.ResponseWriter, r *http.Request) {
-	u := currentUser(r)
-	var body struct {
-		Email *string `json:"email"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	s.savePrefs(w, r, currentUser(r).ID)
+}
+
+// savePrefs updates email and notification choices of a user.
+func (s *Server) savePrefs(w http.ResponseWriter, r *http.Request, id string) {
+	var p store.UserPrefs
+	if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	if body.Email != nil {
-		e := strings.TrimSpace(*body.Email)
-		if e != "" && !strings.Contains(e, "@") {
-			writeErr(w, http.StatusBadRequest, errors.New("that is not an email address"))
-			return
-		}
-		if err := s.Svc.Store.SetUserEmail(r.Context(), u.ID, e); err != nil {
-			fail(w, err)
-			return
-		}
+	p.Email = strings.TrimSpace(p.Email)
+	if p.Email != "" && !strings.Contains(p.Email, "@") {
+		writeErr(w, http.StatusBadRequest, errors.New("that is not an email address"))
+		return
 	}
-	u, _ = s.Svc.Store.User(r.Context(), u.ID)
+	if err := s.Svc.Store.SetUserPrefs(r.Context(), id, p); err != nil {
+		fail(w, err)
+		return
+	}
+	u, err := s.Svc.Store.User(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	writeJSON(w, u)
 }
 
@@ -253,17 +269,61 @@ func (s *Server) users(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, us)
 }
 
+func (s *Server) getUser(w http.ResponseWriter, r *http.Request) {
+	u, err := s.Svc.Store.User(r.Context(), r.PathValue("id"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, u)
+}
+
+func (s *Server) importUsers(w http.ResponseWriter, r *http.Request) {
+	n, err := s.Svc.ImportJellyfinUsers(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]int{"users": n})
+}
+
+// patchUser changes another user's permissions and/or preferences.
 func (s *Server) patchUser(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
 	var body struct {
-		AutoApprove *bool `json:"autoApprove"`
+		Permissions *[]string `json:"permissions"`
+		store.UserPrefs
+		HasPrefs bool `json:"hasPrefs"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	id := r.PathValue("id")
-	if body.AutoApprove != nil {
-		if err := s.Svc.Store.SetAutoApprove(r.Context(), id, *body.AutoApprove); err != nil {
+	me := currentUser(r)
+	if body.Permissions != nil {
+		for _, p := range *body.Permissions {
+			if !slices.Contains(store.AllPermissions, p) {
+				writeErr(w, http.StatusBadRequest, errors.New("unknown permission "+p))
+				return
+			}
+		}
+		// Only admins hand out admin; nobody takes their own away.
+		if slices.Contains(*body.Permissions, store.PermAdmin) && !me.Admin {
+			writeErr(w, http.StatusForbidden, errors.New("only admins can make someone an admin"))
+			return
+		}
+		if id == me.ID && me.Can(store.PermManageUsers) && !slices.Contains(*body.Permissions, store.PermManageUsers) &&
+			!slices.Contains(*body.Permissions, store.PermAdmin) && !me.JellyfinAdmin {
+			writeErr(w, http.StatusBadRequest, errors.New("you can't take away your own user management"))
+			return
+		}
+		if err := s.Svc.Store.SetPermissions(r.Context(), id, *body.Permissions); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	if body.HasPrefs {
+		if err := s.Svc.Store.SetUserPrefs(r.Context(), id, body.UserPrefs); err != nil {
 			fail(w, err)
 			return
 		}

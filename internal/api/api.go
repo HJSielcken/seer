@@ -46,7 +46,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/auth/me", s.me)
 	mux.HandleFunc("PATCH /api/me", s.patchMe)
 	mux.HandleFunc("GET /api/users", s.users)
+	mux.HandleFunc("GET /api/users/{id}", s.getUser)
 	mux.HandleFunc("PATCH /api/users/{id}", s.patchUser)
+	mux.HandleFunc("POST /api/users/import", s.importUsers)
 	mux.HandleFunc("GET /api/history", s.history)
 	mux.HandleFunc("GET /api/calendar", s.calendar)
 	mux.HandleFunc("GET /api/system", s.system)
@@ -296,8 +298,8 @@ func (s *Server) createRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := currentUser(r)
-	approved := u.Admin || u.AutoApprove
-	if !u.Admin {
+	approved := u.Can(store.PermAutoApprove)
+	if !u.Can(store.PermManageRequests) {
 		if limit := s.Svc.Settings().Users.WeeklyLimit; limit > 0 {
 			n, _ := s.Svc.Store.CountRequestsSince(r.Context(), u.ID, time.Now().Add(-7*24*time.Hour))
 			if n >= limit {

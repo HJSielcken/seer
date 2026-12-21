@@ -148,9 +148,6 @@ func SendWebhook(ctx context.Context, h config.Webhook, e store.Event, poster st
 	return nil
 }
 
-// userEvents are mailed to the people who requested the item.
-var userEvents = map[string]bool{EventApproved: true, EventDeclined: true, EventImported: true}
-
 func (s *Service) mailEvent(ctx context.Context, n config.Notify, e store.Event, poster string) {
 	seen := map[string]bool{}
 	var to []string
@@ -161,16 +158,14 @@ func (s *Service) mailEvent(ctx context.Context, n config.Notify, e store.Event,
 			to = append(to, a)
 		}
 	}
-	if len(n.Email.Events) == 0 || slices.Contains(n.Email.Events, e.Kind) {
+	// Addresses in the email settings get everything they're set up for.
+	if len(n.Email.To) > 0 && (len(n.Email.Events) == 0 || slices.Contains(n.Email.Events, e.Kind)) {
 		for _, a := range n.Email.To {
 			add(a)
 		}
 	}
-	if userEvents[e.Kind] && e.MediaID != 0 {
-		emails, _ := s.Store.RequesterEmails(ctx, e.MediaID)
-		for _, a := range emails {
-			add(a)
-		}
+	for _, a := range s.recipients(ctx, e.Kind, e.MediaID) {
+		add(a)
 	}
 	if len(to) == 0 {
 		return

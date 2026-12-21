@@ -160,6 +160,14 @@ var migrations = []string{
 		user_id TEXT NOT NULL,
 		expires TIMESTAMP NOT NULL
 	);`,
+	`ALTER TABLE users ADD COLUMN permissions TEXT NOT NULL DEFAULT '[]';
+	ALTER TABLE users ADD COLUMN notify_events TEXT NOT NULL DEFAULT '["approved","declined","imported"]';
+	ALTER TABLE users ADD COLUMN notify_all INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE users ADD COLUMN jellyfin_admin INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0;
+	UPDATE users SET jellyfin_admin = admin;
+	UPDATE users SET permissions = '["request","auto_approve"]' WHERE auto_approve = 1 AND admin = 0;
+	UPDATE users SET permissions = '["request"]' WHERE auto_approve = 0 AND admin = 0;`,
 }
 
 func (s *Store) migrate() error {
@@ -501,40 +509,110 @@ func (s *Store) CountRequestsSince(ctx context.Context, userID string, t time.Ti
 
 // ---- users and sessions ----
 
-// User is someone who signs in with their Jellyfin account.
+// Permissions a user can have. PermAdmin implies all others.
+const (
+	PermAdmin           = "admin"
+	PermRequest         = "request"
+	PermAutoApprove     = "auto_approve"
+	PermManageRequests  = "manage_requests"
+	PermManageLibrary   = "manage_library"
+	PermManageDownloads = "manage_downloads"
+	PermManageSettings  = "manage_settings"
+	PermManageUsers     = "manage_users"
+)
+
+// AllPermissions in display order.
+var AllPermissions = []string{PermAdmin, PermRequest, PermAutoApprove, PermManageRequests, PermManageLibrary,
+	PermManageDownloads, PermManageSettings, PermManageUsers}
+
+// User is a Jellyfin account known to seer (or "local", the fallback
+// admin login).
 type User struct {
-	ID          string     `json:"id"` // Jellyfin user id, or "local" for the fallback login
-	Name        string     `json:"name"`
-	Admin       bool       `json:"admin"`
-	AutoApprove bool       `json:"autoApprove"`
-	Email       string     `json:"email"`
-	CreatedAt   time.Time  `json:"createdAt"`
-	LastSeen    *time.Time `json:"lastSeen"`
+	ID            string     `json:"id"` // Jellyfin user id
+	Name          string     `json:"name"`
+	Admin         bool       `json:"admin"`         // effective: Jellyfin admin or the admin permission
+	JellyfinAdmin bool       `json:"jellyfinAdmin"` // administrator in Jellyfin
+	Disabled      bool       `json:"disabled"`      // disabled in Jellyfin
+	Permissions   []string   `json:"permissions"`
+	Email         string     `json:"email"`
+	NotifyEvents  []string   `json:"notifyEvents"`
+	NotifyAll     bool       `json:"notifyAll"` // also mail about everyone's items, not only own requests
+	AutoApprove   bool       `json:"autoApprove"`
+	CreatedAt     time.Time  `json:"createdAt"`
+	LastSeen      *time.Time `json:"lastSeen"`
 }
 
-const userCols = `id, name, admin, auto_approve, email, created_at, last_seen`
+// Can reports whether the user has a permission.
+func (u User) Can(p string) bool {
+	if u.Admin {
+		return true
+	}
+	for _, x := range u.Permissions {
+		if x == p || x == PermAdmin {
+			return true
+		}
+	}
+	return false
+}
+
+const userCols = `id, name, jellyfin_admin, disabled, permissions, email, notify_events, notify_all, created_at, last_seen`
 
 func scanUser(sc scanner) (User, error) {
 	var u User
 	var last sql.NullTime
-	err := sc.Scan(&u.ID, &u.Name, &u.Admin, &u.AutoApprove, &u.Email, &u.CreatedAt, &last)
+	var perms, events string
+	err := sc.Scan(&u.ID, &u.Name, &u.JellyfinAdmin, &u.Disabled, &perms, &u.Email, &events, &u.NotifyAll, &u.CreatedAt, &last)
 	if last.Valid {
 		u.LastSeen = &last.Time
 	}
+	_ = json.Unmarshal([]byte(perms), &u.Permissions)
+	_ = json.Unmarshal([]byte(events), &u.NotifyEvents)
+	if u.Permissions == nil {
+		u.Permissions = []string{}
+	}
+	if u.NotifyEvents == nil {
+		u.NotifyEvents = []string{}
+	}
+	u.Admin = u.JellyfinAdmin || slicesContains(u.Permissions, PermAdmin)
+	u.AutoApprove = u.Can(PermAutoApprove)
 	return u, err
 }
 
-// UpsertUser stores a user after login. Name and admin come from Jellyfin;
-// AutoApprove is kept once set (new users get the given default).
-func (s *Store) UpsertUser(ctx context.Context, u User) (User, error) {
+func slicesContains(xs []string, x string) bool {
+	for _, v := range xs {
+		if v == x {
+			return true
+		}
+	}
+	return false
+}
+
+// UpsertUser records a Jellyfin account (at sign-in or import). Name, admin
+// and disabled come from Jellyfin; a new user gets the given permissions,
+// an existing one keeps theirs. seen marks a sign-in.
+func (s *Store) UpsertUser(ctx context.Context, u User, seen bool) (User, error) {
 	now := time.Now().UTC()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO users (id, name, admin, auto_approve, created_at, last_seen) VALUES (?,?,?,?,?,?)
-		ON CONFLICT(id) DO UPDATE SET name = excluded.name, admin = excluded.admin, last_seen = excluded.last_seen`,
-		u.ID, u.Name, u.Admin, u.AutoApprove, now, now)
+	perms, _ := json.Marshal(nonNil(u.Permissions))
+	var last any
+	if seen {
+		last = now
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO users (id, name, admin, jellyfin_admin, disabled, permissions, created_at, last_seen)
+		VALUES (?,?,?,?,?,?,?,?)
+		ON CONFLICT(id) DO UPDATE SET name = excluded.name, admin = excluded.admin, jellyfin_admin = excluded.jellyfin_admin,
+			disabled = excluded.disabled, last_seen = COALESCE(excluded.last_seen, users.last_seen)`,
+		u.ID, u.Name, u.JellyfinAdmin, u.JellyfinAdmin, u.Disabled, string(perms), now, last)
 	if err != nil {
 		return u, err
 	}
 	return s.User(ctx, u.ID)
+}
+
+func nonNil(xs []string) []string {
+	if xs == nil {
+		return []string{}
+	}
+	return xs
 }
 
 func (s *Store) User(ctx context.Context, id string) (User, error) {
@@ -546,7 +624,7 @@ func (s *Store) User(ctx context.Context, id string) (User, error) {
 }
 
 func (s *Store) Users(ctx context.Context) ([]User, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+userCols+` FROM users ORDER BY admin DESC, name`)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+userCols+` FROM users ORDER BY jellyfin_admin DESC, lower(name)`)
 	if err != nil {
 		return nil, err
 	}
@@ -562,14 +640,43 @@ func (s *Store) Users(ctx context.Context) ([]User, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) SetAutoApprove(ctx context.Context, id string, on bool) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE users SET auto_approve = ? WHERE id = ?`, on, id)
+func (s *Store) SetPermissions(ctx context.Context, id string, perms []string) error {
+	b, _ := json.Marshal(nonNil(perms))
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET permissions = ?, auto_approve = ? WHERE id = ?`,
+		string(b), slicesContains(perms, PermAutoApprove), id)
 	return err
 }
 
-func (s *Store) SetUserEmail(ctx context.Context, id, email string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE users SET email = ? WHERE id = ?`, email, id)
+// UserPrefs are the settings a user changes for themselves.
+type UserPrefs struct {
+	Email        string   `json:"email"`
+	NotifyEvents []string `json:"notifyEvents"`
+	NotifyAll    bool     `json:"notifyAll"`
+}
+
+func (s *Store) SetUserPrefs(ctx context.Context, id string, p UserPrefs) error {
+	b, _ := json.Marshal(nonNil(p.NotifyEvents))
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET email = ?, notify_events = ?, notify_all = ? WHERE id = ?`,
+		p.Email, string(b), p.NotifyAll, id)
 	return err
+}
+
+// Requesters returns the users who requested a media item (not declined).
+func (s *Store) Requesters(ctx context.Context, mediaID int64) (map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT user_id FROM requests WHERE media_id = ? AND status != 'declined'`, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
 }
 
 // RequesterEmails returns the email addresses of users who requested a

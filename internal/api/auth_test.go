@@ -31,6 +31,8 @@ func fakeJellyfin(t *testing.T) *httptest.Server {
 				return
 			}
 			io.WriteString(w, `{"User":{"Id":"`+u[1]+`","Name":"`+b.Username+`","Policy":{"IsAdministrator":`+u[2]+`}},"AccessToken":"tok"}`)
+		case "/Users":
+			io.WriteString(w, `[{"Id":"u1","Name":"harmen","Policy":{"IsAdministrator":true}},{"Id":"u2","Name":"kid","Policy":{}},{"Id":"u3","Name":"granny","Policy":{}}]`)
 		case "/Sessions/Logout":
 			w.WriteHeader(http.StatusNoContent)
 		default:
@@ -129,6 +131,26 @@ func TestJellyfinLoginAndRoles(t *testing.T) {
 		t.Fatalf("basic auth = %v %v", resp.StatusCode, err)
 	}
 	resp.Body.Close()
+
+	// Import everyone from Jellyfin, then let kid manage downloads.
+	if code := do(t, admin, "POST", srv.URL+"/api/users/import", ""); code != http.StatusOK {
+		t.Fatalf("import = %d", code)
+	}
+	if code := do(t, admin, "GET", srv.URL+"/api/users/u3", ""); code != http.StatusOK {
+		t.Fatalf("imported granny = %d", code)
+	}
+	if code := do(t, admin, "PATCH", srv.URL+"/api/users/u2", `{"permissions":["request","manage_downloads"]}`); code != http.StatusOK {
+		t.Fatalf("grant = %d", code)
+	}
+	if code := do(t, kid, "GET", srv.URL+"/api/downloads", ""); code != http.StatusOK {
+		t.Fatalf("kid downloads after grant = %d", code)
+	}
+	if code := do(t, kid, "GET", srv.URL+"/api/settings", ""); code != http.StatusForbidden {
+		t.Fatalf("kid settings after grant = %d", code)
+	}
+	if code := do(t, kid, "PATCH", srv.URL+"/api/me", `{"email":"kid@example.com","notifyEvents":["imported"]}`); code != http.StatusOK {
+		t.Fatalf("kid prefs = %d", code)
+	}
 
 	if code := do(t, kid, "POST", srv.URL+"/api/auth/logout", ""); code != http.StatusNoContent {
 		t.Fatalf("logout = %d", code)

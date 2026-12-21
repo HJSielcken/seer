@@ -232,3 +232,25 @@ func (c *Client) Authenticate(ctx context.Context, username, password string) (U
 	}
 	return User{ID: out.User.ID, Name: out.User.Name, Admin: out.User.Policy.IsAdministrator}, nil
 }
+
+// Users lists all Jellyfin accounts (needs an admin API key).
+func (c *Client) Users(ctx context.Context) ([]User, []bool, error) {
+	var raw []struct {
+		ID     string `json:"Id"`
+		Name   string `json:"Name"`
+		Policy struct {
+			IsAdministrator bool `json:"IsAdministrator"`
+			IsDisabled      bool `json:"IsDisabled"`
+		} `json:"Policy"`
+	}
+	if err := c.req(ctx, http.MethodGet, "/Users", nil, &raw); err != nil {
+		return nil, nil, err
+	}
+	users := make([]User, len(raw))
+	disabled := make([]bool, len(raw))
+	for i, r := range raw {
+		users[i] = User{ID: r.ID, Name: r.Name, Admin: r.Policy.IsAdministrator}
+		disabled[i] = r.Policy.IsDisabled
+	}
+	return users, disabled, nil
+}
