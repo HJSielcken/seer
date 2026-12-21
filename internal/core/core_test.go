@@ -223,3 +223,18 @@ func TestWaitForDigitalRelease(t *testing.T) {
 		t.Fatalf("added = %v", ft.added)
 	}
 }
+
+func TestFailedDownloadOfUnmonitoredSeriesIsNotReplaced(t *testing.T) {
+	svc, _ := newService(t, nil)
+	ctx := context.Background()
+	m := seedShow(t, svc, "2008-01-20")
+	for _, monitored := range []bool{false, true} {
+		if err := svc.Store.SetMonitored(ctx, m.ID, monitored); err != nil {
+			t.Fatal(err)
+		}
+		svc.fail(ctx, &store.Download{MediaID: m.ID, InfoHash: "x", Title: "Breaking.Bad.S01"}, "stalled")
+		if queued := len(svc.queue) == 1; queued != monitored {
+			t.Errorf("monitored %v: searched again = %v", monitored, queued)
+		}
+	}
+}

@@ -437,6 +437,19 @@ func (s *Store) MonitorSeasons(ctx context.Context, mediaID int64, seasons []int
 	return nil
 }
 
+// SetSeasonMonitored switches monitoring of a whole season on or off. It
+// returns ErrNotFound when the season has no episodes.
+func (s *Store) SetSeasonMonitored(ctx context.Context, mediaID int64, season int, monitored bool) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE episodes SET monitored = ? WHERE media_id = ? AND season = ?`, monitored, mediaID, season)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return errors.Join(err, ErrNotFound)
+	}
+	return nil
+}
+
 // MonitorEpisode marks one episode as monitored.
 func (s *Store) MonitorEpisode(ctx context.Context, id int64) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE episodes SET monitored = 1 WHERE id = ?`, id)
@@ -538,6 +551,16 @@ func (s *Store) Requests(ctx context.Context, userID, status string, limit int) 
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+// HasRequest reports whether a user has a request for a title that was not
+// declined. For season > 0 the request has to include that season, or name none.
+func (s *Store) HasRequest(ctx context.Context, mediaID int64, userID string, season int) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM requests WHERE media_id = ? AND user_id = ? AND status != 'declined'
+		AND (? = 0 OR seasons = '[]' OR EXISTS (SELECT 1 FROM json_each(seasons) WHERE value = ?))`,
+		mediaID, userID, season, season).Scan(&n)
+	return n > 0, err
 }
 
 func (s *Store) SetRequestStatus(ctx context.Context, id int64, status, by string) error {
