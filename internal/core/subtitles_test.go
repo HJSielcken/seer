@@ -56,3 +56,18 @@ func TestProcessSubtitles(t *testing.T) {
 		t.Fatalf("downloads = %d", fs.downloads)
 	}
 }
+
+func TestSubtitleLanguages(t *testing.T) {
+	svc, _ := newService(t, nil)
+	st := svc.Settings()
+	st.Subtitles.Enabled, st.Subtitles.Languages = true, []string{" EN", "", "nl"}
+	_ = svc.SaveSettings(context.Background(), st)
+	if got := svc.SubtitleLanguages(); len(got) != 2 || got[0] != "en" || got[1] != "nl" {
+		t.Fatalf("languages = %v", got)
+	}
+	st.Subtitles.Enabled = false
+	_ = svc.SaveSettings(context.Background(), st)
+	if got := svc.SubtitleLanguages(); got == nil || len(got) != 0 {
+		t.Fatalf("switched off: %#v", got)
+	}
+}

@@ -46,12 +46,28 @@ func globEscape(s string) string {
 	return strings.NewReplacer(`[`, `\[`, `]`, `\]`, `*`, `\*`, `?`, `\?`).Replace(s)
 }
 
+// SubtitleLanguages lists the languages every file should have subtitles in.
+// It is empty when subtitles are switched off.
+func (s *Service) SubtitleLanguages() []string {
+	st := s.Settings().Subtitles
+	langs := []string{}
+	if !st.Enabled {
+		return langs
+	}
+	for _, l := range st.Languages {
+		if l = strings.ToLower(strings.TrimSpace(l)); l != "" {
+			langs = append(langs, l)
+		}
+	}
+	return langs
+}
+
 // ProcessSubtitles makes sure a library file has subtitles in every wanted
 // language: an embedded track or sidecar counts; otherwise one is fetched
 // from OpenSubtitles.
 func (s *Service) ProcessSubtitles(ctx context.Context, f store.File) error {
-	st := s.Settings().Subtitles
-	if !st.Enabled || len(st.Languages) == 0 {
+	langs := s.SubtitleLanguages()
+	if len(langs) == 0 {
 		return nil
 	}
 	if _, err := os.Stat(f.Path); err != nil {
@@ -70,11 +86,7 @@ func (s *Service) ProcessSubtitles(ctx context.Context, f store.File) error {
 	}
 	result := map[string]string{}
 	var quotaErr error
-	for _, lang := range st.Languages {
-		lang = strings.ToLower(strings.TrimSpace(lang))
-		if lang == "" {
-			continue
-		}
+	for _, lang := range langs {
 		if hasTrack(tracks, lang) {
 			result[lang] = SubEmbedded
 			continue
