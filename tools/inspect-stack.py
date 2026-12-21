@@ -5,7 +5,11 @@ Bazarr, Jellyseerr, qBittorrent, Jellyfin) for designing a replacement.
 It never writes anything except to stdout, opens SQLite databases in
 read-only mode, and redacts anything that looks like a secret.
 
-Usage:  python3 inspect-stack.py /volume1/docker > stack-report.md
+Usage:  python3 inspect-stack.py ROOT [ROOT ...] > stack-report.md
+        e.g. python3 inspect-stack.py /volume1/docker /volume2/docker_data
+
+Pass every folder that holds compose files or app config: the app config is
+often mounted from somewhere else than the compose file.
 """
 import json
 import os
@@ -13,13 +17,16 @@ import re
 import sqlite3
 import sys
 
-ROOT = sys.argv[1] if len(sys.argv) > 1 else "/volume1/docker"
+ROOTS = [os.path.abspath(r) for r in sys.argv[1:]] or ["/volume1/docker"]
+ROOT = os.path.commonpath(ROOTS) if len(ROOTS) > 1 else ROOTS[0]
 MAX_DEPTH = 5
 SECRET = re.compile(
-    r"(api[_-]?key|apikey|pass(word|key)?|secret|token|cookie|rss[_-]?key|"
-    r"auth|session|private|username|user(name)?$|email|webhook|chat[_-]?id|sid)",
+    r"(api[_-]?key|apikey|pass(word|key|wd)?|secret|token|cookie|rss[_-]?key|"
+    r"salt|hash|credential|auth|private|username|user(name)?$|email|mail[_-]?(from|to)|"
+    r"webhook|chat[_-]?id|\bsid\b)",
     re.I,
 )
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 SKIP_DIRS = {"cache", "Cache", "logs", "log", "MediaCover", "metadata", "Backups",
              "backups", "transcodes", "node_modules", ".git", "@eaDir", "#recycle"}
 
@@ -32,6 +39,7 @@ def redact_value(key, val):
     if SECRET.search(str(key)):
         return "<redacted>"
     if isinstance(val, str):
+        val = EMAIL.sub("<redacted-email>", val)
         # strip passkeys / tokens embedded in URLs
         val = re.sub(r"([?&](apikey|passkey|key|token|uid|pass)=)[^&\s]+", r"\1<redacted>", val, flags=re.I)
         val = re.sub(r"//[^/@\s]+:[^/@\s]+@", "//<redacted>@", val)
@@ -61,7 +69,7 @@ def rel(p):
     return os.path.relpath(p, ROOT)
 
 
-FILES = list(walk(ROOT))
+FILES = [f for r in ROOTS for f in walk(r)]
 
 
 def find(names):
@@ -125,7 +133,8 @@ def section_compose():
         try:
             for line in open(p, encoding="utf-8", errors="replace"):
                 line = line.rstrip("\n")
-                m = re.match(r"^(\s*-?\s*)([A-Za-z0-9_.\-]+)(\s*[:=]\s*)(.+)$", line)
+                # also matches commented-out lines ("# - ADMIN_PASSWORD=...")
+                m = re.match(r"^(\s*(?:#\s*)?-?\s*[\"']?)([A-Za-z0-9_.\-]+)([\"']?\s*[:=]\s*)(.+)$", line)
                 if m and SECRET.search(m.group(2)):
                     line = f"{m.group(1)}{m.group(2)}{m.group(3)}<redacted>"
                 out(redact_value("", line))
@@ -350,7 +359,7 @@ def section_jellyseerr():
         out(json.dumps(redact(keep), indent=2))
         out("```\n")
     for db in find(["db.sqlite3"]):
-        if "seerr" not in db.lower() and "overseerr" not in db.lower():
+        if "seer" not in db.lower():  # seerr, jellyseer(r), overseerr
             continue
         con = ro(db)
         out(f"### Jellyseerr DB counts ({rel(db)})\n")
@@ -371,7 +380,7 @@ def section_qbit():
         out(f"## qBittorrent ({rel(p)})\n```")
         for line in open(p, encoding="utf-8", errors="replace"):
             k = line.split("=")[0]
-            if re.search(r"(SavePath|TempPath|Category|Ratio|Seeding|MaxActive|Queue|Interface|"
+            if re.search(r"(^Session\\|^BitTorrent\\|SavePath|TempPath|Category|Ratio|Seeding|MaxActive|Queue|Interface|"
                          r"Port|Encryption|AutoTMM|TorrentContentLayout|Preallocation|ExcludedFileNames|"
                          r"RSS|Anonymous|DHT|PeX|LSD|GlobalMaxRatio|MaxRatioAction|InactiveSeedingTime|"
                          r"WebUI\\\\Port|WebUI\\\\Address|ReverseProxy|AlternativeUI)", k) and not SECRET.search(k):
@@ -421,14 +430,15 @@ def section_misc():
     out()
     out("## Top-level folders\n")
     try:
-        out(", ".join(sorted(os.listdir(ROOT))))
+        for r in ROOTS:
+            out(f"- {r}: " + ", ".join(sorted(os.listdir(r))))
     except Exception as e:
         out(str(e))
     out()
 
 
 def main():
-    out(f"# Media stack inventory of {ROOT}\n")
+    out(f"# Media stack inventory of {', '.join(ROOTS)}\n")
     for fn in (section_misc, section_compose,
                lambda: section_arr("sonarr.db", "Sonarr"),
                lambda: section_arr("radarr.db", "Radarr"),
