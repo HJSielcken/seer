@@ -61,6 +61,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/library", s.addToLibrary)
 	mux.HandleFunc("GET /api/media/{id}", s.media)
 	mux.HandleFunc("PATCH /api/media/{id}", s.patchMedia)
+	mux.HandleFunc("PATCH /api/media/{id}/seasons/{season}", s.patchSeason)
 	mux.HandleFunc("DELETE /api/media/{id}", s.deleteMedia)
 	mux.HandleFunc("POST /api/media/{id}/search", s.searchMedia)
 	mux.HandleFunc("GET /api/media/{id}/releases", s.releases)
@@ -391,6 +392,39 @@ func (s *Server) patchMedia(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Monitored != nil {
 		if err := s.Svc.Store.SetMonitored(r.Context(), id, *body.Monitored); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// patchSeason switches monitoring of one season on or off. seer only looks
+// at monitored series, so switching a season on does the same for its series.
+func (s *Server) patchSeason(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	season, err := strconv.Atoi(r.PathValue("season"))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, errors.New("bad season"))
+		return
+	}
+	var body struct {
+		Monitored *bool `json:"monitored"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Monitored == nil {
+		writeErr(w, http.StatusBadRequest, errors.New("need monitored"))
+		return
+	}
+	if err := s.Svc.Store.SetSeasonMonitored(r.Context(), id, season, *body.Monitored); err != nil {
+		fail(w, err)
+		return
+	}
+	if *body.Monitored {
+		if err := s.Svc.Store.SetMonitored(r.Context(), id, true); err != nil {
 			fail(w, err)
 			return
 		}

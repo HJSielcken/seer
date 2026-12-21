@@ -437,6 +437,19 @@ func (s *Store) MonitorSeasons(ctx context.Context, mediaID int64, seasons []int
 	return nil
 }
 
+// SetSeasonMonitored switches monitoring of a whole season on or off. It
+// returns ErrNotFound when the season has no episodes.
+func (s *Store) SetSeasonMonitored(ctx context.Context, mediaID int64, season int, monitored bool) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE episodes SET monitored = ? WHERE media_id = ? AND season = ?`, monitored, mediaID, season)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return errors.Join(err, ErrNotFound)
+	}
+	return nil
+}
+
 // MonitorEpisode marks one episode as monitored.
 func (s *Store) MonitorEpisode(ctx context.Context, id int64) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE episodes SET monitored = 1 WHERE id = ?`, id)
