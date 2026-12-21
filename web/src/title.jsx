@@ -2,7 +2,7 @@
 import { useState } from 'preact/hooks';
 import { api, img, bytes, can } from './api.js';
 import { useFetch } from './hooks.js';
-import { Badge, Check, Drawer, Error, ExtLinks, HitCard, Poster, QualitySelect, Spinner } from './components.jsx';
+import { Badge, Check, Drawer, Error, ExtLinks, HitCard, Poster, QualitySelect, Skeleton, Spinner } from './components.jsx';
 import { useCommands } from './commands.js';
 import { ask, Modal, toast } from './dialog.jsx';
 import { DownloadList } from './activity.jsx';
@@ -130,7 +130,7 @@ export function Details({ type, id }) {
   ] : []);
 
   if (error) return <Error error={error} />;
-  if (!data) return <Spinner />;
+  if (!data) return <Skeleton kind="title" />;
   const imdb = item.imdb_id || item.external_ids?.imdb_id;
   const links = lib?.media.links || {
     tmdb: `https://www.themoviedb.org/${type}/${id}`,
@@ -296,7 +296,7 @@ export function Media({ id }) {
   ] : []);
 
   if (error && !data) return <Error error={error} />;
-  if (!data) return <Spinner />;
+  if (!data) return <Skeleton kind="title" />;
   const states = episodes.map(epState);
   // An unmonitored series keeps what its seasons were set to, but does nothing with it.
   const paused = !m.monitored && episodes.some((e) => e.monitored && e.season > 0);
@@ -431,7 +431,7 @@ function FileRow({ f, wanted, canFind, reload }) {
 // SubtitlePicker lists what OpenSubtitles has for a file, best match first.
 function SubtitlePicker({ f, lang, canFind, onClose, onDone }) {
   const name = languageName(lang);
-  const { data, error, loading } = useFetch(canFind ? `/files/${f.id}/subtitles/${lang}` : null);
+  const { data, error, loading } = useFetch(canFind ? `/files/${f.id}/subtitles/${lang}` : null, 0, { fresh: true });
   const [busy, setBusy] = useState(null);
   const [err, setErr] = useState(null);
   const choose = async (s) => {
@@ -491,7 +491,7 @@ function Releases({ mediaId, season, episode, onClose, onGrab }) {
   if (season || episode) { params.set('season', season); params.set('episode', episode); }
   if (q) params.set('q', q);
   const qs = params.toString() ? `?${params}` : '';
-  const { data, error, loading } = useFetch(`/media/${mediaId}/releases${qs}`);
+  const { data, error, loading } = useFetch(`/media/${mediaId}/releases${qs}`, 0, { fresh: true });
   const [showRejected, setShowRejected] = useState(false);
   const [err, setErr] = useState(null);
   const grab = async (r) => {

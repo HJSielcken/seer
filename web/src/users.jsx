@@ -2,7 +2,7 @@
 import { useState } from 'preact/hooks';
 import { api, can, session } from './api.js';
 import { useFetch } from './hooks.js';
-import { Check, Error, Spinner } from './components.jsx';
+import { Check, Error, Skeleton } from './components.jsx';
 import { ask, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { ago } from './format.js';
@@ -79,9 +79,9 @@ function UserHead({ u }) {
 }
 
 export function Profile({ onMe }) {
-  const { data: u, error, reload } = useFetch('/auth/me');
+  const { data: u, error, reload } = useFetch('/auth/me', 0, { fresh: true });
   if (error && !u) return <Error error={error} />;
-  if (!u) return <Spinner />;
+  if (!u?.user) return <Skeleton kind="rows" n={5} />;
   const user = u.user;
   return (
     <section class="narrow">
@@ -117,8 +117,8 @@ export function Users() {
         </div>
       </div>
       <Error error={error} />
-      {!data && !error && <Spinner />}
-      <div class="rows">
+      {!data && !error && <Skeleton kind="rows" />}
+      <div class="rows" hidden={!data}>
         {(data || []).map((u) => (
           <a key={u.id} class="row-item" href={`#/users/${encodeURIComponent(u.id)}`}>
             <b class="initial" aria-hidden="true">{(u.name || '?').slice(0, 1).toUpperCase()}</b>
@@ -137,11 +137,11 @@ export function Users() {
 
 export function UserEdit({ id }) {
   const path = `/users/${encodeURIComponent(id)}`;
-  const { data: u, error, reload } = useFetch(path);
+  const { data: u, error, reload } = useFetch(path, 0, { fresh: true });
   const [perms, setPerms] = useState(null);
   const [msg, setMsg] = useState('');
   if (error && !u) return <Error error={error} />;
-  if (!u) return <Spinner />;
+  if (!u) return <Skeleton kind="rows" n={5} />;
   const cur = perms || u.permissions || [];
   const forced = u.jellyfinAdmin;
   // Without admin you can't change admins or yourself, nor give what you don't have.

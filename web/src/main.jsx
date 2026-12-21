@@ -1,6 +1,6 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { useFetch, useRoute } from './hooks.js';
+import { clearCache, useFetch, useRoute } from './hooks.js';
 import { api, session, can } from './api.js';
 import { Home } from './home.jsx';
 import { Search } from './search.jsx';
@@ -55,7 +55,8 @@ function NextUp() {
 }
 
 function Shell({ route, auth, logout, children }) {
-  const [more, setMore] = useState(false);
+  const [more, setMore] = useState(''); // the sheet on phones: open, or leaving while it slides out
+  const closeMore = () => { setMore('leaving'); setTimeout(() => setMore((m) => (m === 'leaving' ? '' : m)), 200); };
   const { data: waiting } = useFetch(can('manage_requests') ? '/requests?status=pending' : null, 60000);
   const count = (p) => (p.path === '/requests' ? waiting?.length || 0 : 0);
   const pages = visiblePages();
@@ -63,7 +64,7 @@ function Shell({ route, auth, logout, children }) {
   const rest = pages.filter((p) => !tabs.includes(p));
   const account = auth.loginRequired && (
     <div class="account">
-      <a href="#/profile" class={route.startsWith('/profile') ? 'on' : ''} title="My settings" onClick={() => setMore(false)}><Icon name="user" size={20} /><span class="label">{auth.user.name}</span></a>
+      <a href="#/profile" class={route.startsWith('/profile') ? 'on' : ''} title="My settings" onClick={closeMore}><Icon name="user" size={20} /><span class="label">{auth.user.name}</span></a>
       <button class="icon" onClick={logout} aria-label="Sign out" title="Sign out"><Icon name="out" /></button>
     </div>
   );
@@ -82,17 +83,17 @@ function Shell({ route, auth, logout, children }) {
       <main tabindex={-1}>{children}</main>
       <nav class="tabbar" aria-label="Pages">
         {tabs.map((p) => <NavLink key={p.path} page={p} route={route} count={count(p)} />)}
-        <button class={rest.some((p) => isActive(route, p.path)) || route.startsWith('/profile') ? 'on' : ''} aria-expanded={more} onClick={() => setMore(true)}>
+        <button class={rest.some((p) => isActive(route, p.path)) || route.startsWith('/profile') ? 'on' : ''} aria-expanded={more === 'open'} onClick={() => setMore('open')}>
           <Icon name="more" size={20} /><span class="label">More</span>
           {rest.reduce((n, p) => n + count(p), 0) > 0 && <span class="count">{rest.reduce((n, p) => n + count(p), 0)}</span>}
         </button>
       </nav>
       {more && (
-        <Modal label="More" class="sheet" onClose={() => setMore(false)}>
-          <div class="sheet-head"><h2>More</h2><button class="icon plain" aria-label="Close" onClick={() => setMore(false)}><Icon name="x" /></button></div>
+        <Modal label="More" class={`sheet ${more}`} onClose={closeMore}>
+          <div class="sheet-head"><h2>More</h2><button class="icon plain" aria-label="Close" onClick={closeMore}><Icon name="x" /></button></div>
           <nav aria-label="More pages">
-            {rest.map((p) => <NavLink key={p.path} page={p} route={route} count={count(p)} onClick={() => setMore(false)} />)}
-            <button onClick={() => { setMore(false); openPalette('command'); }}><Icon name="terminal" size={20} /><span class="label">Commands</span></button>
+            {rest.map((p) => <NavLink key={p.path} page={p} route={route} count={count(p)} onClick={closeMore} />)}
+            <button onClick={() => { closeMore(); openPalette('command'); }}><Icon name="terminal" size={20} /><span class="label">Commands</span></button>
           </nav>
           <ThemeSwitch />
           {account}
@@ -109,12 +110,12 @@ function App() {
     (a) => { session.user = a.user; setAuth(a.user ? a : { ...a, needLogin: true }); },
     () => { session.user = null; setAuth({ needLogin: true }); },
   );
-  useEffect(() => { session.onUnauthorized = () => { session.user = null; setAuth({ needLogin: true }); }; load(); }, []);
-  if (!auth) return <Spinner />;
+  useEffect(() => { session.onUnauthorized = () => { session.user = null; clearCache(); setAuth({ needLogin: true }); }; load(); }, []);
+  if (!auth) return <div class="boot"><Spinner /></div>;
   if (auth.needLogin) return <Login jellyfin={auth.jellyfin !== false} onDone={() => load()} />;
   const me = auth.user;
   const setMe = (u) => { session.user = u; setAuth({ ...auth, user: u }); };
-  const logout = async () => { await api.post('/auth/logout'); session.user = null; setAuth({ needLogin: true }); };
+  const logout = async () => { await api.post('/auth/logout'); session.user = null; clearCache(); setAuth({ needLogin: true }); };
 
   let page, m;
   if ((m = route.match(/^\/tmdb\/(movie|tv)\/(\d+)/))) page = <Details key={route} type={m[1]} id={m[2]} />;
@@ -139,4 +140,6 @@ function App() {
   );
 }
 
-render(<App />, document.getElementById('app'));
+// Drawing with the fonts in place keeps the text from jumping when they arrive.
+const fonts = ['800 1em "Barlow Condensed"', '700 1em "Barlow Condensed"', '400 1em Inter'].map((f) => document.fonts.load(f));
+Promise.race([Promise.allSettled(fonts), new Promise((r) => setTimeout(r, 500))]).then(() => render(<App />, document.getElementById('app')));
