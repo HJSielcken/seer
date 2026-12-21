@@ -173,6 +173,25 @@ func TestJellyfinLoginAndRoles(t *testing.T) {
 		t.Fatalf("kid prefs = %d", code)
 	}
 
+	// A user manager who isn't admin can't escalate.
+	if code := do(t, admin, "PATCH", srv.URL+"/api/users/u2", `{"permissions":["request","manage_users"]}`); code != http.StatusOK {
+		t.Fatalf("grant manage_users = %d", code)
+	}
+	for _, c := range []struct{ path, body string }{
+		{"/api/users/u2", `{"permissions":["request","manage_users","manage_settings"]}`}, // self
+		{"/api/users/u3", `{"permissions":["request","manage_settings"]}`},                // more than they have
+		{"/api/users/u3", `{"permissions":["admin"]}`},                                    // admin
+		{"/api/users/u1", `{"permissions":["request"]}`},                                  // an admin
+		{"/api/users/u1", `{"hasPrefs":true,"email":"x@example.com"}`},                    // an admin's prefs
+	} {
+		if code := do(t, kid, "PATCH", srv.URL+c.path, c.body); code != http.StatusForbidden {
+			t.Errorf("kid PATCH %s %s = %d, want 403", c.path, c.body, code)
+		}
+	}
+	if code := do(t, kid, "PATCH", srv.URL+"/api/users/u3", `{"permissions":["request","manage_users"]}`); code != http.StatusOK {
+		t.Fatalf("kid grants what it has = %d", code)
+	}
+
 	if code := do(t, kid, "POST", srv.URL+"/api/auth/logout", ""); code != http.StatusNoContent {
 		t.Fatalf("logout = %d", code)
 	}
