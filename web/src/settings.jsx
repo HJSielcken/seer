@@ -8,6 +8,7 @@ import { Check, Error, Spinner } from './components.jsx';
 import { useCommands } from './commands.js';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
+import { ArrImport } from './arr.jsx';
 import { SECTIONS } from './settings-sections.js';
 
 const Draft = createContext(null); // {s, saved, set, save, dirty}
@@ -401,7 +402,14 @@ function Webhooks() {
   );
 }
 
-const bodies = { quality: Quality, indexers: Indexers, qbittorrent: QBittorrent, import: Import, jellyfin: Jellyfin, subtitles: Subtitles, tmdb: TMDB, users: UsersSection, email: Email, webhooks: Webhooks };
+// The import uses the saved quality settings, not the draft.
+function Arr() {
+  const { saved } = useContext(Draft);
+  const { resolutions, tvResolutions } = saved.profile;
+  return <ArrImport defaults={{ movie: resolutions, tv: tvResolutions?.length ? tvResolutions : resolutions }} />;
+}
+
+const bodies = { quality: Quality, indexers: Indexers, qbittorrent: QBittorrent, import: Import, jellyfin: Jellyfin, arr: Arr, subtitles: Subtitles, tmdb: TMDB, users: UsersSection, email: Email, webhooks: Webhooks };
 
 // ---------------------------------------------------------------- short version
 

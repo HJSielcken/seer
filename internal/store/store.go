@@ -182,6 +182,16 @@ var migrations = []string{
 	UPDATE events SET media_id = 0 WHERE media_id != 0 AND NOT EXISTS (
 		SELECT 1 FROM media m WHERE m.id = events.media_id
 			AND events.title = m.title || CASE WHEN m.year > 0 THEN ' (' || m.year || ')' ELSE '' END);`,
+	// Quality per title, and releases blocked by name (Sonarr and Radarr
+	// don't always know the hash).
+	`ALTER TABLE media ADD COLUMN resolutions TEXT NOT NULL DEFAULT '[]';
+	CREATE TABLE blocked_names (
+		name TEXT PRIMARY KEY,
+		media_id INTEGER,
+		title TEXT NOT NULL DEFAULT '',
+		reason TEXT NOT NULL DEFAULT '',
+		created_at TIMESTAMP NOT NULL
+	);`,
 }
 
 func (s *Store) migrate() error {
@@ -266,19 +276,26 @@ type Media struct {
 	JellyfinID    string     `json:"jellyfinId"`
 	AddedAt       time.Time  `json:"addedAt"`
 	LastSearchAt  *time.Time `json:"lastSearchAt"`
+	// Resolutions this title is wanted in, best first; empty follows the
+	// quality settings.
+	Resolutions []string `json:"resolutions"`
 }
 
 const mediaCols = `id, type, tmdb_id, imdb_id, tvdb_id, title, original_title, year, overview,
-	poster_path, backdrop_path, release_date, monitored, has_file, jellyfin_id, added_at, last_search_at`
+	poster_path, backdrop_path, release_date, monitored, has_file, jellyfin_id, added_at, last_search_at,
+	resolutions`
 
 type scanner interface{ Scan(...any) error }
 
 func scanMedia(r scanner) (Media, error) {
 	var m Media
 	var last sql.NullTime
+	var resolutions string
 	err := r.Scan(&m.ID, &m.Type, &m.TMDBID, &m.IMDBID, &m.TVDBID, &m.Title, &m.OriginalTitle, &m.Year,
 		&m.Overview, &m.PosterPath, &m.BackdropPath, &m.ReleaseDate, &m.Monitored, &m.HasFile,
-		&m.JellyfinID, &m.AddedAt, &last)
+		&m.JellyfinID, &m.AddedAt, &last, &resolutions)
+	_ = json.Unmarshal([]byte(resolutions), &m.Resolutions)
+	m.Resolutions = nonNil(m.Resolutions)
 	if last.Valid {
 		m.LastSearchAt = &last.Time
 	}
@@ -340,6 +357,13 @@ func (s *Store) ListMedia(ctx context.Context) ([]Media, error) {
 
 func (s *Store) SetMonitored(ctx context.Context, id int64, monitored bool) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE media SET monitored = ? WHERE id = ?`, monitored, id)
+	return err
+}
+
+// SetResolutions sets the quality of one title; empty follows the settings.
+func (s *Store) SetResolutions(ctx context.Context, id int64, resolutions []string) error {
+	b, _ := json.Marshal(nonNil(resolutions))
+	_, err := s.db.ExecContext(ctx, `UPDATE media SET resolutions = ? WHERE id = ?`, string(b), id)
 	return err
 }
 
@@ -411,6 +435,12 @@ func (s *Store) MonitorSeasons(ctx context.Context, mediaID int64, seasons []int
 		}
 	}
 	return nil
+}
+
+// MonitorEpisode marks one episode as monitored.
+func (s *Store) MonitorEpisode(ctx context.Context, id int64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE episodes SET monitored = 1 WHERE id = ?`, id)
+	return err
 }
 
 func (s *Store) SetEpisodeFile(ctx context.Context, mediaID int64, season, episode int, hasFile bool) error {
@@ -932,6 +962,20 @@ func (s *Store) Block(ctx context.Context, infoHash string, mediaID int64, title
 func (s *Store) Blocked(ctx context.Context, infoHash string) (bool, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM blocklist WHERE info_hash = ?`, infoHash).Scan(&n)
+	return n > 0, err
+}
+
+// BlockName blocks every release with this name. name is the normalised
+// title, as release.Normalize returns it.
+func (s *Store) BlockName(ctx context.Context, name string, mediaID int64, title, reason string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO blocked_names (name, media_id, title, reason, created_at)
+		VALUES (?,?,?,?,?)`, name, mediaID, title, reason, time.Now().UTC())
+	return err
+}
+
+func (s *Store) NameBlocked(ctx context.Context, name string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM blocked_names WHERE name = ?`, name).Scan(&n)
 	return n > 0, err
 }
 

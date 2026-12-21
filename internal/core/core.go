@@ -47,6 +47,7 @@ type Service struct {
 
 	health  healthBook
 	digital digitalCache
+	arr     arrImport
 	// Logs holds recent log lines for the system page (may be nil).
 	Logs *LogBuffer
 
@@ -469,7 +470,8 @@ func (s *Service) target(m store.Media, season, episode int) release.Target {
 	if m.OriginalTitle != "" && m.OriginalTitle != m.Title {
 		titles = append(titles, m.OriginalTitle)
 	}
-	t := release.Target{Type: m.Type, Titles: titles, Year: m.Year, IMDBID: m.IMDBID, Season: season, Episode: episode}
+	t := release.Target{Type: m.Type, Titles: titles, Year: m.Year, IMDBID: m.IMDBID, Season: season, Episode: episode,
+		Resolutions: m.Resolutions}
 	if m.Type == "tv" && episode == 0 {
 		if eps, err := s.Store.Episodes(context.Background(), m.ID); err == nil {
 			for _, e := range eps {
@@ -496,6 +498,8 @@ func (s *Service) evaluate(ctx context.Context, rs []release.Release, t release.
 			sc.Rejected = append(sc.Rejected, "no info hash")
 		} else if blocked, _ := s.Store.Blocked(ctx, strings.ToLower(r.InfoHash)); blocked {
 			sc.Rejected = append(sc.Rejected, "blocklisted")
+		} else if blocked, _ := s.Store.NameBlocked(ctx, release.Normalize(r.Title)); blocked {
+			sc.Rejected = append(sc.Rejected, "blocklisted by name")
 		}
 		out = append(out, sc)
 	}

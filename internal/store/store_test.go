@@ -63,7 +63,8 @@ func TestMigrationDetachesHistoryOfReusedIDs(t *testing.T) {
 	addEvent(t, s, betty.ID, "The Matrix (1999)")
 	addEvent(t, s, betty.ID, "Ugly Betty (2006)")
 	// Back to the schema before the fix.
-	if _, err := s.db.Exec(`DROP TRIGGER media_deleted; DROP TABLE media_ids; UPDATE schema_version SET version = version - 1`); err != nil {
+	if _, err := s.db.Exec(`DROP TABLE blocked_names; ALTER TABLE media DROP COLUMN resolutions;
+		DROP TRIGGER media_deleted; DROP TABLE media_ids; UPDATE schema_version SET version = 8`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()

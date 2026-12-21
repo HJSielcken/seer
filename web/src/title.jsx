@@ -2,7 +2,7 @@
 import { useState } from 'preact/hooks';
 import { api, img, bytes, can } from './api.js';
 import { useFetch } from './hooks.js';
-import { Badge, Check, Drawer, Error, ExtLinks, HitCard, Poster, Spinner } from './components.jsx';
+import { Badge, Check, Drawer, Error, ExtLinks, HitCard, Poster, QualitySelect, Spinner } from './components.jsx';
 import { useCommands } from './commands.js';
 import { ask, Modal, toast } from './dialog.jsx';
 import { DownloadList } from './activity.jsx';
@@ -218,6 +218,7 @@ export function Media({ id }) {
 
   const search = async () => { try { await api.post(`/media/${id}/search`); toast('Searching in the background.'); setTimeout(reload, 5000); } catch (e) { toast(e.message, true); } };
   const monitor = async () => { try { await api.patch(`/media/${id}`, { monitored: !m.monitored }); reload(); } catch (e) { toast(e.message, true); } };
+  const setQuality = async (resolutions) => { try { await api.patch(`/media/${id}`, { resolutions }); await reload(); toast('Quality saved.'); } catch (e) { toast(e.message, true); } };
   const remove = async () => {
     if (!await ask({ title: `Remove ${m.title} from seer?`, text: 'Files on disk are not touched.', options: [{ label: 'Remove', value: true, kind: 'danger' }] })) return;
     try { await api.del(`/media/${id}`); location.hash = '#/library'; } catch (e) { toast(e.message, true); }
@@ -294,6 +295,7 @@ export function Media({ id }) {
           <a class="button" href={`#/tmdb/${m.type}/${m.tmdbId}`}>Cast, trailer and more</a>
           {manage && <button class="danger" onClick={remove}>Remove</button>}
         </div>
+        {manage && <label class="title-quality"><span>Quality</span><QualitySelect value={m.resolutions} onChange={setQuality} /></label>}
       </Hero>
 
       {manual && !manual.season && !manual.episode && m.type === 'movie' && (

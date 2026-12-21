@@ -563,3 +563,11 @@ html:has(dialog[open]) { overflow: hidden; }
   .list td[data-label]::before { content: attr(data-label) ' '; color: var(--muted); font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation-duration: 2.5s !important; transition: none !important; } }
+
+/* ---- import from Sonarr and Radarr, and quality per title ---- */
+.arr-actions { margin-top: 24px; }
+legend + .steps { clear: both; }
+.steps + .drawer, .steps + h3 { margin-top: 20px; }
+.plain-list { margin: 6px 0 14px; padding-left: 20px; }
+.title-quality { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; font-weight: 600; margin-bottom: 14px; }
+.title-quality select { font-weight: 400; }
