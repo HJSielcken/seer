@@ -200,3 +200,26 @@ func TestHybridTorrentTracked(t *testing.T) {
 		t.Fatalf("added twice: %v", ft.added)
 	}
 }
+
+func TestWaitForDigitalRelease(t *testing.T) {
+	svc, ft := newService(t, []release.Release{rel("Fresh.Movie.2026.1080p.WEB-DL.x264", 4, 100)})
+	ctx := context.Background()
+	// In cinemas 30 days ago, no digital date known (no TMDB key): wait.
+	m := store.Media{Type: "movie", TMDBID: 1, Title: "Fresh Movie", Year: 2026, ReleaseDate: "2026-11-21", Monitored: true}
+	if err := svc.Store.UpsertMedia(ctx, &m); err != nil {
+		t.Fatal(err)
+	}
+	_ = svc.SearchMedia(ctx, m.ID)
+	if len(ft.added) != 0 {
+		t.Fatalf("grabbed a cinema-only movie: %v", ft.added)
+	}
+	// 100 days after the cinema release the fallback has passed.
+	m.ReleaseDate = "2026-09-12"
+	if err := svc.Store.UpsertMedia(ctx, &m); err != nil {
+		t.Fatal(err)
+	}
+	_ = svc.SearchMedia(ctx, m.ID)
+	if len(ft.added) != 1 {
+		t.Fatalf("added = %v", ft.added)
+	}
+}

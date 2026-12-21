@@ -573,6 +573,10 @@ func (s *Service) searchMovie(ctx context.Context, m store.Media) error {
 	if m.ReleaseDate != "" && m.ReleaseDate > s.Now().UTC().Format("2006-01-02") {
 		return nil // not released yet
 	}
+	if wait, until := s.awaitingDigital(ctx, m); wait {
+		s.Log.Debug("waiting for digital release", "media", m.Title, "until", until)
+		return nil
+	}
 	rs, _ := s.SearchReleases(ctx, s.query(m, 0, 0))
 	scored := s.evaluate(ctx, rs, s.target(m, 0, 0))
 	if len(scored) == 0 || !scored[0].Accepted() {
@@ -1010,4 +1014,32 @@ func (s *Service) Run(ctx context.Context) {
 			}
 		}
 	}
+}
+
+// awaitingDigital reports whether a movie is still cinema-only. It asks TMDB
+// for the first digital/physical release; without one it waits
+// DigitalFallbackDays after the cinema release. Older movies (a year past
+// release) and TMDB errors never block a search.
+func (s *Service) awaitingDigital(ctx context.Context, m store.Media) (bool, string) {
+	p := s.Settings().Profile
+	if !p.WaitForDigital || m.Type != "movie" || len(m.ReleaseDate) < 10 {
+		return false, ""
+	}
+	now := s.Now().UTC()
+	released, err := time.Parse("2006-01-02", m.ReleaseDate[:10])
+	if err != nil || now.Sub(released) > 365*24*time.Hour {
+		return false, ""
+	}
+	today := now.Format("2006-01-02")
+	if c := s.TMDB(); c != nil && c.APIKey != "" {
+		if mv, err := c.Movie(ctx, m.TMDBID); err == nil && mv.DigitalRelease != "" {
+			return mv.DigitalRelease > today, mv.DigitalRelease
+		}
+	}
+	days := p.DigitalFallbackDays
+	if days <= 0 {
+		days = 90
+	}
+	until := released.AddDate(0, 0, days).Format("2006-01-02")
+	return until > today, until
 }

@@ -174,6 +174,8 @@ export function Settings() {
         <Field label="Preferred words" value={list(p.preferredWords)} onInput={(v) => set('profile.preferredWords', unlist(v))} />
         <Field label="Blocked words" value={list(p.blockedWords)} onInput={(v) => set('profile.blockedWords', unlist(v))} />
         <Toggle label="Prefer x265/HEVC (smaller files)" checked={p.preferX265} onChange={(v) => set('profile.preferX265', v)} />
+        <Toggle label="Wait for the digital release before searching movies" checked={p.waitForDigital} onChange={(v) => set('profile.waitForDigital', v)} />
+        <Field label="Without a known digital date, wait this many days after the cinema release" type="number" value={p.digitalFallbackDays} onInput={(v) => set('profile.digitalFallbackDays', v)} />
         <Field label="Search for missing items every (minutes)" type="number" value={s.searchIntervalMinutes}
           onInput={(v) => set('searchIntervalMinutes', v)} />
       </fieldset>

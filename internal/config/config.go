@@ -105,6 +105,11 @@ type Profile struct {
 	BlockedWords   []string `json:"blockedWords"`
 	// PreferX265 favours smaller HEVC encodes.
 	PreferX265 bool `json:"preferX265"`
+	// WaitForDigital holds back movie searches until TMDB lists a digital
+	// or physical release (or, without one, DigitalFallbackDays after the
+	// cinema release), so cinema-only titles don't pull in cam rips.
+	WaitForDigital      bool `json:"waitForDigital"`
+	DigitalFallbackDays int  `json:"digitalFallbackDays"`
 }
 
 type Paths struct {
@@ -188,14 +193,16 @@ func Default() Settings {
 			TPB:  SiteIndexer{Enabled: true, BaseURL: getenv("SEER_APIBAY_URL", "https://apibay.org")},
 		},
 		Profile: Profile{
-			Resolutions:   splitList(getenv("SEER_MOVIE_RESOLUTIONS", "2160p,1080p")),
-			TVResolutions: splitList(getenv("SEER_TV_RESOLUTIONS", "1080p")),
-			MinSeeders:    atoi(getenv("SEER_MIN_SEEDERS", "1")),
-			MovieMinMB:    500,
-			MovieMaxMB:    50000,
-			EpisodeMinMB:  100,
-			EpisodeMaxMB:  6000,
-			BlockedWords:  []string{"hdcam", "telesync", "hdts", "telecine", "screener", "dvdscr", "workprint"},
+			Resolutions:         splitList(getenv("SEER_MOVIE_RESOLUTIONS", "2160p,1080p")),
+			TVResolutions:       splitList(getenv("SEER_TV_RESOLUTIONS", "1080p")),
+			MinSeeders:          atoi(getenv("SEER_MIN_SEEDERS", "1")),
+			MovieMinMB:          500,
+			MovieMaxMB:          50000,
+			EpisodeMinMB:        100,
+			EpisodeMaxMB:        6000,
+			WaitForDigital:      getenv("SEER_WAIT_FOR_DIGITAL", "true") == "true",
+			DigitalFallbackDays: 90,
+			BlockedWords:        []string{"hdcam", "telesync", "hdts", "telecine", "screener", "dvdscr", "workprint"},
 		},
 		Paths: Paths{
 			MoviesSavePath: os.Getenv("SEER_MOVIES_SAVE_PATH"),
