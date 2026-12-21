@@ -13,7 +13,7 @@ import { Settings } from './settings.jsx';
 import { Spinner } from './components.jsx';
 import { Overlays, Modal } from './dialog.jsx';
 import { Icon } from './icons.jsx';
-import { PaletteHost, keys, openPalette } from './palette.jsx';
+import { PaletteHost, openPalette } from './palette.jsx';
 import { visiblePages } from './commands.js';
 import { finish, finishLabel, isLive } from './format.js';
 import { initTheme, setTheme, useTheme } from './theme.js';
@@ -72,10 +72,6 @@ function Shell({ route, auth, logout, children }) {
       <a class="skip" href="#main" onClick={(e) => { e.preventDefault(); document.querySelector('main').focus(); }}>Skip to content</a>
       <aside class="side">
         <a class="logo" href="#/">seer</a>
-        <div class="finders">
-          <button onClick={() => openPalette('search')}><Icon name="search" />Search<kbd>{keys.search}</kbd></button>
-          <button onClick={() => openPalette('command')}><Icon name="terminal" />Commands<kbd>{keys.command}</kbd></button>
-        </div>
         <nav aria-label="Pages">{pages.map((p) => <NavLink key={p.path} page={p} route={route} count={count(p)} />)}</nav>
         <div class="side-end">
           {can('manage_downloads') && <NextUp />}
