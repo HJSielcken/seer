@@ -297,6 +297,11 @@ func (s *Store) SetMediaFile(ctx context.Context, id int64, hasFile bool, jellyf
 	return err
 }
 
+func (s *Store) SetJellyfinID(ctx context.Context, id int64, jellyfinID string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE media SET jellyfin_id = ? WHERE id = ?`, jellyfinID, id)
+	return err
+}
+
 func (s *Store) TouchSearched(ctx context.Context, id int64) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE media SET last_search_at = ? WHERE id = ?`, time.Now().UTC(), id)
 	return err
@@ -509,6 +514,13 @@ func (s *Store) Downloads(ctx context.Context, mediaID int64, statuses ...string
 		out = append(out, d)
 	}
 	return out, rows.Err()
+}
+
+// DeleteDownload removes a download record (history only; qBittorrent is
+// not touched).
+func (s *Store) DeleteDownload(ctx context.Context, id int64) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM downloads WHERE id = ?`, id)
+	return err
 }
 
 // HasDownload reports whether a download with this hash was ever added.

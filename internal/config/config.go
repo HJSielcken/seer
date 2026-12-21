@@ -63,6 +63,9 @@ type QBittorrent struct {
 type Jellyfin struct {
 	URL    string `json:"url"`
 	APIKey string `json:"apiKey"`
+	// PublicURL is used for "Open in Jellyfin" links (what your browser
+	// uses, e.g. https://jellyfin.example.com). Defaults to URL.
+	PublicURL string `json:"publicUrl"`
 }
 
 type Indexers struct {
@@ -165,7 +168,7 @@ func Default() Settings {
 		TMDB: TMDB{
 			APIKey:   os.Getenv("SEER_TMDB_API_KEY"),
 			Language: getenv("SEER_TMDB_LANGUAGE", "en-US"),
-			Region:   os.Getenv("SEER_TMDB_REGION"),
+			Region:   getenv("SEER_TMDB_REGION", "NL"),
 		},
 		QBittorrent: QBittorrent{
 			URL:           getenv("SEER_QBIT_URL", "http://qbittorrent:8888"),
@@ -175,8 +178,9 @@ func Default() Settings {
 			TVCategory:    getenv("SEER_QBIT_TV_CATEGORY", "series"),
 		},
 		Jellyfin: Jellyfin{
-			URL:    os.Getenv("SEER_JELLYFIN_URL"),
-			APIKey: os.Getenv("SEER_JELLYFIN_API_KEY"),
+			URL:       os.Getenv("SEER_JELLYFIN_URL"),
+			APIKey:    os.Getenv("SEER_JELLYFIN_API_KEY"),
+			PublicURL: os.Getenv("SEER_JELLYFIN_PUBLIC_URL"),
 		},
 		Indexers: Indexers{
 			YTS:  SiteIndexer{Enabled: true, BaseURL: getenv("SEER_YTS_URL", "https://movies-api.accel.li")},

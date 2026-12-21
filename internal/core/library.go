@@ -2,6 +2,9 @@ package core
 
 import (
 	"context"
+	"fmt"
+	"strings"
+	"time"
 
 	"github.com/HJSielcken/seer/internal/store"
 )
@@ -22,10 +25,54 @@ type Summary struct {
 	EpisodeCount int    `json:"episodeCount"` // aired, monitored (or owned)
 	EpisodeFiles int    `json:"episodeFiles"`
 	Downloading  int    `json:"downloading"`
+	Links        Links  `json:"links"`
+}
+
+// Links to the item elsewhere.
+type Links struct {
+	TMDB     string `json:"tmdb"`
+	IMDB     string `json:"imdb,omitempty"`
+	Jellyfin string `json:"jellyfin,omitempty"`
+}
+
+func (s *Service) links(m store.Media) Links {
+	l := Links{TMDB: fmt.Sprintf("https://www.themoviedb.org/%s/%d", m.Type, m.TMDBID)}
+	if m.IMDBID != "" {
+		l.IMDB = "https://www.imdb.com/title/" + m.IMDBID + "/"
+	}
+	if m.JellyfinID != "" {
+		jf := s.Settings().Jellyfin
+		base := jf.PublicURL
+		if base == "" {
+			base = jf.URL
+		}
+		if base != "" {
+			l.Jellyfin = strings.TrimRight(base, "/") + "/web/#/details?id=" + m.JellyfinID
+		}
+	}
+	return l
+}
+
+// ResolveJellyfinID looks up (and stores) the Jellyfin id of an item that
+// has files but no id yet. Errors are ignored: links are best effort.
+func (s *Service) ResolveJellyfinID(ctx context.Context, m *store.Media) {
+	if m.JellyfinID != "" {
+		return
+	}
+	j := s.Jellyfin()
+	if !j.Configured() {
+		return
+	}
+	cctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	if id, err := j.FindByTMDB(cctx, m.Type, m.TMDBID); err == nil && id != "" {
+		m.JellyfinID = id
+		_ = s.Store.SetJellyfinID(ctx, m.ID, id)
+	}
 }
 
 func (s *Service) Summarize(ctx context.Context, m store.Media) (Summary, error) {
-	sum := Summary{Media: m}
+	sum := Summary{Media: m, Links: s.links(m)}
 	active, err := s.Store.Downloads(ctx, m.ID, store.DownloadQueued, store.DownloadDownloading, store.DownloadCompleted)
 	if err != nil {
 		return sum, err

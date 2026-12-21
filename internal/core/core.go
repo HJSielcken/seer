@@ -197,6 +197,35 @@ func (s *Service) RequestMovie(ctx context.Context, tmdbID int64, user string) (
 	return s.Store.Media(ctx, media.ID)
 }
 
+// AddToLibrary adds a movie or show without monitoring or searching, so it
+// can be tracked (and requested later).
+func (s *Service) AddToLibrary(ctx context.Context, typ string, tmdbID int64) (store.Media, error) {
+	if existing, err := s.Store.MediaByTMDB(ctx, typ, tmdbID); err == nil {
+		return existing, nil
+	}
+	if typ == "tv" {
+		m, _, err := s.refreshShow(ctx, tmdbID)
+		if err != nil {
+			return m, err
+		}
+		if err := s.Store.SetMonitored(ctx, m.ID, false); err != nil {
+			return m, err
+		}
+		return s.Store.Media(ctx, m.ID)
+	}
+	mv, err := s.TMDB().Movie(ctx, tmdbID)
+	if err != nil {
+		return store.Media{}, err
+	}
+	media := store.Media{Type: "movie", TMDBID: mv.ID, IMDBID: mv.IMDBID, Title: mv.Title, OriginalTitle: mv.OriginalTitle,
+		Year: mv.Year(), Overview: mv.Overview, PosterPath: mv.PosterPath, BackdropPath: mv.BackdropPath,
+		ReleaseDate: mv.ReleaseDate, Monitored: false}
+	if err := s.Store.UpsertMedia(ctx, &media); err != nil {
+		return media, err
+	}
+	return s.Store.Media(ctx, media.ID)
+}
+
 // RequestShow adds a show (and the given seasons, or all regular seasons
 // when none are given) and starts searching.
 func (s *Service) RequestShow(ctx context.Context, tmdbID int64, seasons []int, user string) (store.Media, error) {

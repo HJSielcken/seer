@@ -15,6 +15,7 @@ import (
 
 	"github.com/HJSielcken/seer/internal/config"
 	"github.com/HJSielcken/seer/internal/core"
+	"github.com/HJSielcken/seer/internal/qbit"
 	"github.com/HJSielcken/seer/internal/release"
 	"github.com/HJSielcken/seer/internal/store"
 	"github.com/HJSielcken/seer/internal/tmdb"
@@ -33,10 +34,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, map[string]string{"status": "ok"}) })
 	mux.HandleFunc("GET /api/discover/search", s.search)
 	mux.HandleFunc("GET /api/discover/trending", s.trending)
+	mux.HandleFunc("GET /api/discover/list/{name}", s.discoverList)
 	mux.HandleFunc("GET /api/tmdb/movie/{id}", s.tmdbMovie)
 	mux.HandleFunc("GET /api/tmdb/tv/{id}", s.tmdbShow)
 	mux.HandleFunc("POST /api/requests", s.createRequest)
 	mux.HandleFunc("GET /api/library", s.library)
+	mux.HandleFunc("POST /api/library", s.addToLibrary)
 	mux.HandleFunc("GET /api/media/{id}", s.media)
 	mux.HandleFunc("PATCH /api/media/{id}", s.patchMedia)
 	mux.HandleFunc("DELETE /api/media/{id}", s.deleteMedia)
@@ -46,6 +49,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/files/{id}/subtitles", s.fileSubtitles)
 	mux.HandleFunc("GET /api/downloads", s.downloads)
 	mux.HandleFunc("DELETE /api/downloads/{id}", s.deleteDownload)
+	mux.HandleFunc("POST /api/downloads/{id}/{action}", s.downloadAction)
+	mux.HandleFunc("GET /api/transfer", s.transfer)
 	mux.HandleFunc("GET /api/settings", s.getSettings)
 	mux.HandleFunc("PUT /api/settings", s.putSettings)
 	mux.HandleFunc("POST /api/settings/test/{service}", s.testService)
@@ -189,7 +194,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"results": []Hit{}, "totalPages": 0})
 		return
 	}
-	rs, pages, err := s.Svc.TMDB().Search(r.Context(), q, queryInt(r, "page"))
+	rs, pages, err := s.Svc.TMDB().Search(r.Context(), q, r.URL.Query().Get("type"), queryInt(r, "page"))
 	if err != nil {
 		fail(w, err)
 		return
@@ -206,11 +211,21 @@ func (s *Server) trending(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"results": s.annotate(r.Context(), rs), "totalPages": pages})
 }
 
+func (s *Server) discoverList(w http.ResponseWriter, r *http.Request) {
+	rs, pages, err := s.Svc.TMDB().List(r.Context(), r.PathValue("name"), queryInt(r, "page"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"results": s.annotate(r.Context(), rs), "totalPages": pages})
+}
+
 func (s *Server) libraryState(ctx context.Context, typ string, tmdbID int64) map[string]any {
 	m, err := s.Svc.Store.MediaByTMDB(ctx, typ, tmdbID)
 	if err != nil {
 		return nil
 	}
+	s.Svc.ResolveJellyfinID(ctx, &m)
 	sum, _ := s.Svc.Summarize(ctx, m)
 	eps, _ := s.Svc.Store.Episodes(ctx, m.ID)
 	return map[string]any{"media": sum, "episodes": eps}
@@ -309,6 +324,7 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	s.Svc.ResolveJellyfinID(r.Context(), &m)
 	sum, err := s.Svc.Summarize(r.Context(), m)
 	if err != nil {
 		fail(w, err)
@@ -415,9 +431,22 @@ func (s *Server) grab(w http.ResponseWriter, r *http.Request) {
 
 type downloadView struct {
 	store.Download
-	MediaTitle string `json:"mediaTitle"`
-	MediaType  string `json:"mediaType"`
-	PosterPath string `json:"posterPath"`
+	MediaTitle string        `json:"mediaTitle"`
+	MediaType  string        `json:"mediaType"`
+	PosterPath string        `json:"posterPath"`
+	Live       *qbit.Torrent `json:"live,omitempty"` // current qBittorrent state
+}
+
+// qbitControls is the part of the qBittorrent client used for controls.
+type qbitControls interface {
+	Torrents(ctx context.Context, category string, hashes ...string) ([]qbit.Torrent, error)
+	Pause(ctx context.Context, hashes ...string) error
+	Resume(ctx context.Context, hashes ...string) error
+	ForceStart(ctx context.Context, on bool, hashes ...string) error
+	Recheck(ctx context.Context, hashes ...string) error
+	Reannounce(ctx context.Context, hashes ...string) error
+	TopPriority(ctx context.Context, hashes ...string) error
+	Transfer(ctx context.Context) (qbit.TransferInfo, error)
 }
 
 func (s *Server) downloads(w http.ResponseWriter, r *http.Request) {
@@ -440,6 +469,28 @@ func (s *Server) downloads(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, downloadView{Download: d, MediaTitle: m.Title, MediaType: m.Type, PosterPath: m.PosterPath})
 	}
+	// Merge live state (speed, peers, paused) for active torrents.
+	if qc, ok := s.Svc.Torrent().(qbitControls); ok {
+		var hashes []string
+		for _, d := range out {
+			if d.Status == store.DownloadDownloading || d.Status == store.DownloadQueued || d.Status == store.DownloadCompleted {
+				hashes = append(hashes, d.InfoHash)
+			}
+		}
+		if len(hashes) > 0 {
+			if ts, err := qc.Torrents(r.Context(), "", hashes...); err == nil {
+				live := map[string]qbit.Torrent{}
+				for _, t := range ts {
+					live[strings.ToLower(t.Hash)] = t
+				}
+				for i := range out {
+					if t, ok := live[out[i].InfoHash]; ok {
+						out[i].Live = &t
+					}
+				}
+			}
+		}
+	}
 	writeJSON(w, out)
 }
 
@@ -450,6 +501,15 @@ func (s *Server) deleteDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
+	if q.Get("forget") == "1" {
+		// Drop a finished/failed/removed entry from the history.
+		if err := s.Svc.Store.DeleteDownload(r.Context(), id); err != nil {
+			fail(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if err := s.Svc.RemoveDownload(r.Context(), id, q.Get("blocklist") == "1", q.Get("deleteFiles") == "1"); err != nil {
 		fail(w, err)
 		return
@@ -596,4 +656,88 @@ func (s *Server) fileSubtitles(w http.ResponseWriter, r *http.Request) {
 	}
 	f, _ = s.Svc.Store.File(r.Context(), id)
 	writeJSON(w, f)
+}
+
+func (s *Server) downloadAction(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	d, err := s.Svc.Store.Download(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	qc, ok := s.Svc.Torrent().(qbitControls)
+	if !ok {
+		writeErr(w, http.StatusNotImplemented, errors.New("torrent client has no controls"))
+		return
+	}
+	h := d.InfoHash
+	switch r.PathValue("action") {
+	case "pause":
+		err = qc.Pause(r.Context(), h)
+	case "resume":
+		err = qc.Resume(r.Context(), h)
+	case "force":
+		err = qc.ForceStart(r.Context(), true, h)
+	case "unforce":
+		err = qc.ForceStart(r.Context(), false, h)
+	case "recheck":
+		err = qc.Recheck(r.Context(), h)
+	case "reannounce":
+		err = qc.Reannounce(r.Context(), h)
+	case "top":
+		err = qc.TopPriority(r.Context(), h)
+	case "import":
+		// Retry importing a finished download right away.
+		if d.Status != store.DownloadCompleted {
+			writeErr(w, http.StatusConflict, errors.New("download is not finished"))
+			return
+		}
+		d.StrikeCheckedAt = nil
+		err = s.Svc.Store.UpdateDownload(r.Context(), &d)
+		if err == nil {
+			err = s.Svc.PollDownloads(r.Context())
+		}
+	default:
+		writeErr(w, http.StatusNotFound, errors.New("unknown action"))
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
+	qc, ok := s.Svc.Torrent().(qbitControls)
+	if !ok {
+		writeJSON(w, map[string]any{})
+		return
+	}
+	t, err := qc.Transfer(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, t)
+}
+
+func (s *Server) addToLibrary(w http.ResponseWriter, r *http.Request) {
+	var body requestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.TMDBID == 0 || (body.Type != "movie" && body.Type != "tv") {
+		writeErr(w, http.StatusBadRequest, errors.New("need type (movie or tv) and tmdbId"))
+		return
+	}
+	m, err := s.Svc.AddToLibrary(r.Context(), body.Type, body.TMDBID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	sum, _ := s.Svc.Summarize(r.Context(), m)
+	w.WriteHeader(http.StatusCreated)
+	writeJSON(w, sum)
 }

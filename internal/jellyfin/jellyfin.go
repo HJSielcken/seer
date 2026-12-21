@@ -146,3 +146,25 @@ func (c *Client) MediaUpdated(ctx context.Context, paths []string) error {
 	}
 	return c.reqBody(ctx, http.MethodPost, "/Library/Media/Updated", nil, body, nil)
 }
+
+// FindByTMDB returns the Jellyfin item id of a movie or series by TMDB id.
+func (c *Client) FindByTMDB(ctx context.Context, mediaType string, tmdbID int64) (string, error) {
+	itemType := "Movie"
+	if mediaType == "tv" {
+		itemType = "Series"
+	}
+	var resp struct {
+		Items []Item `json:"Items"`
+	}
+	q := url.Values{"IncludeItemTypes": {itemType}, "Recursive": {"true"}, "Fields": {"ProviderIds"},
+		"AnyProviderIdEquals": {fmt.Sprintf("tmdb.%d", tmdbID)}, "Limit": {"5"}}
+	if err := c.req(ctx, http.MethodGet, "/Items", q, &resp); err != nil {
+		return "", err
+	}
+	for _, it := range resp.Items {
+		if it.Provider("Tmdb") == fmt.Sprint(tmdbID) {
+			return it.ID, nil
+		}
+	}
+	return "", nil
+}

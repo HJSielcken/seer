@@ -127,14 +127,18 @@ func (p page) results(defType string) []Result {
 	return out
 }
 
-// Search searches movies and TV shows.
-func (c *Client) Search(ctx context.Context, query string, pageNo int) ([]Result, int, error) {
+// Search searches movies ("movie"), shows ("tv") or both ("").
+func (c *Client) Search(ctx context.Context, query, typ string, pageNo int) ([]Result, int, error) {
 	q := url.Values{"query": {query}, "page": {strconv.Itoa(max(pageNo, 1))}, "include_adult": {"false"}}
+	path := "/search/multi"
+	if typ == "movie" || typ == "tv" {
+		path = "/search/" + typ
+	}
 	var p page
-	if err := c.get(ctx, "/search/multi", q, &p); err != nil {
+	if err := c.get(ctx, path, q, &p); err != nil {
 		return nil, 0, err
 	}
-	return p.results(""), p.TotalPages, nil
+	return p.results(typ), p.TotalPages, nil
 }
 
 // Trending returns this week's trending movies and shows.
@@ -149,6 +153,103 @@ func (c *Client) Trending(ctx context.Context, pageNo int) ([]Result, int, error
 
 type Genre struct {
 	Name string `json:"name"`
+}
+
+type Cast struct {
+	Name        string `json:"name"`
+	Character   string `json:"character"`
+	ProfilePath string `json:"profile_path"`
+}
+
+type Crew struct {
+	Name string `json:"name"`
+	Job  string `json:"job"`
+}
+
+type Credits struct {
+	Cast []Cast `json:"cast"`
+	Crew []Crew `json:"crew"`
+}
+
+type Video struct {
+	Key      string `json:"key"`
+	Site     string `json:"site"`
+	Type     string `json:"type"`
+	Official bool   `json:"official"`
+	Name     string `json:"name"`
+}
+
+type Provider struct {
+	Name     string `json:"provider_name"`
+	LogoPath string `json:"logo_path"`
+}
+
+type RegionProviders struct {
+	Link     string     `json:"link"`
+	Flatrate []Provider `json:"flatrate"`
+	Rent     []Provider `json:"rent"`
+	Buy      []Provider `json:"buy"`
+}
+
+// Extras are the appended sub-resources shared by movies and shows.
+type Extras struct {
+	Credits Credits `json:"credits"`
+	Videos  struct {
+		Results []Video `json:"results"`
+	} `json:"videos"`
+	WatchProviders struct {
+		Results map[string]RegionProviders `json:"results"`
+	} `json:"watch/providers"`
+	Recommendations page `json:"recommendations"`
+	Similar         page `json:"similar"`
+}
+
+// Rich is the extra information shown on the detail page.
+type Rich struct {
+	Cast            []Cast           `json:"cast"`
+	Directors       []string         `json:"directors"`
+	Trailer         string           `json:"trailer"` // YouTube key
+	Providers       *RegionProviders `json:"providers"`
+	Certification   string           `json:"certification"`
+	Recommendations []Result         `json:"recommendations"`
+	Similar         []Result         `json:"similar"`
+}
+
+func (e Extras) rich(defType, region string) Rich {
+	r := Rich{Recommendations: e.Recommendations.results(defType), Similar: e.Similar.results(defType)}
+	if len(e.Credits.Cast) > 12 {
+		r.Cast = e.Credits.Cast[:12]
+	} else {
+		r.Cast = e.Credits.Cast
+	}
+	for _, c := range e.Credits.Crew {
+		if c.Job == "Director" {
+			r.Directors = append(r.Directors, c.Name)
+		}
+	}
+	best := -1
+	for _, v := range e.Videos.Results {
+		if v.Site != "YouTube" {
+			continue
+		}
+		score := 0
+		if v.Type == "Trailer" {
+			score += 2
+		}
+		if v.Official {
+			score++
+		}
+		if score > best {
+			best, r.Trailer = score, v.Key
+		}
+	}
+	if region == "" {
+		region = "NL"
+	}
+	if p, ok := e.WatchProviders.Results[strings.ToUpper(region)]; ok {
+		r.Providers = &p
+	}
+	return r
 }
 
 type externalIDs struct {
@@ -170,16 +271,53 @@ type Movie struct {
 	VoteAverage   float64     `json:"vote_average"`
 	Genres        []Genre     `json:"genres"`
 	ExternalIDs   externalIDs `json:"external_ids"`
+	VoteCount     int         `json:"vote_count"`
+	Tagline       string      `json:"tagline"`
+	Budget        int64       `json:"budget"`
+	Revenue       int64       `json:"revenue"`
+	OriginalLang  string      `json:"original_language"`
+	Extras
+	ReleaseDates struct {
+		Results []struct {
+			Country string `json:"iso_3166_1"`
+			Dates   []struct {
+				Certification string `json:"certification"`
+				Type          int    `json:"type"`
+				ReleaseDate   string `json:"release_date"`
+			} `json:"release_dates"`
+		} `json:"results"`
+	} `json:"release_dates"`
+	Rich Rich `json:"rich"`
+	// DigitalRelease is the first digital (4) or physical (5) release date.
+	DigitalRelease string `json:"digitalRelease"`
 }
 
 func (m Movie) Year() int { return year(m.ReleaseDate) }
 
 func (c *Client) Movie(ctx context.Context, id int64) (Movie, error) {
 	var m Movie
-	err := c.get(ctx, "/movie/"+strconv.FormatInt(id, 10), url.Values{"append_to_response": {"external_ids"}}, &m)
+	err := c.get(ctx, "/movie/"+strconv.FormatInt(id, 10), url.Values{"append_to_response": {
+		"external_ids,credits,videos,watch/providers,recommendations,similar,release_dates"}}, &m)
 	if m.IMDBID == "" {
 		m.IMDBID = m.ExternalIDs.IMDBID
 	}
+	m.Rich = m.Extras.rich("movie", c.Region)
+	region := strings.ToUpper(c.Region)
+	if region == "" {
+		region = "NL"
+	}
+	for _, r := range m.ReleaseDates.Results {
+		for _, d := range r.Dates {
+			if (r.Country == region || r.Country == "US") && d.Certification != "" && (m.Rich.Certification == "" || r.Country == region) {
+				m.Rich.Certification = d.Certification
+			}
+			if (d.Type == 4 || d.Type == 5) && len(d.ReleaseDate) >= 10 && (m.DigitalRelease == "" || d.ReleaseDate[:10] < m.DigitalRelease) {
+				m.DigitalRelease = d.ReleaseDate[:10]
+			}
+		}
+	}
+	m.Extras = Extras{} // already summarised in Rich
+	m.ReleaseDates.Results = nil
 	return m, err
 }
 
@@ -206,14 +344,78 @@ type Show struct {
 	NumberOfEpisodes int             `json:"number_of_episodes"`
 	Seasons          []SeasonSummary `json:"seasons"`
 	ExternalIDs      externalIDs     `json:"external_ids"`
+	VoteCount        int             `json:"vote_count"`
+	Tagline          string          `json:"tagline"`
+	EpisodeRunTime   []int           `json:"episode_run_time"`
+	Networks         []struct {
+		Name string `json:"name"`
+	} `json:"networks"`
+	NextEpisode *struct {
+		AirDate       string `json:"air_date"`
+		SeasonNumber  int    `json:"season_number"`
+		EpisodeNumber int    `json:"episode_number"`
+		Name          string `json:"name"`
+	} `json:"next_episode_to_air"`
+	Extras
+	ContentRatings struct {
+		Results []struct {
+			Country string `json:"iso_3166_1"`
+			Rating  string `json:"rating"`
+		} `json:"results"`
+	} `json:"content_ratings"`
+	Rich Rich `json:"rich"`
 }
 
 func (s Show) Year() int { return year(s.FirstAirDate) }
 
 func (c *Client) Show(ctx context.Context, id int64) (Show, error) {
 	var s Show
-	err := c.get(ctx, "/tv/"+strconv.FormatInt(id, 10), url.Values{"append_to_response": {"external_ids"}}, &s)
+	err := c.get(ctx, "/tv/"+strconv.FormatInt(id, 10), url.Values{"append_to_response": {
+		"external_ids,credits,videos,watch/providers,recommendations,similar,content_ratings"}}, &s)
+	s.Rich = s.Extras.rich("tv", c.Region)
+	region := strings.ToUpper(c.Region)
+	if region == "" {
+		region = "NL"
+	}
+	for _, r := range s.ContentRatings.Results {
+		if r.Rating != "" && (r.Country == region || (r.Country == "US" && s.Rich.Certification == "")) {
+			s.Rich.Certification = r.Rating
+		}
+	}
+	s.Extras = Extras{}
+	s.ContentRatings.Results = nil
 	return s, err
+}
+
+// Lists available on the Discover page.
+var lists = map[string]struct{ path, typ string }{
+	"trending":        {"/trending/all/week", ""},
+	"trending-movies": {"/trending/movie/week", "movie"},
+	"trending-tv":     {"/trending/tv/week", "tv"},
+	"popular-movies":  {"/movie/popular", "movie"},
+	"upcoming":        {"/movie/upcoming", "movie"},
+	"now-playing":     {"/movie/now_playing", "movie"},
+	"top-movies":      {"/movie/top_rated", "movie"},
+	"popular-tv":      {"/tv/popular", "tv"},
+	"airing":          {"/tv/on_the_air", "tv"},
+	"top-tv":          {"/tv/top_rated", "tv"},
+}
+
+// List returns one page of a named Discover list.
+func (c *Client) List(ctx context.Context, name string, pageNo int) ([]Result, int, error) {
+	l, ok := lists[name]
+	if !ok {
+		return nil, 0, fmt.Errorf("unknown list %q", name)
+	}
+	q := url.Values{"page": {strconv.Itoa(max(pageNo, 1))}}
+	if c.Region != "" {
+		q.Set("region", c.Region)
+	}
+	var p page
+	if err := c.get(ctx, l.path, q, &p); err != nil {
+		return nil, 0, err
+	}
+	return p.results(l.typ), p.TotalPages, nil
 }
 
 type Episode struct {

@@ -66,7 +66,10 @@ export function Settings() {
         <legend>TMDB</legend>
         <Field label="API key or read access token" type="password" value={s.tmdb.apiKey} onInput={(v) => set('tmdb.apiKey', v)}
           hint="Free at themoviedb.org → Settings → API" />
-        <Field label="Language" value={s.tmdb.language} onInput={(v) => set('tmdb.language', v)} placeholder="en-US" />
+        <div class="row">
+          <Field label="Language" value={s.tmdb.language} onInput={(v) => set('tmdb.language', v)} placeholder="en-US" />
+          <Field label="Region" value={s.tmdb.region} onInput={(v) => set('tmdb.region', v)} placeholder="NL" hint="For streaming providers and release dates" />
+        </div>
         <Test service="tmdb" />
       </fieldset>
 
@@ -111,6 +114,8 @@ export function Settings() {
         <Field label="URL" value={s.jellyfin.url} onInput={(v) => set('jellyfin.url', v)} placeholder="http://jellyfin:8096" />
         <Field label="API key" type="password" value={s.jellyfin.apiKey} onInput={(v) => set('jellyfin.apiKey', v)}
           hint="Dashboard → API Keys" />
+        <Field label="Public URL for links" value={s.jellyfin.publicUrl} onInput={(v) => set('jellyfin.publicUrl', v)}
+          placeholder="https://jellyfin.example.com" hint="What your browser uses; empty = same as URL" />
         <Test service="jellyfin" />
         <button class="small" onClick={() => api.post('/jellyfin/sync').then(() => setSaved('Jellyfin import started'))}>Import library now</button>
       </fieldset>

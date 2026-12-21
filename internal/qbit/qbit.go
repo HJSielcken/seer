@@ -166,8 +166,14 @@ type Torrent struct {
 	Progress    float64 `json:"progress"`
 	Size        int64   `json:"size"`
 	DLSpeed     int64   `json:"dlspeed"`
+	UPSpeed     int64   `json:"upspeed"`
 	ETA         int64   `json:"eta"`
 	NumSeeds    int     `json:"num_seeds"`
+	NumLeechs   int     `json:"num_leechs"`
+	Ratio       float64 `json:"ratio"`
+	Downloaded  int64   `json:"downloaded"`
+	ForceStart  bool    `json:"force_start"`
+	Priority    int     `json:"priority"`
 	Category    string  `json:"category"`
 	Tags        string  `json:"tags"`
 	SavePath    string  `json:"save_path"`
@@ -225,4 +231,69 @@ func (c *Client) Files(ctx context.Context, hash string) ([]File, error) {
 // Stalled reports torrents that are stuck fetching metadata or peers.
 func (t Torrent) Stalled() bool {
 	return t.State == "metaDL" || t.State == "stalledDL" || t.State == "forcedMetaDL"
+}
+
+// Paused reports whether the torrent is paused/stopped.
+func (t Torrent) Paused() bool {
+	return strings.HasPrefix(t.State, "paused") || strings.HasPrefix(t.State, "stopped")
+}
+
+func (c *Client) hashAction(ctx context.Context, path string, hashes []string, extra url.Values) error {
+	f := url.Values{"hashes": {strings.Join(hashes, "|")}}
+	for k, v := range extra {
+		f[k] = v
+	}
+	_, err := c.do(ctx, http.MethodPost, path, f)
+	return err
+}
+
+// Pause stops torrents (qBittorrent 5 "stop", falling back to 4.x "pause").
+func (c *Client) Pause(ctx context.Context, hashes ...string) error {
+	if err := c.hashAction(ctx, "/api/v2/torrents/stop", hashes, nil); err == nil {
+		return nil
+	}
+	return c.hashAction(ctx, "/api/v2/torrents/pause", hashes, nil)
+}
+
+// Resume starts torrents (qBittorrent 5 "start", falling back to "resume").
+func (c *Client) Resume(ctx context.Context, hashes ...string) error {
+	if err := c.hashAction(ctx, "/api/v2/torrents/start", hashes, nil); err == nil {
+		return nil
+	}
+	return c.hashAction(ctx, "/api/v2/torrents/resume", hashes, nil)
+}
+
+func (c *Client) ForceStart(ctx context.Context, on bool, hashes ...string) error {
+	return c.hashAction(ctx, "/api/v2/torrents/setForceStart", hashes, url.Values{"value": {fmt.Sprint(on)}})
+}
+
+func (c *Client) Recheck(ctx context.Context, hashes ...string) error {
+	return c.hashAction(ctx, "/api/v2/torrents/recheck", hashes, nil)
+}
+
+func (c *Client) Reannounce(ctx context.Context, hashes ...string) error {
+	return c.hashAction(ctx, "/api/v2/torrents/reannounce", hashes, nil)
+}
+
+// TopPriority moves torrents to the top of the download queue.
+func (c *Client) TopPriority(ctx context.Context, hashes ...string) error {
+	return c.hashAction(ctx, "/api/v2/torrents/topPrio", hashes, nil)
+}
+
+type TransferInfo struct {
+	DLSpeed    int64  `json:"dl_info_speed"`
+	UPSpeed    int64  `json:"up_info_speed"`
+	DLLimit    int64  `json:"dl_rate_limit"`
+	UPLimit    int64  `json:"up_rate_limit"`
+	Connection string `json:"connection_status"`
+	DHTNodes   int    `json:"dht_nodes"`
+}
+
+func (c *Client) Transfer(ctx context.Context) (TransferInfo, error) {
+	var out TransferInfo
+	b, err := c.do(ctx, http.MethodGet, "/api/v2/transfer/info", nil)
+	if err != nil {
+		return out, err
+	}
+	return out, json.Unmarshal(b, &out)
 }

@@ -1,63 +1,163 @@
 import { useState, useEffect } from 'preact/hooks';
 import { api, img, bytes, eta } from './api.js';
 import { useFetch } from './hooks.js';
-import { Badge, Card, Error, Poster, Progress, Spinner } from './components.jsx';
+import { Badge, Card, Error, ExtLinks, Poster, Progress, Spinner } from './components.jsx';
 
 // ------------------------------------------------------------ Discover
 
+const rows = {
+  movie: [['trending-movies', 'Trending movies'], ['popular-movies', 'Popular'], ['now-playing', 'In cinemas'],
+    ['upcoming', 'Upcoming'], ['top-movies', 'Top rated']],
+  tv: [['trending-tv', 'Trending series'], ['popular-tv', 'Popular'], ['airing', 'On the air this week'],
+    ['top-tv', 'Top rated']],
+};
+
+function hitCard(r, hideType) {
+  return <Card key={r.type + r.tmdbId} href={`#/tmdb/${r.type}/${r.tmdbId}`} poster={r.posterPath} title={r.title}
+    year={r.year} type={r.type} status={r.status} rating={r.voteAverage} hideType={hideType} />;
+}
+
+function Row({ list, title }) {
+  const { data, error } = useFetch(`/discover/list/${list}`);
+  if (error) return <Error error={error} />;
+  return (
+    <div class="row-section">
+      <h2>{title}</h2>
+      <div class="scroller">
+        {!data && <Spinner />}
+        {data?.results?.map((r) => hitCard(r, true))}
+      </div>
+    </div>
+  );
+}
+
 export function Discover() {
+  const [type, setType] = useState(localStorage.getItem('discoverType') || 'movie');
   const [q, setQ] = useState(sessionStorage.getItem('q') || '');
-  const [term, setTerm] = useState(q);
+  const [term, setTerm] = useState(q.trim());
   useEffect(() => {
     const t = setTimeout(() => { setTerm(q.trim()); sessionStorage.setItem('q', q); }, 350);
     return () => clearTimeout(t);
   }, [q]);
-  const path = term ? `/discover/search?q=${encodeURIComponent(term)}` : '/discover/trending';
-  const { data, error, loading } = useFetch(path);
+  const pick = (t) => { setType(t); localStorage.setItem('discoverType', t); };
+  const { data, error, loading } = useFetch(term ? `/discover/search?type=${type}&q=${encodeURIComponent(term)}` : null);
   return (
     <section>
-      <input class="search" type="search" placeholder="Search movies and shows…" value={q}
-        onInput={(e) => setQ(e.currentTarget.value)} autofocus />
-      <h2>{term ? `Results for “${term}”` : 'Trending this week'}</h2>
-      <Error error={error} />
-      {loading && !data && <Spinner />}
-      <div class="grid">
-        {data?.results?.map((r) => (
-          <Card key={r.type + r.tmdbId} href={`#/tmdb/${r.type}/${r.tmdbId}`} poster={r.posterPath}
-            title={r.title} year={r.year} type={r.type} status={r.status} />
-        ))}
+      <div class="discover-bar">
+        <div class="tabs seg">
+          <button class={type === 'movie' ? 'on' : ''} onClick={() => pick('movie')}>Movies</button>
+          <button class={type === 'tv' ? 'on' : ''} onClick={() => pick('tv')}>Series</button>
+        </div>
+        <input class="search" type="search" placeholder={type === 'tv' ? 'Search series…' : 'Search movies…'} value={q}
+          onInput={(e) => setQ(e.currentTarget.value)} />
       </div>
-      {data && !data.results?.length && <p class="muted">Nothing found.</p>}
+      {term ? (
+        <>
+          <h2>Results for “{term}”</h2>
+          <Error error={error} />
+          {loading && !data && <Spinner />}
+          <div class="grid">{data?.results?.map((r) => hitCard(r, true))}</div>
+          {data && !data.results?.length && <p class="muted">Nothing found.</p>}
+        </>
+      ) : (
+        rows[type].map(([list, title]) => <Row key={list} list={list} title={title} />)
+      )}
     </section>
   );
 }
 
 // ------------------------------------------------------------ TMDB details + request
 
+function People({ cast }) {
+  if (!cast?.length) return null;
+  return (
+    <>
+      <h3>Cast</h3>
+      <div class="scroller people">
+        {cast.map((c) => (
+          <div class="person" key={c.name + c.character}>
+            {c.profile_path ? <img src={img(c.profile_path, 'w185')} alt="" loading="lazy" /> : <div class="avatar">{c.name[0]}</div>}
+            <div class="small"><strong>{c.name}</strong></div>
+            <div class="muted small">{c.character}</div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Providers({ p }) {
+  if (!p) return null;
+  const groups = [['Stream', p.flatrate], ['Rent', p.rent], ['Buy', p.buy]].filter(([, l]) => l?.length);
+  if (!groups.length) return null;
+  return (
+    <div class="providers">
+      {groups.map(([label, list]) => (
+        <div key={label} class="provider-group">
+          <span class="muted small">{label}</span>
+          {list.map((x) => <img key={x.provider_name} src={img(x.logo_path, 'w92')} title={x.provider_name} alt={x.provider_name} />)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Facts({ item, type }) {
+  const r = item.rich || {};
+  const facts = [
+    item.vote_average ? `★ ${item.vote_average.toFixed(1)} (${item.vote_count})` : null,
+    r.certification,
+    item.runtime ? `${Math.floor(item.runtime / 60)}h ${item.runtime % 60}m` : null,
+    item.episode_run_time?.[0] ? `${item.episode_run_time[0]} min/ep` : null,
+    item.number_of_seasons ? `${item.number_of_seasons} seasons · ${item.number_of_episodes} episodes` : null,
+    item.status,
+    item.networks?.map((n) => n.name).join(', '),
+    r.directors?.length ? `Director: ${r.directors.join(', ')}` : null,
+    item.original_language && item.original_language !== 'en' ? `Language: ${item.original_language}` : null,
+  ].filter(Boolean);
+  return (
+    <>
+      <p class="facts">{facts.map((f) => <span key={f}>{f}</span>)}</p>
+      {item.genres?.length > 0 && <p class="genres">{item.genres.map((g) => <span class="chip" key={g.name}>{g.name}</span>)}</p>}
+      {type === 'movie' && item.release_date && (
+        <p class="muted small">Released {item.release_date}{item.digitalRelease ? ` · digital/physical ${item.digitalRelease}` : ''}</p>
+      )}
+      {item.next_episode_to_air && (
+        <p class="muted small">Next: S{item.next_episode_to_air.season_number}E{item.next_episode_to_air.episode_number} on {item.next_episode_to_air.air_date}</p>
+      )}
+    </>
+  );
+}
+
 export function Details({ type, id }) {
   const { data, error, reload } = useFetch(`/tmdb/${type}/${id}`);
   const [busy, setBusy] = useState(false);
   const [reqErr, setReqErr] = useState(null);
   const [seasons, setSeasons] = useState(null);
+  const [trailer, setTrailer] = useState(false);
 
   if (error) return <Error error={error} />;
   if (!data) return <Spinner />;
   const item = data.movie || data.show;
+  const r = item.rich || {};
   const lib = data.library;
   const title = item.title || item.name;
   const year = (item.release_date || item.first_air_date || '').slice(0, 4);
   const regular = (item.seasons || []).filter((s) => s.season_number > 0);
   const picked = seasons ?? regular.map((s) => s.season_number);
   const monitoredSeasons = new Set((lib?.episodes || []).filter((e) => e.monitored).map((e) => e.season));
+  const links = lib?.media.links || {
+    tmdb: `https://www.themoviedb.org/${type}/${id}`,
+    imdb: (item.imdb_id || item.external_ids?.imdb_id) ? `https://www.imdb.com/title/${item.imdb_id || item.external_ids.imdb_id}/` : null,
+  };
 
-  const request = async () => {
+  const run = async (fn) => {
     setBusy(true); setReqErr(null);
-    try {
-      await api.post('/requests', { type, tmdbId: Number(id), seasons: type === 'tv' ? picked : [] });
-      await reload();
-    } catch (e) { setReqErr(e); }
+    try { await fn(); await reload(); } catch (e) { setReqErr(e); }
     setBusy(false);
   };
+  const request = () => run(() => api.post('/requests', { type, tmdbId: Number(id), seasons: type === 'tv' ? picked : [] }));
+  const addOnly = () => run(() => api.post('/library', { type, tmdbId: Number(id) }));
   const toggle = (n) => setSeasons(picked.includes(n) ? picked.filter((x) => x !== n) : [...picked, n].sort((a, b) => a - b));
 
   return (
@@ -67,16 +167,27 @@ export function Details({ type, id }) {
         <Poster path={item.poster_path} title={title} />
         <div>
           <h1>{title} <span class="muted">{year}</span></h1>
-          <p class="muted">
-            {(item.genres || []).map((g) => g.name).join(', ')}
-            {item.runtime ? ` · ${item.runtime} min` : ''}
-            {item.number_of_seasons ? ` · ${item.number_of_seasons} seasons` : ''}
-            {item.status ? ` · ${item.status}` : ''}
-          </p>
+          {item.tagline && <p class="tagline">{item.tagline}</p>}
+          <Facts item={item} type={type} />
           {lib && <p><Badge status={lib.media.status} /> <a href={`#/media/${lib.media.id}`}>Open in library →</a></p>}
+          <ExtLinks links={links} />
           <p>{item.overview}</p>
+          <Providers p={r.providers} />
+          <div class="actions">
+            {!(type === 'movie' && lib?.media.monitored) && (
+              <button class="primary" disabled={busy || (type === 'tv' && !picked.length)} onClick={request}>
+                {busy ? 'Working…' : type === 'tv' ? `Request ${picked.length} season${picked.length === 1 ? '' : 's'}` : 'Request'}
+              </button>
+            )}
+            {!lib && <button disabled={busy} onClick={addOnly} title="Track it without searching or downloading">+ Add to library</button>}
+            {r.trailer && <button onClick={() => setTrailer(!trailer)}>▶ Trailer</button>}
+          </div>
+          <Error error={reqErr} />
         </div>
       </div>
+      {trailer && r.trailer && (
+        <div class="trailer"><iframe src={`https://www.youtube-nocookie.com/embed/${r.trailer}?autoplay=1`} allow="autoplay; encrypted-media" allowFullScreen /></div>
+      )}
 
       {type === 'tv' && (
         <div class="seasons-pick">
@@ -90,11 +201,13 @@ export function Details({ type, id }) {
           ))}
         </div>
       )}
-      <Error error={reqErr} />
-      {!(type === 'movie' && lib?.media.monitored) && (
-        <button class="primary" disabled={busy || (type === 'tv' && !picked.length)} onClick={request}>
-          {busy ? 'Requesting…' : type === 'tv' ? `Request ${picked.length} season${picked.length === 1 ? '' : 's'}` : 'Request'}
-        </button>
+
+      <People cast={r.cast} />
+      {r.recommendations?.length > 0 && (
+        <><h3>Recommended</h3><div class="scroller">{r.recommendations.map((x) => hitCard({ ...x, type: x.type || type }, true))}</div></>
+      )}
+      {r.similar?.length > 0 && (
+        <><h3>Similar</h3><div class="scroller">{r.similar.map((x) => hitCard({ ...x, type: x.type || type }, true))}</div></>
       )}
     </section>
   );
@@ -105,23 +218,54 @@ export function Details({ type, id }) {
 export function Library() {
   const { data, error } = useFetch('/library', 15000);
   const [filter, setFilter] = useState('all');
+  const [view, setView] = useState(localStorage.getItem('libraryView') || 'grid');
+  const [q, setQ] = useState('');
+  const pickView = (v) => { setView(v); localStorage.setItem('libraryView', v); };
   const items = (data || []).filter((m) =>
-    filter === 'all' ? true : filter === 'movie' || filter === 'tv' ? m.type === filter : m.status === filter);
+    (filter === 'all' ? true : filter === 'movie' || filter === 'tv' ? m.type === filter : m.status === filter) &&
+    (!q || m.title.toLowerCase().includes(q.toLowerCase())));
   return (
     <section>
       <div class="tabs">
         {[['all', 'All'], ['movie', 'Movies'], ['tv', 'Series'], ['wanted', 'Missing'], ['downloading', 'Downloading']].map(([k, l]) => (
           <button key={k} class={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>
         ))}
+        <span class="spacer" />
+        <button class={view === 'grid' ? 'on' : ''} onClick={() => pickView('grid')} title="Posters">▦</button>
+        <button class={view === 'list' ? 'on' : ''} onClick={() => pickView('list')} title="List">☰</button>
       </div>
+      <input class="search" type="search" placeholder="Filter library…" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
       <Error error={error} />
       {!data && <Spinner />}
-      <div class="grid">
-        {items.map((m) => (
-          <Card key={m.id} href={`#/media/${m.id}`} poster={m.posterPath} title={m.title} year={m.year} type={m.type}
-            status={m.status} />
-        ))}
-      </div>
+      {view === 'grid' ? (
+        <div class="grid">
+          {items.map((m) => (
+            <Card key={m.id} href={`#/media/${m.id}`} poster={m.posterPath} title={m.title} year={m.year} type={m.type}
+              status={m.status} />
+          ))}
+        </div>
+      ) : (
+        <table class="list">
+          <thead><tr><th /><th>Title</th><th>Type</th><th>Status</th><th>Episodes</th><th>Added</th><th>Links</th></tr></thead>
+          <tbody>
+            {items.map((m) => (
+              <tr key={m.id}>
+                <td>{m.posterPath && <img class="thumb" src={img(m.posterPath, 'w92')} alt="" />}</td>
+                <td><a href={`#/media/${m.id}`}><strong>{m.title}</strong></a> <span class="muted">{m.year || ''}</span></td>
+                <td>{m.type === 'tv' ? 'Series' : 'Movie'}</td>
+                <td><Badge status={m.status} />{!m.monitored && <span class="muted small"> unmonitored</span>}</td>
+                <td>{m.type === 'tv' ? `${m.episodeFiles}/${m.episodeCount}` : ''}</td>
+                <td class="muted nowrap">{m.addedAt?.slice(0, 10)}</td>
+                <td class="nowrap">
+                  {m.links?.jellyfin && <a href={m.links.jellyfin} target="_blank" rel="noreferrer">Jellyfin</a>}{' '}
+                  <a href={m.links?.tmdb} target="_blank" rel="noreferrer">TMDB</a>{' '}
+                  {m.links?.imdb && <a href={m.links.imdb} target="_blank" rel="noreferrer">IMDb</a>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       {data && !items.length && <p class="muted">Nothing here yet. Find something on Discover.</p>}
     </section>
   );
@@ -156,6 +300,7 @@ export function Media({ id }) {
         <div>
           <h1>{m.title} <span class="muted">{m.year || ''}</span></h1>
           <p><Badge status={m.status} />{m.type === 'tv' && <span class="muted"> {m.episodeFiles}/{m.episodeCount} episodes</span>}</p>
+          <ExtLinks links={m.links} />
           <p class="clamp">{m.overview}</p>
           <div class="actions">
             <button class="primary" onClick={search}>Search now</button>
@@ -314,35 +459,89 @@ function Releases({ mediaId, season, episode, onClose, onGrab }) {
 
 // ------------------------------------------------------------ Activity
 
+const speed = (b) => (b ? `${bytes(b)}/s` : '0 B/s');
+const stateLabels = {
+  downloading: 'Downloading', forcedDL: 'Forced', metaDL: 'Fetching metadata', forcedMetaDL: 'Fetching metadata',
+  stalledDL: 'Stalled', queuedDL: 'Queued', pausedDL: 'Paused', stoppedDL: 'Paused', checkingDL: 'Checking',
+  checkingResumeData: 'Checking', moving: 'Moving', uploading: 'Seeding', stalledUP: 'Seeding', pausedUP: 'Done',
+  stoppedUP: 'Done', queuedUP: 'Done', forcedUP: 'Seeding', error: 'Error', missingFiles: 'Missing files',
+};
+
 export function DownloadList({ items, reload }) {
+  const [busy, setBusy] = useState(null);
+  const act = async (d, action) => {
+    setBusy(d.id + action);
+    try { await api.post(`/downloads/${d.id}/${action}`); } catch (e) { alert(e.message); }
+    setBusy(null);
+    reload();
+  };
   const remove = async (d) => {
     const block = confirm('Blocklist this release and search for another one?\n\nOK = blocklist and search again, Cancel = just remove');
     await api.del(`/downloads/${d.id}?blocklist=${block ? 1 : 0}&deleteFiles=1`);
     reload();
   };
+  const forget = async (d) => { await api.del(`/downloads/${d.id}?forget=1`); reload(); };
+  const ep = (d) => d.season != null
+    ? ` S${String(d.season).padStart(2, '0')}${d.episodes.length === 1 ? `E${String(d.episodes[0]).padStart(2, '0')}` : ` (${d.episodes.length} ep)`}`
+    : '';
   return (
     <div class="downloads">
-      {items.map((d) => (
-        <div class="download" key={d.id}>
-          <div class="download-main">
-            {d.mediaTitle && <a href={`#/media/${d.mediaId}`}><strong>{d.mediaTitle}</strong></a>}
-            {d.season != null && <span class="muted"> S{String(d.season).padStart(2, '0')}{d.episodes.length === 1 ? `E${String(d.episodes[0]).padStart(2, '0')}` : ` (${d.episodes.length} ep)`}</span>}
-            <div class="small release-title">{d.title}</div>
-            <div class="muted small">{d.indexer} · {bytes(d.size)} · {d.status}{d.status === 'downloading' && d.eta ? ` · ${eta(d.eta)} left` : ''}{d.strikes ? ` · ${d.strikes} strike${d.strikes > 1 ? 's' : ''}` : ''}</div>
-            {d.error && <div class="small reasons">{d.error}</div>}
-            {(d.status === 'downloading' || d.status === 'queued') && <Progress value={d.progress} />}
+      {items.map((d) => {
+        const t = d.live;
+        const active = d.status === 'downloading' || d.status === 'queued';
+        const paused = t && /^(paused|stopped)/.test(t.state);
+        const state = t ? stateLabels[t.state] || t.state : d.status;
+        return (
+          <div class="download" key={d.id}>
+            {d.posterPath && <img class="thumb" src={img(d.posterPath, 'w92')} alt="" />}
+            <div class="download-main">
+              {d.mediaTitle && <a href={`#/media/${d.mediaId}`}><strong>{d.mediaTitle}</strong></a>}
+              <span class="muted">{ep(d)}</span>
+              <div class="small release-title">{d.title}</div>
+              <div class="muted small stats">
+                <span class={`state ${t?.state || d.status}`}>{active || d.status === 'completed' ? state : d.status}</span>
+                <span>{bytes(d.size)}</span>
+                {t && active && <span>↓ {speed(t.dlspeed)}</span>}
+                {t && active && t.upspeed > 0 && <span>↑ {speed(t.upspeed)}</span>}
+                {t && active && <span>{t.num_seeds} seeds · {t.num_leechs} peers</span>}
+                {active && d.eta ? <span>{eta(d.eta)} left</span> : null}
+                {t?.force_start && <span>forced</span>}
+                {d.strikes ? <span class="reasons">{d.strikes} strike{d.strikes > 1 ? 's' : ''}</span> : null}
+                <span>{d.indexer}</span>
+              </div>
+              {d.error && <div class="small reasons">{d.error}</div>}
+              {active && <Progress value={d.progress} />}
+              {(active || d.status === 'completed') && (
+                <div class="controls">
+                  {active && (paused
+                    ? <button class="small" disabled={busy} onClick={() => act(d, 'resume')}>▶ Resume</button>
+                    : <button class="small" disabled={busy} onClick={() => act(d, 'pause')}>⏸ Pause</button>)}
+                  {active && (t?.force_start
+                    ? <button class="small" disabled={busy} onClick={() => act(d, 'unforce')}>Unforce</button>
+                    : <button class="small" disabled={busy} onClick={() => act(d, 'force')} title="Ignore qBittorrent's queue limits">⏩ Force start</button>)}
+                  {active && <button class="small" disabled={busy} onClick={() => act(d, 'top')}>⤒ Top of queue</button>}
+                  {active && <button class="small" disabled={busy} onClick={() => act(d, 'reannounce')} title="Ask trackers for more peers">↻ Reannounce</button>}
+                  <button class="small" disabled={busy} onClick={() => act(d, 'recheck')}>✓ Recheck</button>
+                  {d.status === 'completed' && <button class="small" disabled={busy} onClick={() => act(d, 'import')}>Import now</button>}
+                  <button class="small danger" onClick={() => remove(d)}>✕ Remove</button>
+                </div>
+              )}
+              {!(active || d.status === 'completed') && (
+                <div class="controls">
+                  <button class="small" onClick={() => forget(d)} title="Remove this entry from the list">✕ Remove entry</button>
+                </div>
+              )}
+            </div>
           </div>
-          {(d.status === 'downloading' || d.status === 'queued' || d.status === 'completed') && (
-            <button class="small danger" onClick={() => remove(d)}>Remove</button>
-          )}
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
 
 export function Activity() {
-  const { data, error, reload } = useFetch('/downloads', 5000);
+  const { data, error, reload } = useFetch('/downloads', 3000);
+  const { data: tr } = useFetch('/transfer', 3000);
   const isActive = (d) => d.status === 'downloading' || d.status === 'queued' || d.status === 'completed';
   const active = (data || []).filter(isActive);
   const done = (data || []).filter((d) => !isActive(d));
@@ -350,6 +549,13 @@ export function Activity() {
     <section>
       <Error error={error} />
       {!data && <Spinner />}
+      {tr && tr.connection_status && (
+        <div class="transfer muted small">
+          <span>↓ {speed(tr.dl_info_speed)}{tr.dl_rate_limit ? ` (limit ${speed(tr.dl_rate_limit)})` : ''}</span>
+          <span>↑ {speed(tr.up_info_speed)}{tr.up_rate_limit ? ` (limit ${speed(tr.up_rate_limit)})` : ''}</span>
+          <span>qBittorrent {tr.connection_status}</span>
+        </div>
+      )}
       <h2>Downloading</h2>
       {data && !active.length && <p class="muted">Nothing downloading.</p>}
       <DownloadList items={active} reload={reload} />
