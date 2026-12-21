@@ -23,6 +23,7 @@ type LimeTorrents struct {
 
 func (l *LimeTorrents) Name() string         { return "LimeTorrents" }
 func (l *LimeTorrents) Supports(string) bool { return true }
+func (l *LimeTorrents) TextOnly() bool       { return true }
 
 var (
 	limeRow   = regexp.MustCompile(`(?s)<tr[^>]*>\s*<td class="tdleft">(.*?)</tr>`)

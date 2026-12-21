@@ -248,7 +248,7 @@ func Default() Settings {
 		},
 		Profile: Profile{
 			Resolutions:         splitList(getenv("SEER_MOVIE_RESOLUTIONS", "2160p,1080p")),
-			TVResolutions:       splitList(getenv("SEER_TV_RESOLUTIONS", "1080p")),
+			TVResolutions:       splitList(getenv("SEER_TV_RESOLUTIONS", "1080p,720p")),
 			MinSeeders:          atoi(getenv("SEER_MIN_SEEDERS", "1")),
 			MovieMinMB:          500,
 			MovieMaxMB:          50000,
