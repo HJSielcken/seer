@@ -277,6 +277,7 @@ export function Library() {
 export function Media({ id }) {
   const { data, error, reload } = useFetch(`/media/${id}`, 10000);
   const [manual, setManual] = useState(null); // {season, episode}
+  const [showFiles, setShowFiles] = useState(false);
   const [open, setOpen] = useState({});
   const [msg, setMsg] = useState('');
 
@@ -349,10 +350,14 @@ export function Media({ id }) {
 
       {files.length > 0 && (
         <>
-          <h3>Files</h3>
-          <div class="files">
-            {files.map((f) => <FileRow key={f.id} f={f} reload={reload} />)}
-          </div>
+          <h3 class="expander" onClick={() => setShowFiles(!showFiles)}>
+            <span class="caret">{showFiles ? '▾' : '▸'}</span> Files ({files.length})
+          </h3>
+          {showFiles && (
+            <div class="files">
+              {files.map((f) => <FileRow key={f.id} f={f} reload={reload} />)}
+            </div>
+          )}
         </>
       )}
 
@@ -472,7 +477,8 @@ const kindLabels = { video: 'video', sample: 'sample, skipped', subtitle: 'subti
 
 function TorrentDetails({ d }) {
   const live = d.status === 'downloading' || d.status === 'queued' || d.status === 'completed';
-  const { data, error } = useFetch(live ? `/downloads/${d.id}/files` : null, live ? 3000 : 0);
+  const [showFiles, setShowFiles] = useState(false);
+  const { data, error } = useFetch(live && showFiles ? `/downloads/${d.id}/files` : null, live && showFiles ? 3000 : 0);
   const t = d.live;
   const info = [
     ['Status in seer', d.status],
@@ -493,11 +499,11 @@ function TorrentDetails({ d }) {
   return (
     <div class="torrent-details">
       <dl>{info.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{String(v)}</dd></Fragment>)}</dl>
-      {live && <h4>Files</h4>}
-      {live && !data && !error && <Spinner />}
-      {live && error && <div class="muted small">Files unavailable: {error.message}</div>}
-      {data && !data.length && <div class="muted small">No file list yet (fetching metadata).</div>}
-      {data?.map((f) => (
+      {live && <h4 class="expander" onClick={() => setShowFiles(!showFiles)}><span class="caret">{showFiles ? '▾' : '▸'}</span> Files{data ? ` (${data.length})` : ''}</h4>}
+      {showFiles && !data && !error && <Spinner />}
+      {showFiles && error && <div class="muted small">Files unavailable: {error.message}</div>}
+      {showFiles && data && !data.length && <div class="muted small">No file list yet (fetching metadata).</div>}
+      {showFiles && data?.map((f) => (
         <div class={`tfile ${f.kind} ${f.priority === 0 ? 'skipped' : ''}`} key={f.name}>
           <div class="tfile-name small">{f.name}</div>
           <div class="muted small stats">
