@@ -25,14 +25,15 @@ func main() {
 	if os.Getenv("SEER_DEBUG") != "" {
 		level = slog.LevelDebug
 	}
-	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: level}))
-	if err := run(log); err != nil {
+	logs := core.NewLogBuffer(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: level}), 1000)
+	log := slog.New(logs)
+	if err := run(log, logs); err != nil {
 		log.Error("fatal", "err", err)
 		os.Exit(1)
 	}
 }
 
-func run(log *slog.Logger) error {
+func run(log *slog.Logger, logs *core.LogBuffer) error {
 	env := config.LoadEnv()
 	if err := os.MkdirAll(env.DataDir, 0o755); err != nil {
 		return err
@@ -47,6 +48,7 @@ func run(log *slog.Logger) error {
 	defer stop()
 
 	svc := core.New(st, log)
+	svc.Logs = logs
 	if err := svc.Load(ctx); err != nil {
 		return err
 	}

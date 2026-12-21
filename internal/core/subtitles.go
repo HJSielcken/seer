@@ -145,6 +145,7 @@ func (s *Service) downloadSubtitle(ctx context.Context, m store.Media, f store.F
 	}
 	s.Log.Info("subtitle downloaded", "file", filepath.Base(f.Path), "lang", lang, "release", best.Release,
 		"hashMatch", best.HashMatch)
+	s.mediaEvent(ctx, EventSubtitle, f.MediaID, lang+" · "+filepath.Base(dst))
 	return true, nil
 }
 

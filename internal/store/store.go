@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -132,6 +133,33 @@ var migrations = []string{
 	`ALTER TABLE files ADD COLUMN subtitles TEXT NOT NULL DEFAULT '{}';
 	ALTER TABLE files ADD COLUMN subs_checked_at TIMESTAMP;`,
 	`ALTER TABLE downloads ADD COLUMN client_hash TEXT NOT NULL DEFAULT '';`,
+	`CREATE TABLE events (
+		id INTEGER PRIMARY KEY,
+		at TIMESTAMP NOT NULL,
+		kind TEXT NOT NULL,
+		media_id INTEGER NOT NULL DEFAULT 0,
+		title TEXT NOT NULL DEFAULT '',
+		detail TEXT NOT NULL DEFAULT ''
+	);
+	CREATE INDEX events_at ON events(at);
+	CREATE INDEX events_media ON events(media_id);`,
+	`ALTER TABLE requests ADD COLUMN status TEXT NOT NULL DEFAULT 'approved';
+	ALTER TABLE requests ADD COLUMN user_id TEXT NOT NULL DEFAULT '';
+	ALTER TABLE requests ADD COLUMN decided_by TEXT NOT NULL DEFAULT '';
+	CREATE TABLE users (
+		id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		admin INTEGER NOT NULL DEFAULT 0,
+		auto_approve INTEGER NOT NULL DEFAULT 0,
+		email TEXT NOT NULL DEFAULT '',
+		created_at TIMESTAMP NOT NULL,
+		last_seen TIMESTAMP
+	);
+	CREATE TABLE sessions (
+		token TEXT PRIMARY KEY,
+		user_id TEXT NOT NULL,
+		expires TIMESTAMP NOT NULL
+	);`,
 }
 
 func (s *Store) migrate() error {
@@ -370,11 +398,20 @@ func (s *Store) SetEpisodeFile(ctx context.Context, mediaID int64, season, episo
 
 // ---- requests ----
 
+const (
+	RequestPending  = "pending"
+	RequestApproved = "approved"
+	RequestDeclined = "declined"
+)
+
 type Request struct {
 	ID          int64     `json:"id"`
 	MediaID     int64     `json:"mediaId"`
 	Seasons     []int     `json:"seasons"`
 	RequestedBy string    `json:"requestedBy"`
+	UserID      string    `json:"userId"`
+	Status      string    `json:"status"`
+	DecidedBy   string    `json:"decidedBy"`
 	CreatedAt   time.Time `json:"createdAt"`
 }
 
@@ -385,9 +422,198 @@ func (s *Store) AddRequest(ctx context.Context, r *Request) error {
 	if r.Seasons == nil {
 		r.Seasons = []int{}
 	}
+	if r.Status == "" {
+		r.Status = RequestApproved
+	}
 	b, _ := json.Marshal(r.Seasons)
-	return s.db.QueryRowContext(ctx, `INSERT INTO requests (media_id, seasons, requested_by, created_at) VALUES (?,?,?,?) RETURNING id`,
-		r.MediaID, string(b), r.RequestedBy, r.CreatedAt).Scan(&r.ID)
+	return s.db.QueryRowContext(ctx, `INSERT INTO requests (media_id, seasons, requested_by, user_id, status, decided_by, created_at)
+		VALUES (?,?,?,?,?,?,?) RETURNING id`,
+		r.MediaID, string(b), r.RequestedBy, r.UserID, r.Status, r.DecidedBy, r.CreatedAt).Scan(&r.ID)
+}
+
+const requestCols = `id, media_id, seasons, requested_by, user_id, status, decided_by, created_at`
+
+func scanRequest(sc scanner) (Request, error) {
+	var r Request
+	var seasons string
+	if err := sc.Scan(&r.ID, &r.MediaID, &seasons, &r.RequestedBy, &r.UserID, &r.Status, &r.DecidedBy, &r.CreatedAt); err != nil {
+		return r, err
+	}
+	_ = json.Unmarshal([]byte(seasons), &r.Seasons)
+	if r.Seasons == nil {
+		r.Seasons = []int{}
+	}
+	return r, nil
+}
+
+func (s *Store) Request(ctx context.Context, id int64) (Request, error) {
+	r, err := scanRequest(s.db.QueryRowContext(ctx, `SELECT `+requestCols+` FROM requests WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return r, ErrNotFound
+	}
+	return r, err
+}
+
+// Requests lists requests newest first; userID and status filter when set.
+func (s *Store) Requests(ctx context.Context, userID, status string, limit int) ([]Request, error) {
+	q := `SELECT ` + requestCols + ` FROM requests WHERE 1=1`
+	var args []any
+	if userID != "" {
+		q += ` AND user_id = ?`
+		args = append(args, userID)
+	}
+	if status != "" {
+		q += ` AND status = ?`
+		args = append(args, status)
+	}
+	if limit <= 0 {
+		limit = 200
+	}
+	q += ` ORDER BY created_at DESC, id DESC LIMIT ?`
+	args = append(args, limit)
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Request{}
+	for rows.Next() {
+		r, err := scanRequest(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) SetRequestStatus(ctx context.Context, id int64, status, by string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE requests SET status = ?, decided_by = ? WHERE id = ?`, status, by, id)
+	return err
+}
+
+// CountRequestsSince counts a user's requests since t (for limits).
+func (s *Store) CountRequestsSince(ctx context.Context, userID string, t time.Time) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM requests WHERE user_id = ? AND created_at >= ?`, userID, t).Scan(&n)
+	return n, err
+}
+
+// ---- users and sessions ----
+
+// User is someone who signs in with their Jellyfin account.
+type User struct {
+	ID          string     `json:"id"` // Jellyfin user id, or "local" for the fallback login
+	Name        string     `json:"name"`
+	Admin       bool       `json:"admin"`
+	AutoApprove bool       `json:"autoApprove"`
+	Email       string     `json:"email"`
+	CreatedAt   time.Time  `json:"createdAt"`
+	LastSeen    *time.Time `json:"lastSeen"`
+}
+
+const userCols = `id, name, admin, auto_approve, email, created_at, last_seen`
+
+func scanUser(sc scanner) (User, error) {
+	var u User
+	var last sql.NullTime
+	err := sc.Scan(&u.ID, &u.Name, &u.Admin, &u.AutoApprove, &u.Email, &u.CreatedAt, &last)
+	if last.Valid {
+		u.LastSeen = &last.Time
+	}
+	return u, err
+}
+
+// UpsertUser stores a user after login. Name and admin come from Jellyfin;
+// AutoApprove is kept once set (new users get the given default).
+func (s *Store) UpsertUser(ctx context.Context, u User) (User, error) {
+	now := time.Now().UTC()
+	_, err := s.db.ExecContext(ctx, `INSERT INTO users (id, name, admin, auto_approve, created_at, last_seen) VALUES (?,?,?,?,?,?)
+		ON CONFLICT(id) DO UPDATE SET name = excluded.name, admin = excluded.admin, last_seen = excluded.last_seen`,
+		u.ID, u.Name, u.Admin, u.AutoApprove, now, now)
+	if err != nil {
+		return u, err
+	}
+	return s.User(ctx, u.ID)
+}
+
+func (s *Store) User(ctx context.Context, id string) (User, error) {
+	u, err := scanUser(s.db.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return u, ErrNotFound
+	}
+	return u, err
+}
+
+func (s *Store) Users(ctx context.Context) ([]User, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+userCols+` FROM users ORDER BY admin DESC, name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []User{}
+	for rows.Next() {
+		u, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) SetAutoApprove(ctx context.Context, id string, on bool) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET auto_approve = ? WHERE id = ?`, on, id)
+	return err
+}
+
+func (s *Store) SetUserEmail(ctx context.Context, id, email string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET email = ? WHERE id = ?`, email, id)
+	return err
+}
+
+// RequesterEmails returns the email addresses of users who requested a
+// media item (and weren't declined).
+func (s *Store) RequesterEmails(ctx context.Context, mediaID int64) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT u.email FROM requests r JOIN users u ON u.id = r.user_id
+		WHERE r.media_id = ? AND r.status != 'declined' AND u.email != ''`, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var e string
+		if err := rows.Scan(&e); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) CreateSession(ctx context.Context, token, userID string, expires time.Time) error {
+	_, _ = s.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires < ?`, time.Now().UTC())
+	_, err := s.db.ExecContext(ctx, `INSERT INTO sessions (token, user_id, expires) VALUES (?,?,?)`, token, userID, expires.UTC())
+	return err
+}
+
+// SessionUser returns the user of a live session.
+func (s *Store) SessionUser(ctx context.Context, token string) (User, error) {
+	var userID string
+	err := s.db.QueryRowContext(ctx, `SELECT user_id FROM sessions WHERE token = ? AND expires > ?`, token, time.Now().UTC()).Scan(&userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, ErrNotFound
+	}
+	if err != nil {
+		return User{}, err
+	}
+	return s.User(ctx, userID)
+}
+
+func (s *Store) DeleteSession(ctx context.Context, token string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE token = ?`, token)
+	return err
 }
 
 // ---- downloads ----
@@ -666,4 +892,58 @@ func (s *Store) AddFile(ctx context.Context, f *File) error {
 
 func (s *Store) Files(ctx context.Context, mediaID int64) ([]File, error) {
 	return s.queryFiles(ctx, `SELECT `+fileCols+` FROM files WHERE media_id = ? ORDER BY season, episode, path`, mediaID)
+}
+
+// Event is one line of history: something seer did or noticed.
+type Event struct {
+	ID      int64     `json:"id"`
+	At      time.Time `json:"at"`
+	Kind    string    `json:"kind"` // requested, grabbed, imported, failed, removed, subtitle, ...
+	MediaID int64     `json:"mediaId"`
+	Title   string    `json:"title"`
+	Detail  string    `json:"detail"`
+}
+
+func (s *Store) AddEvent(ctx context.Context, e *Event) error {
+	if e.At.IsZero() {
+		e.At = time.Now().UTC()
+	}
+	return s.db.QueryRowContext(ctx, `INSERT INTO events (at, kind, media_id, title, detail) VALUES (?, ?, ?, ?, ?) RETURNING id`,
+		e.At, e.Kind, e.MediaID, e.Title, e.Detail).Scan(&e.ID)
+}
+
+// Events lists history newest first. mediaID 0 means all media; kinds
+// filters when given.
+func (s *Store) Events(ctx context.Context, mediaID int64, limit, offset int, kinds ...string) ([]Event, error) {
+	q := `SELECT id, at, kind, media_id, title, detail FROM events WHERE 1=1`
+	var args []any
+	if mediaID != 0 {
+		q += ` AND media_id = ?`
+		args = append(args, mediaID)
+	}
+	if len(kinds) > 0 {
+		q += ` AND kind IN (?` + strings.Repeat(`, ?`, len(kinds)-1) + `)`
+		for _, k := range kinds {
+			args = append(args, k)
+		}
+	}
+	if limit <= 0 {
+		limit = 100
+	}
+	q += ` ORDER BY at DESC, id DESC LIMIT ? OFFSET ?`
+	args = append(args, limit, offset)
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Event{}
+	for rows.Next() {
+		var e Event
+		if err := rows.Scan(&e.ID, &e.At, &e.Kind, &e.MediaID, &e.Title, &e.Detail); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
 }

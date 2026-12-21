@@ -39,6 +39,8 @@ type Settings struct {
 	Paths       Paths       `json:"paths"`
 	Import      Import      `json:"import"`
 	Subtitles   Subtitles   `json:"subtitles"`
+	Notify      Notify      `json:"notify"`
+	Users       Users       `json:"users"`
 	// SearchIntervalMinutes controls how often wanted items are searched.
 	SearchIntervalMinutes int `json:"searchIntervalMinutes"`
 }
@@ -153,6 +155,52 @@ type Subtitles struct {
 	PreferNonHI bool `json:"preferNonHI"`
 }
 
+// Notify sends events to webhooks.
+type Notify struct {
+	// SeerURL is how people reach seer, for links in notifications.
+	SeerURL  string    `json:"seerUrl"`
+	Webhooks []Webhook `json:"webhooks"`
+	Email    Email     `json:"email"`
+}
+
+// Email sends notifications over SMTP. With SMTPS off, STARTTLS is used
+// when the server offers it (port 587); SMTPS is TLS from the start (465).
+type Email struct {
+	Enabled            bool   `json:"enabled"`
+	Host               string `json:"host"`
+	Port               int    `json:"port"`
+	Username           string `json:"username"`
+	Password           string `json:"password"`
+	SMTPS              bool   `json:"smtps"`
+	InsecureSkipVerify bool   `json:"insecureSkipVerify"`
+	From               string `json:"from"` // "seer <noreply@example.com>"
+	// To receives every event (subject to Events); users with an email
+	// address also get mail about their own requests.
+	To     []string `json:"to"`
+	Events []string `json:"events"`
+}
+
+// Webhook is one notification target. Format is "json" (seer's own
+// payload), "discord", "ntfy" (plain text, title in a header) or "gotify".
+// Events limits which kinds are sent; empty sends all.
+type Webhook struct {
+	Name   string   `json:"name"`
+	URL    string   `json:"url"`
+	Format string   `json:"format"`
+	Token  string   `json:"token"` // gotify app token or ntfy access token
+	Events []string `json:"events"`
+}
+
+// Users controls who may sign in with Jellyfin and what they may request.
+type Users struct {
+	// AutoApprove lets new non-admin users' requests through without review.
+	AutoApprove bool `json:"autoApprove"`
+	// WeeklyLimit caps requests per non-admin user per 7 days; 0 = no limit.
+	WeeklyLimit int `json:"weeklyLimit"`
+	// Allowed restricts sign-in to these Jellyfin user names; empty = all.
+	Allowed []string `json:"allowed"`
+}
+
 type Import struct {
 	// RenameFiles renames files to "{Title} - S01E02 - {Episode} {Quality}" /
 	// "{Title} ({Year}) {Quality}"; off keeps the release file name.
@@ -211,6 +259,7 @@ func Default() Settings {
 			TVLibrary:      getenv("SEER_TV_LIBRARY", "/data/Series"),
 			JellyfinMap:    PathMap{From: getenv("SEER_JELLYFIN_MAP_FROM", "/data"), To: getenv("SEER_JELLYFIN_MAP_TO", "/media")},
 		},
+		Notify: Notify{Email: Email{Port: 587, Events: []string{"requested", "imported", "failed"}}},
 		Subtitles: Subtitles{
 			Enabled:               true,
 			Languages:             splitList(getenv("SEER_SUBTITLE_LANGUAGES", "en")),
