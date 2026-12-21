@@ -1,6 +1,6 @@
 // Modal questions and short notices. Use ask() instead of confirm() and
 // toast() instead of alert(); <Overlays /> in main.jsx draws them.
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from './icons.jsx';
 
 let show = () => {};
@@ -12,7 +12,8 @@ export const toast = (text, bad = false) => notify({ text, bad, id: Math.random(
 
 export function Modal({ onClose, label, class: cls = '', children }) {
   const ref = useRef();
-  useEffect(() => {
+  // Before the next key press, so nothing typed after Ctrl+K is lost.
+  useLayoutEffect(() => {
     const el = ref.current;
     const before = document.activeElement;
     el.showModal();

@@ -26,7 +26,7 @@ export function Library() {
         <Seg label="View" value={view} onChange={pickView} options={[['grid', 'Posters', 'grid'], ['list', 'List', 'list']]} />
       </div>
       <Counts label="Filter" value={filter} onChange={setFilter} options={[
-        ['all', 'Everything', n('all')], ['movie', 'Movies', n('movie')], ['tv', 'Series', n('tv')],
+        ['all', 'All', n('all')], ['movie', 'Movies', n('movie')], ['tv', 'Series', n('tv')],
         ['wanted', 'Missing', n('wanted')], ['downloading', 'Downloading', n('downloading')]]} />
       <input class="search" type="search" aria-label="Filter library" placeholder="Filter library" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
       <Error error={error} />

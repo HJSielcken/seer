@@ -139,7 +139,8 @@ const eventKinds = [
   ['imported', 'Ready to watch'], ['failed', 'Failed'], ['removed', 'Torrent gone'], ['subtitle', 'Subtitle added'], ['deleted', 'Removed from library'],
 ];
 
-// RunTest saves first, because the server tests what is saved.
+// RunTest saves first, because the server tests what is saved, then lists
+// each check with its result.
 function RunTest({ label, run }) {
   const { dirty, save } = useContext(Draft);
   const [res, setRes] = useState(null);
@@ -153,11 +154,17 @@ function RunTest({ label, run }) {
   return (
     <div class="test wide">
       <button type="button" disabled={busy} onClick={go}>{busy ? 'Working…' : dirty ? `Save and ${label[0].toLowerCase()}${label.slice(1)}` : label}</button>
-      {res && <pre class={res.ok ? 'ok' : 'bad'} role="status">{res.message}</pre>}
+      {res && (
+        <ul class="steps" role="status">
+          {(res.steps || [{ name: res.ok ? 'Works' : 'Failed', status: res.ok ? 'ok' : 'fail', detail: res.message }]).map((x, i) => (
+            <li key={i} class={x.status}><Icon name={{ ok: 'check', warn: 'warn', fail: 'x' }[x.status] || 'info'} /><span class="wrap"><strong>{x.name}</strong> {x.detail}</span></li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
-const Test = ({ service, label = 'Test connection' }) => <RunTest label={label} run={() => api.post(`/settings/test/${service}`)} />;
+const Test = ({ service, label = 'Test' }) => <RunTest label={label} run={() => api.post(`/settings/test/${service}`)} />;
 const NotifyTest = ({ body, label }) => (
   <RunTest label={label} run={async () => { await api.post('/notify/test', body); return { ok: true, message: 'Sent. Check your inbox or channel.' }; }} />
 );
@@ -273,6 +280,7 @@ function Import() {
         <Field path="import.strikeLimit" label="Replace a stalled or unimportable download after" type="number" unit="strikes" hint="Checked every 5 minutes" />
         <Tags path="import.blockedExtensions" label="Blocked file extensions" placeholder=".exe" hint="A torrent containing any of these is removed and blocklisted." />
       </Group>
+      <Test service="library" label="Test folders" />
     </>
   );
 }
@@ -303,6 +311,7 @@ function Subtitles() {
         <Field path="subtitles.openSubtitlesUsername" label="Username" />
         <Field path="subtitles.openSubtitlesPassword" label="Password" type="password" />
       </Group>
+      <Test service="subtitles" label="Test subtitles" />
     </>
   );
 }

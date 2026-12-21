@@ -170,7 +170,7 @@ function Axis({ span }) {
   return (
     <div class="axis" aria-hidden="true">
       <div><span class="now">{clock(new Date(now))}</span>
-        {ticks.filter((t) => (t - now) / span > 0.09 && (t - now) / span < 0.96).map((t) => <span key={t} style={{ left: `${((t - now) / span) * 100}%` }}>{clock(new Date(t))}</span>)}</div>
+        {ticks.filter((t) => (t - now) / span > 0.11 && (t - now) / span < 0.96).map((t) => <span key={t} style={{ left: `${((t - now) / span) * 100}%` }}>{clock(new Date(t))}</span>)}</div>
     </div>
   );
 }

@@ -623,54 +623,24 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	s.getSettings(w, r)
 }
 
+// testService runs a settings section's checks with the saved settings.
 func (s *Server) testService(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
-	var msg string
-	var err error
-	switch r.PathValue("service") {
-	case "tmdb":
-		_, _, err = s.Svc.TMDB().Trending(ctx, 1)
-		msg = "TMDB works"
-	case "qbittorrent":
-		type versioner interface {
-			Version(context.Context) (string, error)
-		}
-		if v, ok := s.Svc.Torrent().(versioner); ok {
-			msg, err = v.Version(ctx)
-			msg = "qBittorrent " + msg
-		}
-	case "jellyfin":
-		msg, err = s.Svc.Jellyfin().Ping(ctx)
-	case "indexers":
-		var parts []string
-		for _, ix := range s.Svc.Indexers() {
-			typ := "movie"
-			if !ix.Supports("movie") {
-				typ = "tv"
-			}
-			// The Matrix / Breaking Bad: well seeded everywhere.
-			q := map[string]struct {
-				title, imdb string
-				year        int
-			}{"movie": {"The Matrix", "tt0133093", 1999}, "tv": {"Breaking Bad", "tt0903747", 2008}}[typ]
-			rs, ierr := ix.Search(ctx, indexerQuery(typ, q.title, q.imdb, q.year))
-			if ierr != nil {
-				parts = append(parts, ix.Name()+": "+ierr.Error())
-			} else {
-				parts = append(parts, ix.Name()+": "+strconv.Itoa(len(rs))+" results")
-			}
-		}
-		msg = strings.Join(parts, "\n")
-	default:
-		writeErr(w, http.StatusNotFound, errors.New("unknown service"))
-		return
-	}
+	steps, err := s.Svc.Diagnose(ctx, r.PathValue("service"))
 	if err != nil {
-		writeJSON(w, map[string]any{"ok": false, "message": err.Error()})
+		writeErr(w, http.StatusNotFound, err)
 		return
 	}
-	writeJSON(w, map[string]any{"ok": true, "message": msg})
+	ok := true
+	var lines []string
+	for _, st := range steps {
+		if st.Status == "fail" {
+			ok = false
+		}
+		lines = append(lines, st.Name+": "+st.Detail)
+	}
+	writeJSON(w, map[string]any{"ok": ok, "steps": steps, "message": strings.Join(lines, "\n")})
 }
 
 func (s *Server) jellyfinSync(w http.ResponseWriter, r *http.Request) {

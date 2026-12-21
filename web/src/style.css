@@ -412,8 +412,12 @@ legend + .fields { clear: both; }
 .ladder li:first-child button:hover { background: rgb(17 20 27 / .12); }
 .ladder b { font: 800 24px/1 var(--head); min-width: 62px; }
 .checks-inline { display: flex; flex-wrap: wrap; gap: 2px 24px; }
-.test pre { font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--card); border-left: 6px solid var(--blue); padding: 12px 14px; margin: 10px 0 0; }
-.test pre.bad { border-color: var(--bad); }
+.steps { list-style: none; padding: 0 16px; margin: 10px 0 0; background: var(--card); border-radius: 3px; }
+.steps li { display: flex; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); }
+.steps li:first-child { border-top: 0; }
+.steps .fail { color: var(--bad); }
+.steps .warn { margin: 0; }
+.steps .warn .ic { background: var(--yellow); color: var(--on-yellow); border-radius: 2px; }
 .savebar { position: sticky; bottom: 16px; z-index: 5; display: flex; align-items: center; gap: 10px; margin-top: 28px; padding: 12px 14px 12px 18px; background: var(--side); color: var(--side-text); border-radius: 3px; font-weight: 600; border: 1px solid var(--side-line); }
 .savebar button:not(.primary) { color: inherit; border-color: var(--side-muted); }
 .savebar button:not(.primary):hover { background: var(--side-hover); }

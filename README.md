@@ -68,6 +68,15 @@ Settings and fill in TMDB, qBittorrent and Jellyfin.
 | `SEER_TMDB_API_KEY`, `SEER_QBIT_*`, `SEER_JELLYFIN_*` | | Seed the settings on first start |
 | `SEER_DEBUG` | | Verbose logs |
 
+### Web UI
+
+- **Ctrl+K** searches your library and TMDB, **Ctrl+Shift+K** opens the
+  commands (pages, actions, settings and whatever the open page can do). Use
+  Cmd on a Mac. Typing `>` in search also switches to commands.
+- Light and dark theme, following the device unless you pick one. With the
+  Dark Reader extension on, seer shows its own dark theme and asks Dark Reader
+  to leave the page alone; picking the light theme lets Dark Reader convert it.
+
 ## Development
 
 ```sh
