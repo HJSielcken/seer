@@ -1,0 +1,139 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/HJSielcken/seer/internal/config"
+	"github.com/HJSielcken/seer/internal/core"
+	"github.com/HJSielcken/seer/internal/store"
+)
+
+// fakeJellyfin accepts "harmen"/"admin-pw" (admin) and "kid"/"kid-pw".
+func fakeJellyfin(t *testing.T) *httptest.Server {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/Users/AuthenticateByName":
+			var b struct{ Username, Pw string }
+			_ = json.NewDecoder(r.Body).Decode(&b)
+			users := map[string][3]string{"harmen": {"admin-pw", "u1", "true"}, "kid": {"kid-pw", "u2", "false"}}
+			u, ok := users[b.Username]
+			if !ok || u[0] != b.Pw {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			io.WriteString(w, `{"User":{"Id":"`+u[1]+`","Name":"`+b.Username+`","Policy":{"IsAdministrator":`+u[2]+`}},"AccessToken":"tok"}`)
+		case "/Sessions/Logout":
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func newTestServer(t *testing.T) *httptest.Server {
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	svc := core.New(st, log)
+	ctx := context.Background()
+	if err := svc.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	cfg := svc.Settings()
+	cfg.Jellyfin = config.Jellyfin{URL: fakeJellyfin(t).URL, APIKey: "k"}
+	if err := svc.SaveSettings(ctx, cfg); err != nil {
+		t.Fatal(err)
+	}
+	api := &Server{Svc: svc, Env: config.Env{AuthUser: "admin", AuthPassword: "fallback"}, Log: log,
+		Web: fstest.MapFS{"index.html": {Data: []byte("ui")}}, Base: ctx}
+	srv := httptest.NewServer(api.Handler())
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func client() *http.Client {
+	jar, _ := cookiejar.New(nil)
+	return &http.Client{Jar: jar}
+}
+
+func do(t *testing.T, c *http.Client, method, url, body string) int {
+	req, _ := http.NewRequest(method, url, strings.NewReader(body))
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	return resp.StatusCode
+}
+
+func TestJellyfinLoginAndRoles(t *testing.T) {
+	srv := newTestServer(t)
+	anon := client()
+	if code := do(t, anon, "GET", srv.URL+"/api/library", ""); code != http.StatusUnauthorized {
+		t.Fatalf("anonymous library = %d", code)
+	}
+	if code := do(t, anon, "GET", srv.URL+"/", ""); code != http.StatusOK {
+		t.Fatalf("UI = %d", code)
+	}
+	if code := do(t, anon, "POST", srv.URL+"/api/auth/login", `{"username":"kid","password":"nope"}`); code != http.StatusUnauthorized {
+		t.Fatalf("bad password = %d", code)
+	}
+
+	kid := client()
+	if code := do(t, kid, "POST", srv.URL+"/api/auth/login", `{"username":"kid","password":"kid-pw"}`); code != http.StatusOK {
+		t.Fatalf("kid login = %d", code)
+	}
+	if code := do(t, kid, "GET", srv.URL+"/api/library", ""); code != http.StatusOK {
+		t.Fatalf("kid library = %d", code)
+	}
+	if code := do(t, kid, "GET", srv.URL+"/api/requests", ""); code != http.StatusOK {
+		t.Fatalf("kid requests = %d", code)
+	}
+	for _, path := range []string{"/api/settings", "/api/downloads", "/api/system", "/api/users"} {
+		if code := do(t, kid, "GET", srv.URL+path, ""); code != http.StatusForbidden {
+			t.Fatalf("kid %s = %d, want 403", path, code)
+		}
+	}
+
+	admin := client()
+	if code := do(t, admin, "POST", srv.URL+"/api/auth/login", `{"username":"harmen","password":"admin-pw"}`); code != http.StatusOK {
+		t.Fatalf("admin login = %d", code)
+	}
+	if code := do(t, admin, "GET", srv.URL+"/api/users", ""); code != http.StatusOK {
+		t.Fatalf("admin users = %d", code)
+	}
+
+	// Fallback password works without Jellyfin, also as basic auth.
+	local := client()
+	if code := do(t, local, "POST", srv.URL+"/api/auth/login", `{"username":"admin","password":"fallback"}`); code != http.StatusOK {
+		t.Fatalf("fallback login = %d", code)
+	}
+	req, _ := http.NewRequest("GET", srv.URL+"/api/settings", nil)
+	req.SetBasicAuth("admin", "fallback")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("basic auth = %v %v", resp.StatusCode, err)
+	}
+	resp.Body.Close()
+
+	if code := do(t, kid, "POST", srv.URL+"/api/auth/logout", ""); code != http.StatusNoContent {
+		t.Fatalf("logout = %d", code)
+	}
+	if code := do(t, kid, "GET", srv.URL+"/api/library", ""); code != http.StatusUnauthorized {
+		t.Fatalf("after logout = %d", code)
+	}
+}

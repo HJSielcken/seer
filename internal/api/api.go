@@ -3,7 +3,7 @@ package api
 
 import (
 	"context"
-	"crypto/subtle"
+	"fmt"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -39,6 +39,20 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/tmdb/movie/{id}", s.tmdbMovie)
 	mux.HandleFunc("GET /api/tmdb/tv/{id}", s.tmdbShow)
 	mux.HandleFunc("POST /api/requests", s.createRequest)
+	mux.HandleFunc("GET /api/requests", s.listRequests)
+	mux.HandleFunc("POST /api/requests/{id}/{decision}", s.decideRequest)
+	mux.HandleFunc("POST /api/auth/login", s.login)
+	mux.HandleFunc("POST /api/auth/logout", s.logout)
+	mux.HandleFunc("GET /api/auth/me", s.me)
+	mux.HandleFunc("PATCH /api/me", s.patchMe)
+	mux.HandleFunc("GET /api/users", s.users)
+	mux.HandleFunc("PATCH /api/users/{id}", s.patchUser)
+	mux.HandleFunc("GET /api/history", s.history)
+	mux.HandleFunc("GET /api/calendar", s.calendar)
+	mux.HandleFunc("GET /api/system", s.system)
+	mux.HandleFunc("GET /api/system/logs", s.logs)
+	mux.HandleFunc("POST /api/indexers/test", s.testIndexers)
+	mux.HandleFunc("POST /api/notify/test", s.testNotify)
 	mux.HandleFunc("GET /api/library", s.library)
 	mux.HandleFunc("POST /api/library", s.addToLibrary)
 	mux.HandleFunc("GET /api/media/{id}", s.media)
@@ -62,26 +76,6 @@ func (s *Server) Handler() http.Handler {
 }
 
 // ---------------------------------------------------------------- middleware
-
-func (s *Server) auth(next http.Handler) http.Handler {
-	if s.Env.AuthPassword == "" {
-		return next
-	}
-	user, pass := []byte(s.Env.AuthUser), []byte(s.Env.AuthPassword)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/health" {
-			next.ServeHTTP(w, r)
-			return
-		}
-		u, p, ok := r.BasicAuth()
-		if !ok || subtle.ConstantTimeCompare([]byte(u), user) != 1 || subtle.ConstantTimeCompare([]byte(p), pass) != 1 {
-			w.Header().Set("WWW-Authenticate", `Basic realm="seer"`)
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
 
 type statusWriter struct {
 	http.ResponseWriter
@@ -291,32 +285,28 @@ type requestBody struct {
 	Seasons []int  `json:"seasons"`
 }
 
-func (s *Server) user(r *http.Request) string {
-	if u, _, ok := r.BasicAuth(); ok {
-		return u
-	}
-	return "local"
-}
-
 func (s *Server) createRequest(w http.ResponseWriter, r *http.Request) {
 	var body requestBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.TMDBID == 0 {
 		writeErr(w, http.StatusBadRequest, errors.New("need type and tmdbId"))
 		return
 	}
-	var (
-		m   store.Media
-		err error
-	)
-	switch body.Type {
-	case "movie":
-		m, err = s.Svc.RequestMovie(r.Context(), body.TMDBID, s.user(r))
-	case "tv":
-		m, err = s.Svc.RequestShow(r.Context(), body.TMDBID, body.Seasons, s.user(r))
-	default:
+	if body.Type != "movie" && body.Type != "tv" {
 		writeErr(w, http.StatusBadRequest, errors.New("type must be movie or tv"))
 		return
 	}
+	u := currentUser(r)
+	approved := u.Admin || u.AutoApprove
+	if !u.Admin {
+		if limit := s.Svc.Settings().Users.WeeklyLimit; limit > 0 {
+			n, _ := s.Svc.Store.CountRequestsSince(r.Context(), u.ID, time.Now().Add(-7*24*time.Hour))
+			if n >= limit {
+				writeErr(w, http.StatusTooManyRequests, fmt.Errorf("you can make %d requests per week", limit))
+				return
+			}
+		}
+	}
+	m, err := s.Svc.Request(r.Context(), body.Type, body.TMDBID, body.Seasons, core.Requester{ID: u.ID, Name: u.Name, Approved: approved})
 	if err != nil {
 		fail(w, err)
 		return
@@ -577,6 +567,11 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 	for i := range st.Indexers.Torznab {
 		st.Indexers.Torznab[i].APIKey = maskSecret(st.Indexers.Torznab[i].APIKey)
 	}
+	st.Notify.Email.Password = maskSecret(st.Notify.Email.Password)
+	st.Notify.Webhooks = append([]config.Webhook(nil), st.Notify.Webhooks...)
+	for i := range st.Notify.Webhooks {
+		st.Notify.Webhooks[i].Token = maskSecret(st.Notify.Webhooks[i].Token)
+	}
 	writeJSON(w, st)
 }
 
@@ -600,6 +595,16 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		st.Indexers.Torznab[i].APIKey = unmask(st.Indexers.Torznab[i].APIKey, prev)
+	}
+	st.Notify.Email.Password = unmask(st.Notify.Email.Password, old.Notify.Email.Password)
+	for i := range st.Notify.Webhooks {
+		prev := ""
+		for _, o := range old.Notify.Webhooks {
+			if o.URL == st.Notify.Webhooks[i].URL {
+				prev = o.Token
+			}
+		}
+		st.Notify.Webhooks[i].Token = unmask(st.Notify.Webhooks[i].Token, prev)
 	}
 	if err := s.Svc.SaveSettings(r.Context(), st); err != nil {
 		fail(w, err)
