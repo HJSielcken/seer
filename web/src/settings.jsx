@@ -425,6 +425,7 @@ function Short({ system }) {
   const failing = ix.filter((x) => x.status === 'failing');
   const on = (s.notify?.webhooks || []).length;
   const checks = Object.fromEntries((system?.checks || []).map((c) => [c.name, c]));
+  const badDisk = (system?.disks || []).find((d) => d.error);
   const line = (name) => { const c = checks[name]; return c ? [c.ok, c.problem || c.detail] : [true, 'Checking…']; };
   const connections = [
     ['Indexers', 'indexers', !failing.length, !system ? 'Checking…' : failing.length ? `${failing.map((x) => x.name).join(', ')} failing: ${failing[0].lastError}` : `${ix.length} in use`],
@@ -432,7 +433,7 @@ function Short({ system }) {
     ['Jellyfin', 'jellyfin', ...line('Jellyfin')],
     ['TMDB', 'tmdb', ...line('TMDB')],
     ['Subtitles', 'subtitles', ...line('OpenSubtitles')],
-    ['Folders', 'import', !(system?.disks || []).some((d) => d.error), `${s.paths.moviesLibrary || 'no movies folder'}, ${s.paths.tvLibrary || 'no series folder'}`],
+    ['Folders', 'import', !badDisk, badDisk ? `${badDisk.path}: ${badDisk.error}` : `${s.paths.moviesLibrary || 'no movies folder'}, ${s.paths.tvLibrary || 'no series folder'}`],
     ['Email', 'email', true, s.notify?.email?.enabled ? `On, through ${s.notify.email.host || 'no server yet'}` : 'Off'],
     ['Webhooks', 'webhooks', true, on ? `${on} set up` : 'None'],
     ['New users', 'users', true, s.users?.weeklyLimit ? `${s.users.weeklyLimit} requests a week` : 'No weekly limit'],

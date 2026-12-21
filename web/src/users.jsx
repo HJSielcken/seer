@@ -1,6 +1,6 @@
 // Users, one user's permissions, and your own settings.
 import { useState } from 'preact/hooks';
-import { api, session } from './api.js';
+import { api, can, session } from './api.js';
 import { useFetch } from './hooks.js';
 import { Check, Error, Spinner } from './components.jsx';
 import { ask, toast } from './dialog.jsx';
@@ -144,6 +144,8 @@ export function UserEdit({ id }) {
   if (!u) return <Spinner />;
   const cur = perms || u.permissions || [];
   const forced = u.jellyfinAdmin;
+  // Without admin you can't change admins or yourself, nor give what you don't have.
+  const lockedOut = !session.user?.admin && (u.admin || u.id === session.user?.id);
   const adminOn = forced || cur.includes('admin');
   const savePerms = async () => {
     setMsg('');
@@ -163,7 +165,7 @@ export function UserEdit({ id }) {
         <div class="options">
           {permInfo.map(([k, l, d]) => (
             <Option key={k} label={l} about={d} onChange={() => setPerms(flip(cur, k))}
-              disabled={(forced && k === 'admin') || (k !== 'admin' && adminOn) || (k === 'admin' && !session.user?.admin)}
+              disabled={(forced && k === 'admin') || (k !== 'admin' && adminOn) || lockedOut || !can(k)}
               checked={k === 'admin' ? adminOn : adminOn || cur.includes(k)} />
           ))}
         </div>

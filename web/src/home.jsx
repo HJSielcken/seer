@@ -55,10 +55,11 @@ function Week() {
           return (
             <div key={k} class={`week-day ${i === 0 ? 'today' : ''} ${live.length + items.length ? '' : 'empty'}`}>
               <h2>{d.toLocaleDateString('en-GB', { weekday: 'short' })} <span>{d.getDate()}</span></h2>
-              {live.map(({ d: x, t }) => (
-                <Slot key={'d' + x.id} live href={`#/media/${x.mediaId}`} poster={x.posterPath} time={finishLabel(t).replace('Tomorrow ', '') || 'Later'}
+              {live.slice(0, 4).map(({ d: x, t }, j) => (
+                <Slot key={'d' + x.id} live href={`#/media/${x.mediaId}`} poster={j < 2 && x.posterPath} time={finishLabel(t).replace('Tomorrow ', '') || 'Later'}
                   title={x.mediaTitle || x.title} sub={[dlEpisodes(x), `${Math.floor(x.progress * 100)}%`].filter(Boolean).join(', ')} />
               ))}
+              {live.length > 4 && <a class="small" href="#/activity">{live.length - 4} more in Activity</a>}
               {items.map((e, j) => (
                 <Slot key={j} href={`#/media/${e.mediaId}`} poster={e.posterPath} title={e.title} sub={entryLabel(e)}
                   state={e.hasFile ? <Badge status="available" /> : !e.monitored ? <span class="small muted">Not monitored</span> : null} />

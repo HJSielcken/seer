@@ -282,8 +282,8 @@ input::-webkit-search-cancel-button { display: none; }
 .download-top:has(.track):not(:has(> .thumb)) > .download-main { width: calc(min(38%, 480px) - 14px); }
 .download-title a { color: inherit; text-decoration: none; }
 .download-title a:hover { text-decoration: underline; }
-.release-toggle { border: 0; padding: 4px 0; min-height: 30px; font-weight: 400; font-size: 13.5px; justify-content: flex-start; text-align: left; color: var(--muted); gap: 6px; }
-.release-toggle:hover { background: none; text-decoration: underline; }
+button.release-toggle { border: 0; padding: 4px 0; min-height: 30px; font-weight: 400; font-size: 13.5px; justify-content: flex-start; text-align: left; color: var(--muted); gap: 6px; }
+button.release-toggle:hover { background: none; text-decoration: underline; }
 .state { font-weight: 600; color: var(--text); }
 .track { flex: 1; min-width: 0; }
 .bar { position: relative; height: 54px; border-radius: 3px; background: var(--track); overflow: hidden; color: var(--on-blue); }
