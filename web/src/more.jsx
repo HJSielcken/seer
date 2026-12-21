@@ -140,7 +140,7 @@ export function Calendar() {
 // ---------------------------------------------------------------- history
 
 const kindLabels = {
-  requested: ['Requested', 'plus'], approved: ['Approved', 'check'], declined: ['Declined', 'x'], grabbed: ['Downloading', 'activity'],
+  requested: ['Requested', 'plus'], approved: ['Approved', 'check'], declined: ['Declined', 'x'], grabbed: ['Download started', 'activity'],
   imported: ['Ready', 'play'], failed: ['Failed', 'warn'], removed: ['Torrent gone', 'trash'], subtitle: ['Subtitle', 'subtitle'], deleted: ['Deleted', 'trash'],
 };
 
