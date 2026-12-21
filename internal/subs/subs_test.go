@@ -93,8 +93,8 @@ func TestOpenSubtitles(t *testing.T) {
 			}
 			w.Write([]byte(`{"data":[
 			 {"attributes":{"language":"en","release":"Breaking.Bad.S01E01.720p.HDTV","hearing_impaired":true,"download_count":9000,"files":[{"file_id":1}]}},
-			 {"attributes":{"language":"en","release":"Breaking.Bad.S01E01.1080p.BluRay.x264-ROVERS","download_count":100,"files":[{"file_id":2}]}},
-			 {"attributes":{"language":"en","release":"whatever","machine_translated":true,"moviehash_match":true,"files":[{"file_id":3}]}}]}`))
+			 {"attributes":{"language":"en","release":"Breaking.Bad.S01E01.1080p.BluRay.x264-ROVERS","download_count":100,"ratings":8.5,"votes":4,"files":[{"file_id":2}]}},
+			 {"attributes":{"language":"en","release":"whatever","machine_translated":true,"ratings":null,"votes":null,"moviehash_match":true,"files":[{"file_id":3}]}}]}`))
 		case "/download":
 			w.Write([]byte(`{"link":"` + srv.URL + `/file.srt","remaining":0,"reset_time_utc":"2999-01-01T00:00:00Z"}`))
 		case "/file.srt":
@@ -108,6 +108,10 @@ func TestOpenSubtitles(t *testing.T) {
 	cands, err := o.Search(ctx, Query{Language: "en", IMDBID: "tt0903747", Season: 1, Episode: 1})
 	if err != nil || len(cands) != 3 {
 		t.Fatalf("search: %v %+v", err, cands)
+	}
+	rated, err := o.Search(ctx, Query{Language: "en", IMDBID: "tt0903747", Season: 1, Episode: 1, ByRating: true})
+	if err != nil || rated[0].FileID != 2 || rated[0].Rating != 8.5 || rated[1].FileID != 1 {
+		t.Fatalf("by rating: %v %+v", err, rated)
 	}
 	best, ok := Pick(cands, "Breaking.Bad.S01E01.1080p.BluRay.x264-ROVERS", true)
 	if !ok || best.FileID != 2 {
