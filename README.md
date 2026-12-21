@@ -51,7 +51,7 @@ rejected, and lets you grab any of them.
 ## Running
 
 ```sh
-docker run -p 8484:8484 -v ./config:/config -e SEER_AUTH_PASSWORD=secret ghcr.io/hjsielcken/seer:latest
+docker run -p 8484:8484 -v ./seer:/config -v /data:/data -e SEER_AUTH_PASSWORD=secret ghcr.io/hjsielcken/seer:latest
 ```
 
 Every merge to main publishes a new `latest` image (amd64), also tagged with
@@ -61,14 +61,34 @@ See `docker-compose.example.yml`; update with
 `docker compose pull && docker compose up -d`. Then open http://localhost:8484, go to
 Settings and fill in TMDB, qBittorrent and Jellyfin.
 
+### Where things are stored
+
+| In the container | What |
+|---|---|
+| `/config` | seer's database and settings, no media |
+| `/data/torrents/Movies`, `/data/torrents/Series` | Downloads, written by qBittorrent |
+| `/data/Movies`, `/data/Series` | Your library, read by Jellyfin |
+
+Mount the one folder that holds all of these as `/data`, in seer and in
+qBittorrent. Imports are then hardlinks: instant and without extra space. With
+separate mounts for downloads and library, seer copies the files instead.
+
+The folders can be changed in Settings: the download folders under qBittorrent,
+the library folders under Library and import. If qBittorrent or Jellyfin see
+the files under another path, set that under Library and import too. **Test
+folders** there checks that seer can reach and write to them.
+
 ### Environment
 
 | Variable | Default | |
 |---|---|---|
 | `SEER_LISTEN` | `:8484` | |
 | `SEER_DATA_DIR` | `/config` | SQLite database lives here |
-| `SEER_AUTH_USER` / `SEER_AUTH_PASSWORD` | `admin` / empty | Basic auth; open when the password is empty |
-| `SEER_TMDB_API_KEY`, `SEER_QBIT_*`, `SEER_JELLYFIN_*` | | Seed the settings on first start |
+| `SEER_AUTH_USER` / `SEER_AUTH_PASSWORD` | `admin` / empty | Local admin account, next to signing in with Jellyfin. Without this password and without a Jellyfin URL, anyone who can reach seer can use it |
+| `SEER_TMDB_API_KEY`, `SEER_QBIT_*`, `SEER_JELLYFIN_*` | | Fill in the settings on the first start |
+| `SEER_MOVIES_SAVE_PATH`, `SEER_TV_SAVE_PATH` | empty | Download folders, first start only. Empty uses the folder of the qBittorrent category |
+| `SEER_MOVIES_LIBRARY`, `SEER_TV_LIBRARY` | `/data/Movies`, `/data/Series` | Library folders, first start only |
+| `SEER_JELLYFIN_MAP_FROM`, `SEER_JELLYFIN_MAP_TO` | `/data`, `/media` | Where Jellyfin sees seer's `/data`, first start only |
 | `SEER_DEBUG` | | Verbose logs |
 
 ### Web UI

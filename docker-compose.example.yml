@@ -1,20 +1,63 @@
+# Where things are stored
+#
+#   ./seer                  seer's own database and settings, no media
+#   /data                   one folder that seer, qBittorrent and Jellyfin share:
+#     torrents/Movies       movie downloads, written by qBittorrent
+#     torrents/Series       series downloads, written by qBittorrent
+#     Movies                your movie library:  Movies/Title (Year)/
+#     Series                your series library: Series/Title/Season 1/
+#
+# When a download finishes, seer links it from torrents/ into the library and
+# then removes the torrent. With everything under one mount that is instant and
+# takes no extra space. With two separate mounts seer has to copy the files.
+
 services:
   seer:
     image: ghcr.io/hjsielcken/seer:latest   # or: build: .
     container_name: seer
-    user: "1000:1000"
+    user: "1000:1000"                       # must be able to write to ./seer and /data
     ports:
       - "8484:8484"
+    volumes:
+      - ./seer:/config                      # database and settings; run `mkdir seer` first
+      - /data:/data                         # left: the folder on your server, right: keep /data
+
+    # Except for the sign-in and TZ, these only fill in the settings on the
+    # first start. After that, change them in seer under Settings.
     environment:
-      SEER_AUTH_PASSWORD: change-me        # basic auth for the web UI (user: admin)
-      SEER_TMDB_API_KEY: ""                # can also be set in Settings
+      TZ: Europe/Amsterdam
+
+      # You sign in with your Jellyfin account. This adds a local account, user
+      # "admin", for when Jellyfin is down. Remove the line if you don't want it.
+      SEER_AUTH_PASSWORD: change-me
+
+      SEER_TMDB_API_KEY: ""
+
       SEER_QBIT_URL: http://qbittorrent:8888
       SEER_QBIT_USERNAME: admin
       SEER_QBIT_PASSWORD: ""
+
       SEER_JELLYFIN_URL: http://jellyfin:8096
       SEER_JELLYFIN_API_KEY: ""
-      TZ: Europe/Amsterdam
-    volumes:
-      - ./seer:/config
-      - /data:/data                        # same path as qBittorrent and Jellyfin see, for hardlinks later
+
+      # Folders, as seen inside the containers.
+      SEER_MOVIES_SAVE_PATH: /data/torrents/Movies
+      SEER_TV_SAVE_PATH: /data/torrents/Series
+      SEER_MOVIES_LIBRARY: /data/Movies
+      SEER_TV_LIBRARY: /data/Series
+
+      # Jellyfin sees the same files under this path. If its container has
+      # `/data:/media`, make this /media.
+      SEER_JELLYFIN_MAP_FROM: /data
+      SEER_JELLYFIN_MAP_TO: /data
     restart: unless-stopped
+
+  # qBittorrent and Jellyfin need the same folder. If you already run them, only
+  # check their volumes, and that all three containers share a network:
+  #
+  #   qbittorrent:
+  #     volumes:
+  #       - /data:/data
+  #   jellyfin:
+  #     volumes:
+  #       - /data:/data
