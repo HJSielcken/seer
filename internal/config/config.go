@@ -39,6 +39,8 @@ type Settings struct {
 	Paths       Paths       `json:"paths"`
 	Import      Import      `json:"import"`
 	Subtitles   Subtitles   `json:"subtitles"`
+	Notify      Notify      `json:"notify"`
+	Users       Users       `json:"users"`
 	// SearchIntervalMinutes controls how often wanted items are searched.
 	SearchIntervalMinutes int `json:"searchIntervalMinutes"`
 }
@@ -72,6 +74,7 @@ type Indexers struct {
 	YTS     SiteIndexer `json:"yts"`
 	EZTV    SiteIndexer `json:"eztv"`
 	TPB     SiteIndexer `json:"tpb"`
+	Lime    SiteIndexer `json:"limetorrents"`
 	Torznab []Torznab   `json:"torznab"`
 }
 
@@ -105,6 +108,11 @@ type Profile struct {
 	BlockedWords   []string `json:"blockedWords"`
 	// PreferX265 favours smaller HEVC encodes.
 	PreferX265 bool `json:"preferX265"`
+	// WaitForDigital holds back movie searches until TMDB lists a digital
+	// or physical release (or, without one, DigitalFallbackDays after the
+	// cinema release), so cinema-only titles don't pull in cam rips.
+	WaitForDigital      bool `json:"waitForDigital"`
+	DigitalFallbackDays int  `json:"digitalFallbackDays"`
 }
 
 type Paths struct {
@@ -148,6 +156,56 @@ type Subtitles struct {
 	PreferNonHI bool `json:"preferNonHI"`
 }
 
+// Notify sends events to webhooks.
+type Notify struct {
+	// SeerURL is how people reach seer, for links in notifications.
+	SeerURL  string    `json:"seerUrl"`
+	Webhooks []Webhook `json:"webhooks"`
+	Email    Email     `json:"email"`
+}
+
+// Email sends notifications over SMTP. With SMTPS off, STARTTLS is used
+// when the server offers it (port 587); SMTPS is TLS from the start (465).
+type Email struct {
+	Enabled            bool   `json:"enabled"`
+	Host               string `json:"host"`
+	Port               int    `json:"port"`
+	Username           string `json:"username"`
+	Password           string `json:"password"`
+	SMTPS              bool   `json:"smtps"`
+	InsecureSkipVerify bool   `json:"insecureSkipVerify"`
+	From               string `json:"from"` // "seer <noreply@example.com>"
+	// To receives every event (subject to Events); users with an email
+	// address also get mail about their own requests.
+	To     []string `json:"to"`
+	Events []string `json:"events"`
+}
+
+// Webhook is one notification target. Format is "json" (seer's own
+// payload), "discord", "ntfy" (plain text, title in a header) or "gotify".
+// Events limits which kinds are sent; empty sends all.
+type Webhook struct {
+	Name   string   `json:"name"`
+	URL    string   `json:"url"`
+	Format string   `json:"format"`
+	Token  string   `json:"token"` // gotify app token or ntfy access token
+	Events []string `json:"events"`
+}
+
+// Users controls who may sign in with Jellyfin and what they may request.
+type Users struct {
+	// DefaultPermissions are given to Jellyfin users seen for the first
+	// time (Jellyfin admins are always admins).
+	DefaultPermissions []string `json:"defaultPermissions"`
+	// AutoApprove is the old switch for new users; kept for old settings.
+	AutoApprove bool `json:"autoApprove,omitempty"`
+	// WeeklyLimit caps requests per user per 7 days; 0 = no limit. Users
+	// who can manage requests have no limit.
+	WeeklyLimit int `json:"weeklyLimit"`
+	// Allowed restricts sign-in to these Jellyfin user names; empty = all.
+	Allowed []string `json:"allowed"`
+}
+
 type Import struct {
 	// RenameFiles renames files to "{Title} - S01E02 - {Episode} {Quality}" /
 	// "{Title} ({Year}) {Quality}"; off keeps the release file name.
@@ -186,16 +244,19 @@ func Default() Settings {
 			YTS:  SiteIndexer{Enabled: true, BaseURL: getenv("SEER_YTS_URL", "https://movies-api.accel.li")},
 			EZTV: SiteIndexer{Enabled: true, BaseURL: getenv("SEER_EZTV_URL", "https://eztvx.to")},
 			TPB:  SiteIndexer{Enabled: true, BaseURL: getenv("SEER_APIBAY_URL", "https://apibay.org")},
+			Lime: SiteIndexer{Enabled: true, BaseURL: getenv("SEER_LIMETORRENTS_URL", "https://www.limetorrents.fun")},
 		},
 		Profile: Profile{
-			Resolutions:   splitList(getenv("SEER_MOVIE_RESOLUTIONS", "2160p,1080p")),
-			TVResolutions: splitList(getenv("SEER_TV_RESOLUTIONS", "1080p")),
-			MinSeeders:    atoi(getenv("SEER_MIN_SEEDERS", "1")),
-			MovieMinMB:    500,
-			MovieMaxMB:    50000,
-			EpisodeMinMB:  100,
-			EpisodeMaxMB:  6000,
-			BlockedWords:  []string{"hdcam", "telesync", "hdts", "telecine", "screener", "dvdscr", "workprint"},
+			Resolutions:         splitList(getenv("SEER_MOVIE_RESOLUTIONS", "2160p,1080p")),
+			TVResolutions:       splitList(getenv("SEER_TV_RESOLUTIONS", "1080p")),
+			MinSeeders:          atoi(getenv("SEER_MIN_SEEDERS", "1")),
+			MovieMinMB:          500,
+			MovieMaxMB:          50000,
+			EpisodeMinMB:        100,
+			EpisodeMaxMB:        6000,
+			WaitForDigital:      getenv("SEER_WAIT_FOR_DIGITAL", "true") == "true",
+			DigitalFallbackDays: 90,
+			BlockedWords:        []string{"hdcam", "telesync", "hdts", "telecine", "screener", "dvdscr", "workprint"},
 		},
 		Paths: Paths{
 			MoviesSavePath: os.Getenv("SEER_MOVIES_SAVE_PATH"),
@@ -204,6 +265,8 @@ func Default() Settings {
 			TVLibrary:      getenv("SEER_TV_LIBRARY", "/data/Series"),
 			JellyfinMap:    PathMap{From: getenv("SEER_JELLYFIN_MAP_FROM", "/data"), To: getenv("SEER_JELLYFIN_MAP_TO", "/media")},
 		},
+		Users:  Users{DefaultPermissions: []string{"request"}},
+		Notify: Notify{Email: Email{Port: 587, Events: []string{"requested", "imported", "failed"}}},
 		Subtitles: Subtitles{
 			Enabled:               true,
 			Languages:             splitList(getenv("SEER_SUBTITLE_LANGUAGES", "en")),

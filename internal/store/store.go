@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -132,6 +133,42 @@ var migrations = []string{
 	`ALTER TABLE files ADD COLUMN subtitles TEXT NOT NULL DEFAULT '{}';
 	ALTER TABLE files ADD COLUMN subs_checked_at TIMESTAMP;`,
 	`ALTER TABLE downloads ADD COLUMN client_hash TEXT NOT NULL DEFAULT '';`,
+	`CREATE TABLE events (
+		id INTEGER PRIMARY KEY,
+		at TIMESTAMP NOT NULL,
+		kind TEXT NOT NULL,
+		media_id INTEGER NOT NULL DEFAULT 0,
+		title TEXT NOT NULL DEFAULT '',
+		detail TEXT NOT NULL DEFAULT ''
+	);
+	CREATE INDEX events_at ON events(at);
+	CREATE INDEX events_media ON events(media_id);`,
+	`ALTER TABLE requests ADD COLUMN status TEXT NOT NULL DEFAULT 'approved';
+	ALTER TABLE requests ADD COLUMN user_id TEXT NOT NULL DEFAULT '';
+	ALTER TABLE requests ADD COLUMN decided_by TEXT NOT NULL DEFAULT '';
+	CREATE TABLE users (
+		id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		admin INTEGER NOT NULL DEFAULT 0,
+		auto_approve INTEGER NOT NULL DEFAULT 0,
+		email TEXT NOT NULL DEFAULT '',
+		created_at TIMESTAMP NOT NULL,
+		last_seen TIMESTAMP
+	);
+	CREATE TABLE sessions (
+		token TEXT PRIMARY KEY,
+		user_id TEXT NOT NULL,
+		expires TIMESTAMP NOT NULL
+	);`,
+	`ALTER TABLE users ADD COLUMN permissions TEXT NOT NULL DEFAULT '[]';
+	ALTER TABLE users ADD COLUMN notify_events TEXT NOT NULL DEFAULT '["approved","declined","imported"]';
+	ALTER TABLE users ADD COLUMN notify_all INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE users ADD COLUMN jellyfin_admin INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0;
+	UPDATE users SET jellyfin_admin = admin;
+	UPDATE users SET permissions = '["request","auto_approve"]' WHERE auto_approve = 1 AND admin = 0;
+	UPDATE users SET permissions = '["request"]' WHERE auto_approve = 0 AND admin = 0;`,
+	`ALTER TABLE users ADD COLUMN gone INTEGER NOT NULL DEFAULT 0;`,
 }
 
 func (s *Store) migrate() error {
@@ -370,11 +407,20 @@ func (s *Store) SetEpisodeFile(ctx context.Context, mediaID int64, season, episo
 
 // ---- requests ----
 
+const (
+	RequestPending  = "pending"
+	RequestApproved = "approved"
+	RequestDeclined = "declined"
+)
+
 type Request struct {
 	ID          int64     `json:"id"`
 	MediaID     int64     `json:"mediaId"`
 	Seasons     []int     `json:"seasons"`
 	RequestedBy string    `json:"requestedBy"`
+	UserID      string    `json:"userId"`
+	Status      string    `json:"status"`
+	DecidedBy   string    `json:"decidedBy"`
 	CreatedAt   time.Time `json:"createdAt"`
 }
 
@@ -385,9 +431,328 @@ func (s *Store) AddRequest(ctx context.Context, r *Request) error {
 	if r.Seasons == nil {
 		r.Seasons = []int{}
 	}
+	if r.Status == "" {
+		r.Status = RequestApproved
+	}
 	b, _ := json.Marshal(r.Seasons)
-	return s.db.QueryRowContext(ctx, `INSERT INTO requests (media_id, seasons, requested_by, created_at) VALUES (?,?,?,?) RETURNING id`,
-		r.MediaID, string(b), r.RequestedBy, r.CreatedAt).Scan(&r.ID)
+	return s.db.QueryRowContext(ctx, `INSERT INTO requests (media_id, seasons, requested_by, user_id, status, decided_by, created_at)
+		VALUES (?,?,?,?,?,?,?) RETURNING id`,
+		r.MediaID, string(b), r.RequestedBy, r.UserID, r.Status, r.DecidedBy, r.CreatedAt).Scan(&r.ID)
+}
+
+const requestCols = `id, media_id, seasons, requested_by, user_id, status, decided_by, created_at`
+
+func scanRequest(sc scanner) (Request, error) {
+	var r Request
+	var seasons string
+	if err := sc.Scan(&r.ID, &r.MediaID, &seasons, &r.RequestedBy, &r.UserID, &r.Status, &r.DecidedBy, &r.CreatedAt); err != nil {
+		return r, err
+	}
+	_ = json.Unmarshal([]byte(seasons), &r.Seasons)
+	if r.Seasons == nil {
+		r.Seasons = []int{}
+	}
+	return r, nil
+}
+
+func (s *Store) Request(ctx context.Context, id int64) (Request, error) {
+	r, err := scanRequest(s.db.QueryRowContext(ctx, `SELECT `+requestCols+` FROM requests WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return r, ErrNotFound
+	}
+	return r, err
+}
+
+// Requests lists requests newest first; userID and status filter when set.
+func (s *Store) Requests(ctx context.Context, userID, status string, limit int) ([]Request, error) {
+	q := `SELECT ` + requestCols + ` FROM requests WHERE 1=1`
+	var args []any
+	if userID != "" {
+		q += ` AND user_id = ?`
+		args = append(args, userID)
+	}
+	if status != "" {
+		q += ` AND status = ?`
+		args = append(args, status)
+	}
+	if limit <= 0 {
+		limit = 200
+	}
+	q += ` ORDER BY created_at DESC, id DESC LIMIT ?`
+	args = append(args, limit)
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Request{}
+	for rows.Next() {
+		r, err := scanRequest(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) SetRequestStatus(ctx context.Context, id int64, status, by string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE requests SET status = ?, decided_by = ? WHERE id = ?`, status, by, id)
+	return err
+}
+
+// CountRequestsSince counts a user's requests since t (for limits).
+func (s *Store) CountRequestsSince(ctx context.Context, userID string, t time.Time) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM requests WHERE user_id = ? AND created_at >= ?`, userID, t).Scan(&n)
+	return n, err
+}
+
+// ---- users and sessions ----
+
+// Permissions a user can have. PermAdmin implies all others.
+const (
+	PermAdmin           = "admin"
+	PermRequest         = "request"
+	PermAutoApprove     = "auto_approve"
+	PermManageRequests  = "manage_requests"
+	PermManageLibrary   = "manage_library"
+	PermManageDownloads = "manage_downloads"
+	PermManageSettings  = "manage_settings"
+	PermManageUsers     = "manage_users"
+)
+
+// AllPermissions in display order.
+var AllPermissions = []string{PermAdmin, PermRequest, PermAutoApprove, PermManageRequests, PermManageLibrary,
+	PermManageDownloads, PermManageSettings, PermManageUsers}
+
+// User is a Jellyfin account known to seer (or "local", the fallback
+// admin login).
+type User struct {
+	ID            string     `json:"id"` // Jellyfin user id
+	Name          string     `json:"name"`
+	Admin         bool       `json:"admin"`         // effective: Jellyfin admin or the admin permission
+	JellyfinAdmin bool       `json:"jellyfinAdmin"` // administrator in Jellyfin
+	Disabled      bool       `json:"disabled"`      // disabled in Jellyfin
+	Gone          bool       `json:"gone"`          // no longer exists in Jellyfin
+	Permissions   []string   `json:"permissions"`
+	Email         string     `json:"email"`
+	NotifyEvents  []string   `json:"notifyEvents"`
+	NotifyAll     bool       `json:"notifyAll"` // also mail about everyone's items, not only own requests
+	AutoApprove   bool       `json:"autoApprove"`
+	CreatedAt     time.Time  `json:"createdAt"`
+	LastSeen      *time.Time `json:"lastSeen"`
+}
+
+// Can reports whether the user has a permission.
+func (u User) Can(p string) bool {
+	if u.Admin {
+		return true
+	}
+	for _, x := range u.Permissions {
+		if x == p || x == PermAdmin {
+			return true
+		}
+	}
+	return false
+}
+
+const userCols = `id, name, jellyfin_admin, disabled, gone, permissions, email, notify_events, notify_all, created_at, last_seen`
+
+func scanUser(sc scanner) (User, error) {
+	var u User
+	var last sql.NullTime
+	var perms, events string
+	err := sc.Scan(&u.ID, &u.Name, &u.JellyfinAdmin, &u.Disabled, &u.Gone, &perms, &u.Email, &events, &u.NotifyAll, &u.CreatedAt, &last)
+	if last.Valid {
+		u.LastSeen = &last.Time
+	}
+	_ = json.Unmarshal([]byte(perms), &u.Permissions)
+	_ = json.Unmarshal([]byte(events), &u.NotifyEvents)
+	if u.Permissions == nil {
+		u.Permissions = []string{}
+	}
+	if u.NotifyEvents == nil {
+		u.NotifyEvents = []string{}
+	}
+	u.Admin = u.JellyfinAdmin || slicesContains(u.Permissions, PermAdmin)
+	u.AutoApprove = u.Can(PermAutoApprove)
+	return u, err
+}
+
+func slicesContains(xs []string, x string) bool {
+	for _, v := range xs {
+		if v == x {
+			return true
+		}
+	}
+	return false
+}
+
+// UpsertUser records a Jellyfin account (at sign-in or import). Name, admin
+// and disabled come from Jellyfin; a new user gets the given permissions,
+// an existing one keeps theirs. seen marks a sign-in.
+func (s *Store) UpsertUser(ctx context.Context, u User, seen bool) (User, error) {
+	now := time.Now().UTC()
+	perms, _ := json.Marshal(nonNil(u.Permissions))
+	var last any
+	if seen {
+		last = now
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO users (id, name, admin, jellyfin_admin, disabled, permissions, created_at, last_seen)
+		VALUES (?,?,?,?,?,?,?,?)
+		ON CONFLICT(id) DO UPDATE SET name = excluded.name, admin = excluded.admin, jellyfin_admin = excluded.jellyfin_admin,
+			disabled = excluded.disabled, gone = 0, last_seen = COALESCE(excluded.last_seen, users.last_seen)`,
+		u.ID, u.Name, u.JellyfinAdmin, u.JellyfinAdmin, u.Disabled, string(perms), now, last)
+	if err != nil {
+		return u, err
+	}
+	return s.User(ctx, u.ID)
+}
+
+func nonNil(xs []string) []string {
+	if xs == nil {
+		return []string{}
+	}
+	return xs
+}
+
+func (s *Store) User(ctx context.Context, id string) (User, error) {
+	u, err := scanUser(s.db.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return u, ErrNotFound
+	}
+	return u, err
+}
+
+func (s *Store) Users(ctx context.Context) ([]User, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+userCols+` FROM users ORDER BY gone, jellyfin_admin DESC, lower(name)`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []User{}
+	for rows.Next() {
+		u, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+// MarkGone flags users that no longer exist in Jellyfin (everyone except
+// keep and the local login) and ends their sessions.
+func (s *Store) MarkGone(ctx context.Context, keep []string) (int, error) {
+	q := `UPDATE users SET gone = 1 WHERE id != 'local' AND gone = 0`
+	args := []any{}
+	if len(keep) > 0 {
+		q += ` AND id NOT IN (?` + strings.Repeat(`, ?`, len(keep)-1) + `)`
+		for _, k := range keep {
+			args = append(args, k)
+		}
+	}
+	res, err := s.db.ExecContext(ctx, q, args...)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	_, err = s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE gone = 1 OR disabled = 1)`)
+	return int(n), err
+}
+
+// DeleteUser forgets a user and their sessions; their requests stay.
+func (s *Store) DeleteUser(ctx context.Context, id string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, id); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id)
+	return err
+}
+
+func (s *Store) SetPermissions(ctx context.Context, id string, perms []string) error {
+	b, _ := json.Marshal(nonNil(perms))
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET permissions = ?, auto_approve = ? WHERE id = ?`,
+		string(b), slicesContains(perms, PermAutoApprove), id)
+	return err
+}
+
+// UserPrefs are the settings a user changes for themselves.
+type UserPrefs struct {
+	Email        string   `json:"email"`
+	NotifyEvents []string `json:"notifyEvents"`
+	NotifyAll    bool     `json:"notifyAll"`
+}
+
+func (s *Store) SetUserPrefs(ctx context.Context, id string, p UserPrefs) error {
+	b, _ := json.Marshal(nonNil(p.NotifyEvents))
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET email = ?, notify_events = ?, notify_all = ? WHERE id = ?`,
+		p.Email, string(b), p.NotifyAll, id)
+	return err
+}
+
+// Requesters returns the users who requested a media item (not declined).
+func (s *Store) Requesters(ctx context.Context, mediaID int64) (map[string]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT user_id FROM requests WHERE media_id = ? AND status != 'declined'`, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
+// RequesterEmails returns the email addresses of users who requested a
+// media item (and weren't declined).
+func (s *Store) RequesterEmails(ctx context.Context, mediaID int64) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT u.email FROM requests r JOIN users u ON u.id = r.user_id
+		WHERE r.media_id = ? AND r.status != 'declined' AND u.email != ''`, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var e string
+		if err := rows.Scan(&e); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) CreateSession(ctx context.Context, token, userID string, expires time.Time) error {
+	_, _ = s.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires < ?`, time.Now().UTC())
+	_, err := s.db.ExecContext(ctx, `INSERT INTO sessions (token, user_id, expires) VALUES (?,?,?)`, token, userID, expires.UTC())
+	return err
+}
+
+// SessionUser returns the user of a live session.
+func (s *Store) SessionUser(ctx context.Context, token string) (User, error) {
+	var userID string
+	err := s.db.QueryRowContext(ctx, `SELECT s.user_id FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.token = ? AND s.expires > ? AND u.disabled = 0 AND u.gone = 0`, token, time.Now().UTC()).Scan(&userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, ErrNotFound
+	}
+	if err != nil {
+		return User{}, err
+	}
+	return s.User(ctx, userID)
+}
+
+func (s *Store) DeleteSession(ctx context.Context, token string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE token = ?`, token)
+	return err
 }
 
 // ---- downloads ----
@@ -666,4 +1031,58 @@ func (s *Store) AddFile(ctx context.Context, f *File) error {
 
 func (s *Store) Files(ctx context.Context, mediaID int64) ([]File, error) {
 	return s.queryFiles(ctx, `SELECT `+fileCols+` FROM files WHERE media_id = ? ORDER BY season, episode, path`, mediaID)
+}
+
+// Event is one line of history: something seer did or noticed.
+type Event struct {
+	ID      int64     `json:"id"`
+	At      time.Time `json:"at"`
+	Kind    string    `json:"kind"` // requested, grabbed, imported, failed, removed, subtitle, ...
+	MediaID int64     `json:"mediaId"`
+	Title   string    `json:"title"`
+	Detail  string    `json:"detail"`
+}
+
+func (s *Store) AddEvent(ctx context.Context, e *Event) error {
+	if e.At.IsZero() {
+		e.At = time.Now().UTC()
+	}
+	return s.db.QueryRowContext(ctx, `INSERT INTO events (at, kind, media_id, title, detail) VALUES (?, ?, ?, ?, ?) RETURNING id`,
+		e.At, e.Kind, e.MediaID, e.Title, e.Detail).Scan(&e.ID)
+}
+
+// Events lists history newest first. mediaID 0 means all media; kinds
+// filters when given.
+func (s *Store) Events(ctx context.Context, mediaID int64, limit, offset int, kinds ...string) ([]Event, error) {
+	q := `SELECT id, at, kind, media_id, title, detail FROM events WHERE 1=1`
+	var args []any
+	if mediaID != 0 {
+		q += ` AND media_id = ?`
+		args = append(args, mediaID)
+	}
+	if len(kinds) > 0 {
+		q += ` AND kind IN (?` + strings.Repeat(`, ?`, len(kinds)-1) + `)`
+		for _, k := range kinds {
+			args = append(args, k)
+		}
+	}
+	if limit <= 0 {
+		limit = 100
+	}
+	q += ` ORDER BY at DESC, id DESC LIMIT ? OFFSET ?`
+	args = append(args, limit, offset)
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Event{}
+	for rows.Next() {
+		var e Event
+		if err := rows.Scan(&e.ID, &e.At, &e.Kind, &e.MediaID, &e.Title, &e.Detail); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
 }

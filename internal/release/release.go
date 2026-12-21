@@ -311,6 +311,15 @@ func Evaluate(r Release, t Target, p config.Profile) Scored {
 			}
 			mb /= n
 		}
+		// A 2160p file far smaller than any real 4K encode is a fake or a
+		// mislabelled re-encode.
+		if in.Resolution == "2160p" {
+			floor := 2500
+			if t.Type == "tv" {
+				floor = 500
+			}
+			minMB = max(minMB, floor)
+		}
 		if minMB > 0 && mb < float64(minMB) {
 			reject("too small")
 		}

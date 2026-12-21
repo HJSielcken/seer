@@ -1,0 +1,382 @@
+package api
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/HJSielcken/seer/internal/jellyfin"
+	"github.com/HJSielcken/seer/internal/store"
+)
+
+const sessionCookie = "seer_session"
+const sessionTTL = 30 * 24 * time.Hour
+
+type ctxKey struct{}
+
+// currentUser returns the signed-in user (an admin "local" user when no
+// login is required).
+func currentUser(r *http.Request) store.User {
+	if u, ok := r.Context().Value(ctxKey{}).(store.User); ok {
+		return u
+	}
+	return store.User{ID: "local", Name: "local", Admin: true}
+}
+
+// loginRequired is true once there is any way to sign in: a fallback
+// password or a configured Jellyfin server.
+func (s *Server) loginRequired() bool {
+	return s.Env.AuthPassword != "" || s.Svc.Settings().Jellyfin.URL != ""
+}
+
+// permFor names the permission a route needs; "" means any signed-in user.
+func permFor(method, path string) string {
+	get := method == http.MethodGet
+	switch {
+	case strings.HasPrefix(path, "/api/auth/"), path == "/api/me",
+		get && (strings.HasPrefix(path, "/api/discover/") || strings.HasPrefix(path, "/api/tmdb/")),
+		get && (path == "/api/library" || path == "/api/calendar" || path == "/api/history" || path == "/api/requests"),
+		get && strings.HasPrefix(path, "/api/media/") && !strings.HasSuffix(path, "/releases"):
+		return ""
+	case path == "/api/requests" && method == http.MethodPost:
+		return store.PermRequest
+	case strings.HasPrefix(path, "/api/requests/"):
+		return store.PermManageRequests
+	case strings.HasPrefix(path, "/api/users"):
+		return store.PermManageUsers
+	case strings.HasPrefix(path, "/api/downloads"), path == "/api/transfer":
+		return store.PermManageDownloads
+	case path == "/api/library", strings.HasPrefix(path, "/api/media/"), strings.HasPrefix(path, "/api/files/"):
+		return store.PermManageLibrary
+	}
+	// Settings, system, indexer and notification tests, Jellyfin sync.
+	return store.PermManageSettings
+}
+
+func (s *Server) auth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := r.URL.Path
+		if !strings.HasPrefix(path, "/api/") || path == "/api/health" || path == "/api/auth/login" || path == "/api/auth/me" {
+			// The UI itself and the login endpoints are public; /auth/me
+			// reports whether a login is needed.
+			if u, ok := s.sessionUser(r); ok {
+				r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, u))
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
+		u, ok := s.sessionUser(r)
+		if !ok {
+			if s.loginRequired() {
+				writeErr(w, http.StatusUnauthorized, errors.New("sign in first"))
+				return
+			}
+			u = store.User{ID: "local", Name: "local", Admin: true}
+		}
+		if p := permFor(r.Method, path); p != "" && !u.Can(p) {
+			writeErr(w, http.StatusForbidden, errors.New("you don't have permission for that"))
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, u)))
+	})
+}
+
+// sessionUser resolves the session cookie, or HTTP basic auth with the
+// fallback password (handy for scripts).
+func (s *Server) sessionUser(r *http.Request) (store.User, bool) {
+	if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {
+		if u, err := s.Svc.Store.SessionUser(r.Context(), c.Value); err == nil {
+			return u, true
+		}
+	}
+	if user, pass, ok := r.BasicAuth(); ok && s.checkLocal(user, pass) {
+		return s.localAdmin(r.Context(), user), true
+	}
+	return store.User{}, false
+}
+
+func (s *Server) checkLocal(user, pass string) bool {
+	return s.Env.AuthPassword != "" &&
+		subtle.ConstantTimeCompare([]byte(user), []byte(s.Env.AuthUser)) == 1 &&
+		subtle.ConstantTimeCompare([]byte(pass), []byte(s.Env.AuthPassword)) == 1
+}
+
+func (s *Server) localAdmin(ctx context.Context, name string) store.User {
+	u, err := s.Svc.Store.UpsertUser(ctx, store.User{ID: "local", Name: name, JellyfinAdmin: true}, false)
+	if err != nil {
+		return store.User{ID: "local", Name: name, Admin: true, JellyfinAdmin: true}
+	}
+	return u
+}
+
+// loginLimiter slows down password guessing: 10 failures per 15 minutes
+// per client address.
+type loginLimiter struct {
+	mu   sync.Mutex
+	fail map[string][]time.Time
+}
+
+func (l *loginLimiter) blocked(ip string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	cut := time.Now().Add(-15 * time.Minute)
+	l.fail[ip] = slices.DeleteFunc(l.fail[ip], func(t time.Time) bool { return t.Before(cut) })
+	return len(l.fail[ip]) >= 10
+}
+
+func (l *loginLimiter) failed(ip string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.fail == nil {
+		l.fail = map[string][]time.Time{}
+	}
+	l.fail[ip] = append(l.fail[ip], time.Now())
+}
+
+var limiter = &loginLimiter{fail: map[string][]time.Time{}}
+
+func clientIP(r *http.Request) string {
+	host := r.RemoteAddr
+	if i := strings.LastIndex(host, ":"); i > 0 {
+		host = host[:i]
+	}
+	return host
+}
+
+func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Username string `json:"username"`
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Username == "" {
+		writeErr(w, http.StatusBadRequest, errors.New("enter a user name and password"))
+		return
+	}
+	ip := clientIP(r)
+	if limiter.blocked(ip) {
+		writeErr(w, http.StatusTooManyRequests, errors.New("too many attempts, try again in a few minutes"))
+		return
+	}
+	var user store.User
+	switch {
+	case s.checkLocal(body.Username, body.Password):
+		user = s.localAdmin(r.Context(), body.Username)
+	default:
+		ju, err := s.Svc.Jellyfin().Authenticate(r.Context(), body.Username, body.Password)
+		if err != nil {
+			if errors.Is(err, jellyfin.ErrBadLogin) {
+				limiter.failed(ip)
+				s.Log.Warn("login failed", "user", body.Username, "ip", ip)
+				writeErr(w, http.StatusUnauthorized, err)
+				return
+			}
+			writeErr(w, http.StatusBadGateway, errors.New("cannot reach Jellyfin: "+err.Error()))
+			return
+		}
+		st := s.Svc.Settings().Users
+		if len(st.Allowed) > 0 && !ju.Admin && !slices.ContainsFunc(st.Allowed, func(n string) bool { return strings.EqualFold(strings.TrimSpace(n), ju.Name) }) {
+			writeErr(w, http.StatusForbidden, errors.New("this Jellyfin account has no access to seer"))
+			return
+		}
+		perms := st.DefaultPermissions
+		if st.AutoApprove && !slices.Contains(perms, store.PermAutoApprove) {
+			perms = append(slices.Clone(perms), store.PermAutoApprove)
+		}
+		user, err = s.Svc.Store.UpsertUser(r.Context(), store.User{ID: ju.ID, Name: ju.Name, JellyfinAdmin: ju.Admin, Permissions: perms}, true)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	token := hex.EncodeToString(b)
+	if err := s.Svc.Store.CreateSession(r.Context(), token, user.ID, time.Now().Add(sessionTTL)); err != nil {
+		fail(w, err)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https", MaxAge: int(sessionTTL.Seconds())})
+	s.Log.Info("signed in", "user", user.Name, "admin", user.Admin)
+	writeJSON(w, map[string]any{"user": user, "loginRequired": true})
+}
+
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		_ = s.Svc.Store.DeleteSession(r.Context(), c.Value)
+	}
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// me tells the UI who is signed in, or that a sign-in is needed.
+func (s *Server) me(w http.ResponseWriter, r *http.Request) {
+	jf := s.Svc.Settings().Jellyfin.URL != ""
+	u, ok := r.Context().Value(ctxKey{}).(store.User)
+	if !ok {
+		if s.loginRequired() {
+			// Not an error: the UI shows the sign-in page.
+			writeJSON(w, map[string]any{"user": nil, "loginRequired": true, "jellyfin": jf})
+			return
+		}
+		u = store.User{ID: "local", Name: "local", Admin: true}
+	}
+	writeJSON(w, map[string]any{"user": u, "loginRequired": s.loginRequired(), "jellyfin": jf})
+}
+
+func (s *Server) patchMe(w http.ResponseWriter, r *http.Request) {
+	s.savePrefs(w, r, currentUser(r).ID)
+}
+
+// savePrefs updates email and notification choices of a user.
+func (s *Server) savePrefs(w http.ResponseWriter, r *http.Request, id string) {
+	var p store.UserPrefs
+	if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	p.Email = strings.TrimSpace(p.Email)
+	if p.Email != "" && !strings.Contains(p.Email, "@") {
+		writeErr(w, http.StatusBadRequest, errors.New("that is not an email address"))
+		return
+	}
+	if err := s.Svc.Store.SetUserPrefs(r.Context(), id, p); err != nil {
+		fail(w, err)
+		return
+	}
+	u, err := s.Svc.Store.User(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, u)
+}
+
+func (s *Server) users(w http.ResponseWriter, r *http.Request) {
+	us, err := s.Svc.Store.Users(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, us)
+}
+
+func (s *Server) getUser(w http.ResponseWriter, r *http.Request) {
+	u, err := s.Svc.Store.User(r.Context(), r.PathValue("id"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, u)
+}
+
+func (s *Server) importUsers(w http.ResponseWriter, r *http.Request) {
+	n, err := s.Svc.ImportJellyfinUsers(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]int{"users": n})
+}
+
+// patchUser changes another user's permissions and/or preferences.
+func (s *Server) patchUser(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var body struct {
+		Permissions *[]string `json:"permissions"`
+		store.UserPrefs
+		HasPrefs bool `json:"hasPrefs"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	me := currentUser(r)
+	target, err := s.Svc.Store.User(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	// Non-admins with "manage users" may only manage non-admins, never
+	// themselves, and only hand out what they have themselves (never admin).
+	if !me.Admin {
+		if target.Admin {
+			writeErr(w, http.StatusForbidden, errors.New("only admins can change an admin"))
+			return
+		}
+		if body.Permissions != nil && target.ID == me.ID {
+			writeErr(w, http.StatusForbidden, errors.New("you can't change your own permissions"))
+			return
+		}
+	}
+	if body.Permissions != nil {
+		for _, p := range *body.Permissions {
+			if !slices.Contains(store.AllPermissions, p) {
+				writeErr(w, http.StatusBadRequest, errors.New("unknown permission "+p))
+				return
+			}
+		}
+		if !me.Admin {
+			grantable := func(p string) bool { return p != store.PermAdmin && me.Can(p) }
+			final := []string{}
+			for _, p := range *body.Permissions {
+				switch {
+				case grantable(p):
+					final = append(final, p)
+				case !slices.Contains(target.Permissions, p):
+					writeErr(w, http.StatusForbidden, errors.New("you can only give permissions you have yourself"))
+					return
+				}
+			}
+			// Keep what the target has that this user can't hand out.
+			for _, p := range target.Permissions {
+				if !grantable(p) && !slices.Contains(final, p) {
+					final = append(final, p)
+				}
+			}
+			*body.Permissions = final
+		}
+		if err := s.Svc.Store.SetPermissions(r.Context(), id, *body.Permissions); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	if body.HasPrefs {
+		if err := s.Svc.Store.SetUserPrefs(r.Context(), id, body.UserPrefs); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	u, err := s.Svc.Store.User(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, u)
+}
+
+func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	me := currentUser(r)
+	if id == me.ID {
+		writeErr(w, http.StatusBadRequest, errors.New("you can't remove yourself"))
+		return
+	}
+	if t, err := s.Svc.Store.User(r.Context(), id); err == nil && t.Admin && !me.Admin {
+		writeErr(w, http.StatusForbidden, errors.New("only admins can remove an admin"))
+		return
+	}
+	if err := s.Svc.Store.DeleteUser(r.Context(), id); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

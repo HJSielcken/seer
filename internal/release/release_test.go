@@ -107,3 +107,16 @@ func TestLiveFindings(t *testing.T) {
 		t.Errorf("season chain = %v", got)
 	}
 }
+
+func TestTiny2160pRejected(t *testing.T) {
+	p := config.Default().Profile
+	tg := Target{Type: "movie", Titles: []string{"The Cat in the Hat"}, Year: 2026}
+	fake := Evaluate(Release{Title: "The Cat In The Hat 2026 2160p WEB 5HDR1-4av10vb39", Size: 850 << 20, Seeders: 2}, tg, p)
+	if fake.Accepted() {
+		t.Fatalf("850 MB 2160p accepted: %+v", fake)
+	}
+	real := Evaluate(Release{Title: "The Cat In The Hat 2026 2160p WEB H265-SUPPLY", Size: 16 << 30, Seeders: 6}, tg, p)
+	if !real.Accepted() {
+		t.Fatalf("real 2160p rejected: %v", real.Rejected)
+	}
+}

@@ -3,9 +3,9 @@ package api
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -39,6 +39,23 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/tmdb/movie/{id}", s.tmdbMovie)
 	mux.HandleFunc("GET /api/tmdb/tv/{id}", s.tmdbShow)
 	mux.HandleFunc("POST /api/requests", s.createRequest)
+	mux.HandleFunc("GET /api/requests", s.listRequests)
+	mux.HandleFunc("POST /api/requests/{id}/{decision}", s.decideRequest)
+	mux.HandleFunc("POST /api/auth/login", s.login)
+	mux.HandleFunc("POST /api/auth/logout", s.logout)
+	mux.HandleFunc("GET /api/auth/me", s.me)
+	mux.HandleFunc("PATCH /api/me", s.patchMe)
+	mux.HandleFunc("GET /api/users", s.users)
+	mux.HandleFunc("GET /api/users/{id}", s.getUser)
+	mux.HandleFunc("PATCH /api/users/{id}", s.patchUser)
+	mux.HandleFunc("POST /api/users/import", s.importUsers)
+	mux.HandleFunc("DELETE /api/users/{id}", s.deleteUser)
+	mux.HandleFunc("GET /api/history", s.history)
+	mux.HandleFunc("GET /api/calendar", s.calendar)
+	mux.HandleFunc("GET /api/system", s.system)
+	mux.HandleFunc("GET /api/system/logs", s.logs)
+	mux.HandleFunc("POST /api/indexers/test", s.testIndexers)
+	mux.HandleFunc("POST /api/notify/test", s.testNotify)
 	mux.HandleFunc("GET /api/library", s.library)
 	mux.HandleFunc("POST /api/library", s.addToLibrary)
 	mux.HandleFunc("GET /api/media/{id}", s.media)
@@ -57,31 +74,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/settings", s.putSettings)
 	mux.HandleFunc("POST /api/settings/test/{service}", s.testService)
 	mux.HandleFunc("POST /api/jellyfin/sync", s.jellyfinSync)
+	mux.HandleFunc("GET /api/qbittorrent/paths", s.qbitPaths)
 	mux.Handle("/", s.static())
 	return s.logging(s.auth(mux))
 }
 
 // ---------------------------------------------------------------- middleware
-
-func (s *Server) auth(next http.Handler) http.Handler {
-	if s.Env.AuthPassword == "" {
-		return next
-	}
-	user, pass := []byte(s.Env.AuthUser), []byte(s.Env.AuthPassword)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/health" {
-			next.ServeHTTP(w, r)
-			return
-		}
-		u, p, ok := r.BasicAuth()
-		if !ok || subtle.ConstantTimeCompare([]byte(u), user) != 1 || subtle.ConstantTimeCompare([]byte(p), pass) != 1 {
-			w.Header().Set("WWW-Authenticate", `Basic realm="seer"`)
-			http.Error(w, "unauthorized", http.StatusUnauthorized)
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
-}
 
 type statusWriter struct {
 	http.ResponseWriter
@@ -291,32 +289,28 @@ type requestBody struct {
 	Seasons []int  `json:"seasons"`
 }
 
-func (s *Server) user(r *http.Request) string {
-	if u, _, ok := r.BasicAuth(); ok {
-		return u
-	}
-	return "local"
-}
-
 func (s *Server) createRequest(w http.ResponseWriter, r *http.Request) {
 	var body requestBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.TMDBID == 0 {
 		writeErr(w, http.StatusBadRequest, errors.New("need type and tmdbId"))
 		return
 	}
-	var (
-		m   store.Media
-		err error
-	)
-	switch body.Type {
-	case "movie":
-		m, err = s.Svc.RequestMovie(r.Context(), body.TMDBID, s.user(r))
-	case "tv":
-		m, err = s.Svc.RequestShow(r.Context(), body.TMDBID, body.Seasons, s.user(r))
-	default:
+	if body.Type != "movie" && body.Type != "tv" {
 		writeErr(w, http.StatusBadRequest, errors.New("type must be movie or tv"))
 		return
 	}
+	u := currentUser(r)
+	approved := u.Can(store.PermAutoApprove)
+	if !u.Can(store.PermManageRequests) {
+		if limit := s.Svc.Settings().Users.WeeklyLimit; limit > 0 {
+			n, _ := s.Svc.Store.CountRequestsSince(r.Context(), u.ID, time.Now().Add(-7*24*time.Hour))
+			if n >= limit {
+				writeErr(w, http.StatusTooManyRequests, fmt.Errorf("you can make %d requests per week", limit))
+				return
+			}
+		}
+	}
+	m, err := s.Svc.Request(r.Context(), body.Type, body.TMDBID, body.Seasons, core.Requester{ID: u.ID, Name: u.Name, Approved: approved})
 	if err != nil {
 		fail(w, err)
 		return
@@ -357,7 +351,7 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request) {
 	eps, _ := s.Svc.Store.Episodes(r.Context(), id)
 	dls, _ := s.Svc.Store.Downloads(r.Context(), id)
 	files, _ := s.Svc.Store.Files(r.Context(), id)
-	writeJSON(w, map[string]any{"media": sum, "episodes": eps, "downloads": dls, "files": files})
+	writeJSON(w, map[string]any{"media": sum, "episodes": eps, "downloads": s.downloadViews(r.Context(), dls), "files": files})
 }
 
 func (s *Server) patchMedia(w http.ResponseWriter, r *http.Request) {
@@ -388,10 +382,16 @@ func (s *Server) deleteMedia(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
+	m, err := s.Svc.Store.Media(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	if err := s.Svc.Store.DeleteMedia(r.Context(), id); err != nil {
 		fail(w, err)
 		return
 	}
+	s.Svc.Removed(r.Context(), m, currentUser(r).Name)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -483,12 +483,18 @@ func (s *Server) downloads(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	writeJSON(w, s.downloadViews(r.Context(), dls))
+}
+
+// downloadViews adds media info and live qBittorrent state (speed, peers,
+// paused) to download records.
+func (s *Server) downloadViews(ctx context.Context, dls []store.Download) []downloadView {
 	cache := map[int64]store.Media{}
 	out := make([]downloadView, 0, len(dls))
 	for _, d := range dls {
 		m, ok := cache[d.MediaID]
 		if !ok {
-			m, _ = s.Svc.Store.Media(r.Context(), d.MediaID)
+			m, _ = s.Svc.Store.Media(ctx, d.MediaID)
 			cache[d.MediaID] = m
 		}
 		out = append(out, downloadView{Download: d, MediaTitle: m.Title, MediaType: m.Type, PosterPath: m.PosterPath})
@@ -502,7 +508,7 @@ func (s *Server) downloads(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if active {
-			if ts, err := qc.Torrents(r.Context(), ""); err == nil {
+			if ts, err := qc.Torrents(ctx, ""); err == nil {
 				live := qbit.Index(ts)
 				for i := range out {
 					st := out[i].Status
@@ -516,7 +522,7 @@ func (s *Server) downloads(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	writeJSON(w, out)
+	return out
 }
 
 func (s *Server) deleteDownload(w http.ResponseWriter, r *http.Request) {
@@ -526,7 +532,7 @@ func (s *Server) deleteDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	if q.Get("forget") == "1" {
+	if truthy(q.Get("forget")) {
 		// Drop a finished/failed/removed entry from the history.
 		if err := s.Svc.Store.DeleteDownload(r.Context(), id); err != nil {
 			fail(w, err)
@@ -535,7 +541,7 @@ func (s *Server) deleteDownload(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	if err := s.Svc.RemoveDownload(r.Context(), id, q.Get("blocklist") == "1", q.Get("deleteFiles") == "1"); err != nil {
+	if err := s.Svc.RemoveDownload(r.Context(), id, truthy(q.Get("blocklist")), truthy(q.Get("deleteFiles"))); err != nil {
 		fail(w, err)
 		return
 	}
@@ -571,6 +577,11 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 	for i := range st.Indexers.Torznab {
 		st.Indexers.Torznab[i].APIKey = maskSecret(st.Indexers.Torznab[i].APIKey)
 	}
+	st.Notify.Email.Password = maskSecret(st.Notify.Email.Password)
+	st.Notify.Webhooks = append([]config.Webhook(nil), st.Notify.Webhooks...)
+	for i := range st.Notify.Webhooks {
+		st.Notify.Webhooks[i].Token = maskSecret(st.Notify.Webhooks[i].Token)
+	}
 	writeJSON(w, st)
 }
 
@@ -595,6 +606,16 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		st.Indexers.Torznab[i].APIKey = unmask(st.Indexers.Torznab[i].APIKey, prev)
 	}
+	st.Notify.Email.Password = unmask(st.Notify.Email.Password, old.Notify.Email.Password)
+	for i := range st.Notify.Webhooks {
+		prev := ""
+		for _, o := range old.Notify.Webhooks {
+			if o.URL == st.Notify.Webhooks[i].URL {
+				prev = o.Token
+			}
+		}
+		st.Notify.Webhooks[i].Token = unmask(st.Notify.Webhooks[i].Token, prev)
+	}
 	if err := s.Svc.SaveSettings(r.Context(), st); err != nil {
 		fail(w, err)
 		return
@@ -602,54 +623,24 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	s.getSettings(w, r)
 }
 
+// testService runs a settings section's checks with the saved settings.
 func (s *Server) testService(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
-	var msg string
-	var err error
-	switch r.PathValue("service") {
-	case "tmdb":
-		_, _, err = s.Svc.TMDB().Trending(ctx, 1)
-		msg = "TMDB works"
-	case "qbittorrent":
-		type versioner interface {
-			Version(context.Context) (string, error)
-		}
-		if v, ok := s.Svc.Torrent().(versioner); ok {
-			msg, err = v.Version(ctx)
-			msg = "qBittorrent " + msg
-		}
-	case "jellyfin":
-		msg, err = s.Svc.Jellyfin().Ping(ctx)
-	case "indexers":
-		var parts []string
-		for _, ix := range s.Svc.Indexers() {
-			typ := "movie"
-			if !ix.Supports("movie") {
-				typ = "tv"
-			}
-			// The Matrix / Breaking Bad: well seeded everywhere.
-			q := map[string]struct {
-				title, imdb string
-				year        int
-			}{"movie": {"The Matrix", "tt0133093", 1999}, "tv": {"Breaking Bad", "tt0903747", 2008}}[typ]
-			rs, ierr := ix.Search(ctx, indexerQuery(typ, q.title, q.imdb, q.year))
-			if ierr != nil {
-				parts = append(parts, ix.Name()+": "+ierr.Error())
-			} else {
-				parts = append(parts, ix.Name()+": "+strconv.Itoa(len(rs))+" results")
-			}
-		}
-		msg = strings.Join(parts, "\n")
-	default:
-		writeErr(w, http.StatusNotFound, errors.New("unknown service"))
-		return
-	}
+	steps, err := s.Svc.Diagnose(ctx, r.PathValue("service"))
 	if err != nil {
-		writeJSON(w, map[string]any{"ok": false, "message": err.Error()})
+		writeErr(w, http.StatusNotFound, err)
 		return
 	}
-	writeJSON(w, map[string]any{"ok": true, "message": msg})
+	ok := true
+	var lines []string
+	for _, st := range steps {
+		if st.Status == "fail" {
+			ok = false
+		}
+		lines = append(lines, st.Name+": "+st.Detail)
+	}
+	writeJSON(w, map[string]any{"ok": ok, "steps": steps, "message": strings.Join(lines, "\n")})
 }
 
 func (s *Server) jellyfinSync(w http.ResponseWriter, r *http.Request) {
@@ -784,4 +775,25 @@ func (s *Server) downloadFiles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, files)
+}
+
+func truthy(v string) bool { b, _ := strconv.ParseBool(v); return b }
+
+// qbitPaths tells the settings page where qBittorrent puts the movie and
+// TV categories, as placeholders for the save path fields.
+func (s *Server) qbitPaths(w http.ResponseWriter, r *http.Request) {
+	q, ok := s.Svc.Torrent().(interface {
+		CategoryPaths(context.Context) (map[string]string, string, error)
+	})
+	if !ok {
+		writeErr(w, http.StatusNotImplemented, errors.New("not supported"))
+		return
+	}
+	paths, def, err := q.CategoryPaths(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	st := s.Svc.Settings().QBittorrent
+	writeJSON(w, map[string]string{"movies": paths[st.MovieCategory], "tv": paths[st.TVCategory], "default": def})
 }

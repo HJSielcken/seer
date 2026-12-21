@@ -13,7 +13,7 @@ Jellyfin. Torrents only.
 | 3 | Indexers (YTS, EZTV, The Pirate Bay via apibay, Torznab), release scoring, qBittorrent | done |
 | 4 | Hardlink into `/data/Movies/Title (Year)` and `/data/Series/Title/Season N` (renaming optional, off), Jellyfin path refresh, remove after import, content blocking, 3-strike stall/import handling | done |
 | 5 | RSS polling, retries, smarter backfill | partly (periodic search, blocklist on failure) |
-| 6 | Subtitles (OpenSubtitles) | todo |
+| 6 | Subtitles (embedded English first, OpenSubtitles fallback) | done |
 | 7 | Notifications, upgrades | todo |
 
 Not planned: FlareSolverr. Cloudflare-protected sites (1337x, ExtraTorrent,

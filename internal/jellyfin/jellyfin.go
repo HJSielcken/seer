@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -167,4 +168,103 @@ func (c *Client) FindByTMDB(ctx context.Context, mediaType string, tmdbID int64)
 		}
 	}
 	return "", nil
+}
+
+// User is a Jellyfin account as returned by a sign-in.
+type User struct {
+	ID    string
+	Name  string
+	Admin bool
+}
+
+// ErrBadLogin means Jellyfin rejected the user name or password.
+var ErrBadLogin = errors.New("wrong user name or password")
+
+// Authenticate checks a user's Jellyfin credentials and returns the user.
+// The access token Jellyfin hands out is revoked right away; seer keeps its
+// own session.
+func (c *Client) Authenticate(ctx context.Context, username, password string) (User, error) {
+	if c.BaseURL == "" {
+		return User{}, errors.New("jellyfin is not configured")
+	}
+	b, _ := json.Marshal(map[string]string{"Username": username, "Pw": password})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/Users/AuthenticateByName", bytes.NewReader(b))
+	if err != nil {
+		return User{}, err
+	}
+	auth := `MediaBrowser Client="seer", Device="seer", DeviceId="seer-login", Version="0.1"`
+	req.Header.Set("Authorization", auth)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return User{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return User{}, ErrBadLogin
+	}
+	if resp.StatusCode/100 != 2 {
+		return User{}, fmt.Errorf("jellyfin login: HTTP %d", resp.StatusCode)
+	}
+	var out struct {
+		User struct {
+			ID     string `json:"Id"`
+			Name   string `json:"Name"`
+			Policy struct {
+				IsAdministrator bool `json:"IsAdministrator"`
+				IsDisabled      bool `json:"IsDisabled"`
+			} `json:"Policy"`
+		} `json:"User"`
+		AccessToken string `json:"AccessToken"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return User{}, err
+	}
+	if out.AccessToken != "" {
+		lo, _ := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/Sessions/Logout", nil)
+		lo.Header.Set("Authorization", auth+`, Token="`+out.AccessToken+`"`)
+		if r, err := c.HTTP.Do(lo); err == nil {
+			r.Body.Close()
+		}
+	}
+	if out.User.Policy.IsDisabled {
+		return User{}, ErrBadLogin
+	}
+	return User{ID: out.User.ID, Name: out.User.Name, Admin: out.User.Policy.IsAdministrator}, nil
+}
+
+// Users lists all Jellyfin accounts (needs an admin API key).
+func (c *Client) Users(ctx context.Context) ([]User, []bool, error) {
+	var raw []struct {
+		ID     string `json:"Id"`
+		Name   string `json:"Name"`
+		Policy struct {
+			IsAdministrator bool `json:"IsAdministrator"`
+			IsDisabled      bool `json:"IsDisabled"`
+		} `json:"Policy"`
+	}
+	if err := c.req(ctx, http.MethodGet, "/Users", nil, &raw); err != nil {
+		return nil, nil, err
+	}
+	users := make([]User, len(raw))
+	disabled := make([]bool, len(raw))
+	for i, r := range raw {
+		users[i] = User{ID: r.ID, Name: r.Name, Admin: r.Policy.IsAdministrator}
+		disabled[i] = r.Policy.IsDisabled
+	}
+	return users, disabled, nil
+}
+
+// Library is a Jellyfin library with its folders.
+type Library struct {
+	Name      string   `json:"Name"`
+	Type      string   `json:"CollectionType"`
+	Locations []string `json:"Locations"`
+}
+
+// Libraries lists Jellyfin's libraries and their folders.
+func (c *Client) Libraries(ctx context.Context) ([]Library, error) {
+	var out []Library
+	err := c.req(ctx, http.MethodGet, "/Library/VirtualFolders", nil, &out)
+	return out, err
 }

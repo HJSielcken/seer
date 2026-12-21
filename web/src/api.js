@@ -1,9 +1,16 @@
+// session.user is the signed-in user ({name, admin, ...}); set by main.jsx.
+export const session = { user: null, onUnauthorized: null };
+export const isAdmin = () => !!session.user?.admin;
+// can(p) mirrors the server's permission check.
+export const can = (p) => !!session.user && (session.user.admin || (session.user.permissions || []).includes(p) || (session.user.permissions || []).includes('admin'));
+
 async function req(method, path, body) {
   const res = await fetch('/api' + path, {
     method,
     headers: body ? { 'Content-Type': 'application/json' } : {},
     body: body ? JSON.stringify(body) : undefined,
   });
+  if (res.status === 401 && path !== '/auth/me' && path !== '/auth/login' && session.onUnauthorized) session.onUnauthorized();
   if (res.status === 204 || res.status === 202) return null;
   const data = await res.json().catch(() => null);
   if (!res.ok) throw new Error((data && data.error) || res.statusText);

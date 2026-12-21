@@ -64,6 +64,17 @@ var defaultClient = &http.Client{Timeout: 20 * time.Second}
 const userAgent = "seer/0.1 (+https://github.com/HJSielcken/seer)"
 
 func getBody(ctx context.Context, c *http.Client, u string) ([]byte, error) {
+	return get(ctx, c, u, userAgent)
+}
+
+// browserAgent is used for sites that serve HTML to browsers only.
+const browserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+func getBodyBrowser(ctx context.Context, c *http.Client, u string) ([]byte, error) {
+	return get(ctx, c, u, browserAgent)
+}
+
+func get(ctx context.Context, c *http.Client, u, agent string) ([]byte, error) {
 	if c == nil {
 		c = defaultClient
 	}
@@ -71,7 +82,11 @@ func getBody(ctx context.Context, c *http.Client, u string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("User-Agent", agent)
+	if agent == browserAgent {
+		req.Header.Set("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
+		req.Header.Set("Accept-Language", "en-US,en;q=0.9")
+	}
 	resp, err := c.Do(req)
 	if err != nil {
 		return nil, err

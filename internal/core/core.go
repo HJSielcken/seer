@@ -45,6 +45,11 @@ type Service struct {
 	indexers []indexer.Indexer
 	subs     SubtitleSearcher
 
+	health  healthBook
+	digital digitalCache
+	// Logs holds recent log lines for the system page (may be nil).
+	Logs *LogBuffer
+
 	searchMu sync.Mutex // one automatic search at a time keeps grabs consistent
 	queue    chan int64 // media ids to search soon
 	subsKick chan struct{}
@@ -144,6 +149,9 @@ func BuildIndexers(st config.Settings) []indexer.Indexer {
 	if st.Indexers.TPB.Enabled && st.Indexers.TPB.BaseURL != "" {
 		out = append(out, &indexer.Apibay{BaseURL: st.Indexers.TPB.BaseURL})
 	}
+	if st.Indexers.Lime.Enabled && st.Indexers.Lime.BaseURL != "" {
+		out = append(out, &indexer.LimeTorrents{BaseURL: st.Indexers.Lime.BaseURL})
+	}
 	for _, t := range st.Indexers.Torznab {
 		if t.Enabled && t.URL != "" {
 			name := t.Name
@@ -174,8 +182,105 @@ func (s *Service) Enqueue(mediaID int64) {
 
 // ---------------------------------------------------------------- requests
 
+// Requester is who asks for something; admins and auto-approved users get
+// their requests through straight away.
+type Requester struct {
+	ID       string
+	Name     string
+	Approved bool
+}
+
 // RequestMovie adds a movie to the library and starts searching for it.
 func (s *Service) RequestMovie(ctx context.Context, tmdbID int64, user string) (store.Media, error) {
+	return s.Request(ctx, "movie", tmdbID, nil, Requester{ID: user, Name: user, Approved: true})
+}
+
+// Request records a request. An approved request monitors the item and
+// starts searching; a pending one only adds it to the library until an
+// admin approves it.
+func (s *Service) Request(ctx context.Context, typ string, tmdbID int64, seasons []int, who Requester) (store.Media, error) {
+	var (
+		media store.Media
+		err   error
+	)
+	switch {
+	case !who.Approved:
+		media, err = s.AddToLibrary(ctx, typ, tmdbID)
+	case typ == "tv":
+		media, seasons, err = s.monitorShow(ctx, tmdbID, seasons)
+	default:
+		media, err = s.monitorMovie(ctx, tmdbID)
+	}
+	if err != nil {
+		return media, err
+	}
+	status := store.RequestApproved
+	if !who.Approved {
+		status = store.RequestPending
+	}
+	req := store.Request{MediaID: media.ID, Seasons: seasons, RequestedBy: who.Name, UserID: who.ID, Status: status}
+	if err := s.Store.AddRequest(ctx, &req); err != nil {
+		return media, err
+	}
+	s.Log.Info("requested", "title", media.Title, "seasons", seasons, "by", who.Name, "status", status)
+	detail := "by " + who.Name
+	if len(seasons) > 0 {
+		detail = seasonList(seasons) + " · " + detail
+	}
+	if status == store.RequestPending {
+		detail += " · waiting for approval"
+	}
+	s.event(ctx, EventRequested, media, detail)
+	if who.Approved {
+		s.Enqueue(media.ID)
+	}
+	return s.Store.Media(ctx, media.ID)
+}
+
+// DecideRequest approves or declines a pending request.
+func (s *Service) DecideRequest(ctx context.Context, id int64, approve bool, by string) (store.Request, error) {
+	req, err := s.Store.Request(ctx, id)
+	if err != nil {
+		return req, err
+	}
+	m, err := s.Store.Media(ctx, req.MediaID)
+	if err != nil {
+		return req, err
+	}
+	if !approve {
+		req.Status, req.DecidedBy = store.RequestDeclined, by
+		s.event(ctx, EventDeclined, m, "requested by "+req.RequestedBy+" · declined by "+by)
+		return req, s.Store.SetRequestStatus(ctx, id, req.Status, by)
+	}
+	if m.Type == "tv" {
+		_, _, err = s.monitorShow(ctx, m.TMDBID, req.Seasons)
+	} else {
+		_, err = s.monitorMovie(ctx, m.TMDBID)
+	}
+	if err != nil {
+		return req, err
+	}
+	req.Status, req.DecidedBy = store.RequestApproved, by
+	if err := s.Store.SetRequestStatus(ctx, id, req.Status, by); err != nil {
+		return req, err
+	}
+	s.event(ctx, EventApproved, m, "requested by "+req.RequestedBy+" · approved by "+by)
+	s.Enqueue(m.ID)
+	return req, nil
+}
+
+func seasonList(seasons []int) string {
+	parts := make([]string, len(seasons))
+	for i, n := range seasons {
+		parts[i] = strconv.Itoa(n)
+	}
+	if len(parts) == 1 {
+		return "season " + parts[0]
+	}
+	return "seasons " + strings.Join(parts, ", ")
+}
+
+func (s *Service) monitorMovie(ctx context.Context, tmdbID int64) (store.Media, error) {
 	m, err := s.TMDB().Movie(ctx, tmdbID)
 	if err != nil {
 		return store.Media{}, err
@@ -186,15 +291,7 @@ func (s *Service) RequestMovie(ctx context.Context, tmdbID int64, user string) (
 	if err := s.Store.UpsertMedia(ctx, &media); err != nil {
 		return media, err
 	}
-	if err := s.Store.SetMonitored(ctx, media.ID, true); err != nil {
-		return media, err
-	}
-	if err := s.Store.AddRequest(ctx, &store.Request{MediaID: media.ID, RequestedBy: user}); err != nil {
-		return media, err
-	}
-	s.Log.Info("movie requested", "title", media.Title, "year", media.Year, "by", user)
-	s.Enqueue(media.ID)
-	return s.Store.Media(ctx, media.ID)
+	return media, s.Store.SetMonitored(ctx, media.ID, true)
 }
 
 // AddToLibrary adds a movie or show without monitoring or searching, so it
@@ -229,9 +326,13 @@ func (s *Service) AddToLibrary(ctx context.Context, typ string, tmdbID int64) (s
 // RequestShow adds a show (and the given seasons, or all regular seasons
 // when none are given) and starts searching.
 func (s *Service) RequestShow(ctx context.Context, tmdbID int64, seasons []int, user string) (store.Media, error) {
+	return s.Request(ctx, "tv", tmdbID, seasons, Requester{ID: user, Name: user, Approved: true})
+}
+
+func (s *Service) monitorShow(ctx context.Context, tmdbID int64, seasons []int) (store.Media, []int, error) {
 	media, show, err := s.refreshShow(ctx, tmdbID)
 	if err != nil {
-		return media, err
+		return media, seasons, err
 	}
 	if len(seasons) == 0 {
 		for _, sn := range show.Seasons {
@@ -241,17 +342,9 @@ func (s *Service) RequestShow(ctx context.Context, tmdbID int64, seasons []int, 
 		}
 	}
 	if err := s.Store.SetMonitored(ctx, media.ID, true); err != nil {
-		return media, err
+		return media, seasons, err
 	}
-	if err := s.Store.MonitorSeasons(ctx, media.ID, seasons); err != nil {
-		return media, err
-	}
-	if err := s.Store.AddRequest(ctx, &store.Request{MediaID: media.ID, Seasons: seasons, RequestedBy: user}); err != nil {
-		return media, err
-	}
-	s.Log.Info("show requested", "title", media.Title, "seasons", seasons, "by", user)
-	s.Enqueue(media.ID)
-	return s.Store.Media(ctx, media.ID)
+	return media, seasons, s.Store.MonitorSeasons(ctx, media.ID, seasons)
 }
 
 // refreshShow stores show metadata and all its episodes.
@@ -267,6 +360,20 @@ func (s *Service) refreshShow(ctx context.Context, tmdbID int64) (store.Media, t
 	if err := s.Store.UpsertMedia(ctx, &media); err != nil {
 		return media, show, err
 	}
+	// Episodes that appear later (new episodes, new seasons) of a monitored
+	// show are monitored when their season is, or when the season is new.
+	prev, _ := s.Store.Episodes(ctx, media.ID)
+	known := map[[2]int]bool{}
+	monSeason := map[int]bool{}
+	maxSeason := 0
+	for _, e := range prev {
+		known[[2]int{e.Season, e.Episode}] = true
+		if e.Monitored {
+			monSeason[e.Season] = true
+		}
+		maxSeason = max(maxSeason, e.Season)
+	}
+	current, _ := s.Store.Media(ctx, media.ID)
 	for _, sn := range show.Seasons {
 		season, err := client.Season(ctx, tmdbID, sn.SeasonNumber)
 		if err != nil {
@@ -274,6 +381,9 @@ func (s *Service) refreshShow(ctx context.Context, tmdbID int64) (store.Media, t
 		}
 		for _, ep := range season.Episodes {
 			e := store.Episode{MediaID: media.ID, Season: ep.SeasonNumber, Episode: ep.EpisodeNumber, Title: ep.Name, AirDate: ep.AirDate}
+			if len(prev) > 0 && current.Monitored && !known[[2]int{e.Season, e.Episode}] && e.Season > 0 {
+				e.Monitored = monSeason[e.Season] || e.Season > maxSeason
+			}
 			if err := s.Store.UpsertEpisode(ctx, &e); err != nil {
 				return media, show, err
 			}
@@ -302,7 +412,9 @@ func (s *Service) SearchReleases(ctx context.Context, q indexer.Query) ([]releas
 			defer wg.Done()
 			cctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 			defer cancel()
+			start := time.Now()
 			rs, err := ix.Search(cctx, q)
+			s.health.record(ix.Name(), len(rs), time.Since(start), err, s.Now().UTC())
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
@@ -453,6 +565,7 @@ func (s *Service) Grab(ctx context.Context, m store.Media, r release.Release, sc
 		_ = s.Store.UpdateDownload(ctx, &d)
 	}
 	s.Log.Info("grabbed release", "media", m.Title, "release", r.Title, "indexer", r.Indexer, "score", score)
+	s.event(ctx, EventGrabbed, m, epLabel(season, episodes)+r.Title+" · "+r.Indexer)
 	return d, nil
 }
 
@@ -572,6 +685,10 @@ func (s *Service) searchMovie(ctx context.Context, m store.Media) error {
 	}
 	if m.ReleaseDate != "" && m.ReleaseDate > s.Now().UTC().Format("2006-01-02") {
 		return nil // not released yet
+	}
+	if wait, until := s.awaitingDigital(ctx, m); wait {
+		s.Log.Debug("waiting for digital release", "media", m.Title, "until", until)
+		return nil
 	}
 	rs, _ := s.SearchReleases(ctx, s.query(m, 0, 0))
 	scored := s.evaluate(ctx, rs, s.target(m, 0, 0))
@@ -753,6 +870,7 @@ func (s *Service) PollDownloads(ctx context.Context) error {
 			d.Status = store.DownloadRemoved
 			d.Error = "torrent is no longer in qBittorrent"
 			s.Log.Warn("download missing from qBittorrent, marking removed", "release", d.Title, "hash", d.InfoHash)
+			s.mediaEvent(ctx, EventRemoved, d.MediaID, d.Title+" is no longer in qBittorrent")
 		case t.Errored():
 			s.fail(ctx, &d, "qBittorrent state: "+t.State)
 		default:
@@ -812,6 +930,7 @@ func (s *Service) importOrStrike(ctx context.Context, d *store.Download, now tim
 	}
 	d.Status, d.Error, d.Strikes = store.DownloadImported, "", 0
 	s.Log.Info("imported", "release", d.Title, "files", len(paths))
+	s.mediaEvent(ctx, EventImported, d.MediaID, epLabel(d.Season, d.Episodes)+d.Title)
 	s.afterImport(ctx, *d, paths)
 	s.kickSubtitles()
 }
@@ -853,6 +972,7 @@ func (s *Service) afterImport(ctx context.Context, d store.Download, paths []str
 func (s *Service) fail(ctx context.Context, d *store.Download, reason string) {
 	d.Status, d.Error = store.DownloadFailed, reason
 	s.Log.Warn("download failed", "release", d.Title, "reason", reason)
+	s.mediaEvent(ctx, EventFailed, d.MediaID, d.Title+": "+reason)
 	if err := s.Torrent().Delete(ctx, true, d.QbitID()); err != nil {
 		s.Log.Warn("remove failed torrent", "err", err)
 	}
@@ -970,6 +1090,7 @@ func (s *Service) Run(ctx context.Context) {
 	nextSearch := s.Now().Add(time.Minute)
 	nextSync := s.Now().Add(30 * time.Second)
 	nextSubs := s.Now().Add(2 * time.Minute)
+	nextRefresh := s.Now().Add(5 * time.Minute)
 	tick := time.NewTicker(30 * time.Second)
 	defer tick.Stop()
 	for {
@@ -998,6 +1119,10 @@ func (s *Service) Run(ctx context.Context) {
 				s.SubtitleSweep(ctx)
 				nextSubs = now.Add(time.Hour)
 			}
+			if now.After(nextRefresh) {
+				s.RefreshShows(ctx)
+				nextRefresh = now.Add(12 * time.Hour)
+			}
 			if now.After(nextSync) {
 				if j := s.Jellyfin(); j.Configured() {
 					if n, err := s.SyncJellyfin(ctx); err != nil {
@@ -1009,5 +1134,76 @@ func (s *Service) Run(ctx context.Context) {
 				nextSync = now.Add(6 * time.Hour)
 			}
 		}
+	}
+}
+
+// awaitingDigital reports whether a movie is still cinema-only. It asks TMDB
+// for the first digital/physical release; without one it waits
+// DigitalFallbackDays after the cinema release. Older movies (a year past
+// release) and TMDB errors never block a search.
+func (s *Service) awaitingDigital(ctx context.Context, m store.Media) (bool, string) {
+	p := s.Settings().Profile
+	if !p.WaitForDigital || m.Type != "movie" || len(m.ReleaseDate) < 10 {
+		return false, ""
+	}
+	now := s.Now().UTC()
+	released, err := time.Parse("2006-01-02", m.ReleaseDate[:10])
+	if err != nil || now.Sub(released) > 365*24*time.Hour {
+		return false, ""
+	}
+	today := now.Format("2006-01-02")
+	if c := s.TMDB(); c != nil && c.APIKey != "" {
+		if d := s.digitalDate(ctx, m.TMDBID); d != "" {
+			return d > today, d
+		}
+	}
+	days := p.DigitalFallbackDays
+	if days <= 0 {
+		days = 90
+	}
+	until := released.AddDate(0, 0, days).Format("2006-01-02")
+	return until > today, until
+}
+
+// mediaEvent records an event for a media id.
+func (s *Service) mediaEvent(ctx context.Context, kind string, mediaID int64, detail string) {
+	m, _ := s.Store.Media(ctx, mediaID)
+	if m.ID == 0 {
+		m.ID = mediaID
+	}
+	s.event(ctx, kind, m, detail)
+}
+
+// epLabel renders "S01E02 · " / "S01 · " for history lines.
+func epLabel(season *int, episodes []int) string {
+	if season == nil {
+		return ""
+	}
+	if len(episodes) == 1 {
+		return fmt.Sprintf("S%02dE%02d · ", *season, episodes[0])
+	}
+	return fmt.Sprintf("S%02d · ", *season)
+}
+
+// RefreshShows reloads episode lists of monitored shows from TMDB so new
+// episodes and seasons are found and the calendar stays current.
+func (s *Service) RefreshShows(ctx context.Context) {
+	lib, err := s.Store.ListMedia(ctx)
+	if err != nil {
+		return
+	}
+	n := 0
+	for _, m := range lib {
+		if m.Type != "tv" || !m.Monitored {
+			continue
+		}
+		if _, _, err := s.refreshShow(ctx, m.TMDBID); err != nil {
+			s.Log.Warn("refresh show", "media", m.Title, "err", err)
+			continue
+		}
+		n++
+	}
+	if n > 0 {
+		s.Log.Info("refreshed shows", "count", n)
 	}
 }

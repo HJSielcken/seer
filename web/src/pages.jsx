@@ -1,6 +1,7 @@
 import { Fragment } from 'preact';
 import { useState, useEffect } from 'preact/hooks';
-import { api, img, bytes, eta } from './api.js';
+import { api, img, bytes, eta, can } from './api.js';
+import { History } from './more.jsx';
 import { useFetch } from './hooks.js';
 import { Badge, Card, Error, ExtLinks, Poster, Progress, Spinner } from './components.jsx';
 
@@ -148,7 +149,11 @@ export function Details({ type, id }) {
     try { await fn(); await reload(); } catch (e) { setReqErr(e); }
     setBusy(false);
   };
-  const request = () => run(() => api.post('/requests', { type, tmdbId: Number(id), seasons: type === 'tv' ? picked : [] }));
+  const [reqMsg, setReqMsg] = useState('');
+  const request = () => run(async () => {
+    const res = await api.post('/requests', { type, tmdbId: Number(id), seasons: type === 'tv' ? picked : [] });
+    setReqMsg(can('auto_approve') || res?.media?.monitored ? 'Requested. seer is searching for it.' : 'Requested. An admin will approve it soon.');
+  });
   const addOnly = () => run(() => api.post('/library', { type, tmdbId: Number(id) }));
   const toggle = (n) => setSeasons(picked.includes(n) ? picked.filter((x) => x !== n) : [...picked, n].sort((a, b) => a - b));
 
@@ -166,15 +171,16 @@ export function Details({ type, id }) {
           <p>{item.overview}</p>
           <Providers p={r.providers} />
           <div class="actions">
-            {!(type === 'movie' && lib?.media.monitored) && (
+            {can('request') && !(type === 'movie' && lib?.media.monitored) && (
               <button class="primary" disabled={busy || (type === 'tv' && !picked.length)} onClick={request}>
                 {busy ? 'Working…' : type === 'tv' ? `Request ${picked.length} season${picked.length === 1 ? '' : 's'}` : 'Request'}
               </button>
             )}
-            {!lib && <button disabled={busy} onClick={addOnly} title="Track it without searching or downloading">+ Add to library</button>}
+            {!lib && can('manage_library') && <button disabled={busy} onClick={addOnly} title="Track it without searching or downloading">+ Add to library</button>}
             {r.trailer && <button onClick={() => setTrailer(!trailer)}>▶ Trailer</button>}
           </div>
           <Error error={reqErr} />
+          {reqMsg && <p class="muted">{reqMsg}</p>}
         </div>
       </div>
       {trailer && r.trailer && (
@@ -266,7 +272,7 @@ export function Library() {
 // ------------------------------------------------------------ Library item
 
 export function Media({ id }) {
-  const { data, error, reload } = useFetch(`/media/${id}`, 10000);
+  const { data, error, reload } = useFetch(`/media/${id}`, 5000);
   const [manual, setManual] = useState(null); // {season, episode}
   const [showFiles, setShowFiles] = useState(false);
   const [open, setOpen] = useState({});
@@ -277,6 +283,10 @@ export function Media({ id }) {
   const { media: m, episodes, downloads, files = [] } = data;
   const seasons = [...new Set(episodes.map((e) => e.season))].sort((a, b) => (a === 0) - (b === 0) || a - b);
   const today = new Date().toISOString().slice(0, 10);
+  const isActive = (d) => d.status === 'downloading' || d.status === 'queued' || d.status === 'completed';
+  const activeDls = downloads.filter(isActive);
+  const pastDls = downloads.filter((d) => !isActive(d));
+  const busyDl = activeDls.length > 0;
 
   const search = async () => { await api.post(`/media/${id}/search`); setMsg('Searching in the background…'); setTimeout(reload, 5000); };
   const monitor = async () => { await api.patch(`/media/${id}`, { monitored: !m.monitored }); reload(); };
@@ -295,13 +305,14 @@ export function Media({ id }) {
           <p><Badge status={m.status} />{m.type === 'tv' && <span class="muted"> {m.episodeFiles}/{m.episodeCount} episodes</span>}</p>
           <ExtLinks links={m.links} />
           <p class="clamp">{m.overview}</p>
-          <div class="actions">
-            <button class="primary" onClick={search}>Search now</button>
+          {can('manage_library') && <div class="actions">
+            <button class={busyDl ? '' : 'primary'} onClick={search}
+              title={busyDl ? 'A download is already running; this searches for anything still missing' : ''}>Search now</button>
             {m.type === 'movie' && <button onClick={() => setManual({ season: 0, episode: 0 })}>Manual search</button>}
             <button onClick={monitor}>{m.monitored ? 'Unmonitor' : 'Monitor'}</button>
             <a class="button" href={`#/tmdb/${m.type}/${m.tmdbId}`}>{m.type === 'tv' ? 'Request seasons' : 'TMDB info'}</a>
             <button class="danger" onClick={remove}>Remove</button>
-          </div>
+          </div>}
           {msg && <p class="muted">{msg}</p>}
         </div>
       </div>
@@ -336,7 +347,7 @@ export function Media({ id }) {
                 </span>
               </div>
               <div class={`season-bar ${have === eps.length && eps.length ? 'full' : ''}`}><div style={{ width: `${pct}%` }} /></div>
-              <button class="small ghost" title="Search for this season" onClick={(e) => { e.stopPropagation(); setManual({ season: sn, episode: 0 }); }}>Search</button>
+              {can('manage_library') && <button class="small ghost" title="Search for this season" onClick={(e) => { e.stopPropagation(); setManual({ season: sn, episode: 0 }); }}>Search</button>}
             </div>
             {isOpen && (
               <div class="episodes">
@@ -350,9 +361,9 @@ export function Media({ id }) {
                         <div class="muted small">{e.airDate || 'No air date'}</div>
                       </div>
                       <span class={`pill ${cls}`}>{label}</span>
-                      <button class="icon ghost" title="Search for this episode" onClick={() => setManual({ season: sn, episode: e.episode })}>
+{can('manage_library') && (<button class="icon ghost" title="Search for this episode" onClick={() => setManual({ season: sn, episode: e.episode })}>
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-                      </button>
+                      </button>)}
                     </div>
                   );
                 })}
@@ -375,12 +386,20 @@ export function Media({ id }) {
         </>
       )}
 
-      {downloads.length > 0 && (
+      {can('manage_downloads') && activeDls.length > 0 && (
         <>
-          <h3>History</h3>
-          <DownloadList items={downloads} reload={reload} />
+          <h3>Downloading</h3>
+          <DownloadList items={activeDls} reload={reload} compact />
         </>
       )}
+      {can('manage_downloads') && pastDls.length > 0 && (
+        <details class="past">
+          <summary>Earlier downloads ({pastDls.length})</summary>
+          <DownloadList items={pastDls} reload={reload} compact />
+        </details>
+      )}
+      <h3>History</h3>
+      <History mediaId={id} />
     </section>
   );
 }
@@ -402,7 +421,7 @@ function FileRow({ f, reload }) {
       <div class="subs">
         {langs.map(([l, st]) => <span key={l} class={`badge sub-${st}`}>{l.toUpperCase()} {subLabels[st] || st}</span>)}
         {!langs.length && <span class="muted">subtitles not checked yet</span>}
-        <button class="small" disabled={busy} onClick={run}>{busy ? 'Looking…' : 'Find subtitles'}</button>
+        {can('manage_library') && <button class="small" disabled={busy} onClick={run} title="Check this file now: built-in tracks and .srt files count; missing languages are downloaded from OpenSubtitles (needs an API key)">{busy ? 'Looking…' : 'Find subtitles'}</button>}
       </div>
       <Error error={err} />
     </div>
@@ -534,7 +553,7 @@ function TorrentDetails({ d }) {
   );
 }
 
-export function DownloadList({ items, reload }) {
+export function DownloadList({ items, reload, compact }) {
   const [busy, setBusy] = useState(null);
   const [open, setOpen] = useState({});
   const toggle = (id) => setOpen({ ...open, [id]: !open[id] });
@@ -562,9 +581,9 @@ export function DownloadList({ items, reload }) {
         const state = t ? stateLabels[t.state] || t.state : d.status;
         return (
           <div class="download" key={d.id}>
-            {d.posterPath && <img class="thumb" src={img(d.posterPath, 'w92')} alt="" />}
+            {!compact && d.posterPath && <img class="thumb" src={img(d.posterPath, 'w92')} alt="" />}
             <div class="download-main">
-              {d.mediaTitle && <a href={`#/media/${d.mediaId}`}><strong>{d.mediaTitle}</strong></a>}
+              {!compact && d.mediaTitle && <a href={`#/media/${d.mediaId}`}><strong>{d.mediaTitle}</strong></a>}
               <span class="muted">{ep(d)}</span>
               <div class="small release-title expander" onClick={() => toggle(d.id)}>
                 <span class="caret">{open[d.id] ? '▾' : '▸'}</span> {d.title}
@@ -632,7 +651,13 @@ export function Activity() {
       {data && !active.length && <p class="muted">Nothing downloading.</p>}
       <DownloadList items={active} reload={reload} />
       <h2>History</h2>
-      <DownloadList items={done.slice(0, 100)} reload={reload} />
+      <History />
+      {done.length > 0 && (
+        <details class="past">
+          <summary>Finished, failed and removed downloads ({done.length})</summary>
+          <DownloadList items={done.slice(0, 100)} reload={reload} />
+        </details>
+      )}
     </section>
   );
 }
