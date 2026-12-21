@@ -108,7 +108,7 @@ export function Details({ type, id }) {
   };
   const request = () => run(async () => {
     const res = await api.post('/requests', { type, tmdbId: Number(id), seasons: type === 'tv' ? picked : [] });
-    setReqMsg(can('auto_approve') || res?.media?.monitored ? 'Requested. seer is searching for it.' : 'Requested. An admin will approve it soon.');
+    setReqMsg(can('auto_approve') || res?.monitored ? 'Requested. seer is searching for it.' : 'Requested. An admin will approve it soon.');
   });
   const addOnly = () => run(() => api.post('/library', { type, tmdbId: Number(id) }));
   const toggle = (n) => setSeasons(picked.includes(n) ? picked.filter((x) => x !== n) : [...picked, n].sort((a, b) => a - b));
