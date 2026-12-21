@@ -161,6 +161,8 @@ func (c *Client) EnsureCategory(ctx context.Context, name, savePath string) erro
 
 type Torrent struct {
 	Hash        string  `json:"hash"`
+	InfohashV1  string  `json:"infohash_v1"`
+	InfohashV2  string  `json:"infohash_v2"`
 	Name        string  `json:"name"`
 	State       string  `json:"state"`
 	Progress    float64 `json:"progress"`
@@ -296,4 +298,23 @@ func (c *Client) Transfer(ctx context.Context) (TransferInfo, error) {
 		return out, err
 	}
 	return out, json.Unmarshal(b, &out)
+}
+
+// Index maps every hash a torrent is known by to the torrent. qBittorrent 5
+// identifies hybrid (v1+v2) torrents by their truncated v2 hash, while
+// indexers and magnets use the v1 hash.
+func Index(ts []Torrent) map[string]Torrent {
+	out := make(map[string]Torrent, len(ts)*2)
+	for _, t := range ts {
+		for _, h := range []string{t.Hash, t.InfohashV1, t.InfohashV2} {
+			h = strings.ToLower(h)
+			if len(h) > 40 {
+				h = h[:40]
+			}
+			if h != "" {
+				out[h] = t
+			}
+		}
+	}
+	return out
 }

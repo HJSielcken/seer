@@ -471,19 +471,20 @@ func (s *Server) downloads(w http.ResponseWriter, r *http.Request) {
 	}
 	// Merge live state (speed, peers, paused) for active torrents.
 	if qc, ok := s.Svc.Torrent().(qbitControls); ok {
-		var hashes []string
+		active := false
 		for _, d := range out {
 			if d.Status == store.DownloadDownloading || d.Status == store.DownloadQueued || d.Status == store.DownloadCompleted {
-				hashes = append(hashes, d.InfoHash)
+				active = true
 			}
 		}
-		if len(hashes) > 0 {
-			if ts, err := qc.Torrents(r.Context(), "", hashes...); err == nil {
-				live := map[string]qbit.Torrent{}
-				for _, t := range ts {
-					live[strings.ToLower(t.Hash)] = t
-				}
+		if active {
+			if ts, err := qc.Torrents(r.Context(), ""); err == nil {
+				live := qbit.Index(ts)
 				for i := range out {
+					st := out[i].Status
+					if st != store.DownloadDownloading && st != store.DownloadQueued && st != store.DownloadCompleted {
+						continue
+					}
 					if t, ok := live[out[i].InfoHash]; ok {
 						out[i].Live = &t
 					}
@@ -674,7 +675,7 @@ func (s *Server) downloadAction(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotImplemented, errors.New("torrent client has no controls"))
 		return
 	}
-	h := d.InfoHash
+	h := d.QbitID()
 	switch r.PathValue("action") {
 	case "pause":
 		err = qc.Pause(r.Context(), h)

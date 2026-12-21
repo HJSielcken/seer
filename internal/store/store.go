@@ -131,6 +131,7 @@ var migrations = []string{
 	CREATE INDEX files_media ON files(media_id);`,
 	`ALTER TABLE files ADD COLUMN subtitles TEXT NOT NULL DEFAULT '{}';
 	ALTER TABLE files ADD COLUMN subs_checked_at TIMESTAMP;`,
+	`ALTER TABLE downloads ADD COLUMN client_hash TEXT NOT NULL DEFAULT '';`,
 }
 
 func (s *Store) migrate() error {
@@ -425,11 +426,22 @@ type Download struct {
 	Strikes         int        `json:"strikes"`
 	StrikeProgress  float64    `json:"-"`
 	StrikeCheckedAt *time.Time `json:"-"`
+	// ClientHash is the id qBittorrent uses when it differs from InfoHash
+	// (hybrid v1+v2 torrents).
+	ClientHash string `json:"clientHash,omitempty"`
+}
+
+// QbitID is the hash to use in qBittorrent API calls.
+func (d Download) QbitID() string {
+	if d.ClientHash != "" {
+		return d.ClientHash
+	}
+	return d.InfoHash
 }
 
 const downloadCols = `id, media_id, season, episodes, title, indexer, info_hash, size, resolution, score, status,
 	progress, eta, save_path, content_path, error, added_at, updated_at, files_checked, strikes, strike_progress,
-	strike_checked_at`
+	strike_checked_at, client_hash`
 
 func scanDownload(r scanner) (Download, error) {
 	var d Download
@@ -438,7 +450,7 @@ func scanDownload(r scanner) (Download, error) {
 	var checked sql.NullTime
 	err := r.Scan(&d.ID, &d.MediaID, &season, &eps, &d.Title, &d.Indexer, &d.InfoHash, &d.Size, &d.Resolution,
 		&d.Score, &d.Status, &d.Progress, &d.ETA, &d.SavePath, &d.ContentPath, &d.Error, &d.AddedAt, &d.UpdatedAt,
-		&d.FilesChecked, &d.Strikes, &d.StrikeProgress, &checked)
+		&d.FilesChecked, &d.Strikes, &d.StrikeProgress, &checked, &d.ClientHash)
 	if checked.Valid {
 		d.StrikeCheckedAt = &checked.Time
 	}
@@ -470,9 +482,9 @@ func (s *Store) UpdateDownload(ctx context.Context, d *Download) error {
 	d.UpdatedAt = time.Now().UTC()
 	_, err := s.db.ExecContext(ctx, `UPDATE downloads SET status = ?, progress = ?, eta = ?, save_path = ?,
 		content_path = ?, error = ?, updated_at = ?, files_checked = ?, strikes = ?, strike_progress = ?,
-		strike_checked_at = ? WHERE id = ?`,
+		strike_checked_at = ?, client_hash = ? WHERE id = ?`,
 		d.Status, d.Progress, d.ETA, d.SavePath, d.ContentPath, d.Error, d.UpdatedAt, d.FilesChecked, d.Strikes,
-		d.StrikeProgress, d.StrikeCheckedAt, d.ID)
+		d.StrikeProgress, d.StrikeCheckedAt, d.ClientHash, d.ID)
 	return err
 }
 

@@ -366,7 +366,7 @@ func (s *Service) evaluate(ctx context.Context, rs []release.Release, t release.
 		sc := release.Evaluate(r, t, p)
 		if r.InfoHash == "" {
 			sc.Rejected = append(sc.Rejected, "no info hash")
-		} else if blocked, _ := s.Store.Blocked(ctx, r.InfoHash); blocked {
+		} else if blocked, _ := s.Store.Blocked(ctx, strings.ToLower(r.InfoHash)); blocked {
 			sc.Rejected = append(sc.Rejected, "blocklisted")
 		}
 		out = append(out, sc)
@@ -422,19 +422,35 @@ func (s *Service) Grab(ctx context.Context, m store.Media, r release.Release, sc
 	if m.Type == "tv" {
 		savePath, category = st.Paths.TVSavePath, st.QBittorrent.TVCategory
 	}
-	err := s.Torrent().Add(ctx, link, qbit.AddOptions{
-		SavePath: savePath,
-		Category: category,
-		Tags:     []string{"seer", "seer-" + strconv.FormatInt(m.ID, 10)},
-	})
-	if err != nil {
-		return store.Download{}, err
+	hash := strings.ToLower(r.InfoHash)
+	// If qBittorrent already has this torrent (e.g. added by hand, or seer
+	// lost track of it), adopt it instead of adding a duplicate.
+	existing := ""
+	if ts, err := s.Torrent().Torrents(ctx, ""); err == nil {
+		if t, ok := qbit.Index(ts)[hash]; ok {
+			existing = strings.ToLower(t.Hash)
+			s.Log.Info("release already in qBittorrent, tracking it", "release", r.Title)
+		}
+	}
+	if existing == "" {
+		err := s.Torrent().Add(ctx, link, qbit.AddOptions{
+			SavePath: savePath,
+			Category: category,
+			Tags:     []string{"seer", "seer-" + strconv.FormatInt(m.ID, 10)},
+		})
+		if err != nil {
+			return store.Download{}, err
+		}
 	}
 	d := store.Download{MediaID: m.ID, Season: season, Episodes: episodes, Title: r.Title, Indexer: r.Indexer,
-		InfoHash: strings.ToLower(r.InfoHash), Size: r.Size, Resolution: resolution, Score: score,
+		InfoHash: hash, Size: r.Size, Resolution: resolution, Score: score,
 		Status: store.DownloadDownloading, SavePath: savePath}
 	if err := s.Store.AddDownload(ctx, &d); err != nil {
 		return d, err
+	}
+	if existing != "" && existing != hash {
+		d.ClientHash = existing
+		_ = s.Store.UpdateDownload(ctx, &d)
 	}
 	s.Log.Info("grabbed release", "media", m.Title, "release", r.Title, "indexer", r.Indexer, "score", score)
 	return d, nil
@@ -701,21 +717,22 @@ func (s *Service) PollDownloads(ctx context.Context) error {
 	if err != nil || len(dls) == 0 {
 		return err
 	}
-	hashes := make([]string, 0, len(dls))
-	for _, d := range dls {
-		hashes = append(hashes, d.InfoHash)
-	}
-	ts, err := s.Torrent().Torrents(ctx, "", hashes...)
+	// List everything rather than filtering by hash: hybrid torrents are
+	// listed under their v2 id, which seer only learns from this list.
+	ts, err := s.Torrent().Torrents(ctx, "")
 	if err != nil {
 		return err
 	}
-	byHash := map[string]qbit.Torrent{}
-	for _, t := range ts {
-		byHash[strings.ToLower(t.Hash)] = t
-	}
+	byHash := qbit.Index(ts)
 	now := s.Now()
 	for _, d := range dls {
 		t, ok := byHash[d.InfoHash]
+		if !ok && d.ClientHash != "" {
+			t, ok = byHash[d.ClientHash]
+		}
+		if ok && !strings.EqualFold(t.Hash, d.InfoHash) {
+			d.ClientHash = strings.ToLower(t.Hash)
+		}
 		strikeDue := d.StrikeCheckedAt == nil || now.Sub(*d.StrikeCheckedAt) >= strikeEvery
 		switch {
 		case d.Status == store.DownloadCompleted:
@@ -735,6 +752,7 @@ func (s *Service) PollDownloads(ctx context.Context) error {
 			}
 			d.Status = store.DownloadRemoved
 			d.Error = "torrent is no longer in qBittorrent"
+			s.Log.Warn("download missing from qBittorrent, marking removed", "release", d.Title, "hash", d.InfoHash)
 		case t.Errored():
 			s.fail(ctx, &d, "qBittorrent state: "+t.State)
 		default:
@@ -744,11 +762,11 @@ func (s *Service) PollDownloads(ctx context.Context) error {
 			}
 			d.SavePath, d.ContentPath = t.SavePath, t.ContentPath
 			if !d.FilesChecked {
-				if reason := s.checkContent(ctx, d.InfoHash); reason != "" {
+				if reason := s.checkContent(ctx, d.QbitID()); reason != "" {
 					s.fail(ctx, &d, reason)
 					break
 				}
-				d.FilesChecked = s.hasMetadata(ctx, d.InfoHash)
+				d.FilesChecked = s.hasMetadata(ctx, d.QbitID())
 			}
 			if t.Done() {
 				d.Status = store.DownloadCompleted
@@ -819,7 +837,7 @@ func (s *Service) afterImport(ctx context.Context, d store.Download, paths []str
 		}
 	}
 	if st.Import.RemoveAfterImport {
-		if err := s.Torrent().Delete(ctx, true, d.InfoHash); err != nil {
+		if err := s.Torrent().Delete(ctx, true, d.QbitID()); err != nil {
 			s.Log.Warn("remove torrent after import", "err", err)
 		}
 	}
@@ -829,11 +847,11 @@ func (s *Service) afterImport(ctx context.Context, d store.Download, paths []str
 func (s *Service) fail(ctx context.Context, d *store.Download, reason string) {
 	d.Status, d.Error = store.DownloadFailed, reason
 	s.Log.Warn("download failed", "release", d.Title, "reason", reason)
-	if err := s.Torrent().Delete(ctx, true, d.InfoHash); err != nil {
+	if err := s.Torrent().Delete(ctx, true, d.QbitID()); err != nil {
 		s.Log.Warn("remove failed torrent", "err", err)
 	}
 	_ = s.Store.Block(ctx, d.InfoHash, d.MediaID, d.Title, reason)
-	defer s.Enqueue(d.MediaID)
+	s.Enqueue(d.MediaID)
 }
 
 // hasMetadata reports whether qBittorrent knows the torrent's file list.
@@ -880,7 +898,7 @@ func (s *Service) RemoveDownload(ctx context.Context, id int64, blocklist, delet
 	if err != nil {
 		return err
 	}
-	if err := s.Torrent().Delete(ctx, deleteFiles, d.InfoHash); err != nil {
+	if err := s.Torrent().Delete(ctx, deleteFiles, d.QbitID()); err != nil {
 		s.Log.Warn("qbittorrent delete failed", "err", err)
 	}
 	if blocklist {

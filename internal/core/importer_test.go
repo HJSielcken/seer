@@ -157,7 +157,8 @@ func TestContentBlockingAndStrikes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(ft.added) != 2 {
-		t.Fatalf("no replacement grabbed: %v", ft.added)
+		all, _ := svc.Store.Downloads(ctx, m.ID)
+		t.Fatalf("no replacement grabbed: %v %+v", ft.added, all)
 	}
 
 	// Stall strikes: three 5-minute checks without progress fail it.

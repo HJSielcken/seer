@@ -174,3 +174,29 @@ func mustMedia(t *testing.T, svc *Service, id int64) store.Media {
 	}
 	return m
 }
+
+func TestHybridTorrentTracked(t *testing.T) {
+	svc, ft := newService(t, []release.Release{rel("Dune.2021.1080p.BluRay.x264", 9, 80)})
+	ctx := context.Background()
+	m := store.Media{Type: "movie", TMDBID: 438631, Title: "Dune", Year: 2021, ReleaseDate: "2021-09-15", Monitored: true}
+	_ = svc.Store.UpsertMedia(ctx, &m)
+	_ = svc.SearchMedia(ctx, m.ID)
+	dls, _ := svc.Store.Downloads(ctx, m.ID)
+	v1 := dls[0].InfoHash
+	// qBittorrent lists hybrid torrents under their (truncated) v2 hash.
+	v2 := strings.Repeat("f", 64)
+	ft.torrents = []qbit.Torrent{{Hash: v2[:40], InfohashV1: v1, InfohashV2: v2, State: "downloading", Progress: 0.3}}
+	svc.Now = func() time.Time { return time.Now().Add(time.Hour) } // past the magnet grace period
+	if err := svc.PollDownloads(ctx); err != nil {
+		t.Fatal(err)
+	}
+	d, _ := svc.Store.Download(ctx, dls[0].ID)
+	if d.Status != store.DownloadDownloading || d.Progress != 0.3 || d.ClientHash != v2[:40] {
+		t.Fatalf("download = %+v", d)
+	}
+	// A new search must not add it again.
+	_ = svc.SearchMedia(ctx, m.ID)
+	if len(ft.added) != 1 {
+		t.Fatalf("added twice: %v", ft.added)
+	}
+}
