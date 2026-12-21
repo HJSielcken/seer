@@ -109,11 +109,7 @@ func TestOpenSubtitles(t *testing.T) {
 	if err != nil || len(cands) != 3 {
 		t.Fatalf("search: %v %+v", err, cands)
 	}
-	rated, err := o.Search(ctx, Query{Language: "en", IMDBID: "tt0903747", Season: 1, Episode: 1, ByRating: true})
-	if err != nil || rated[0].FileID != 2 || rated[0].Rating != 8.5 || rated[1].FileID != 1 {
-		t.Fatalf("by rating: %v %+v", err, rated)
-	}
-	best, ok := Pick(cands, "Breaking.Bad.S01E01.1080p.BluRay.x264-ROVERS", true)
+	best, ok := Pick(cands, Video{Names: []string{"Breaking.Bad.S01E01.1080p.BluRay.x264-ROVERS"}, Episode: true})
 	if !ok || best.FileID != 2 {
 		t.Fatalf("picked %+v", best)
 	}

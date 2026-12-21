@@ -142,13 +142,9 @@ func (s *Service) downloadSubtitle(ctx context.Context, m store.Media, f store.F
 	if err != nil {
 		return false, err
 	}
-	release := f.Release
-	if release == "" {
-		release = filepath.Base(f.Path)
-	}
-	preferNonHI := s.Settings().Subtitles.PreferNonHI
-	best, ok := subs.Pick(cands, release+" "+filepath.Base(f.Path), preferNonHI)
+	best, ok := subs.Pick(cands, subtitleVideo(f))
 	if !ok {
+		s.Log.Debug("no subtitle matches well enough", "file", filepath.Base(f.Path), "lang", lang, "found", len(cands))
 		return false, nil
 	}
 	data, err := os.Download(ctx, best.FileID)
@@ -159,7 +155,7 @@ func (s *Service) downloadSubtitle(ctx context.Context, m store.Media, f store.F
 }
 
 func subtitleQuery(m store.Media, f store.File, lang string) subs.Query {
-	q := subs.Query{Language: lang, IMDBID: m.IMDBID, TMDBID: m.TMDBID, Release: f.Release}
+	q := subs.Query{Language: lang, IMDBID: m.IMDBID, TMDBID: m.TMDBID}
 	if f.Season != nil && f.Episode != nil {
 		q.Season, q.Episode = *f.Season, *f.Episode
 	}
@@ -167,6 +163,12 @@ func subtitleQuery(m store.Media, f store.File, lang string) subs.Query {
 		q.Hash = h
 	}
 	return q
+}
+
+// subtitleVideo describes a file for comparing subtitles with it.
+func subtitleVideo(f store.File) subs.Video {
+	return subs.Video{Names: []string{f.Release, filepath.Base(f.Path)}, Resolution: f.Resolution,
+		Episode: f.Episode != nil, Special: f.Season != nil && *f.Season == 0}
 }
 
 // writeSubtitle cleans a downloaded subtitle and puts it next to the video.
@@ -177,7 +179,7 @@ func (s *Service) writeSubtitle(ctx context.Context, f store.File, lang string, 
 		return err
 	}
 	s.Log.Info("subtitle downloaded", "file", filepath.Base(f.Path), "lang", lang, "release", sub.Release,
-		"hashMatch", sub.HashMatch)
+		"score", sub.Score, "hashMatch", sub.HashMatch)
 	s.mediaEvent(ctx, EventSubtitle, f.MediaID, lang+" · "+filepath.Base(dst))
 	return nil
 }
@@ -202,7 +204,7 @@ func (s *Service) subtitleChoice(lang string) (SubtitleSearcher, error) {
 	return os, nil
 }
 
-// FindSubtitles lists the subtitles OpenSubtitles has for a file, best rated
+// FindSubtitles lists the subtitles OpenSubtitles has for a file, best match
 // first.
 func (s *Service) FindSubtitles(ctx context.Context, f store.File, lang string) ([]subs.Subtitle, error) {
 	os, err := s.subtitleChoice(lang)
@@ -213,9 +215,11 @@ func (s *Service) FindSubtitles(ctx context.Context, f store.File, lang string) 
 	if err != nil {
 		return nil, err
 	}
-	q := subtitleQuery(m, f, lang)
-	q.ByRating = true
-	return os.Search(ctx, q)
+	found, err := os.Search(ctx, subtitleQuery(m, f, lang))
+	if err != nil {
+		return nil, err
+	}
+	return subs.Rank(found, subtitleVideo(f)), nil
 }
 
 // ChooseSubtitle downloads the given subtitle for a file. It never replaces a

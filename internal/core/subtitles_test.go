@@ -115,7 +115,7 @@ func TestChooseSubtitle(t *testing.T) {
 	}
 	_ = svc.Store.SetFileSubtitles(ctx, f.ID, map[string]string{"en": SubEmbedded, "nl": SubMissing})
 
-	if found, err := svc.FindSubtitles(ctx, f, "nl"); err != nil || len(found) != 1 || !fs.last.ByRating || fs.last.Language != "nl" {
+	if found, err := svc.FindSubtitles(ctx, f, "nl"); err != nil || len(found) != 1 || found[0].Score == 0 || fs.last.Language != "nl" {
 		t.Fatalf("find: %v %v %+v", found, err, fs.last)
 	}
 	// The language becomes part of a file name, so only wanted ones pass.

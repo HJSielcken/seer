@@ -678,7 +678,7 @@ func (s *Server) fileSubtitles(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, f)
 }
 
-// findSubtitles lists what OpenSubtitles has for a file, best rated first.
+// findSubtitles lists what OpenSubtitles has for a file, best match first.
 func (s *Server) findSubtitles(w http.ResponseWriter, r *http.Request) {
 	f, ok := s.pathFile(w, r)
 	if !ok {

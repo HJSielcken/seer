@@ -390,7 +390,7 @@ function FileRow({ f, wanted, canFind, reload }) {
   );
 }
 
-// SubtitlePicker lists what OpenSubtitles has for a file, best rated first.
+// SubtitlePicker lists what OpenSubtitles has for a file, best match first.
 function SubtitlePicker({ f, lang, canFind, onClose, onDone }) {
   const name = languageName(lang);
   const { data, error, loading } = useFetch(canFind ? `/files/${f.id}/subtitles/${lang}` : null);
@@ -419,7 +419,8 @@ function SubtitlePicker({ f, lang, canFind, onClose, onDone }) {
             <div>
               <strong class="wrap">{s.release || 'Unknown release'}</strong>
               <div class="stats muted small">
-                <span class="state">{s.rating > 0 ? `★ ${s.rating.toFixed(1)}${s.votes ? ` (${plural(s.votes, 'vote')})` : ''}` : 'Not rated'}</span>
+                <span class="state">{Math.floor(s.score)}% match</span>
+                <span>{s.rating > 0 ? `★ ${s.rating.toFixed(1)}${s.votes ? ` (${plural(s.votes, 'vote')})` : ''}` : 'Not rated'}</span>
                 <span>{plural(s.downloads, 'download')}</span>
                 {s.hashMatch && <span class="good">Made for this file</span>}
                 {s.trusted && <span>Trusted uploader</span>}

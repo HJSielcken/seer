@@ -302,7 +302,7 @@ function Subtitles() {
   return (
     <>
       <Group title="What you want">
-        <Toggle path="subtitles.enabled" label="Find subtitles after import" />
+        <Toggle path="subtitles.enabled" label="Find subtitles after import" hint="Only close matches are added by themselves: 90% for episodes, 70% for movies" />
         <Toggle path="subtitles.preferNonHI" label="Prefer subtitles without hearing-impaired cues" hint="And strip them from downloads" />
         <Tags path="subtitles.languages" label="Languages" placeholder="en" hint="ISO codes, e.g. en or nl. A subtitle track inside the video counts; OpenSubtitles is only the fallback." />
       </Group>
