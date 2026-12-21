@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -106,8 +105,6 @@ type Query struct {
 	TMDBID   int64
 	Season   int
 	Episode  int
-	Release  string // release / file name for matching
-	ByRating bool   // best rated first, instead of OpenSubtitles' own order
 }
 
 type Subtitle struct {
@@ -121,7 +118,7 @@ type Subtitle struct {
 	Downloads     int     `json:"downloads"`
 	Trusted       bool    `json:"trusted"`
 	MachineMade   bool    `json:"machineMade"`
-	Score         float64 `json:"score"`
+	Score         float64 `json:"score"` // how well it matches the video, 0-100
 }
 
 type searchResp struct {
@@ -145,7 +142,7 @@ type searchResp struct {
 	} `json:"data"`
 }
 
-// Search returns candidate subtitles, unscored.
+// Search returns candidate subtitles, unscored; see Rank and Pick.
 func (o *OpenSubtitles) Search(ctx context.Context, q Query) ([]Subtitle, error) {
 	v := url.Values{"languages": {q.Language}}
 	if q.Hash != "" {
@@ -170,10 +167,6 @@ func (o *OpenSubtitles) Search(ctx context.Context, q Query) ([]Subtitle, error)
 			v.Set("tmdb_id", strconv.FormatInt(q.TMDBID, 10))
 		}
 	}
-	if q.ByRating {
-		v.Set("order_by", "ratings")
-		v.Set("order_direction", "desc")
-	}
 	var r searchResp
 	if _, err := o.do(ctx, http.MethodGet, "/subtitles", v, nil, &r, false); err != nil {
 		return nil, err
@@ -192,18 +185,6 @@ func (o *OpenSubtitles) Search(ctx context.Context, q Query) ([]Subtitle, error)
 			HearingImpair: a.HearingImpaired, HashMatch: a.MovieHashMatch,
 			Rating: a.Ratings, Votes: a.Votes, Downloads: a.DownloadCount,
 			Trusted: a.FromTrusted, MachineMade: a.AITranslated || a.MachineTranslated})
-	}
-	if q.ByRating {
-		sort.SliceStable(out, func(i, j int) bool {
-			a, b := out[i], out[j]
-			if a.Rating != b.Rating {
-				return a.Rating > b.Rating
-			}
-			if a.Votes != b.Votes {
-				return a.Votes > b.Votes
-			}
-			return a.Downloads > b.Downloads
-		})
 	}
 	return out, nil
 }
@@ -252,59 +233,6 @@ func (o *OpenSubtitles) Download(ctx context.Context, fileID int64) ([]byte, err
 		return nil, fmt.Errorf("opensubtitles file: %s", fr.Status)
 	}
 	return io.ReadAll(io.LimitReader(fr.Body, 4<<20))
-}
-
-// Pick scores candidates and returns the best one, or false. Hash matches
-// win; then release-name similarity; non-HI is preferred when preferNonHI.
-// Machine translations are skipped.
-func Pick(cands []Subtitle, release string, preferNonHI bool) (Subtitle, bool) {
-	want := tokens(release)
-	best, ok := Subtitle{}, false
-	for _, c := range cands {
-		if c.MachineMade {
-			continue
-		}
-		s := 0.0
-		if c.HashMatch {
-			s += 100
-		}
-		s += 40 * overlap(want, tokens(c.Release))
-		if c.Trusted {
-			s += 5
-		}
-		if preferNonHI && !c.HearingImpair {
-			s += 10
-		}
-		s += min(5, float64(c.Downloads)/1000)
-		c.Score = s
-		if !ok || s > best.Score {
-			best, ok = c, true
-		}
-	}
-	return best, ok
-}
-
-func tokens(s string) map[string]bool {
-	out := map[string]bool{}
-	for _, f := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9')
-	}) {
-		out[f] = true
-	}
-	return out
-}
-
-func overlap(a, b map[string]bool) float64 {
-	if len(a) == 0 || len(b) == 0 {
-		return 0
-	}
-	n := 0
-	for k := range a {
-		if b[k] {
-			n++
-		}
-	}
-	return float64(n) / float64(len(a))
 }
 
 // Account is what OpenSubtitles says about the configured account.
