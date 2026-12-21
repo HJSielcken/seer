@@ -39,5 +39,12 @@ export const finishLabel = (t) => {
   return `${t.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' })} ${clock(t)}`;
 };
 
+// finishAt is finishLabel inside a sentence: "at 23:01", "tomorrow at 00:15".
+export const finishAt = (t) => {
+  if (iso(t) === today()) return `at ${clock(t)}`;
+  if (iso(t) === iso(addDays(new Date(), 1))) return `tomorrow at ${clock(t)}`;
+  return `on ${t.toLocaleDateString('en-GB', { weekday: 'long' })} at ${clock(t)}`;
+};
+
 export const isLive = (d) => d.status === 'downloading' || d.status === 'queued' || d.status === 'completed';
 export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
