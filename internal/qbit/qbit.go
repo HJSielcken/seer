@@ -159,6 +159,35 @@ func (c *Client) EnsureCategory(ctx context.Context, name, savePath string) erro
 	return err
 }
 
+// CategoryPaths returns where qBittorrent saves each category: its own
+// save path, or (when empty) the default save path plus the category name.
+func (c *Client) CategoryPaths(ctx context.Context) (map[string]string, string, error) {
+	b, err := c.do(ctx, http.MethodGet, "/api/v2/torrents/categories", nil)
+	if err != nil {
+		return nil, "", err
+	}
+	var cats map[string]struct {
+		SavePath string `json:"savePath"`
+	}
+	if err := json.Unmarshal(b, &cats); err != nil {
+		return nil, "", err
+	}
+	def, err := c.do(ctx, http.MethodGet, "/api/v2/app/defaultSavePath", nil)
+	if err != nil {
+		return nil, "", err
+	}
+	base := strings.TrimRight(strings.TrimSpace(string(def)), "/")
+	out := map[string]string{}
+	for name, cat := range cats {
+		p := cat.SavePath
+		if p == "" {
+			p = base + "/" + name
+		}
+		out[name] = p
+	}
+	return out, base, nil
+}
+
 type Torrent struct {
 	Hash        string  `json:"hash"`
 	InfohashV1  string  `json:"infohash_v1"`

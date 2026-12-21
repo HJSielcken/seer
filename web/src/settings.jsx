@@ -100,8 +100,15 @@ function NotifyTest({ body, before }) {
   );
 }
 
+// pathHint explains an empty save path field using what qBittorrent reports.
+const pathHint = (p, cat) => p
+  ? `Empty uses the "${cat}" category's folder in qBittorrent (shown greyed, as qBittorrent sees it). Recommended.`
+  : `Empty uses the "${cat}" category's folder in qBittorrent (recommended). Couldn't read it from qBittorrent; it is created on the first download.`;
+
 export function Settings() {
   const [s, setS] = useState(null);
+  const [qp, setQp] = useState(null);
+  useEffect(() => { api.get('/qbittorrent/paths').then(setQp, () => setQp(null)); }, []);
   const [testTo, setTestTo] = useState('');
   const [err, setErr] = useState(null);
   const [saved, setSaved] = useState('');
@@ -153,8 +160,9 @@ export function Settings() {
           <Field label="TV category" value={s.qbittorrent.tvCategory} onInput={(v) => set('qbittorrent.tvCategory', v)} />
         </div>
         <Field label="Movies download folder" value={s.paths.moviesSavePath} onInput={(v) => set('paths.moviesSavePath', v)}
-          hint="Leave empty to use the category's save path (recommended)." />
-        <Field label="TV download folder" value={s.paths.tvSavePath} onInput={(v) => set('paths.tvSavePath', v)} />
+          placeholder={qp?.movies || ''} hint={pathHint(qp?.movies, s.qbittorrent.movieCategory)} />
+        <Field label="TV download folder" value={s.paths.tvSavePath} onInput={(v) => set('paths.tvSavePath', v)}
+          placeholder={qp?.tv || ''} hint={pathHint(qp?.tv, s.qbittorrent.tvCategory)} />
         <Test service="qbittorrent" />
       </fieldset>
 
