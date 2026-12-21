@@ -319,30 +319,53 @@ export function Media({ id }) {
 
       {m.type === 'tv' && seasons.map((sn) => {
         const eps = episodes.filter((e) => e.season === sn);
+        const aired = eps.filter((e) => e.airDate && e.airDate <= today);
         const have = eps.filter((e) => e.hasFile).length;
+        const monitored = eps.some((e) => e.monitored);
         const isOpen = open[sn] ?? false;
+        const dlEps = new Set(downloads
+          .filter((d) => d.season === sn && ['queued', 'downloading', 'completed'].includes(d.status))
+          .flatMap((d) => d.episodes));
+        const epState = (e) => {
+          if (e.hasFile) return ['have', 'Downloaded'];
+          if (dlEps.has(e.episode)) return ['downloading', 'Downloading'];
+          if (!e.airDate || e.airDate > today) return ['future', e.airDate ? 'Unaired' : 'TBA'];
+          return e.monitored ? ['missing', 'Missing'] : ['skipped', 'Not monitored'];
+        };
+        const pct = aired.length ? Math.round((have / aired.length) * 100) : 0;
         return (
-          <div class="season" key={sn}>
+          <div class={`season ${isOpen ? 'open' : ''}`} key={sn}>
             <div class="season-head" onClick={() => setOpen({ ...open, [sn]: !isOpen })}>
-              <strong>{sn === 0 ? 'Specials' : `Season ${sn}`}</strong>
-              <span class="muted">{have}/{eps.length}</span>
-              {eps.some((e) => e.monitored) && <span class="badge wanted">Monitored</span>}
-              <button class="small" onClick={(e) => { e.stopPropagation(); setManual({ season: sn, episode: 0 }); }}>Search</button>
+              <span class="caret">{isOpen ? '▾' : '▸'}</span>
+              <div class="season-title">
+                <strong>{sn === 0 ? 'Specials' : `Season ${sn}`}</strong>
+                <span class="muted small">
+                  {have}/{eps.length} episodes{aired.length < eps.length ? ` · ${eps.length - aired.length} unaired` : ''}
+                  {monitored ? ' · monitored' : ''}
+                </span>
+              </div>
+              <div class={`season-bar ${have === eps.length && eps.length ? 'full' : ''}`}><div style={{ width: `${pct}%` }} /></div>
+              <button class="small ghost" title="Search for this season" onClick={(e) => { e.stopPropagation(); setManual({ season: sn, episode: 0 }); }}>Search</button>
             </div>
             {isOpen && (
-              <table class="episodes">
-                <tbody>
-                  {eps.map((e) => (
-                    <tr key={e.id} class={e.hasFile ? 'have' : e.airDate && e.airDate <= today ? (e.monitored ? 'missing' : '') : 'future'}>
-                      <td>{e.episode}</td>
-                      <td>{e.title}</td>
-                      <td class="muted nowrap">{e.airDate}</td>
-                      <td>{e.hasFile ? '✓' : ''}</td>
-                      <td><button class="small" onClick={() => setManual({ season: sn, episode: e.episode })}>🔍</button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div class="episodes">
+                {eps.map((e) => {
+                  const [cls, label] = epState(e);
+                  return (
+                    <div class={`ep ${cls}`} key={e.id}>
+                      <span class="ep-num">{String(e.episode).padStart(2, '0')}</span>
+                      <div class="ep-main">
+                        <div class="ep-title">{e.title || `Episode ${e.episode}`}</div>
+                        <div class="muted small">{e.airDate || 'No air date'}</div>
+                      </div>
+                      <span class={`pill ${cls}`}>{label}</span>
+                      <button class="icon ghost" title="Search for this episode" onClick={() => setManual({ season: sn, episode: e.episode })}>
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </div>
         );
