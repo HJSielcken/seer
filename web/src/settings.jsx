@@ -302,14 +302,14 @@ function Subtitles() {
   return (
     <>
       <Group title="What you want">
-        <Toggle path="subtitles.enabled" label="Find subtitles after import" />
+        <Toggle path="subtitles.enabled" label="Find subtitles after import" hint="Only close matches are added by themselves: 90% for episodes, 80% for movies" />
         <Toggle path="subtitles.preferNonHI" label="Prefer subtitles without hearing-impaired cues" hint="And strip them from downloads" />
         <Tags path="subtitles.languages" label="Languages" placeholder="en" hint="ISO codes, e.g. en or nl. A subtitle track inside the video counts; OpenSubtitles is only the fallback." />
       </Group>
       <Group title="OpenSubtitles.com">
-        <Field path="subtitles.openSubtitlesApiKey" label="API key" type="password" hint="opensubtitles.com → Profile → API consumers" />
-        <Field path="subtitles.openSubtitlesUsername" label="Username" />
-        <Field path="subtitles.openSubtitlesPassword" label="Password" type="password" />
+        <Field path="subtitles.openSubtitlesApiKey" label="API key" type="password" hint="Required to search and download. Create one at opensubtitles.com → Profile → API consumers." />
+        <Field path="subtitles.openSubtitlesUsername" label="Username (optional)" hint="Signing in raises your daily download limit. Without an account it is about 5 a day." />
+        <Field path="subtitles.openSubtitlesPassword" label="Password (optional)" type="password" />
       </Group>
       <Test service="subtitles" label="Test subtitles" />
     </>

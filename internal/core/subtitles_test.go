@@ -11,10 +11,14 @@ import (
 	"github.com/HJSielcken/seer/internal/subs"
 )
 
-type fakeSubs struct{ downloads int }
+type fakeSubs struct {
+	downloads int
+	last      subs.Query
+}
 
 func (f *fakeSubs) Configured() bool { return true }
-func (f *fakeSubs) Search(context.Context, subs.Query) ([]subs.Subtitle, error) {
+func (f *fakeSubs) Search(_ context.Context, q subs.Query) ([]subs.Subtitle, error) {
+	f.last = q
 	return []subs.Subtitle{{FileID: 7, Release: "Dune.2021.1080p.BluRay", Language: "en"}}, nil
 }
 func (f *fakeSubs) Download(context.Context, int64) ([]byte, error) {
@@ -54,5 +58,99 @@ func TestProcessSubtitles(t *testing.T) {
 	svc.SubtitleSweep(ctx)
 	if fs.downloads != 1 {
 		t.Fatalf("downloads = %d", fs.downloads)
+	}
+}
+
+func TestCanFindSubtitles(t *testing.T) {
+	svc, _ := newService(t, nil)
+	st := svc.Settings()
+	st.Subtitles.Enabled, st.Subtitles.Languages, st.Subtitles.OpenSubtitlesAPIKey = true, []string{"en"}, ""
+	_ = svc.SaveSettings(context.Background(), st)
+	if svc.CanFindSubtitles() {
+		t.Fatal("possible without an API key")
+	}
+	st.Subtitles.OpenSubtitlesAPIKey = "key"
+	_ = svc.SaveSettings(context.Background(), st)
+	if !svc.CanFindSubtitles() {
+		t.Fatal("not possible with an API key")
+	}
+	st.Subtitles.Enabled = false
+	_ = svc.SaveSettings(context.Background(), st)
+	if svc.CanFindSubtitles() {
+		t.Fatal("possible while switched off")
+	}
+}
+
+func TestSubtitleLanguages(t *testing.T) {
+	svc, _ := newService(t, nil)
+	st := svc.Settings()
+	st.Subtitles.Enabled, st.Subtitles.Languages = true, []string{" EN", "", "nl"}
+	_ = svc.SaveSettings(context.Background(), st)
+	if got := svc.SubtitleLanguages(); len(got) != 2 || got[0] != "en" || got[1] != "nl" {
+		t.Fatalf("languages = %v", got)
+	}
+	st.Subtitles.Enabled = false
+	_ = svc.SaveSettings(context.Background(), st)
+	if got := svc.SubtitleLanguages(); got == nil || len(got) != 0 {
+		t.Fatalf("switched off: %#v", got)
+	}
+}
+
+func TestChooseSubtitle(t *testing.T) {
+	fs := &fakeSubs{}
+	svc, _ := newService(t, nil)
+	svc.NewSubs = func(config.Settings) SubtitleSearcher { return fs }
+	st := svc.Settings()
+	st.Subtitles.Enabled, st.Subtitles.Languages = true, []string{"en", "nl"}
+	_ = svc.SaveSettings(context.Background(), st)
+	ctx := context.Background()
+	m := store.Media{Type: "movie", TMDBID: 1, Title: "Dune", Year: 2021}
+	_ = svc.Store.UpsertMedia(ctx, &m)
+	dir := t.TempDir()
+	video := filepath.Join(dir, "Dune.mp4")
+	write(t, video, 200<<10)
+	f := store.File{MediaID: m.ID, Path: video}
+	if err := svc.Store.AddFile(ctx, &f); err != nil {
+		t.Fatal(err)
+	}
+	_ = svc.Store.SetFileSubtitles(ctx, f.ID, map[string]string{"en": SubEmbedded, "nl": SubMissing})
+
+	if found, err := svc.FindSubtitles(ctx, f, "nl"); err != nil || len(found) != 1 || found[0].Score == 0 || fs.last.Language != "nl" {
+		t.Fatalf("find: %v %v %+v", found, err, fs.last)
+	}
+	// The language becomes part of a file name, so only wanted ones pass.
+	for _, bad := range []string{"de", "../x", ""} {
+		if err := svc.ChooseSubtitle(ctx, f, bad, subs.Subtitle{FileID: 7}); err != ErrSubtitleLanguage {
+			t.Fatalf("%q: %v", bad, err)
+		}
+	}
+	if err := svc.ChooseSubtitle(ctx, f, "nl", subs.Subtitle{FileID: 7}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := svc.Store.File(ctx, f.ID)
+	if got.Subtitles["nl"] != SubDownloaded || got.Subtitles["en"] != SubEmbedded {
+		t.Fatalf("subtitles = %v", got.Subtitles)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "Dune.nl.srt")); err != nil {
+		t.Fatal(err)
+	}
+	// An existing subtitle is never replaced.
+	if err := svc.ChooseSubtitle(ctx, f, "nl", subs.Subtitle{FileID: 7}); err != ErrSubtitleExists || fs.downloads != 1 {
+		t.Fatalf("second choice: %v, %d downloads", err, fs.downloads)
+	}
+}
+
+func TestSweepChecksNewLanguage(t *testing.T) {
+	svc, _ := newService(t, nil)
+	ctx := context.Background()
+	m := store.Media{Type: "movie", TMDBID: 1, Title: "Dune", Year: 2021}
+	_ = svc.Store.UpsertMedia(ctx, &m)
+	f := store.File{MediaID: m.ID, Path: "/x.mkv"}
+	_ = svc.Store.AddFile(ctx, &f)
+	_ = svc.Store.SetFileSubtitles(ctx, f.ID, map[string]string{"en": SubEmbedded})
+	for lang, want := range map[string]int{"en": 0, "nl": 1} {
+		if got, err := svc.Store.FilesMissingSubs(ctx, svc.Now().Add(-1e9), []string{lang}); err != nil || len(got) != want {
+			t.Fatalf("%s: %d files, %v", lang, len(got), err)
+		}
 	}
 }
