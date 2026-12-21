@@ -162,7 +162,7 @@ export function Calendar() {
 
 const kindLabels = {
   requested: ['Requested', '＋'], approved: ['Approved', '✓'], declined: ['Declined', '✕'], grabbed: ['Downloading', '⬇'],
-  imported: ['Ready', '▶'], failed: ['Failed', '!'], removed: ['Removed', '−'], subtitle: ['Subtitle', 'CC'],
+  imported: ['Ready', '▶'], failed: ['Failed', '!'], removed: ['Torrent gone', '−'], subtitle: ['Subtitle', 'CC'], deleted: ['Deleted', '🗑'],
 };
 
 export function History({ mediaId }) {
@@ -256,7 +256,7 @@ export function System() {
       <div class="toolbar"><h3>Logs</h3><Toggle2 label="Only problems" checked={problems} onChange={setProblems} /></div>
       <div class="logs">
         {(logs || []).map((l, i) => (
-          <div key={i} class={`log ${l.level.toLowerCase()}`}>
+          <div key={i} class={`log lvl-${l.level.toLowerCase()}`}>
             <span class="muted">{new Date(l.time).toLocaleTimeString()}</span> <b>{l.level}</b> {l.message} <span class="muted">{l.attrs}</span>
           </div>
         ))}

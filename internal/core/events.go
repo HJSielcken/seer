@@ -25,10 +25,11 @@ const (
 	EventFailed    = "failed"
 	EventRemoved   = "removed"
 	EventSubtitle  = "subtitle"
+	EventDeleted   = "deleted"
 )
 
 // EventKinds lists every kind, for the settings UI.
-var EventKinds = []string{EventRequested, EventApproved, EventDeclined, EventGrabbed, EventImported, EventFailed, EventRemoved, EventSubtitle}
+var EventKinds = []string{EventRequested, EventApproved, EventDeclined, EventGrabbed, EventImported, EventFailed, EventRemoved, EventSubtitle, EventDeleted}
 
 var eventTitles = map[string]string{
 	EventRequested: "Requested",
@@ -39,6 +40,13 @@ var eventTitles = map[string]string{
 	EventFailed:    "Download failed",
 	EventRemoved:   "Download removed",
 	EventSubtitle:  "Subtitle added",
+	EventDeleted:   "Removed from library",
+}
+
+// Removed records that someone removed an item from the library. The
+// event keeps the title; the media id no longer resolves.
+func (s *Service) Removed(ctx context.Context, m store.Media, by string) {
+	s.event(ctx, EventDeleted, m, "by "+by)
 }
 
 // event records history and notifies webhooks in the background.

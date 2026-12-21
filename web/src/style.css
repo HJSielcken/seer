@@ -241,5 +241,5 @@ table.users td { padding: .45rem .4rem; border-bottom: 1px solid var(--line); ve
 .disk { margin-bottom: .6rem; max-width: 520px; }
 .logs { background: #0b0d11; border-radius: 8px; padding: .6rem; font: .76rem/1.45 ui-monospace, Menlo, monospace; max-height: 420px; overflow: auto; }
 .log { white-space: pre-wrap; word-break: break-word; }
-.log.warn b { color: var(--warn); } .log.error b { color: var(--bad); } .log.info b { color: var(--dl); }
+.log.lvl-warn b { color: var(--warn); } .log.lvl-error b { color: var(--bad); } .log.lvl-info b { color: var(--dl); }
 .events { display: flex; flex-wrap: wrap; gap: .2rem .9rem; margin: .4rem 0; }

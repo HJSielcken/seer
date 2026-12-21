@@ -378,10 +378,16 @@ func (s *Server) deleteMedia(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
+	m, err := s.Svc.Store.Media(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	if err := s.Svc.Store.DeleteMedia(r.Context(), id); err != nil {
 		fail(w, err)
 		return
 	}
+	s.Svc.Removed(r.Context(), m, currentUser(r).Name)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -522,7 +528,7 @@ func (s *Server) deleteDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	if q.Get("forget") == "1" {
+	if truthy(q.Get("forget")) {
 		// Drop a finished/failed/removed entry from the history.
 		if err := s.Svc.Store.DeleteDownload(r.Context(), id); err != nil {
 			fail(w, err)
@@ -531,7 +537,7 @@ func (s *Server) deleteDownload(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	if err := s.Svc.RemoveDownload(r.Context(), id, q.Get("blocklist") == "1", q.Get("deleteFiles") == "1"); err != nil {
+	if err := s.Svc.RemoveDownload(r.Context(), id, truthy(q.Get("blocklist")), truthy(q.Get("deleteFiles"))); err != nil {
 		fail(w, err)
 		return
 	}
@@ -796,3 +802,5 @@ func (s *Server) downloadFiles(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, files)
 }
+
+func truthy(v string) bool { b, _ := strconv.ParseBool(v); return b }

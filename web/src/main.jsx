@@ -22,12 +22,12 @@ function App() {
   const route = useRoute();
   const [auth, setAuth] = useState(null); // {user, loginRequired, jellyfin} or {needLogin}
   const load = () => api.get('/auth/me').then(
-    (a) => { session.user = a.user; setAuth(a); },
+    (a) => { session.user = a.user; setAuth(a.user ? a : { ...a, needLogin: true }); },
     () => { session.user = null; setAuth({ needLogin: true }); },
   );
   useEffect(() => { session.onUnauthorized = () => { session.user = null; setAuth({ needLogin: true }); }; load(); }, []);
   if (!auth) return <Spinner />;
-  if (auth.needLogin) return <Login jellyfin onDone={() => load()} />;
+  if (auth.needLogin) return <Login jellyfin={auth.jellyfin !== false} onDone={() => load()} />;
   const me = auth.user;
   const setMe = (u) => { session.user = u; setAuth({ ...auth, user: u }); };
   const logout = async () => { await api.post('/auth/logout'); session.user = null; setAuth({ needLogin: true }); };

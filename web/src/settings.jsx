@@ -64,7 +64,7 @@ function Select({ label, value, options, onChange }) {
 
 const eventKinds = [
   ['requested', 'Requested'], ['approved', 'Approved'], ['declined', 'Declined'], ['grabbed', 'Download started'],
-  ['imported', 'Ready to watch'], ['failed', 'Failed'], ['removed', 'Removed'], ['subtitle', 'Subtitle added'],
+  ['imported', 'Ready to watch'], ['failed', 'Failed'], ['removed', 'Torrent gone'], ['subtitle', 'Subtitle added'], ['deleted', 'Removed from library'],
 ];
 
 function Events({ value, onChange }) {
