@@ -188,8 +188,6 @@ type Provider struct {
 type RegionProviders struct {
 	Link     string     `json:"link"`
 	Flatrate []Provider `json:"flatrate"`
-	Rent     []Provider `json:"rent"`
-	Buy      []Provider `json:"buy"`
 }
 
 // Extras are the appended sub-resources shared by movies and shows.

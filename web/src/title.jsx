@@ -47,17 +47,13 @@ function People({ cast }) {
   );
 }
 
+// Providers lists where a title can be streamed. Renting and buying are left out.
 function Providers({ p }) {
-  const groups = [['Stream', p?.flatrate], ['Rent', p?.rent], ['Buy', p?.buy]].filter(([, l]) => l?.length);
-  if (!groups.length) return null;
+  if (!p?.flatrate?.length) return null;
   return (
     <div class="providers">
-      {groups.map(([label, list]) => (
-        <div key={label} class="provider-group">
-          <span class="small">{label}</span>
-          {list.map((x) => <img key={x.provider_name} src={img(x.logo_path, 'w92')} title={x.provider_name} alt={x.provider_name} />)}
-        </div>
-      ))}
+      <span class="small">Stream</span>
+      {p.flatrate.map((x) => <img key={x.provider_name} src={img(x.logo_path, 'w92')} title={x.provider_name} alt={x.provider_name} />)}
     </div>
   );
 }
