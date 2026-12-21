@@ -33,7 +33,9 @@ func (f *fakeIndexer) Search(_ context.Context, q indexer.Query) ([]release.Rele
 
 type fakeTorrent struct {
 	added    []string
+	deleted  []string
 	torrents []qbit.Torrent
+	files    map[string][]qbit.File
 }
 
 func (f *fakeTorrent) Add(_ context.Context, link string, _ qbit.AddOptions) error {
@@ -43,7 +45,13 @@ func (f *fakeTorrent) Add(_ context.Context, link string, _ qbit.AddOptions) err
 func (f *fakeTorrent) Torrents(context.Context, string, ...string) ([]qbit.Torrent, error) {
 	return f.torrents, nil
 }
-func (f *fakeTorrent) Delete(context.Context, bool, ...string) error { return nil }
+func (f *fakeTorrent) Delete(_ context.Context, _ bool, hashes ...string) error {
+	f.deleted = append(f.deleted, hashes...)
+	return nil
+}
+func (f *fakeTorrent) Files(_ context.Context, hash string) ([]qbit.File, error) {
+	return f.files[hash], nil
+}
 
 func newService(t *testing.T, rs []release.Release) (*Service, *fakeTorrent) {
 	t.Helper()

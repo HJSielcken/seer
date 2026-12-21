@@ -137,7 +137,7 @@ export function Media({ id }) {
 
   if (error) return <Error error={error} />;
   if (!data) return <Spinner />;
-  const { media: m, episodes, downloads } = data;
+  const { media: m, episodes, downloads, files = [] } = data;
   const seasons = [...new Set(episodes.map((e) => e.season))].sort((a, b) => (a === 0) - (b === 0) || a - b);
   const today = new Date().toISOString().slice(0, 10);
 
@@ -200,6 +200,15 @@ export function Media({ id }) {
           </div>
         );
       })}
+
+      {files.length > 0 && (
+        <>
+          <h3>Files</h3>
+          <div class="files">
+            {files.map((f) => <div key={f.id} class="small"><code>{f.path}</code> <span class="muted">{bytes(f.size)}</span></div>)}
+          </div>
+        </>
+      )}
 
       {downloads.length > 0 && (
         <>
@@ -274,11 +283,11 @@ export function DownloadList({ items, reload }) {
             {d.mediaTitle && <a href={`#/media/${d.mediaId}`}><strong>{d.mediaTitle}</strong></a>}
             {d.season != null && <span class="muted"> S{String(d.season).padStart(2, '0')}{d.episodes.length === 1 ? `E${String(d.episodes[0]).padStart(2, '0')}` : ` (${d.episodes.length} ep)`}</span>}
             <div class="small release-title">{d.title}</div>
-            <div class="muted small">{d.indexer} · {bytes(d.size)} · {d.status}{d.status === 'downloading' && d.eta ? ` · ${eta(d.eta)} left` : ''}</div>
+            <div class="muted small">{d.indexer} · {bytes(d.size)} · {d.status}{d.status === 'downloading' && d.eta ? ` · ${eta(d.eta)} left` : ''}{d.strikes ? ` · ${d.strikes} strike${d.strikes > 1 ? 's' : ''}` : ''}</div>
             {d.error && <div class="small reasons">{d.error}</div>}
             {(d.status === 'downloading' || d.status === 'queued') && <Progress value={d.progress} />}
           </div>
-          {(d.status === 'downloading' || d.status === 'queued' || d.status === 'failed') && (
+          {(d.status === 'downloading' || d.status === 'queued' || d.status === 'completed') && (
             <button class="small danger" onClick={() => remove(d)}>Remove</button>
           )}
         </div>
@@ -289,8 +298,9 @@ export function DownloadList({ items, reload }) {
 
 export function Activity() {
   const { data, error, reload } = useFetch('/downloads', 5000);
-  const active = (data || []).filter((d) => d.status === 'downloading' || d.status === 'queued');
-  const done = (data || []).filter((d) => !(d.status === 'downloading' || d.status === 'queued'));
+  const isActive = (d) => d.status === 'downloading' || d.status === 'queued' || d.status === 'completed';
+  const active = (data || []).filter(isActive);
+  const done = (data || []).filter((d) => !isActive(d));
   return (
     <section>
       <Error error={error} />

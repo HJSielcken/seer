@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,6 +28,7 @@ type TorrentClient interface {
 	Add(ctx context.Context, link string, o qbit.AddOptions) error
 	Torrents(ctx context.Context, category string, hashes ...string) ([]qbit.Torrent, error)
 	Delete(ctx context.Context, deleteFiles bool, hashes ...string) error
+	Files(ctx context.Context, hash string) ([]qbit.File, error)
 }
 
 // Service is seer's application layer.
@@ -632,9 +634,13 @@ func (s *Service) searchSeason(ctx context.Context, m store.Media, season int, a
 
 // ---------------------------------------------------------------- downloads
 
-// PollDownloads syncs progress of active downloads from qBittorrent.
+// strikeEvery is how often stalled torrents and failed imports get a strike.
+const strikeEvery = 5 * time.Minute
+
+// PollDownloads syncs active downloads with qBittorrent: progress, content
+// checks, stall strikes, and importing finished downloads.
 func (s *Service) PollDownloads(ctx context.Context) error {
-	dls, err := s.Store.Downloads(ctx, 0, store.DownloadQueued, store.DownloadDownloading)
+	dls, err := s.Store.Downloads(ctx, 0, store.DownloadQueued, store.DownloadDownloading, store.DownloadCompleted)
 	if err != nil || len(dls) == 0 {
 		return err
 	}
@@ -650,39 +656,163 @@ func (s *Service) PollDownloads(ctx context.Context) error {
 	for _, t := range ts {
 		byHash[strings.ToLower(t.Hash)] = t
 	}
+	now := s.Now()
 	for _, d := range dls {
 		t, ok := byHash[d.InfoHash]
+		strikeDue := d.StrikeCheckedAt == nil || now.Sub(*d.StrikeCheckedAt) >= strikeEvery
 		switch {
+		case d.Status == store.DownloadCompleted:
+			// Finished but not imported yet (an earlier import failed): retry
+			// on the strike schedule.
+			if !strikeDue {
+				continue
+			}
+			if ok {
+				d.SavePath, d.ContentPath = t.SavePath, t.ContentPath
+			}
+			s.importOrStrike(ctx, &d, now)
 		case !ok:
 			// Give qBittorrent a moment to resolve a magnet before calling it gone.
-			if s.Now().Sub(d.AddedAt) < 2*time.Minute {
+			if now.Sub(d.AddedAt) < 2*time.Minute {
 				continue
 			}
 			d.Status = store.DownloadRemoved
 			d.Error = "torrent is no longer in qBittorrent"
 		case t.Errored():
-			d.Status = store.DownloadFailed
-			d.Error = "qBittorrent state: " + t.State
-			_ = s.Store.Block(ctx, d.InfoHash, d.MediaID, d.Title, d.Error)
-			defer s.Enqueue(d.MediaID)
-		case t.Done():
-			d.Status = store.DownloadCompleted
-			d.Progress, d.ETA = 1, 0
-			d.SavePath, d.ContentPath = t.SavePath, t.ContentPath
-			s.Log.Info("download completed", "release", d.Title)
+			s.fail(ctx, &d, "qBittorrent state: "+t.State)
 		default:
-			d.Progress = t.Progress
-			d.ETA = t.ETA
+			d.Progress, d.ETA = t.Progress, t.ETA
 			if t.ETA >= 8640000 { // qBittorrent's "infinity"
 				d.ETA = -1
 			}
 			d.SavePath, d.ContentPath = t.SavePath, t.ContentPath
+			if !d.FilesChecked {
+				if reason := s.checkContent(ctx, d.InfoHash); reason != "" {
+					s.fail(ctx, &d, reason)
+					break
+				}
+				d.FilesChecked = s.hasMetadata(ctx, d.InfoHash)
+			}
+			if t.Done() {
+				d.Status = store.DownloadCompleted
+				d.Progress, d.ETA = 1, 0
+				s.Log.Info("download completed", "release", d.Title)
+				s.importOrStrike(ctx, &d, now)
+				break
+			}
+			if strikeDue {
+				if t.Stalled() && t.Progress <= d.StrikeProgress {
+					d.Strikes++
+					d.Error = fmt.Sprintf("stalled (%s), strike %d", t.State, d.Strikes)
+				} else {
+					d.Strikes, d.Error = 0, ""
+				}
+				d.StrikeProgress = t.Progress
+				d.StrikeCheckedAt = &now
+				if limit := s.Settings().Import.StrikeLimit; limit > 0 && d.Strikes >= limit {
+					s.fail(ctx, &d, fmt.Sprintf("stalled for %d checks", d.Strikes))
+				}
+			}
 		}
 		if err := s.Store.UpdateDownload(ctx, &d); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// importOrStrike imports a finished download; on failure it records a
+// strike and gives up after the strike limit.
+func (s *Service) importOrStrike(ctx context.Context, d *store.Download, now time.Time) {
+	d.StrikeCheckedAt = &now
+	paths, err := s.ImportDownload(ctx, *d)
+	if err != nil {
+		d.Strikes++
+		d.Error = "import failed: " + err.Error()
+		s.Log.Warn("import failed", "release", d.Title, "strike", d.Strikes, "err", err)
+		if limit := s.Settings().Import.StrikeLimit; limit > 0 && d.Strikes >= limit {
+			s.fail(ctx, d, d.Error)
+		}
+		return
+	}
+	d.Status, d.Error, d.Strikes = store.DownloadImported, "", 0
+	s.Log.Info("imported", "release", d.Title, "files", len(paths))
+	s.afterImport(ctx, *d, paths)
+}
+
+// afterImport refreshes Jellyfin and removes the torrent if configured.
+func (s *Service) afterImport(ctx context.Context, d store.Download, paths []string) {
+	st := s.Settings()
+	if j := s.Jellyfin(); j.Configured() {
+		dirs := map[string]bool{}
+		var mapped []string
+		for _, p := range paths {
+			dir := st.Paths.JellyfinMap.Apply(filepath.Dir(p))
+			if !dirs[dir] {
+				dirs[dir] = true
+				mapped = append(mapped, dir)
+			}
+		}
+		if err := j.MediaUpdated(ctx, mapped); err != nil {
+			s.Log.Warn("jellyfin path refresh failed, scanning all", "err", err)
+			if err := j.Refresh(ctx); err != nil {
+				s.Log.Warn("jellyfin refresh", "err", err)
+			}
+		}
+	}
+	if st.Import.RemoveAfterImport {
+		if err := s.Torrent().Delete(ctx, true, d.InfoHash); err != nil {
+			s.Log.Warn("remove torrent after import", "err", err)
+		}
+	}
+}
+
+// fail removes the torrent, blocklists the release and searches again.
+func (s *Service) fail(ctx context.Context, d *store.Download, reason string) {
+	d.Status, d.Error = store.DownloadFailed, reason
+	s.Log.Warn("download failed", "release", d.Title, "reason", reason)
+	if err := s.Torrent().Delete(ctx, true, d.InfoHash); err != nil {
+		s.Log.Warn("remove failed torrent", "err", err)
+	}
+	_ = s.Store.Block(ctx, d.InfoHash, d.MediaID, d.Title, reason)
+	defer s.Enqueue(d.MediaID)
+}
+
+// hasMetadata reports whether qBittorrent knows the torrent's file list.
+func (s *Service) hasMetadata(ctx context.Context, hash string) bool {
+	files, err := s.Torrent().Files(ctx, hash)
+	return err == nil && len(files) > 0
+}
+
+// checkContent returns a reason to reject the torrent based on its file
+// list, or "" when it looks fine or metadata is not known yet.
+func (s *Service) checkContent(ctx context.Context, hash string) string {
+	files, err := s.Torrent().Files(ctx, hash)
+	if err != nil || len(files) == 0 {
+		return ""
+	}
+	blocked := map[string]bool{}
+	for _, e := range s.Settings().Import.BlockedExtensions {
+		e = strings.ToLower(strings.TrimSpace(e))
+		if e != "" && !strings.HasPrefix(e, ".") {
+			e = "." + e
+		}
+		blocked[e] = true
+	}
+	videos := 0
+	for _, f := range files {
+		ext := strings.ToLower(filepath.Ext(f.Name))
+		if blocked[ext] {
+			return "contains blocked file: " + filepath.Base(f.Name)
+		}
+		if isVideo(f.Name, f.Size) {
+			videos++
+		}
+	}
+	if videos == 0 {
+		return "contains no video file"
+	}
+	return ""
 }
 
 // RemoveDownload removes a download from qBittorrent and optionally

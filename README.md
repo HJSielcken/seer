@@ -11,7 +11,7 @@ Jellyfin. Torrents only.
 | 1 | Go server, SQLite schema, settings, TMDB client | done |
 | 2 | Discover/search, request movies or seasons, library, Jellyfin import | done |
 | 3 | Indexers (YTS, EZTV, The Pirate Bay via apibay, Torznab), release scoring, qBittorrent | done |
-| 4 | Rename + hardlink into Jellyfin folders, Jellyfin refresh | next |
+| 4 | Hardlink into `/data/Movies/Title (Year)` and `/data/Series/Title/Season N` (renaming optional, off), Jellyfin path refresh, remove after import, content blocking, 3-strike stall/import handling | done |
 | 5 | RSS polling, retries, smarter backfill | partly (periodic search, blocklist on failure) |
 | 6 | Subtitles (OpenSubtitles) | todo |
 | 7 | Notifications, upgrades | todo |
@@ -34,7 +34,14 @@ Torznab feed from Jackett/Prowlarr in the meantime.
 4. The best release is sent to **qBittorrent** (category `movies` or
    `series`, so qBittorrent's category save paths apply; tag `seer-<id>`), and progress is polled every 10 seconds. Torrents that error
    are blocklisted and searched again.
-5. Every few hours (configurable) everything monitored and missing is
+5. When it finishes, the video files (samples ignored) and matching `.srt`
+   sidecars are **hardlinked** into the library (copied if on another
+   filesystem), Jellyfin is asked to rescan just those folders, and the
+   torrent and its data are removed from qBittorrent. Torrents that contain
+   blocked files (exe, archives, iso…) or no video are removed and
+   blocklisted as soon as their file list is known; torrents stalled for 3
+   checks (5 min apart) or that fail to import 3 times are replaced.
+6. Every few hours (configurable) everything monitored and missing is
    searched again. Jellyfin is read on start and every 6 hours to mark what
    you already have.
 

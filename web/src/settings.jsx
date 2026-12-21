@@ -86,6 +86,27 @@ export function Settings() {
       </fieldset>
 
       <fieldset>
+        <legend>Library and import</legend>
+        <Field label="Movies library" value={s.paths.moviesLibrary} onInput={(v) => set('paths.moviesLibrary', v)} placeholder="/data/Movies" />
+        <Field label="Series library" value={s.paths.tvLibrary} onInput={(v) => set('paths.tvLibrary', v)} placeholder="/data/Series" />
+        <div class="row">
+          <Field label="qBittorrent path prefix" value={s.paths.downloadMap.from} onInput={(v) => set('paths.downloadMap.from', v)}
+            hint="Only if qBittorrent mounts downloads at another path" />
+          <Field label="…is here for seer" value={s.paths.downloadMap.to} onInput={(v) => set('paths.downloadMap.to', v)} />
+        </div>
+        <div class="row">
+          <Field label="seer path prefix" value={s.paths.jellyfinMap.from} onInput={(v) => set('paths.jellyfinMap.from', v)} placeholder="/data" />
+          <Field label="…is here for Jellyfin" value={s.paths.jellyfinMap.to} onInput={(v) => set('paths.jellyfinMap.to', v)} placeholder="/media" />
+        </div>
+        <Toggle label="Rename files (off keeps the release file name)" checked={s.import.renameFiles} onChange={(v) => set('import.renameFiles', v)} />
+        <Toggle label="Remove torrent and its data after import" checked={s.import.removeAfterImport} onChange={(v) => set('import.removeAfterImport', v)} />
+        <Field label="Blocked file extensions" value={list(s.import.blockedExtensions)} onInput={(v) => set('import.blockedExtensions', unlist(v))}
+          hint="A torrent containing any of these is removed and blocklisted" />
+        <Field label="Strikes before a stalled or unimportable download is replaced" type="number" value={s.import.strikeLimit}
+          onInput={(v) => set('import.strikeLimit', v)} hint="Checked every 5 minutes" />
+      </fieldset>
+
+      <fieldset>
         <legend>Jellyfin</legend>
         <Field label="URL" value={s.jellyfin.url} onInput={(v) => set('jellyfin.url', v)} placeholder="http://jellyfin:8096" />
         <Field label="API key" type="password" value={s.jellyfin.apiKey} onInput={(v) => set('jellyfin.apiKey', v)}

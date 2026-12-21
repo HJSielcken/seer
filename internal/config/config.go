@@ -37,6 +37,7 @@ type Settings struct {
 	Indexers    Indexers    `json:"indexers"`
 	Profile     Profile     `json:"profile"`
 	Paths       Paths       `json:"paths"`
+	Import      Import      `json:"import"`
 	// SearchIntervalMinutes controls how often wanted items are searched.
 	SearchIntervalMinutes int `json:"searchIntervalMinutes"`
 }
@@ -103,8 +104,44 @@ type Profile struct {
 }
 
 type Paths struct {
+	// Optional qBittorrent save paths; empty uses the category's path.
 	MoviesSavePath string `json:"moviesSavePath"`
 	TVSavePath     string `json:"tvSavePath"`
+	// Library roots as seer sees them.
+	MoviesLibrary string `json:"moviesLibrary"`
+	TVLibrary     string `json:"tvLibrary"`
+	// DownloadMap translates qBittorrent paths to seer paths when the two
+	// containers mount the data differently. Empty = same paths.
+	DownloadMap PathMap `json:"downloadMap"`
+	// JellyfinMap translates seer paths to Jellyfin paths (e.g. /data -> /media).
+	JellyfinMap PathMap `json:"jellyfinMap"`
+}
+
+type PathMap struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+// Apply rewrites p when it starts with From.
+func (m PathMap) Apply(p string) string {
+	if m.From == "" || !strings.HasPrefix(p, m.From) {
+		return p
+	}
+	return m.To + strings.TrimPrefix(p, m.From)
+}
+
+type Import struct {
+	// RenameFiles renames files to "{Title} - S01E02 - {Episode} {Quality}" /
+	// "{Title} ({Year}) {Quality}"; off keeps the release file name.
+	RenameFiles bool `json:"renameFiles"`
+	// RemoveAfterImport deletes the torrent and its data from qBittorrent
+	// once the files are hardlinked into the library.
+	RemoveAfterImport bool `json:"removeAfterImport"`
+	// BlockedExtensions reject a torrent as soon as its file list is known.
+	BlockedExtensions []string `json:"blockedExtensions"`
+	// StrikeLimit is how many 5 minute checks a torrent may be stalled
+	// without progress before it is removed, blocklisted and replaced.
+	StrikeLimit int `json:"strikeLimit"`
 }
 
 // Default returns settings seeded from environment variables.
@@ -144,6 +181,15 @@ func Default() Settings {
 		Paths: Paths{
 			MoviesSavePath: os.Getenv("SEER_MOVIES_SAVE_PATH"),
 			TVSavePath:     os.Getenv("SEER_TV_SAVE_PATH"),
+			MoviesLibrary:  getenv("SEER_MOVIES_LIBRARY", "/data/Movies"),
+			TVLibrary:      getenv("SEER_TV_LIBRARY", "/data/Series"),
+			JellyfinMap:    PathMap{From: getenv("SEER_JELLYFIN_MAP_FROM", "/data"), To: getenv("SEER_JELLYFIN_MAP_TO", "/media")},
+		},
+		Import: Import{
+			RemoveAfterImport: true,
+			StrikeLimit:       3,
+			BlockedExtensions: []string{".exe", ".scr", ".bat", ".cmd", ".com", ".lnk", ".msi", ".ps1", ".vbs", ".js",
+				".jar", ".apk", ".dll", ".zip", ".rar", ".7z", ".iso", ".img", ".dmg"},
 		},
 		SearchIntervalMinutes: 360,
 	}

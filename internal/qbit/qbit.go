@@ -204,3 +204,25 @@ func (c *Client) Delete(ctx context.Context, deleteFiles bool, hashes ...string)
 		"hashes": {strings.Join(hashes, "|")}, "deleteFiles": {fmt.Sprint(deleteFiles)}})
 	return err
 }
+
+type File struct {
+	Name     string  `json:"name"` // path relative to the save path
+	Size     int64   `json:"size"`
+	Progress float64 `json:"progress"`
+	Priority int     `json:"priority"`
+}
+
+// Files lists the files of a torrent. It is empty until metadata is known.
+func (c *Client) Files(ctx context.Context, hash string) ([]File, error) {
+	b, err := c.do(ctx, http.MethodGet, "/api/v2/torrents/files", url.Values{"hash": {hash}})
+	if err != nil {
+		return nil, err
+	}
+	var out []File
+	return out, json.Unmarshal(b, &out)
+}
+
+// Stalled reports torrents that are stuck fetching metadata or peers.
+func (t Torrent) Stalled() bool {
+	return t.State == "metaDL" || t.State == "stalledDL" || t.State == "forcedMetaDL"
+}

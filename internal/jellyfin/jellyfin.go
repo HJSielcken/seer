@@ -3,9 +3,11 @@
 package jellyfin
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -25,13 +27,28 @@ func New(baseURL, apiKey string) *Client {
 func (c *Client) Configured() bool { return c.BaseURL != "" && c.APIKey != "" }
 
 func (c *Client) req(ctx context.Context, method, path string, q url.Values, out any) error {
+	return c.reqBody(ctx, method, path, q, nil, out)
+}
+
+func (c *Client) reqBody(ctx context.Context, method, path string, q url.Values, in, out any) error {
 	u := c.BaseURL + path
 	if len(q) > 0 {
 		u += "?" + q.Encode()
 	}
-	req, err := http.NewRequestWithContext(ctx, method, u, nil)
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u, body)
 	if err != nil {
 		return err
+	}
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Authorization", fmt.Sprintf(`MediaBrowser Client="seer", Device="seer", DeviceId="seer", Version="0.1", Token="%s"`, c.APIKey))
 	req.Header.Set("Accept", "application/json")
@@ -112,4 +129,20 @@ func (c *Client) Ping(ctx context.Context) (string, error) {
 	}
 	err := c.req(ctx, http.MethodGet, "/System/Info", nil, &info)
 	return info.ServerName + " " + info.Version, err
+}
+
+// MediaUpdated tells Jellyfin that files under these paths were created or
+// replaced, so it only rescans those folders.
+func (c *Client) MediaUpdated(ctx context.Context, paths []string) error {
+	type update struct {
+		Path       string `json:"Path"`
+		UpdateType string `json:"UpdateType"`
+	}
+	body := struct {
+		Updates []update `json:"Updates"`
+	}{}
+	for _, p := range paths {
+		body.Updates = append(body.Updates, update{Path: p, UpdateType: "Created"})
+	}
+	return c.reqBody(ctx, http.MethodPost, "/Library/Media/Updated", nil, body, nil)
 }

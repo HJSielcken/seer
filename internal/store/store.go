@@ -112,6 +112,23 @@ var migrations = []string{
 		reason TEXT NOT NULL DEFAULT '',
 		created_at TIMESTAMP NOT NULL
 	);`,
+	`ALTER TABLE downloads ADD COLUMN files_checked INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE downloads ADD COLUMN strikes INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE downloads ADD COLUMN strike_progress REAL NOT NULL DEFAULT -1;
+	ALTER TABLE downloads ADD COLUMN strike_checked_at TIMESTAMP;
+	CREATE TABLE files (
+		id INTEGER PRIMARY KEY,
+		media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+		season INTEGER,
+		episode INTEGER,
+		path TEXT NOT NULL UNIQUE,
+		size INTEGER NOT NULL DEFAULT 0,
+		release TEXT NOT NULL DEFAULT '',
+		resolution TEXT NOT NULL DEFAULT '',
+		download_id INTEGER,
+		added_at TIMESTAMP NOT NULL
+	);
+	CREATE INDEX files_media ON files(media_id);`,
 }
 
 func (s *Store) migrate() error {
@@ -395,17 +412,29 @@ type Download struct {
 	Error       string    `json:"error"`
 	AddedAt     time.Time `json:"addedAt"`
 	UpdatedAt   time.Time `json:"updatedAt"`
+
+	// Health tracking (content check and stall strikes).
+	FilesChecked    bool       `json:"filesChecked"`
+	Strikes         int        `json:"strikes"`
+	StrikeProgress  float64    `json:"-"`
+	StrikeCheckedAt *time.Time `json:"-"`
 }
 
 const downloadCols = `id, media_id, season, episodes, title, indexer, info_hash, size, resolution, score, status,
-	progress, eta, save_path, content_path, error, added_at, updated_at`
+	progress, eta, save_path, content_path, error, added_at, updated_at, files_checked, strikes, strike_progress,
+	strike_checked_at`
 
 func scanDownload(r scanner) (Download, error) {
 	var d Download
 	var season sql.NullInt64
 	var eps string
+	var checked sql.NullTime
 	err := r.Scan(&d.ID, &d.MediaID, &season, &eps, &d.Title, &d.Indexer, &d.InfoHash, &d.Size, &d.Resolution,
-		&d.Score, &d.Status, &d.Progress, &d.ETA, &d.SavePath, &d.ContentPath, &d.Error, &d.AddedAt, &d.UpdatedAt)
+		&d.Score, &d.Status, &d.Progress, &d.ETA, &d.SavePath, &d.ContentPath, &d.Error, &d.AddedAt, &d.UpdatedAt,
+		&d.FilesChecked, &d.Strikes, &d.StrikeProgress, &checked)
+	if checked.Valid {
+		d.StrikeCheckedAt = &checked.Time
+	}
 	if season.Valid {
 		v := int(season.Int64)
 		d.Season = &v
@@ -433,8 +462,10 @@ func (s *Store) AddDownload(ctx context.Context, d *Download) error {
 func (s *Store) UpdateDownload(ctx context.Context, d *Download) error {
 	d.UpdatedAt = time.Now().UTC()
 	_, err := s.db.ExecContext(ctx, `UPDATE downloads SET status = ?, progress = ?, eta = ?, save_path = ?,
-		content_path = ?, error = ?, updated_at = ? WHERE id = ?`,
-		d.Status, d.Progress, d.ETA, d.SavePath, d.ContentPath, d.Error, d.UpdatedAt, d.ID)
+		content_path = ?, error = ?, updated_at = ?, files_checked = ?, strikes = ?, strike_progress = ?,
+		strike_checked_at = ? WHERE id = ?`,
+		d.Status, d.Progress, d.ETA, d.SavePath, d.ContentPath, d.Error, d.UpdatedAt, d.FilesChecked, d.Strikes,
+		d.StrikeProgress, d.StrikeCheckedAt, d.ID)
 	return err
 }
 
@@ -505,4 +536,59 @@ func repeat(s string, n int) string {
 		out += s
 	}
 	return out
+}
+
+// ---- files ----
+
+type File struct {
+	ID         int64     `json:"id"`
+	MediaID    int64     `json:"mediaId"`
+	Season     *int      `json:"season"`
+	Episode    *int      `json:"episode"`
+	Path       string    `json:"path"`
+	Size       int64     `json:"size"`
+	Release    string    `json:"release"`
+	Resolution string    `json:"resolution"`
+	DownloadID *int64    `json:"downloadId"`
+	AddedAt    time.Time `json:"addedAt"`
+}
+
+func (s *Store) AddFile(ctx context.Context, f *File) error {
+	f.AddedAt = time.Now().UTC()
+	return s.db.QueryRowContext(ctx, `INSERT INTO files (media_id, season, episode, path, size, release, resolution,
+		download_id, added_at) VALUES (?,?,?,?,?,?,?,?,?)
+		ON CONFLICT(path) DO UPDATE SET size = excluded.size, release = excluded.release,
+			resolution = excluded.resolution, download_id = excluded.download_id
+		RETURNING id`, f.MediaID, f.Season, f.Episode, f.Path, f.Size, f.Release, f.Resolution, f.DownloadID,
+		f.AddedAt).Scan(&f.ID)
+}
+
+func (s *Store) Files(ctx context.Context, mediaID int64) ([]File, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, media_id, season, episode, path, size, release, resolution,
+		download_id, added_at FROM files WHERE media_id = ? ORDER BY season, episode, path`, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []File{}
+	for rows.Next() {
+		var f File
+		var sn, ep, dl sql.NullInt64
+		if err := rows.Scan(&f.ID, &f.MediaID, &sn, &ep, &f.Path, &f.Size, &f.Release, &f.Resolution, &dl, &f.AddedAt); err != nil {
+			return nil, err
+		}
+		if sn.Valid {
+			v := int(sn.Int64)
+			f.Season = &v
+		}
+		if ep.Valid {
+			v := int(ep.Int64)
+			f.Episode = &v
+		}
+		if dl.Valid {
+			f.DownloadID = &dl.Int64
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
 }

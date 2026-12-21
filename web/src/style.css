@@ -109,3 +109,5 @@ input.search { font-size: 1.05rem; padding: .7rem 1rem; }
 
 .spinner { width: 28px; height: 28px; margin: 2rem auto; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+.files { display: flex; flex-direction: column; gap: .3rem; }
+.files code { word-break: break-all; }
