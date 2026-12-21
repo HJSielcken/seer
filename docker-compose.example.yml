@@ -1,0 +1,20 @@
+services:
+  seer:
+    image: ghcr.io/hjsielcken/seer:latest   # or: build: .
+    container_name: seer
+    user: "1000:1000"
+    ports:
+      - "8484:8484"
+    environment:
+      SEER_AUTH_PASSWORD: change-me        # basic auth for the web UI (user: admin)
+      SEER_TMDB_API_KEY: ""                # can also be set in Settings
+      SEER_QBIT_URL: http://qbittorrent:8080
+      SEER_QBIT_USERNAME: admin
+      SEER_QBIT_PASSWORD: ""
+      SEER_JELLYFIN_URL: http://jellyfin:8096
+      SEER_JELLYFIN_API_KEY: ""
+      TZ: Europe/Amsterdam
+    volumes:
+      - ./seer:/config
+      - /data:/data                        # same path as qBittorrent and Jellyfin see, for hardlinks later
+    restart: unless-stopped

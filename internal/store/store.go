@@ -1,0 +1,508 @@
+// Package store persists seer's state in SQLite.
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	_ "modernc.org/sqlite"
+
+	"github.com/HJSielcken/seer/internal/config"
+)
+
+var ErrNotFound = errors.New("not found")
+
+type Store struct {
+	db *sql.DB
+}
+
+// Open opens (and migrates) the database at path. Use ":memory:" in tests.
+func Open(path string) (*Store, error) {
+	dsn := "file:" + path + "?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)"
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	// SQLite handles one writer at a time; a single connection avoids
+	// SQLITE_BUSY and keeps in-memory test databases shared.
+	db.SetMaxOpenConns(1)
+	s := &Store{db: db}
+	if err := s.migrate(); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+func (s *Store) Close() error { return s.db.Close() }
+
+var migrations = []string{
+	`CREATE TABLE settings (
+		id INTEGER PRIMARY KEY CHECK (id = 1),
+		data TEXT NOT NULL
+	);
+	CREATE TABLE media (
+		id INTEGER PRIMARY KEY,
+		type TEXT NOT NULL CHECK (type IN ('movie','tv')),
+		tmdb_id INTEGER NOT NULL,
+		imdb_id TEXT NOT NULL DEFAULT '',
+		tvdb_id INTEGER NOT NULL DEFAULT 0,
+		title TEXT NOT NULL,
+		original_title TEXT NOT NULL DEFAULT '',
+		year INTEGER NOT NULL DEFAULT 0,
+		overview TEXT NOT NULL DEFAULT '',
+		poster_path TEXT NOT NULL DEFAULT '',
+		backdrop_path TEXT NOT NULL DEFAULT '',
+		release_date TEXT NOT NULL DEFAULT '',
+		monitored INTEGER NOT NULL DEFAULT 1,
+		has_file INTEGER NOT NULL DEFAULT 0,
+		jellyfin_id TEXT NOT NULL DEFAULT '',
+		added_at TIMESTAMP NOT NULL,
+		last_search_at TIMESTAMP,
+		UNIQUE (type, tmdb_id)
+	);
+	CREATE TABLE episodes (
+		id INTEGER PRIMARY KEY,
+		media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+		season INTEGER NOT NULL,
+		episode INTEGER NOT NULL,
+		title TEXT NOT NULL DEFAULT '',
+		air_date TEXT NOT NULL DEFAULT '',
+		monitored INTEGER NOT NULL DEFAULT 0,
+		has_file INTEGER NOT NULL DEFAULT 0,
+		UNIQUE (media_id, season, episode)
+	);
+	CREATE TABLE requests (
+		id INTEGER PRIMARY KEY,
+		media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+		seasons TEXT NOT NULL DEFAULT '[]',
+		requested_by TEXT NOT NULL DEFAULT '',
+		created_at TIMESTAMP NOT NULL
+	);
+	CREATE TABLE downloads (
+		id INTEGER PRIMARY KEY,
+		media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+		season INTEGER,
+		episodes TEXT NOT NULL DEFAULT '[]',
+		title TEXT NOT NULL,
+		indexer TEXT NOT NULL,
+		info_hash TEXT NOT NULL,
+		size INTEGER NOT NULL DEFAULT 0,
+		resolution TEXT NOT NULL DEFAULT '',
+		score INTEGER NOT NULL DEFAULT 0,
+		status TEXT NOT NULL,
+		progress REAL NOT NULL DEFAULT 0,
+		eta INTEGER NOT NULL DEFAULT 0,
+		save_path TEXT NOT NULL DEFAULT '',
+		content_path TEXT NOT NULL DEFAULT '',
+		error TEXT NOT NULL DEFAULT '',
+		added_at TIMESTAMP NOT NULL,
+		updated_at TIMESTAMP NOT NULL
+	);
+	CREATE INDEX downloads_status ON downloads(status);
+	CREATE INDEX downloads_hash ON downloads(info_hash);
+	CREATE TABLE blocklist (
+		info_hash TEXT PRIMARY KEY,
+		media_id INTEGER,
+		title TEXT NOT NULL DEFAULT '',
+		reason TEXT NOT NULL DEFAULT '',
+		created_at TIMESTAMP NOT NULL
+	);`,
+}
+
+func (s *Store) migrate() error {
+	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)`); err != nil {
+		return err
+	}
+	var v int
+	err := s.db.QueryRow(`SELECT version FROM schema_version`).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		if _, err := s.db.Exec(`INSERT INTO schema_version VALUES (0)`); err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
+	for i := v; i < len(migrations); i++ {
+		tx, err := s.db.Begin()
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(migrations[i]); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("migration %d: %w", i+1, err)
+		}
+		if _, err := tx.Exec(`UPDATE schema_version SET version = ?`, i+1); err != nil {
+			tx.Rollback()
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ---- settings ----
+
+// Settings returns stored settings, or def (stored) on first start.
+func (s *Store) Settings(ctx context.Context, def config.Settings) (config.Settings, error) {
+	var data string
+	err := s.db.QueryRowContext(ctx, `SELECT data FROM settings WHERE id = 1`).Scan(&data)
+	if errors.Is(err, sql.ErrNoRows) {
+		return def, s.SaveSettings(ctx, def)
+	}
+	if err != nil {
+		return def, err
+	}
+	out := def // unknown/new fields keep their defaults
+	if err := json.Unmarshal([]byte(data), &out); err != nil {
+		return def, err
+	}
+	return out, nil
+}
+
+func (s *Store) SaveSettings(ctx context.Context, st config.Settings) error {
+	b, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO settings (id, data) VALUES (1, ?)
+		ON CONFLICT(id) DO UPDATE SET data = excluded.data`, string(b))
+	return err
+}
+
+// ---- media ----
+
+type Media struct {
+	ID            int64      `json:"id"`
+	Type          string     `json:"type"`
+	TMDBID        int64      `json:"tmdbId"`
+	IMDBID        string     `json:"imdbId"`
+	TVDBID        int64      `json:"tvdbId"`
+	Title         string     `json:"title"`
+	OriginalTitle string     `json:"originalTitle"`
+	Year          int        `json:"year"`
+	Overview      string     `json:"overview"`
+	PosterPath    string     `json:"posterPath"`
+	BackdropPath  string     `json:"backdropPath"`
+	ReleaseDate   string     `json:"releaseDate"`
+	Monitored     bool       `json:"monitored"`
+	HasFile       bool       `json:"hasFile"`
+	JellyfinID    string     `json:"jellyfinId"`
+	AddedAt       time.Time  `json:"addedAt"`
+	LastSearchAt  *time.Time `json:"lastSearchAt"`
+}
+
+const mediaCols = `id, type, tmdb_id, imdb_id, tvdb_id, title, original_title, year, overview,
+	poster_path, backdrop_path, release_date, monitored, has_file, jellyfin_id, added_at, last_search_at`
+
+type scanner interface{ Scan(...any) error }
+
+func scanMedia(r scanner) (Media, error) {
+	var m Media
+	var last sql.NullTime
+	err := r.Scan(&m.ID, &m.Type, &m.TMDBID, &m.IMDBID, &m.TVDBID, &m.Title, &m.OriginalTitle, &m.Year,
+		&m.Overview, &m.PosterPath, &m.BackdropPath, &m.ReleaseDate, &m.Monitored, &m.HasFile,
+		&m.JellyfinID, &m.AddedAt, &last)
+	if last.Valid {
+		m.LastSearchAt = &last.Time
+	}
+	return m, err
+}
+
+// UpsertMedia inserts m or refreshes its metadata; it returns the row id.
+// Monitoring and file state of an existing row are left alone.
+func (s *Store) UpsertMedia(ctx context.Context, m *Media) error {
+	if m.AddedAt.IsZero() {
+		m.AddedAt = time.Now().UTC()
+	}
+	err := s.db.QueryRowContext(ctx, `INSERT INTO media (type, tmdb_id, imdb_id, tvdb_id, title, original_title,
+		year, overview, poster_path, backdrop_path, release_date, monitored, has_file, jellyfin_id, added_at)
+		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+		ON CONFLICT(type, tmdb_id) DO UPDATE SET imdb_id = excluded.imdb_id, tvdb_id = excluded.tvdb_id,
+			title = excluded.title, original_title = excluded.original_title, year = excluded.year,
+			overview = excluded.overview, poster_path = excluded.poster_path,
+			backdrop_path = excluded.backdrop_path, release_date = excluded.release_date
+		RETURNING id`,
+		m.Type, m.TMDBID, m.IMDBID, m.TVDBID, m.Title, m.OriginalTitle, m.Year, m.Overview, m.PosterPath,
+		m.BackdropPath, m.ReleaseDate, m.Monitored, m.HasFile, m.JellyfinID, m.AddedAt).Scan(&m.ID)
+	return err
+}
+
+func (s *Store) Media(ctx context.Context, id int64) (Media, error) {
+	m, err := scanMedia(s.db.QueryRowContext(ctx, `SELECT `+mediaCols+` FROM media WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return m, ErrNotFound
+	}
+	return m, err
+}
+
+func (s *Store) MediaByTMDB(ctx context.Context, typ string, tmdbID int64) (Media, error) {
+	m, err := scanMedia(s.db.QueryRowContext(ctx, `SELECT `+mediaCols+` FROM media WHERE type = ? AND tmdb_id = ?`, typ, tmdbID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return m, ErrNotFound
+	}
+	return m, err
+}
+
+func (s *Store) ListMedia(ctx context.Context) ([]Media, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+mediaCols+` FROM media ORDER BY added_at DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Media{}
+	for rows.Next() {
+		m, err := scanMedia(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) SetMonitored(ctx context.Context, id int64, monitored bool) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE media SET monitored = ? WHERE id = ?`, monitored, id)
+	return err
+}
+
+func (s *Store) SetMediaFile(ctx context.Context, id int64, hasFile bool, jellyfinID string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE media SET has_file = ?, jellyfin_id = CASE WHEN ? = '' THEN jellyfin_id ELSE ? END WHERE id = ?`,
+		hasFile, jellyfinID, jellyfinID, id)
+	return err
+}
+
+func (s *Store) TouchSearched(ctx context.Context, id int64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE media SET last_search_at = ? WHERE id = ?`, time.Now().UTC(), id)
+	return err
+}
+
+func (s *Store) DeleteMedia(ctx context.Context, id int64) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM media WHERE id = ?`, id)
+	return err
+}
+
+// ---- episodes ----
+
+type Episode struct {
+	ID        int64  `json:"id"`
+	MediaID   int64  `json:"mediaId"`
+	Season    int    `json:"season"`
+	Episode   int    `json:"episode"`
+	Title     string `json:"title"`
+	AirDate   string `json:"airDate"`
+	Monitored bool   `json:"monitored"`
+	HasFile   bool   `json:"hasFile"`
+}
+
+// UpsertEpisode refreshes metadata; monitored is only set on insert.
+func (s *Store) UpsertEpisode(ctx context.Context, e *Episode) error {
+	return s.db.QueryRowContext(ctx, `INSERT INTO episodes (media_id, season, episode, title, air_date, monitored, has_file)
+		VALUES (?,?,?,?,?,?,?)
+		ON CONFLICT(media_id, season, episode) DO UPDATE SET title = excluded.title, air_date = excluded.air_date
+		RETURNING id`, e.MediaID, e.Season, e.Episode, e.Title, e.AirDate, e.Monitored, e.HasFile).Scan(&e.ID)
+}
+
+func (s *Store) Episodes(ctx context.Context, mediaID int64) ([]Episode, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, media_id, season, episode, title, air_date, monitored, has_file
+		FROM episodes WHERE media_id = ? ORDER BY season, episode`, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Episode{}
+	for rows.Next() {
+		var e Episode
+		if err := rows.Scan(&e.ID, &e.MediaID, &e.Season, &e.Episode, &e.Title, &e.AirDate, &e.Monitored, &e.HasFile); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// MonitorSeasons marks every episode of the given seasons as monitored.
+func (s *Store) MonitorSeasons(ctx context.Context, mediaID int64, seasons []int) error {
+	for _, sn := range seasons {
+		if _, err := s.db.ExecContext(ctx, `UPDATE episodes SET monitored = 1 WHERE media_id = ? AND season = ?`, mediaID, sn); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) SetEpisodeFile(ctx context.Context, mediaID int64, season, episode int, hasFile bool) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE episodes SET has_file = ? WHERE media_id = ? AND season = ? AND episode = ?`,
+		hasFile, mediaID, season, episode)
+	return err
+}
+
+// ---- requests ----
+
+type Request struct {
+	ID          int64     `json:"id"`
+	MediaID     int64     `json:"mediaId"`
+	Seasons     []int     `json:"seasons"`
+	RequestedBy string    `json:"requestedBy"`
+	CreatedAt   time.Time `json:"createdAt"`
+}
+
+func (s *Store) AddRequest(ctx context.Context, r *Request) error {
+	if r.CreatedAt.IsZero() {
+		r.CreatedAt = time.Now().UTC()
+	}
+	if r.Seasons == nil {
+		r.Seasons = []int{}
+	}
+	b, _ := json.Marshal(r.Seasons)
+	return s.db.QueryRowContext(ctx, `INSERT INTO requests (media_id, seasons, requested_by, created_at) VALUES (?,?,?,?) RETURNING id`,
+		r.MediaID, string(b), r.RequestedBy, r.CreatedAt).Scan(&r.ID)
+}
+
+// ---- downloads ----
+
+const (
+	DownloadQueued      = "queued"
+	DownloadDownloading = "downloading"
+	DownloadCompleted   = "completed"
+	DownloadFailed      = "failed"
+	DownloadImported    = "imported"
+	DownloadRemoved     = "removed"
+)
+
+type Download struct {
+	ID          int64     `json:"id"`
+	MediaID     int64     `json:"mediaId"`
+	Season      *int      `json:"season"`
+	Episodes    []int     `json:"episodes"`
+	Title       string    `json:"title"`
+	Indexer     string    `json:"indexer"`
+	InfoHash    string    `json:"infoHash"`
+	Size        int64     `json:"size"`
+	Resolution  string    `json:"resolution"`
+	Score       int       `json:"score"`
+	Status      string    `json:"status"`
+	Progress    float64   `json:"progress"`
+	ETA         int64     `json:"eta"`
+	SavePath    string    `json:"savePath"`
+	ContentPath string    `json:"contentPath"`
+	Error       string    `json:"error"`
+	AddedAt     time.Time `json:"addedAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+}
+
+const downloadCols = `id, media_id, season, episodes, title, indexer, info_hash, size, resolution, score, status,
+	progress, eta, save_path, content_path, error, added_at, updated_at`
+
+func scanDownload(r scanner) (Download, error) {
+	var d Download
+	var season sql.NullInt64
+	var eps string
+	err := r.Scan(&d.ID, &d.MediaID, &season, &eps, &d.Title, &d.Indexer, &d.InfoHash, &d.Size, &d.Resolution,
+		&d.Score, &d.Status, &d.Progress, &d.ETA, &d.SavePath, &d.ContentPath, &d.Error, &d.AddedAt, &d.UpdatedAt)
+	if season.Valid {
+		v := int(season.Int64)
+		d.Season = &v
+	}
+	_ = json.Unmarshal([]byte(eps), &d.Episodes)
+	if d.Episodes == nil {
+		d.Episodes = []int{}
+	}
+	return d, err
+}
+
+func (s *Store) AddDownload(ctx context.Context, d *Download) error {
+	now := time.Now().UTC()
+	d.AddedAt, d.UpdatedAt = now, now
+	if d.Episodes == nil {
+		d.Episodes = []int{}
+	}
+	eps, _ := json.Marshal(d.Episodes)
+	return s.db.QueryRowContext(ctx, `INSERT INTO downloads (media_id, season, episodes, title, indexer, info_hash, size,
+		resolution, score, status, save_path, added_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+		d.MediaID, d.Season, string(eps), d.Title, d.Indexer, d.InfoHash, d.Size, d.Resolution, d.Score, d.Status,
+		d.SavePath, d.AddedAt, d.UpdatedAt).Scan(&d.ID)
+}
+
+func (s *Store) UpdateDownload(ctx context.Context, d *Download) error {
+	d.UpdatedAt = time.Now().UTC()
+	_, err := s.db.ExecContext(ctx, `UPDATE downloads SET status = ?, progress = ?, eta = ?, save_path = ?,
+		content_path = ?, error = ?, updated_at = ? WHERE id = ?`,
+		d.Status, d.Progress, d.ETA, d.SavePath, d.ContentPath, d.Error, d.UpdatedAt, d.ID)
+	return err
+}
+
+func (s *Store) Download(ctx context.Context, id int64) (Download, error) {
+	d, err := scanDownload(s.db.QueryRowContext(ctx, `SELECT `+downloadCols+` FROM downloads WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return d, ErrNotFound
+	}
+	return d, err
+}
+
+// Downloads lists downloads, optionally filtered by media id (0 = all) and
+// statuses (none = all), newest first.
+func (s *Store) Downloads(ctx context.Context, mediaID int64, statuses ...string) ([]Download, error) {
+	q := `SELECT ` + downloadCols + ` FROM downloads WHERE 1=1`
+	var args []any
+	if mediaID != 0 {
+		q += ` AND media_id = ?`
+		args = append(args, mediaID)
+	}
+	if len(statuses) > 0 {
+		q += ` AND status IN (?` + repeat(",?", len(statuses)-1) + `)`
+		for _, st := range statuses {
+			args = append(args, st)
+		}
+	}
+	q += ` ORDER BY added_at DESC, id DESC LIMIT 500`
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Download{}
+	for rows.Next() {
+		d, err := scanDownload(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// HasDownload reports whether a download with this hash was ever added.
+func (s *Store) HasDownload(ctx context.Context, infoHash string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM downloads WHERE info_hash = ?`, infoHash).Scan(&n)
+	return n > 0, err
+}
+
+// ---- blocklist ----
+
+func (s *Store) Block(ctx context.Context, infoHash string, mediaID int64, title, reason string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO blocklist (info_hash, media_id, title, reason, created_at)
+		VALUES (?,?,?,?,?)`, infoHash, mediaID, title, reason, time.Now().UTC())
+	return err
+}
+
+func (s *Store) Blocked(ctx context.Context, infoHash string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM blocklist WHERE info_hash = ?`, infoHash).Scan(&n)
+	return n > 0, err
+}
+
+func repeat(s string, n int) string {
+	out := ""
+	for i := 0; i < n; i++ {
+		out += s
+	}
+	return out
+}

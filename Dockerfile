@@ -1,0 +1,24 @@
+# --- frontend
+FROM node:22-alpine AS web
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+COPY web/ ./
+RUN npm run build
+
+# --- backend
+FROM golang:1.26-alpine AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+COPY --from=web /src/web/dist ./web/dist
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/seer ./cmd/seer
+
+# --- runtime: static binary, CA certs and tzdata only
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /out/seer /seer
+ENV SEER_DATA_DIR=/config SEER_LISTEN=:8484
+VOLUME /config
+EXPOSE 8484
+ENTRYPOINT ["/seer"]

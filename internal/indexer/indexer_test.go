@@ -1,0 +1,85 @@
+package indexer
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+func serve(t *testing.T, routes map[string]string) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for prefix, body := range routes {
+			if strings.HasPrefix(r.URL.Path, prefix) {
+				w.Write([]byte(body))
+				return
+			}
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestYTS(t *testing.T) {
+	srv := serve(t, map[string]string{"/api/v2/list_movies.json": `{"status":"ok","data":{"movie_count":1,"movies":[
+		{"imdb_code":"tt0133093","title":"The Matrix","year":1999,"torrents":[
+		 {"hash":"ABCDEF0123456789ABCDEF0123456789ABCDEF01","quality":"1080p","type":"bluray","video_codec":"x264","seeds":120,"peers":5,"size_bytes":2147483648},
+		 {"hash":"BBCDEF0123456789ABCDEF0123456789ABCDEF01","quality":"3D","type":"bluray","seeds":1,"peers":0,"size_bytes":1}]}]}}`})
+	rs, err := (&YTS{BaseURL: srv.URL}).Search(context.Background(), Query{Type: "movie", IMDBID: "tt0133093"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rs) != 1 || rs[0].Resolution != "1080p" || rs[0].Seeders != 120 || !strings.HasPrefix(rs[0].Magnet, "magnet:?xt=urn:btih:abcdef") {
+		t.Fatalf("unexpected: %+v", rs)
+	}
+}
+
+func TestEZTV(t *testing.T) {
+	srv := serve(t, map[string]string{"/api/get-torrents": `{"torrents_count":2,"limit":100,"page":1,"torrents":[
+		{"hash":"aa","title":"Breaking Bad S05E14 720p HDTV x264 EZTV","imdb_id":"0903747","season":"5","episode":"14","seeds":40,"peers":2,"size_bytes":"1000000000","magnet_url":"magnet:?xt=urn:btih:aa"},
+		{"hash":"bb","title":"Breaking Bad S04E01 720p HDTV x264 EZTV","imdb_id":"0903747","season":"4","episode":"1","seeds":40,"peers":2,"size_bytes":"1000000000"}]}`})
+	rs, err := (&EZTV{BaseURL: srv.URL}).Search(context.Background(), Query{Type: "tv", IMDBID: "tt0903747", Season: 5})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rs) != 1 || rs[0].Episode != 14 || rs[0].Size != 1e9 || rs[0].Title != "Breaking Bad S05E14 720p HDTV x264" {
+		t.Fatalf("unexpected: %+v", rs)
+	}
+}
+
+func TestApibay(t *testing.T) {
+	srv := serve(t, map[string]string{"/q.php": `[
+		{"id":"1","name":"The.Matrix.1999.1080p.BluRay.x264","info_hash":"CCCC","leechers":"3","seeders":"99","size":"8000000000","category":"207","imdb":"tt0133093"},
+		{"id":"2","name":"Matrix tv thing","info_hash":"DDDD","leechers":"3","seeders":"99","size":"1","category":"208","imdb":""}]`})
+	rs, err := (&Apibay{BaseURL: srv.URL}).Search(context.Background(), Query{Type: "movie", Title: "The Matrix", Year: 1999})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rs) != 1 || rs[0].Seeders != 99 || rs[0].InfoHash != "cccc" {
+		t.Fatalf("unexpected: %+v", rs)
+	}
+	empty := serve(t, map[string]string{"/q.php": `[{"id":"0","name":"No results returned","info_hash":"0000000000000000000000000000000000000000","leechers":"0","seeders":"0","size":"0"}]`})
+	rs, _ = (&Apibay{BaseURL: empty.URL}).Search(context.Background(), Query{Type: "movie", Title: "x"})
+	if len(rs) != 0 {
+		t.Fatalf("expected no results, got %+v", rs)
+	}
+}
+
+func TestTorznab(t *testing.T) {
+	srv := serve(t, map[string]string{"/api": `<?xml version="1.0"?>
+<rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel>
+<item><title>Dune.Part.Two.2024.1080p.WEB-DL</title><link>http://x/dl/1</link><size>5000000000</size>
+<enclosure url="magnet:?xt=urn:btih:EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE&amp;dn=dune" length="5000000000" type="application/x-bittorrent"/>
+<torznab:attr name="seeders" value="50"/><torznab:attr name="peers" value="60"/></item>
+</channel></rss>`})
+	rs, err := (&Torznab{IndexerName: "Jackett", URL: srv.URL, APIKey: "k"}).Search(context.Background(), Query{Type: "movie", IMDBID: "tt15239678"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rs) != 1 || rs[0].InfoHash != strings.Repeat("e", 40) || rs[0].Seeders != 50 || rs[0].Leechers != 10 {
+		t.Fatalf("unexpected: %+v", rs)
+	}
+}

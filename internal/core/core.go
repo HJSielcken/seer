@@ -1,0 +1,745 @@
+// Package core ties the pieces together: requests, searching, grabbing and
+// tracking downloads.
+package core
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/HJSielcken/seer/internal/config"
+	"github.com/HJSielcken/seer/internal/indexer"
+	"github.com/HJSielcken/seer/internal/jellyfin"
+	"github.com/HJSielcken/seer/internal/qbit"
+	"github.com/HJSielcken/seer/internal/release"
+	"github.com/HJSielcken/seer/internal/store"
+	"github.com/HJSielcken/seer/internal/tmdb"
+)
+
+// TorrentClient is the part of qBittorrent seer uses (an interface for tests).
+type TorrentClient interface {
+	Add(ctx context.Context, link string, o qbit.AddOptions) error
+	Torrents(ctx context.Context, category string, hashes ...string) ([]qbit.Torrent, error)
+	Delete(ctx context.Context, deleteFiles bool, hashes ...string) error
+}
+
+// Service is seer's application layer.
+type Service struct {
+	Store *store.Store
+	Log   *slog.Logger
+
+	mu       sync.RWMutex
+	settings config.Settings
+	tmdb     *tmdb.Client
+	torrent  TorrentClient
+	jelly    *jellyfin.Client
+	indexers []indexer.Indexer
+
+	searchMu sync.Mutex // one automatic search at a time keeps grabs consistent
+	queue    chan int64 // media ids to search soon
+
+	// Now is overridable in tests.
+	Now func() time.Time
+	// NewIndexers/NewTorrent are overridable in tests.
+	NewIndexers func(config.Settings) []indexer.Indexer
+	NewTorrent  func(config.Settings) TorrentClient
+}
+
+func New(st *store.Store, log *slog.Logger) *Service {
+	return &Service{Store: st, Log: log, Now: time.Now, queue: make(chan int64, 256),
+		NewIndexers: BuildIndexers, NewTorrent: func(s config.Settings) TorrentClient {
+			return qbit.New(s.QBittorrent.URL, s.QBittorrent.Username, s.QBittorrent.Password)
+		}}
+}
+
+// Load reads settings from the store and builds clients.
+func (s *Service) Load(ctx context.Context) error {
+	st, err := s.Store.Settings(ctx, config.Default())
+	if err != nil {
+		return err
+	}
+	s.apply(st)
+	return nil
+}
+
+func (s *Service) apply(st config.Settings) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.settings = st
+	s.tmdb = tmdb.New(st.TMDB.APIKey, st.TMDB.Language, st.TMDB.Region)
+	s.torrent = s.NewTorrent(st)
+	s.jelly = jellyfin.New(st.Jellyfin.URL, st.Jellyfin.APIKey)
+	s.indexers = s.NewIndexers(st)
+}
+
+func (s *Service) Settings() config.Settings {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.settings
+}
+
+func (s *Service) SaveSettings(ctx context.Context, st config.Settings) error {
+	if err := s.Store.SaveSettings(ctx, st); err != nil {
+		return err
+	}
+	s.apply(st)
+	return nil
+}
+
+func (s *Service) TMDB() *tmdb.Client {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.tmdb
+}
+
+func (s *Service) Torrent() TorrentClient {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.torrent
+}
+
+func (s *Service) Jellyfin() *jellyfin.Client {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.jelly
+}
+
+func (s *Service) Indexers() []indexer.Indexer {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.indexers
+}
+
+// BuildIndexers creates the enabled indexers from settings.
+func BuildIndexers(st config.Settings) []indexer.Indexer {
+	var out []indexer.Indexer
+	if st.Indexers.YTS.Enabled && st.Indexers.YTS.BaseURL != "" {
+		out = append(out, &indexer.YTS{BaseURL: st.Indexers.YTS.BaseURL})
+	}
+	if st.Indexers.EZTV.Enabled && st.Indexers.EZTV.BaseURL != "" {
+		out = append(out, &indexer.EZTV{BaseURL: st.Indexers.EZTV.BaseURL})
+	}
+	if st.Indexers.TPB.Enabled && st.Indexers.TPB.BaseURL != "" {
+		out = append(out, &indexer.Apibay{BaseURL: st.Indexers.TPB.BaseURL})
+	}
+	for _, t := range st.Indexers.Torznab {
+		if t.Enabled && t.URL != "" {
+			name := t.Name
+			if name == "" {
+				name = "Torznab"
+			}
+			out = append(out, &indexer.Torznab{IndexerName: name, URL: t.URL, APIKey: t.APIKey})
+		}
+	}
+	return out
+}
+
+// Enqueue asks the background loop to search one item soon.
+func (s *Service) Enqueue(mediaID int64) {
+	select {
+	case s.queue <- mediaID:
+	default: // queue full; the periodic search will catch it
+	}
+}
+
+// ---------------------------------------------------------------- requests
+
+// RequestMovie adds a movie to the library and starts searching for it.
+func (s *Service) RequestMovie(ctx context.Context, tmdbID int64, user string) (store.Media, error) {
+	m, err := s.TMDB().Movie(ctx, tmdbID)
+	if err != nil {
+		return store.Media{}, err
+	}
+	media := store.Media{Type: "movie", TMDBID: m.ID, IMDBID: m.IMDBID, Title: m.Title, OriginalTitle: m.OriginalTitle,
+		Year: m.Year(), Overview: m.Overview, PosterPath: m.PosterPath, BackdropPath: m.BackdropPath,
+		ReleaseDate: m.ReleaseDate, Monitored: true}
+	if err := s.Store.UpsertMedia(ctx, &media); err != nil {
+		return media, err
+	}
+	if err := s.Store.SetMonitored(ctx, media.ID, true); err != nil {
+		return media, err
+	}
+	if err := s.Store.AddRequest(ctx, &store.Request{MediaID: media.ID, RequestedBy: user}); err != nil {
+		return media, err
+	}
+	s.Log.Info("movie requested", "title", media.Title, "year", media.Year, "by", user)
+	s.Enqueue(media.ID)
+	return s.Store.Media(ctx, media.ID)
+}
+
+// RequestShow adds a show (and the given seasons, or all regular seasons
+// when none are given) and starts searching.
+func (s *Service) RequestShow(ctx context.Context, tmdbID int64, seasons []int, user string) (store.Media, error) {
+	media, show, err := s.refreshShow(ctx, tmdbID)
+	if err != nil {
+		return media, err
+	}
+	if len(seasons) == 0 {
+		for _, sn := range show.Seasons {
+			if sn.SeasonNumber > 0 {
+				seasons = append(seasons, sn.SeasonNumber)
+			}
+		}
+	}
+	if err := s.Store.SetMonitored(ctx, media.ID, true); err != nil {
+		return media, err
+	}
+	if err := s.Store.MonitorSeasons(ctx, media.ID, seasons); err != nil {
+		return media, err
+	}
+	if err := s.Store.AddRequest(ctx, &store.Request{MediaID: media.ID, Seasons: seasons, RequestedBy: user}); err != nil {
+		return media, err
+	}
+	s.Log.Info("show requested", "title", media.Title, "seasons", seasons, "by", user)
+	s.Enqueue(media.ID)
+	return s.Store.Media(ctx, media.ID)
+}
+
+// refreshShow stores show metadata and all its episodes.
+func (s *Service) refreshShow(ctx context.Context, tmdbID int64) (store.Media, tmdb.Show, error) {
+	client := s.TMDB()
+	show, err := client.Show(ctx, tmdbID)
+	if err != nil {
+		return store.Media{}, show, err
+	}
+	media := store.Media{Type: "tv", TMDBID: show.ID, IMDBID: show.ExternalIDs.IMDBID, TVDBID: show.ExternalIDs.TVDBID,
+		Title: show.Name, OriginalTitle: show.OriginalName, Year: show.Year(), Overview: show.Overview,
+		PosterPath: show.PosterPath, BackdropPath: show.BackdropPath, ReleaseDate: show.FirstAirDate}
+	if err := s.Store.UpsertMedia(ctx, &media); err != nil {
+		return media, show, err
+	}
+	for _, sn := range show.Seasons {
+		season, err := client.Season(ctx, tmdbID, sn.SeasonNumber)
+		if err != nil {
+			return media, show, fmt.Errorf("season %d: %w", sn.SeasonNumber, err)
+		}
+		for _, ep := range season.Episodes {
+			e := store.Episode{MediaID: media.ID, Season: ep.SeasonNumber, Episode: ep.EpisodeNumber, Title: ep.Name, AirDate: ep.AirDate}
+			if err := s.Store.UpsertEpisode(ctx, &e); err != nil {
+				return media, show, err
+			}
+		}
+	}
+	return media, show, nil
+}
+
+// ---------------------------------------------------------------- searching
+
+// SearchReleases queries all indexers that support the media type in
+// parallel and returns de-duplicated releases.
+func (s *Service) SearchReleases(ctx context.Context, q indexer.Query) ([]release.Release, []error) {
+	var (
+		mu   sync.Mutex
+		wg   sync.WaitGroup
+		all  []release.Release
+		errs []error
+	)
+	for _, ix := range s.Indexers() {
+		if !ix.Supports(q.Type) {
+			continue
+		}
+		wg.Add(1)
+		go func(ix indexer.Indexer) {
+			defer wg.Done()
+			cctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+			defer cancel()
+			rs, err := ix.Search(cctx, q)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				s.Log.Warn("indexer search failed", "indexer", ix.Name(), "err", err)
+				errs = append(errs, fmt.Errorf("%s: %w", ix.Name(), err))
+			}
+			all = append(all, rs...)
+		}(ix)
+	}
+	wg.Wait()
+	return dedupe(all), errs
+}
+
+func dedupe(rs []release.Release) []release.Release {
+	byHash := map[string]int{}
+	var out []release.Release
+	for _, r := range rs {
+		key := r.InfoHash
+		if key == "" {
+			key = r.Indexer + "|" + r.Title
+		}
+		if i, ok := byHash[key]; ok {
+			if r.Seeders > out[i].Seeders {
+				out[i] = r
+			}
+			continue
+		}
+		byHash[key] = len(out)
+		out = append(out, r)
+	}
+	return out
+}
+
+func (s *Service) target(m store.Media, season, episode int) release.Target {
+	titles := []string{m.Title}
+	if m.OriginalTitle != "" && m.OriginalTitle != m.Title {
+		titles = append(titles, m.OriginalTitle)
+	}
+	// Shows often drop a trailing year or country in release names.
+	return release.Target{Type: m.Type, Titles: titles, Year: m.Year, IMDBID: m.IMDBID, Season: season, Episode: episode}
+}
+
+func (s *Service) query(m store.Media, season, episode int) indexer.Query {
+	return indexer.Query{Type: m.Type, Title: m.Title, Year: m.Year, IMDBID: m.IMDBID, TVDBID: m.TVDBID, Season: season, Episode: episode}
+}
+
+// evaluate scores releases for a target and marks blocklisted/known ones.
+func (s *Service) evaluate(ctx context.Context, rs []release.Release, t release.Target) []release.Scored {
+	p := s.Settings().Profile
+	out := make([]release.Scored, 0, len(rs))
+	for _, r := range rs {
+		sc := release.Evaluate(r, t, p)
+		if r.InfoHash == "" {
+			sc.Rejected = append(sc.Rejected, "no info hash")
+		} else if blocked, _ := s.Store.Blocked(ctx, r.InfoHash); blocked {
+			sc.Rejected = append(sc.Rejected, "blocklisted")
+		}
+		out = append(out, sc)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Accepted() != out[j].Accepted() {
+			return out[i].Accepted()
+		}
+		return out[i].Score > out[j].Score
+	})
+	return out
+}
+
+// ManualSearch returns scored releases for a movie, a season (episode 0) or
+// an episode, best first. Rejected releases are included with reasons.
+func (s *Service) ManualSearch(ctx context.Context, mediaID int64, season, episode int) ([]release.Scored, []string, error) {
+	m, err := s.Store.Media(ctx, mediaID)
+	if err != nil {
+		return nil, nil, err
+	}
+	rs, errs := s.SearchReleases(ctx, s.query(m, season, episode))
+	return s.evaluate(ctx, rs, s.target(m, season, episode)), errStrings(errs), nil
+}
+
+func errStrings(errs []error) []string {
+	out := []string{}
+	for _, e := range errs {
+		out = append(out, e.Error())
+	}
+	return out
+}
+
+// Grab sends a release to qBittorrent and records the download.
+func (s *Service) Grab(ctx context.Context, m store.Media, r release.Release, score int, resolution string, season *int, episodes []int) (store.Download, error) {
+	if r.InfoHash == "" {
+		return store.Download{}, errors.New("release has no info hash")
+	}
+	link := r.Magnet
+	if link == "" {
+		link = r.TorrentURL
+	}
+	if link == "" {
+		return store.Download{}, errors.New("release has no magnet or torrent link")
+	}
+	st := s.Settings()
+	savePath := st.Paths.MoviesSavePath
+	if m.Type == "tv" {
+		savePath = st.Paths.TVSavePath
+	}
+	err := s.Torrent().Add(ctx, link, qbit.AddOptions{
+		SavePath: savePath,
+		Category: st.QBittorrent.Category,
+		Tags:     []string{"seer", "seer-" + strconv.FormatInt(m.ID, 10)},
+	})
+	if err != nil {
+		return store.Download{}, err
+	}
+	d := store.Download{MediaID: m.ID, Season: season, Episodes: episodes, Title: r.Title, Indexer: r.Indexer,
+		InfoHash: strings.ToLower(r.InfoHash), Size: r.Size, Resolution: resolution, Score: score,
+		Status: store.DownloadDownloading, SavePath: savePath}
+	if err := s.Store.AddDownload(ctx, &d); err != nil {
+		return d, err
+	}
+	s.Log.Info("grabbed release", "media", m.Title, "release", r.Title, "indexer", r.Indexer, "score", score)
+	return d, nil
+}
+
+// GrabRelease is the manual grab entry point used by the API.
+func (s *Service) GrabRelease(ctx context.Context, mediaID int64, r release.Release, season, episode int) (store.Download, error) {
+	m, err := s.Store.Media(ctx, mediaID)
+	if err != nil {
+		return store.Download{}, err
+	}
+	sc := release.Evaluate(r, s.target(m, season, episode), s.Settings().Profile)
+	var sn *int
+	var eps []int
+	if m.Type == "tv" {
+		sn = &season
+		if episode > 0 {
+			eps = sc.Info.Episodes
+			if len(eps) == 0 {
+				eps = []int{episode}
+			}
+		} else {
+			missing, _ := s.missingEpisodes(ctx, m.ID, season, false)
+			eps = missing
+		}
+	}
+	return s.Grab(ctx, m, r, sc.Score, sc.Info.Resolution, sn, eps)
+}
+
+var activeStatuses = []string{store.DownloadQueued, store.DownloadDownloading, store.DownloadCompleted}
+
+// missingEpisodes lists episodes of a season that have no file and no
+// active download. When onlyMonitored, unmonitored episodes are skipped.
+// Episodes that have not aired yet are always skipped.
+func (s *Service) missingEpisodes(ctx context.Context, mediaID int64, season int, onlyMonitored bool) ([]int, error) {
+	eps, err := s.Store.Episodes(ctx, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	covered, err := s.coveredEpisodes(ctx, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	today := s.Now().UTC().Format("2006-01-02")
+	var out []int
+	for _, e := range eps {
+		if e.Season != season || e.HasFile || (onlyMonitored && !e.Monitored) {
+			continue
+		}
+		if e.AirDate == "" || e.AirDate > today {
+			continue
+		}
+		if covered[[2]int{e.Season, e.Episode}] {
+			continue
+		}
+		out = append(out, e.Episode)
+	}
+	return out, nil
+}
+
+func (s *Service) coveredEpisodes(ctx context.Context, mediaID int64) (map[[2]int]bool, error) {
+	dls, err := s.Store.Downloads(ctx, mediaID, activeStatuses...)
+	if err != nil {
+		return nil, err
+	}
+	out := map[[2]int]bool{}
+	for _, d := range dls {
+		if d.Season == nil {
+			continue
+		}
+		for _, e := range d.Episodes {
+			out[[2]int{*d.Season, e}] = true
+		}
+	}
+	return out, nil
+}
+
+// SearchWanted searches all monitored, missing items.
+func (s *Service) SearchWanted(ctx context.Context) {
+	media, err := s.Store.ListMedia(ctx)
+	if err != nil {
+		s.Log.Error("list media", "err", err)
+		return
+	}
+	for _, m := range media {
+		if ctx.Err() != nil {
+			return
+		}
+		if !m.Monitored {
+			continue
+		}
+		if err := s.SearchMedia(ctx, m.ID); err != nil {
+			s.Log.Warn("search failed", "media", m.Title, "err", err)
+		}
+	}
+}
+
+// SearchMedia looks for and grabs the best release(s) for one item.
+func (s *Service) SearchMedia(ctx context.Context, mediaID int64) error {
+	s.searchMu.Lock()
+	defer s.searchMu.Unlock()
+	m, err := s.Store.Media(ctx, mediaID)
+	if err != nil {
+		return err
+	}
+	defer s.Store.TouchSearched(ctx, m.ID)
+	if m.Type == "movie" {
+		return s.searchMovie(ctx, m)
+	}
+	return s.searchShow(ctx, m)
+}
+
+func (s *Service) searchMovie(ctx context.Context, m store.Media) error {
+	if m.HasFile {
+		return nil
+	}
+	if active, err := s.Store.Downloads(ctx, m.ID, activeStatuses...); err != nil || len(active) > 0 {
+		return err
+	}
+	if m.ReleaseDate != "" && m.ReleaseDate > s.Now().UTC().Format("2006-01-02") {
+		return nil // not released yet
+	}
+	rs, _ := s.SearchReleases(ctx, s.query(m, 0, 0))
+	scored := s.evaluate(ctx, rs, s.target(m, 0, 0))
+	if len(scored) == 0 || !scored[0].Accepted() {
+		s.Log.Info("no acceptable release", "media", m.Title, "candidates", len(scored))
+		return nil
+	}
+	best := scored[0]
+	_, err := s.Grab(ctx, m, best.Release, best.Score, best.Info.Resolution, nil, nil)
+	return err
+}
+
+func (s *Service) searchShow(ctx context.Context, m store.Media) error {
+	eps, err := s.Store.Episodes(ctx, m.ID)
+	if err != nil {
+		return err
+	}
+	seasons := map[int]bool{}
+	for _, e := range eps {
+		if e.Monitored && !e.HasFile && e.Season > 0 {
+			seasons[e.Season] = true
+		}
+	}
+	var order []int
+	for sn := range seasons {
+		order = append(order, sn)
+	}
+	sort.Ints(order)
+	for _, sn := range order {
+		if err := s.searchSeason(ctx, m, sn, eps); err != nil {
+			s.Log.Warn("season search failed", "media", m.Title, "season", sn, "err", err)
+		}
+	}
+	return nil
+}
+
+func (s *Service) searchSeason(ctx context.Context, m store.Media, season int, all []store.Episode) error {
+	missing, err := s.missingEpisodes(ctx, m.ID, season, true)
+	if err != nil || len(missing) == 0 {
+		return err
+	}
+	// A season pack only makes sense when the season has finished airing and
+	// none of it is on disk or on its way.
+	today := s.Now().UTC().Format("2006-01-02")
+	total, haveOrActive, finished := 0, 0, true
+	for _, e := range all {
+		if e.Season != season {
+			continue
+		}
+		total++
+		if e.AirDate == "" || e.AirDate > today {
+			finished = false
+		}
+	}
+	haveOrActive = total - len(missing)
+	sn := season
+
+	rs, _ := s.SearchReleases(ctx, s.query(m, season, 0))
+	if finished && haveOrActive == 0 {
+		scored := s.evaluate(ctx, rs, s.target(m, season, 0))
+		if len(scored) > 0 && scored[0].Accepted() {
+			best := scored[0]
+			_, err := s.Grab(ctx, m, best.Release, best.Score, best.Info.Resolution, &sn, missing)
+			return err
+		}
+	}
+
+	// Single episodes, first from the season results, then (for a few
+	// stragglers) with a dedicated episode search.
+	remaining := map[int]bool{}
+	for _, e := range missing {
+		remaining[e] = true
+	}
+	grabFrom := func(rs []release.Release, ep int) (bool, error) {
+		scored := s.evaluate(ctx, rs, s.target(m, season, ep))
+		for _, sc := range scored {
+			if !sc.Accepted() {
+				break
+			}
+			// Multi-episode releases cover several; only take them if all
+			// their episodes are still missing.
+			eps := sc.Info.Episodes
+			if len(eps) == 0 {
+				eps = []int{ep}
+			}
+			ok := true
+			for _, e := range eps {
+				if !remaining[e] {
+					ok = false
+				}
+			}
+			if !ok {
+				continue
+			}
+			if _, err := s.Grab(ctx, m, sc.Release, sc.Score, sc.Info.Resolution, &sn, eps); err != nil {
+				return false, err
+			}
+			for _, e := range eps {
+				delete(remaining, e)
+			}
+			return true, nil
+		}
+		return false, nil
+	}
+	var stragglers []int
+	for _, ep := range missing {
+		if !remaining[ep] {
+			continue
+		}
+		ok, err := grabFrom(rs, ep)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			stragglers = append(stragglers, ep)
+		}
+	}
+	if len(stragglers) > 5 {
+		s.Log.Info("episodes without release", "media", m.Title, "season", season, "count", len(stragglers))
+		return nil
+	}
+	for _, ep := range stragglers {
+		if !remaining[ep] {
+			continue
+		}
+		rs, _ := s.SearchReleases(ctx, s.query(m, season, ep))
+		if _, err := grabFrom(rs, ep); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ---------------------------------------------------------------- downloads
+
+// PollDownloads syncs progress of active downloads from qBittorrent.
+func (s *Service) PollDownloads(ctx context.Context) error {
+	dls, err := s.Store.Downloads(ctx, 0, store.DownloadQueued, store.DownloadDownloading)
+	if err != nil || len(dls) == 0 {
+		return err
+	}
+	hashes := make([]string, 0, len(dls))
+	for _, d := range dls {
+		hashes = append(hashes, d.InfoHash)
+	}
+	ts, err := s.Torrent().Torrents(ctx, "", hashes...)
+	if err != nil {
+		return err
+	}
+	byHash := map[string]qbit.Torrent{}
+	for _, t := range ts {
+		byHash[strings.ToLower(t.Hash)] = t
+	}
+	for _, d := range dls {
+		t, ok := byHash[d.InfoHash]
+		switch {
+		case !ok:
+			// Give qBittorrent a moment to resolve a magnet before calling it gone.
+			if s.Now().Sub(d.AddedAt) < 2*time.Minute {
+				continue
+			}
+			d.Status = store.DownloadRemoved
+			d.Error = "torrent is no longer in qBittorrent"
+		case t.Errored():
+			d.Status = store.DownloadFailed
+			d.Error = "qBittorrent state: " + t.State
+			_ = s.Store.Block(ctx, d.InfoHash, d.MediaID, d.Title, d.Error)
+			defer s.Enqueue(d.MediaID)
+		case t.Done():
+			d.Status = store.DownloadCompleted
+			d.Progress, d.ETA = 1, 0
+			d.SavePath, d.ContentPath = t.SavePath, t.ContentPath
+			s.Log.Info("download completed", "release", d.Title)
+		default:
+			d.Progress = t.Progress
+			d.ETA = t.ETA
+			if t.ETA >= 8640000 { // qBittorrent's "infinity"
+				d.ETA = -1
+			}
+			d.SavePath, d.ContentPath = t.SavePath, t.ContentPath
+		}
+		if err := s.Store.UpdateDownload(ctx, &d); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// RemoveDownload removes a download from qBittorrent and optionally
+// blocklists the release so it is not grabbed again.
+func (s *Service) RemoveDownload(ctx context.Context, id int64, blocklist, deleteFiles bool) error {
+	d, err := s.Store.Download(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := s.Torrent().Delete(ctx, deleteFiles, d.InfoHash); err != nil {
+		s.Log.Warn("qbittorrent delete failed", "err", err)
+	}
+	if blocklist {
+		if err := s.Store.Block(ctx, d.InfoHash, d.MediaID, d.Title, "removed by user"); err != nil {
+			return err
+		}
+	}
+	d.Status = store.DownloadRemoved
+	if err := s.Store.UpdateDownload(ctx, &d); err != nil {
+		return err
+	}
+	if blocklist {
+		s.Enqueue(d.MediaID)
+	}
+	return nil
+}
+
+// ---------------------------------------------------------------- loop
+
+// Run runs the background jobs until ctx is cancelled.
+func (s *Service) Run(ctx context.Context) {
+	poll := time.NewTicker(10 * time.Second)
+	defer poll.Stop()
+	nextSearch := s.Now().Add(time.Minute)
+	nextSync := s.Now().Add(30 * time.Second)
+	tick := time.NewTicker(30 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-poll.C:
+			if err := s.PollDownloads(ctx); err != nil {
+				s.Log.Debug("poll downloads", "err", err)
+			}
+		case id := <-s.queue:
+			if err := s.SearchMedia(ctx, id); err != nil {
+				s.Log.Warn("search failed", "media", id, "err", err)
+			}
+		case <-tick.C:
+			now := s.Now()
+			if now.After(nextSearch) {
+				s.SearchWanted(ctx)
+				every := time.Duration(max(s.Settings().SearchIntervalMinutes, 15)) * time.Minute
+				nextSearch = now.Add(every)
+			}
+			if now.After(nextSync) {
+				if j := s.Jellyfin(); j.Configured() {
+					if n, err := s.SyncJellyfin(ctx); err != nil {
+						s.Log.Warn("jellyfin sync", "err", err)
+					} else {
+						s.Log.Info("jellyfin sync", "matched", n)
+					}
+				}
+				nextSync = now.Add(6 * time.Hour)
+			}
+		}
+	}
+}

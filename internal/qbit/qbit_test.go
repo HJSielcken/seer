@@ -1,0 +1,63 @@
+package qbit
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+)
+
+func TestClient(t *testing.T) {
+	var added string
+	logins := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v2/auth/login":
+			logins++
+			if r.FormValue("password") != "secret" {
+				w.Write([]byte("Fails."))
+				return
+			}
+			http.SetCookie(w, &http.Cookie{Name: "SID", Value: "s1", Path: "/"})
+			w.Write([]byte("Ok."))
+			return
+		}
+		if c, err := r.Cookie("SID"); err != nil || c.Value != "s1" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		switch r.URL.Path {
+		case "/api/v2/torrents/add":
+			added = r.FormValue("urls") + "|" + r.FormValue("category") + "|" + r.FormValue("tags")
+			w.Write([]byte("Ok."))
+		case "/api/v2/torrents/info":
+			if r.URL.Query().Get("hashes") != "aa|bb" {
+				t.Errorf("hashes = %q", r.URL.Query().Get("hashes"))
+			}
+			w.Write([]byte(`[{"hash":"aa","state":"downloading","progress":0.5,"eta":60},{"hash":"bb","state":"error","progress":0.1}]`))
+		}
+	}))
+	defer srv.Close()
+
+	c := New(srv.URL, "admin", "secret")
+	ctx := context.Background()
+	if err := c.Add(ctx, "magnet:?xt=urn:btih:aa", AddOptions{Category: "seer", Tags: []string{"seer", "seer-1"}}); err != nil {
+		t.Fatal(err)
+	}
+	if added != "magnet:?xt=urn:btih:aa|seer|seer,seer-1" {
+		t.Errorf("added = %q", added)
+	}
+	ts, err := c.Torrents(ctx, "", "aa", "bb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ts) != 2 || ts[0].Progress != 0.5 || !ts[1].Errored() {
+		t.Errorf("torrents = %+v", ts)
+	}
+	if logins != 1 {
+		t.Errorf("logins = %d, want 1", logins)
+	}
+	if _, err := New(srv.URL, "admin", "wrong").Version(ctx); err == nil {
+		t.Error("expected auth error")
+	}
+}

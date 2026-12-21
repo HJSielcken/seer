@@ -1,0 +1,168 @@
+package core
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/HJSielcken/seer/internal/config"
+	"github.com/HJSielcken/seer/internal/indexer"
+	"github.com/HJSielcken/seer/internal/qbit"
+	"github.com/HJSielcken/seer/internal/release"
+	"github.com/HJSielcken/seer/internal/store"
+)
+
+type fakeIndexer struct{ rs []release.Release }
+
+func (f *fakeIndexer) Name() string         { return "fake" }
+func (f *fakeIndexer) Supports(string) bool { return true }
+func (f *fakeIndexer) Search(_ context.Context, q indexer.Query) ([]release.Release, error) {
+	var out []release.Release
+	for _, r := range f.rs {
+		in := release.Parse(r.Title)
+		if q.Type == "tv" && q.Episode > 0 && (len(in.Episodes) == 0 || in.Episodes[0] != q.Episode) {
+			continue
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+type fakeTorrent struct {
+	added    []string
+	torrents []qbit.Torrent
+}
+
+func (f *fakeTorrent) Add(_ context.Context, link string, _ qbit.AddOptions) error {
+	f.added = append(f.added, link)
+	return nil
+}
+func (f *fakeTorrent) Torrents(context.Context, string, ...string) ([]qbit.Torrent, error) {
+	return f.torrents, nil
+}
+func (f *fakeTorrent) Delete(context.Context, bool, ...string) error { return nil }
+
+func newService(t *testing.T, rs []release.Release) (*Service, *fakeTorrent) {
+	t.Helper()
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	svc := New(st, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ft := &fakeTorrent{}
+	svc.NewIndexers = func(config.Settings) []indexer.Indexer { return []indexer.Indexer{&fakeIndexer{rs: rs}} }
+	svc.NewTorrent = func(config.Settings) TorrentClient { return ft }
+	svc.Now = func() time.Time { return time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC) }
+	if err := svc.Load(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	return svc, ft
+}
+
+func rel(title string, gb float64, seeds int) release.Release {
+	h := strings.Repeat(string(rune('a'+len(title)%26)), 1) + title
+	return release.Release{Title: title, InfoHash: h, Magnet: "magnet:" + title, Size: int64(gb * (1 << 30)), Seeders: seeds}
+}
+
+func TestMovieSearchGrabsBest(t *testing.T) {
+	svc, ft := newService(t, []release.Release{
+		rel("Dune.2021.720p.WEBRip.x264", 1.5, 500),
+		rel("Dune.2021.1080p.BluRay.x264", 9, 80),
+		rel("Dune.2021.HDCAM", 1.5, 900),
+	})
+	ctx := context.Background()
+	m := store.Media{Type: "movie", TMDBID: 438631, Title: "Dune", Year: 2021, ReleaseDate: "2021-09-15", Monitored: true}
+	if err := svc.Store.UpsertMedia(ctx, &m); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SearchMedia(ctx, m.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(ft.added) != 1 || ft.added[0] != "magnet:Dune.2021.1080p.BluRay.x264" {
+		t.Fatalf("added = %v", ft.added)
+	}
+	// Second search must not grab again while a download is active.
+	_ = svc.SearchMedia(ctx, m.ID)
+	if len(ft.added) != 1 {
+		t.Fatalf("grabbed twice: %v", ft.added)
+	}
+
+	dls, _ := svc.Store.Downloads(ctx, m.ID)
+	ft.torrents = []qbit.Torrent{{Hash: dls[0].InfoHash, State: "uploading", Progress: 1, ContentPath: "/dl/Dune"}}
+	if err := svc.PollDownloads(ctx); err != nil {
+		t.Fatal(err)
+	}
+	d, _ := svc.Store.Download(ctx, dls[0].ID)
+	if d.Status != store.DownloadCompleted || d.ContentPath != "/dl/Dune" {
+		t.Fatalf("download = %+v", d)
+	}
+}
+
+func seedShow(t *testing.T, svc *Service, airDates ...string) store.Media {
+	t.Helper()
+	ctx := context.Background()
+	m := store.Media{Type: "tv", TMDBID: 1396, Title: "Breaking Bad", Year: 2008, Monitored: true}
+	if err := svc.Store.UpsertMedia(ctx, &m); err != nil {
+		t.Fatal(err)
+	}
+	for i, ad := range airDates {
+		e := store.Episode{MediaID: m.ID, Season: 1, Episode: i + 1, AirDate: ad}
+		if err := svc.Store.UpsertEpisode(ctx, &e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := svc.Store.MonitorSeasons(ctx, m.ID, []int{1}); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestShowPrefersSeasonPack(t *testing.T) {
+	svc, ft := newService(t, []release.Release{
+		rel("Breaking.Bad.S01E01.1080p.WEB-DL", 1, 50),
+		rel("Breaking.Bad.S01.1080p.BluRay.x264", 12, 60),
+	})
+	m := seedShow(t, svc, "2008-01-20", "2008-01-27", "2008-02-10")
+	if err := svc.SearchMedia(context.Background(), m.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(ft.added) != 1 || !strings.Contains(ft.added[0], "S01.1080p") {
+		t.Fatalf("added = %v", ft.added)
+	}
+	dls, _ := svc.Store.Downloads(context.Background(), m.ID)
+	if len(dls[0].Episodes) != 3 {
+		t.Fatalf("pack should cover 3 episodes: %v", dls[0].Episodes)
+	}
+}
+
+func TestAiringShowGrabsEpisodes(t *testing.T) {
+	svc, ft := newService(t, []release.Release{
+		rel("Breaking.Bad.S01E01.1080p.WEB-DL", 1, 50),
+		rel("Breaking.Bad.S01E02.1080p.WEB-DL", 1, 50),
+		rel("Breaking.Bad.S01.1080p.WEB-DL", 2, 50),
+	})
+	// Episode 3 airs in the future, so no pack; 1 and 2 individually.
+	m := seedShow(t, svc, "2026-12-01", "2026-12-08", "2026-12-28")
+	if err := svc.SearchMedia(context.Background(), m.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(ft.added) != 2 {
+		t.Fatalf("added = %v", ft.added)
+	}
+	sum, _ := svc.Summarize(context.Background(), mustMedia(t, svc, m.ID))
+	if sum.Status != StatusDownloading || sum.EpisodeCount != 2 {
+		t.Fatalf("summary = %+v", sum)
+	}
+}
+
+func mustMedia(t *testing.T, svc *Service, id int64) store.Media {
+	m, err := svc.Store.Media(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
