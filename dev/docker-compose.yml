@@ -44,7 +44,7 @@ services:
       - ./state/qbittorrent:/config
       - ./data:/data
     ports:
-      - "8888:8888"
+      - "${BIND:-127.0.0.1}:8888:8888"
       - "6881:6881"
       - "6881:6881/udp"
     restart: unless-stopped
@@ -61,7 +61,7 @@ services:
       - ./state/jellyfin-cache:/cache
       - ./data:/data
     ports:
-      - "8096:8096"
+      - "${BIND:-127.0.0.1}:8096:8096"
     restart: unless-stopped
 
   seer:
@@ -84,7 +84,7 @@ services:
       - ./state/seer:/config
       - ./data:/data
     ports:
-      - "8484:8484"
+      - "${BIND:-127.0.0.1}:8484:8484"
     restart: unless-stopped
 
   # Finishes Jellyfin's wizard, adds libraries and gives seer an API key.

@@ -11,17 +11,31 @@ AUTH='MediaBrowser Client="seer-dev-setup", Device="setup", DeviceId="seer-dev-s
 echo "waiting for jellyfin..."
 until curl -sf "$JF/System/Info/Public" >/dev/null; do sleep 2; done
 
+# Jellyfin answers /System/Info/Public before the wizard endpoints are
+# ready, so every wizard call is retried.
+retry() {
+  n=0
+  until "$@"; do
+    n=$((n + 1)); [ "$n" -ge 60 ] && { echo "gave up: $*" >&2; return 1; }
+    sleep 2
+  done
+}
+post() { curl -sf -X POST "$JF$1" -H 'Content-Type: application/json' ${2:+-d "$2"} >/dev/null; }
+
 if [ "$(curl -s "$JF/System/Info/Public" | jq -r .StartupWizardCompleted)" != "true" ]; then
   echo "running jellyfin startup wizard"
-  curl -sf "$JF/Startup/User" >/dev/null || true
-  curl -sf -X POST "$JF/Startup/Configuration" -H 'Content-Type: application/json' \
-    -d '{"UICulture":"en-US","MetadataCountryCode":"NL","PreferredMetadataLanguage":"en"}'
-  curl -sf -X POST "$JF/Startup/User" -H 'Content-Type: application/json' -d '{"Name":"admin","Password":"admin"}'
-  curl -sf -X POST "$JF/Startup/RemoteAccess" -H 'Content-Type: application/json' \
-    -d '{"EnableRemoteAccess":true,"EnableAutomaticPortMapping":false}'
-  curl -sf -X POST "$JF/Startup/Complete"
+  retry curl -sf "$JF/Startup/User" -o /dev/null
+  retry post /Startup/Configuration '{"UICulture":"en-US","MetadataCountryCode":"NL","PreferredMetadataLanguage":"en"}'
+  retry post /Startup/User '{"Name":"admin","Password":"admin"}'
+  retry post /Startup/RemoteAccess '{"EnableRemoteAccess":true,"EnableAutomaticPortMapping":false}'
+  retry post /Startup/Complete
 fi
 
+login() {
+  curl -sf -X POST "$JF/Users/AuthenticateByName" -H "Authorization: $AUTH" -H 'Content-Type: application/json' \
+    -d '{"Username":"admin","Pw":"admin"}' >/dev/null
+}
+retry login
 TOKEN=$(curl -sf -X POST "$JF/Users/AuthenticateByName" -H "Authorization: $AUTH" -H 'Content-Type: application/json' \
   -d '{"Username":"admin","Pw":"admin"}' | jq -r .AccessToken)
 H="Authorization: $AUTH, Token=\"$TOKEN\""
