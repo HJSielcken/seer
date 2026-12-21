@@ -1,6 +1,7 @@
 import { Fragment } from 'preact';
 import { useState, useEffect } from 'preact/hooks';
-import { api, img, bytes, eta } from './api.js';
+import { api, img, bytes, eta, isAdmin } from './api.js';
+import { History } from './more.jsx';
 import { useFetch } from './hooks.js';
 import { Badge, Card, Error, ExtLinks, Poster, Progress, Spinner } from './components.jsx';
 
@@ -148,7 +149,11 @@ export function Details({ type, id }) {
     try { await fn(); await reload(); } catch (e) { setReqErr(e); }
     setBusy(false);
   };
-  const request = () => run(() => api.post('/requests', { type, tmdbId: Number(id), seasons: type === 'tv' ? picked : [] }));
+  const [reqMsg, setReqMsg] = useState('');
+  const request = () => run(async () => {
+    const res = await api.post('/requests', { type, tmdbId: Number(id), seasons: type === 'tv' ? picked : [] });
+    setReqMsg(isAdmin() || res?.media?.monitored ? 'Requested. seer is searching for it.' : 'Requested. An admin will approve it soon.');
+  });
   const addOnly = () => run(() => api.post('/library', { type, tmdbId: Number(id) }));
   const toggle = (n) => setSeasons(picked.includes(n) ? picked.filter((x) => x !== n) : [...picked, n].sort((a, b) => a - b));
 
@@ -171,10 +176,11 @@ export function Details({ type, id }) {
                 {busy ? 'Working…' : type === 'tv' ? `Request ${picked.length} season${picked.length === 1 ? '' : 's'}` : 'Request'}
               </button>
             )}
-            {!lib && <button disabled={busy} onClick={addOnly} title="Track it without searching or downloading">+ Add to library</button>}
+            {!lib && isAdmin() && <button disabled={busy} onClick={addOnly} title="Track it without searching or downloading">+ Add to library</button>}
             {r.trailer && <button onClick={() => setTrailer(!trailer)}>▶ Trailer</button>}
           </div>
           <Error error={reqErr} />
+          {reqMsg && <p class="muted">{reqMsg}</p>}
         </div>
       </div>
       {trailer && r.trailer && (
@@ -299,14 +305,14 @@ export function Media({ id }) {
           <p><Badge status={m.status} />{m.type === 'tv' && <span class="muted"> {m.episodeFiles}/{m.episodeCount} episodes</span>}</p>
           <ExtLinks links={m.links} />
           <p class="clamp">{m.overview}</p>
-          <div class="actions">
+          {isAdmin() && <div class="actions">
             <button class={busyDl ? '' : 'primary'} onClick={search}
               title={busyDl ? 'A download is already running; this searches for anything still missing' : ''}>Search now</button>
             {m.type === 'movie' && <button onClick={() => setManual({ season: 0, episode: 0 })}>Manual search</button>}
             <button onClick={monitor}>{m.monitored ? 'Unmonitor' : 'Monitor'}</button>
             <a class="button" href={`#/tmdb/${m.type}/${m.tmdbId}`}>{m.type === 'tv' ? 'Request seasons' : 'TMDB info'}</a>
             <button class="danger" onClick={remove}>Remove</button>
-          </div>
+          </div>}
           {msg && <p class="muted">{msg}</p>}
         </div>
       </div>
@@ -341,7 +347,7 @@ export function Media({ id }) {
                 </span>
               </div>
               <div class={`season-bar ${have === eps.length && eps.length ? 'full' : ''}`}><div style={{ width: `${pct}%` }} /></div>
-              <button class="small ghost" title="Search for this season" onClick={(e) => { e.stopPropagation(); setManual({ season: sn, episode: 0 }); }}>Search</button>
+              {isAdmin() && <button class="small ghost" title="Search for this season" onClick={(e) => { e.stopPropagation(); setManual({ season: sn, episode: 0 }); }}>Search</button>}
             </div>
             {isOpen && (
               <div class="episodes">
@@ -355,9 +361,9 @@ export function Media({ id }) {
                         <div class="muted small">{e.airDate || 'No air date'}</div>
                       </div>
                       <span class={`pill ${cls}`}>{label}</span>
-                      <button class="icon ghost" title="Search for this episode" onClick={() => setManual({ season: sn, episode: e.episode })}>
+{isAdmin() && (<button class="icon ghost" title="Search for this episode" onClick={() => setManual({ season: sn, episode: e.episode })}>
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-                      </button>
+                      </button>)}
                     </div>
                   );
                 })}
@@ -380,18 +386,20 @@ export function Media({ id }) {
         </>
       )}
 
-      {activeDls.length > 0 && (
+      {isAdmin() && activeDls.length > 0 && (
         <>
           <h3>Downloading</h3>
           <DownloadList items={activeDls} reload={reload} compact />
         </>
       )}
-      {pastDls.length > 0 && (
-        <>
-          <h3>History</h3>
+      {isAdmin() && pastDls.length > 0 && (
+        <details class="past">
+          <summary>Earlier downloads ({pastDls.length})</summary>
           <DownloadList items={pastDls} reload={reload} compact />
-        </>
+        </details>
       )}
+      <h3>History</h3>
+      <History mediaId={id} />
     </section>
   );
 }
@@ -643,7 +651,13 @@ export function Activity() {
       {data && !active.length && <p class="muted">Nothing downloading.</p>}
       <DownloadList items={active} reload={reload} />
       <h2>History</h2>
-      <DownloadList items={done.slice(0, 100)} reload={reload} />
+      <History />
+      {done.length > 0 && (
+        <details class="past">
+          <summary>Finished, failed and removed downloads ({done.length})</summary>
+          <DownloadList items={done.slice(0, 100)} reload={reload} />
+        </details>
+      )}
     </section>
   );
 }

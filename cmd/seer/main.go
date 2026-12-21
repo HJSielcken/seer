@@ -65,8 +65,8 @@ func run(log *slog.Logger, logs *core.LogBuffer) error {
 		defer cancel()
 		_ = srv.Shutdown(shutdown)
 	}()
-	if env.AuthPassword == "" {
-		log.Warn("SEER_AUTH_PASSWORD is not set: the web UI is open to anyone who can reach it")
+	if env.AuthPassword == "" && svc.Settings().Jellyfin.URL == "" {
+		log.Warn("no sign-in configured: set up Jellyfin or SEER_AUTH_PASSWORD, until then the web UI is open to anyone who can reach it")
 	}
 	log.Info("seer listening", "addr", env.Listen, "data", env.DataDir)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
