@@ -216,6 +216,7 @@ function summary(m, states, active, releases) {
     n('downloading') ? `${n('downloading')} downloading${next ? `, the first ready ${finishAt(next)}` : ''}.` : null,
     n('missing') ? `seer is looking for ${n('missing')} more.` : null,
     n('future') ? `${n('future')} not out yet.` : null,
+    m.monitored ? null : 'This series is not monitored, so seer is not looking for anything.',
   ].filter(Boolean).join(' ');
 }
 
@@ -229,12 +230,20 @@ export function Media({ id }) {
   const manage = can('manage_library');
 
   const search = async () => { try { await api.post(`/media/${id}/search`); toast('Searching in the background.'); setTimeout(reload, 5000); } catch (e) { toast(e.message, true); } };
-  const monitor = async () => { try { await api.patch(`/media/${id}`, { monitored: !m.monitored }); reload(); } catch (e) { toast(e.message, true); } };
+  const monitor = async () => {
+    try {
+      await api.patch(`/media/${id}`, { monitored: !m.monitored });
+      await reload();
+      toast(m.monitored ? `seer no longer looks for ${m.title}.`
+        : m.status === 'available' ? `${m.title} is monitored.`
+        : releases?.searchFrom ? `seer starts looking for ${m.title} on ${day(releases.searchFrom)}.` : `seer is looking for ${m.title}.`);
+    } catch (e) { toast(e.message, true); }
+  };
   const monitorSeason = async (sn, name, monitored) => {
     try {
       await api.patch(`/media/${id}/seasons/${sn}`, { monitored });
       await reload();
-      toast(monitored ? `seer keeps an eye on ${name}.` : `seer no longer looks for ${name}.`);
+      toast(monitored ? `${name} is monitored.` : `seer no longer looks for ${name}.`);
     } catch (e) { toast(e.message, true); }
   };
   const setQuality = async (resolutions) => { try { await api.patch(`/media/${id}`, { resolutions }); await reload(); toast('Quality saved.'); } catch (e) { toast(e.message, true); } };
@@ -257,7 +266,7 @@ export function Media({ id }) {
     } catch (e) { toast(e.message, true); }
     setAsking(false);
   };
-  const getLabel = can('auto_approve') ? 'Get' : 'Request';
+  const getLabel = can('auto_approve') ? 'Monitor' : 'Request';
   const pick = (season, episode) => setManual({ season, episode });
 
   const { episodes = [], downloads = [], files = [], subtitleLanguages = [], canFindSubtitles, releases } = data || {};
@@ -271,10 +280,10 @@ export function Media({ id }) {
     if (downloading.has(`${e.season}/${e.episode}`)) return 'downloading';
     if (!e.airDate) return 'tba';
     if (e.airDate > now) return 'future';
-    return e.monitored ? 'missing' : 'skipped';
+    return e.monitored && m.monitored ? 'missing' : 'skipped';
   };
   // Search now only looks for what is missing, so it hides when nothing is.
-  const searchable = m && (m.type === 'movie' ? m.status !== 'available' && !active.length
+  const searchable = m && (m.type === 'movie' ? m.monitored && m.status !== 'available' && !active.length && !releases?.searchFrom
     : episodes.some((e) => e.season > 0 && epState(e) === 'missing'));
 
   useCommands(m ? [
@@ -289,6 +298,8 @@ export function Media({ id }) {
   if (error && !data) return <Error error={error} />;
   if (!data) return <Spinner />;
   const states = episodes.map(epState);
+  // An unmonitored series keeps what its seasons were set to, but does nothing with it.
+  const paused = !m.monitored && episodes.some((e) => e.monitored && e.season > 0);
   // Until you choose, the season with something going on is open.
   const lively = [...seasons].reverse().find((sn) => episodes.some((e) => e.season === sn && ['downloading', 'missing'].includes(epState(e))));
   const openByDefault = lively ?? (seasons.length === 1 ? seasons[0] : null);
@@ -306,10 +317,10 @@ export function Media({ id }) {
             <>
               {searchable && <button class="solid" onClick={search}><Icon name="search" size={16} />Search now</button>}
               {m.type === 'movie' && <button onClick={() => pick(0, 0)}>Choose release</button>}
-              <button onClick={monitor}>{m.monitored ? 'Unmonitor' : 'Monitor'}</button>
+              <button class={!m.monitored && m.status !== 'available' ? 'solid' : ''} onClick={monitor}>{m.monitored ? 'Unmonitor' : 'Monitor'}</button>
             </>
           )}
-          {m.type === 'movie' && can('request') && !m.monitored && m.status !== 'available' && (isWaiting()
+          {m.type === 'movie' && !manage && can('request') && !m.monitored && m.status !== 'available' && (isWaiting()
             ? <span class="tag">Waiting for approval</span>
             : <button class="solid" disabled={asking} onClick={() => get([], m.title)}><Icon name="plus" size={16} />{getLabel} this movie</button>)}
           <a class="button" href={`#/tmdb/${m.type}/${m.tmdbId}`}>Cast, trailer and more</a>
@@ -339,21 +350,22 @@ export function Media({ id }) {
         const isOpen = open[sn] ?? sn === openByDefault;
         const name = sn === 0 ? 'Specials' : `Season ${sn}`;
         const monitored = eps.some((e) => e.monitored);
-        const gettable = can('request') && sn > 0 && eps.some((e) => !e.hasFile && !e.monitored);
+        const gettable = sn > 0 && eps.some((e) => !e.hasFile && !e.monitored);
         return (
           <div class={`season ${isOpen ? 'open' : ''}`} key={sn}>
             <div class="season-head">
               <button class="season-toggle" aria-expanded={isOpen} onClick={() => setOpen({ ...open, [sn]: !isOpen })}>
                 <Icon name={isOpen ? 'open' : 'right'} />
                 <span class="season-title"><strong>{name}</strong>
-                  <span class="muted small">{have} of {plural(eps.length, 'episode')}{unaired ? `, ${unaired} not out yet` : ''}{monitored ? ', monitored' : ', not monitored'}</span></span>
+                  <span class="muted small">{have} of {plural(eps.length, 'episode')}{unaired ? `, ${unaired} not out yet` : ''}{!monitored ? ', not monitored' : m.monitored ? ', monitored' : ', paused, series not monitored'}</span></span>
                 <span class="strip" aria-hidden="true">{eps.map((e) => <i key={e.id} class={`cell ${epState(e)}`} />)}</span>
               </button>
-              {gettable && (isWaiting(sn)
+              {!manage && can('request') && gettable && (isWaiting(sn)
                 ? <span class="tag">Waiting for approval</span>
                 : <button class="solid" disabled={asking} onClick={() => get([sn], name)}><Icon name="plus" size={16} />{getLabel} {name.toLowerCase()}</button>)}
-              {/* Get already monitors the season, so Monitor is only for when there is nothing to get. */}
-              {manage && (monitored || !(gettable && can('auto_approve'))) && <button onClick={() => monitorSeason(sn, name, !monitored)}>{monitored ? 'Unmonitor' : 'Monitor'}</button>}
+              {/* While the series is off, switching one season on would also wake the others. */}
+              {manage && !paused && (!monitored || gettable) && <button class={gettable ? 'solid' : ''} onClick={() => monitorSeason(sn, name, true)}>{monitored ? 'Monitor all' : 'Monitor'}</button>}
+              {manage && !paused && monitored && <button onClick={() => monitorSeason(sn, name, false)}>Unmonitor</button>}
               {manage && <button title={`See every release of ${name} and choose one yourself`} onClick={() => pick(sn, 0)}>Choose release</button>}
             </div>
             {manual && manual.season === sn && (

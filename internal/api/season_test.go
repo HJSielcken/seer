@@ -59,4 +59,37 @@ func TestUnmonitorOneSeason(t *testing.T) {
 	if m, _ = st.Media(ctx, m.ID); !m.Monitored || monitored() != [3]int{0, 2, 2} {
 		t.Errorf("monitor: %v, %v", m.Monitored, monitored())
 	}
+	// The missing season is a request now, once however often it is switched.
+	do(t, admin, "PATCH", url+"1", `{"monitored":false}`)
+	do(t, admin, "PATCH", url+"1", `{"monitored":true}`)
+	if reqs, _ := st.Requests(ctx, "u1", "", 0); len(reqs) != 1 || len(reqs[0].Seasons) != 1 || reqs[0].Seasons[0] != 1 {
+		t.Errorf("requests = %+v", reqs)
+	}
+}
+
+func TestMonitorMovieRecordsRequest(t *testing.T) {
+	srv := newTestServer(t)
+	st, ctx := svcOf(t, srv).Store, context.Background()
+	missing, have := store.Media{Type: "movie", TMDBID: 1, Title: "Missing"}, store.Media{Type: "movie", TMDBID: 2, Title: "Have", HasFile: true}
+	for _, m := range []*store.Media{&missing, &have} {
+		if err := st.UpsertMedia(ctx, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := client()
+	do(t, c, "POST", srv.URL+"/api/auth/login", `{"username":"harmen","password":"admin-pw"}`)
+	for _, body := range []string{`{"monitored":true}`, `{"monitored":false}`, `{"monitored":true}`} {
+		for _, id := range []string{"1", "2"} {
+			if got := do(t, c, "PATCH", srv.URL+"/api/media/"+id, body); got != http.StatusNoContent {
+				t.Fatalf("%s %s: %d", id, body, got)
+			}
+		}
+	}
+	reqs, _ := st.Requests(ctx, "", "", 0)
+	if len(reqs) != 1 || reqs[0].MediaID != missing.ID || reqs[0].UserID != "u1" || reqs[0].Status != store.RequestApproved {
+		t.Errorf("requests = %+v", reqs)
+	}
+	if m, _ := st.Media(ctx, missing.ID); !m.Monitored {
+		t.Error("not monitored")
+	}
 }

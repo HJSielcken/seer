@@ -553,6 +553,16 @@ func (s *Store) Requests(ctx context.Context, userID, status string, limit int) 
 	return out, rows.Err()
 }
 
+// HasRequest reports whether a user has a request for a title that was not
+// declined. For season > 0 the request has to include that season, or name none.
+func (s *Store) HasRequest(ctx context.Context, mediaID int64, userID string, season int) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM requests WHERE media_id = ? AND user_id = ? AND status != 'declined'
+		AND (? = 0 OR seasons = '[]' OR EXISTS (SELECT 1 FROM json_each(seasons) WHERE value = ?))`,
+		mediaID, userID, season, season).Scan(&n)
+	return n > 0, err
+}
+
 func (s *Store) SetRequestStatus(ctx context.Context, id int64, status, by string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE requests SET status = ?, decided_by = ? WHERE id = ?`, status, by, id)
 	return err

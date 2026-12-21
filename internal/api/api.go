@@ -391,7 +391,12 @@ func (s *Server) patchMedia(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if body.Monitored != nil {
-		if err := s.Svc.Store.SetMonitored(r.Context(), id, *body.Monitored); err != nil {
+		if *body.Monitored {
+			err = s.Svc.MonitorMedia(r.Context(), id, requester(r))
+		} else {
+			err = s.Svc.Store.SetMonitored(r.Context(), id, false)
+		}
+		if err != nil {
 			fail(w, err)
 			return
 		}
@@ -399,8 +404,13 @@ func (s *Server) patchMedia(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// patchSeason switches monitoring of one season on or off. seer only looks
-// at monitored series, so switching a season on does the same for its series.
+// requester is the signed-in user as someone whose requests need no approval.
+func requester(r *http.Request) core.Requester {
+	u := currentUser(r)
+	return core.Requester{ID: u.ID, Name: u.Name, Approved: true}
+}
+
+// patchSeason switches monitoring of one season on or off.
 func (s *Server) patchSeason(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -419,15 +429,14 @@ func (s *Server) patchSeason(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("need monitored"))
 		return
 	}
-	if err := s.Svc.Store.SetSeasonMonitored(r.Context(), id, season, *body.Monitored); err != nil {
+	if *body.Monitored {
+		err = s.Svc.MonitorSeason(r.Context(), id, season, requester(r))
+	} else {
+		err = s.Svc.Store.SetSeasonMonitored(r.Context(), id, season, false)
+	}
+	if err != nil {
 		fail(w, err)
 		return
-	}
-	if *body.Monitored {
-		if err := s.Svc.Store.SetMonitored(r.Context(), id, true); err != nil {
-			fail(w, err)
-			return
-		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -268,6 +269,71 @@ func (s *Service) DecideRequest(ctx context.Context, id int64, approve bool, by 
 	s.event(ctx, EventApproved, m, "requested by "+req.RequestedBy+" · approved by "+by)
 	s.Enqueue(m.ID)
 	return req, nil
+}
+
+// MonitorMedia switches monitoring of a title on and searches for it right
+// away. A movie that is still missing is recorded as a request of who, so
+// they hear about it when it's ready.
+func (s *Service) MonitorMedia(ctx context.Context, mediaID int64, who Requester) error {
+	m, err := s.Store.Media(ctx, mediaID)
+	if err != nil {
+		return err
+	}
+	if err := s.Store.SetMonitored(ctx, m.ID, true); err != nil {
+		return err
+	}
+	if m.Type == "movie" && !m.HasFile {
+		if err := s.recordRequest(ctx, m, 0, who); err != nil {
+			return err
+		}
+	}
+	s.Enqueue(m.ID)
+	return nil
+}
+
+// MonitorSeason does the same for one season. seer only looks at monitored
+// series, so the series is switched on too.
+func (s *Service) MonitorSeason(ctx context.Context, mediaID int64, season int, who Requester) error {
+	m, err := s.Store.Media(ctx, mediaID)
+	if err != nil {
+		return err
+	}
+	if err := s.Store.SetSeasonMonitored(ctx, m.ID, season, true); err != nil {
+		return err
+	}
+	if err := s.Store.SetMonitored(ctx, m.ID, true); err != nil {
+		return err
+	}
+	eps, err := s.Store.Episodes(ctx, m.ID)
+	if err != nil {
+		return err
+	}
+	// Specials are not searched, so they are nothing to wait for.
+	if season > 0 && slices.ContainsFunc(eps, func(e store.Episode) bool { return e.Season == season && !e.HasFile }) {
+		if err := s.recordRequest(ctx, m, season, who); err != nil {
+			return err
+		}
+	}
+	s.Enqueue(m.ID)
+	return nil
+}
+
+// recordRequest adds an approved request, unless who already has one.
+func (s *Service) recordRequest(ctx context.Context, m store.Media, season int, who Requester) error {
+	if has, err := s.Store.HasRequest(ctx, m.ID, who.ID, season); err != nil || has {
+		return err
+	}
+	req := store.Request{MediaID: m.ID, RequestedBy: who.Name, UserID: who.ID, Status: store.RequestApproved}
+	detail := "by " + who.Name
+	if season > 0 {
+		req.Seasons = []int{season}
+		detail = seasonList(req.Seasons) + " · " + detail
+	}
+	if err := s.Store.AddRequest(ctx, &req); err != nil {
+		return err
+	}
+	s.event(ctx, EventRequested, m, detail)
+	return nil
 }
 
 func seasonList(seasons []int) string {
@@ -990,7 +1056,8 @@ func (s *Service) afterImport(ctx context.Context, d store.Download, paths []str
 	}
 }
 
-// fail removes the torrent, blocklists the release and searches again.
+// fail removes the torrent, blocklists the release and searches again,
+// unless it belongs to a series that is no longer monitored.
 func (s *Service) fail(ctx context.Context, d *store.Download, reason string) {
 	d.Status, d.Error = store.DownloadFailed, reason
 	s.Log.Warn("download failed", "release", d.Title, "reason", reason)
@@ -999,6 +1066,9 @@ func (s *Service) fail(ctx context.Context, d *store.Download, reason string) {
 		s.Log.Warn("remove failed torrent", "err", err)
 	}
 	_ = s.Store.Block(ctx, d.InfoHash, d.MediaID, d.Title, reason)
+	if m, err := s.Store.Media(ctx, d.MediaID); err == nil && m.Type == "tv" && !m.Monitored {
+		return
+	}
 	s.Enqueue(d.MediaID)
 }
 
