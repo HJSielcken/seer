@@ -1,0 +1,102 @@
+# Dev stack: seer + qBittorrent + Jellyfin, preconfigured.
+#
+#   cd dev && cp .env.example .env   # add your TMDB key
+#   docker compose up -d --build
+#
+# Everything lives in dev/state (config) and dev/data (downloads + library),
+# laid out like the real server: /data/torrents/{Movies,Series},
+# /data/Movies, /data/Series. Delete both folders to start over.
+name: seer-dev
+
+x-ids: &ids
+  PUID: ${PUID:-1000}
+  PGID: ${PGID:-1000}
+  TZ: Europe/Amsterdam
+
+services:
+  # Creates the folders with the right owner and seeds qBittorrent's config
+  # (only on first run, so your changes in the web UI are kept).
+  init:
+    image: alpine:3
+    volumes:
+      - ./seed:/seed:ro
+      - ./state:/state
+      - ./data:/data
+    environment: *ids
+    command:
+      - sh
+      - -c
+      - |
+        mkdir -p /state/qbittorrent/qBittorrent /state/jellyfin /state/jellyfin-cache /state/seer \
+                 /data/torrents/incomplete /data/torrents/Movies /data/torrents/Series /data/Movies /data/Series
+        [ -f /state/qbittorrent/qBittorrent/qBittorrent.conf ] || cp /seed/qbittorrent/* /state/qbittorrent/qBittorrent/
+        chown -R $$PUID:$$PGID /state /data
+
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    depends_on:
+      init: { condition: service_completed_successfully }
+    environment:
+      <<: *ids
+      WEBUI_PORT: 8888
+      TORRENTING_PORT: 6881
+    # Give qBittorrent time to save resume data on stop, or progress is lost.
+    volumes:
+      - ./state/qbittorrent:/config
+      - ./data:/data
+    stop_grace_period: 60s
+    ports:
+      - "${BIND:-127.0.0.1}:8888:8888"
+      - "6881:6881"
+      - "6881:6881/udp"
+    restart: unless-stopped
+
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    depends_on:
+      init: { condition: service_completed_successfully }
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      TZ: Europe/Amsterdam
+    volumes:
+      - ./state/jellyfin:/config
+      - ./state/jellyfin-cache:/cache
+      - ./data:/data
+    ports:
+      - "${BIND:-127.0.0.1}:8096:8096"
+    restart: unless-stopped
+
+  seer:
+    build: ..
+    depends_on:
+      init: { condition: service_completed_successfully }
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      SEER_TMDB_API_KEY: ${SEER_TMDB_API_KEY:-}
+      SEER_AUTH_PASSWORD: ${SEER_AUTH_PASSWORD:-}
+      SEER_QBIT_URL: http://qbittorrent:8888
+      SEER_QBIT_USERNAME: admin
+      SEER_QBIT_PASSWORD: adminadmin
+      SEER_JELLYFIN_URL: http://jellyfin:8096
+      SEER_JELLYFIN_PUBLIC_URL: http://localhost:8096   # for "Open in Jellyfin" links
+      SEER_JELLYFIN_MAP_FROM: /data
+      SEER_JELLYFIN_MAP_TO: /data       # Jellyfin mounts the same /data here
+      SEER_DEBUG: ${SEER_DEBUG:-}
+      TZ: Europe/Amsterdam
+    volumes:
+      - ./state/seer:/config
+      - ./data:/data
+    ports:
+      - "${BIND:-127.0.0.1}:8484:8484"
+    restart: unless-stopped
+
+  # Finishes Jellyfin's wizard, adds libraries and gives seer an API key.
+  setup:
+    image: alpine:3
+    depends_on: [jellyfin, seer]
+    environment:
+      SEER_AUTH_PASSWORD: ${SEER_AUTH_PASSWORD:-}
+    volumes:
+      - ./setup.sh:/setup.sh:ro
+    command: ["sh", "/setup.sh"]
+    restart: "no"

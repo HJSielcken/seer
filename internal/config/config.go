@@ -1,0 +1,245 @@
+// Package config holds the runtime settings of seer.
+//
+// Process-level settings (listen address, data dir, auth) come from
+// environment variables. Integration and quality settings are stored in the
+// database so they can be edited from the web UI; environment variables seed
+// them on first start.
+package config
+
+import (
+	"os"
+	"strconv"
+	"strings"
+)
+
+// Env holds settings that only make sense at process start.
+type Env struct {
+	Listen       string
+	DataDir      string
+	AuthUser     string
+	AuthPassword string
+}
+
+func LoadEnv() Env {
+	return Env{
+		Listen:       getenv("SEER_LISTEN", ":8484"),
+		DataDir:      getenv("SEER_DATA_DIR", "/config"),
+		AuthUser:     getenv("SEER_AUTH_USER", "admin"),
+		AuthPassword: os.Getenv("SEER_AUTH_PASSWORD"),
+	}
+}
+
+// Settings is the user editable configuration, stored as JSON in the DB.
+type Settings struct {
+	TMDB        TMDB        `json:"tmdb"`
+	QBittorrent QBittorrent `json:"qbittorrent"`
+	Jellyfin    Jellyfin    `json:"jellyfin"`
+	Indexers    Indexers    `json:"indexers"`
+	Profile     Profile     `json:"profile"`
+	Paths       Paths       `json:"paths"`
+	Import      Import      `json:"import"`
+	Subtitles   Subtitles   `json:"subtitles"`
+	// SearchIntervalMinutes controls how often wanted items are searched.
+	SearchIntervalMinutes int `json:"searchIntervalMinutes"`
+}
+
+type TMDB struct {
+	// APIKey accepts either a v3 API key or a v4 read access token.
+	APIKey   string `json:"apiKey"`
+	Language string `json:"language"`
+	Region   string `json:"region"`
+}
+
+type QBittorrent struct {
+	URL      string `json:"url"`
+	Username string `json:"username"`
+	Password string `json:"password"`
+	// Categories per media type; with automatic torrent management qBittorrent
+	// uses the category's save path.
+	MovieCategory string `json:"movieCategory"`
+	TVCategory    string `json:"tvCategory"`
+}
+
+type Jellyfin struct {
+	URL    string `json:"url"`
+	APIKey string `json:"apiKey"`
+	// PublicURL is used for "Open in Jellyfin" links (what your browser
+	// uses, e.g. https://jellyfin.example.com). Defaults to URL.
+	PublicURL string `json:"publicUrl"`
+}
+
+type Indexers struct {
+	YTS     SiteIndexer `json:"yts"`
+	EZTV    SiteIndexer `json:"eztv"`
+	TPB     SiteIndexer `json:"tpb"`
+	Torznab []Torznab   `json:"torznab"`
+}
+
+type SiteIndexer struct {
+	Enabled bool `json:"enabled"`
+	// BaseURL lets you switch to a mirror when a domain goes down.
+	BaseURL string `json:"baseUrl"`
+}
+
+// Torznab is a generic Torznab feed, e.g. a Jackett or Prowlarr indexer.
+type Torznab struct {
+	Name    string `json:"name"`
+	URL     string `json:"url"`
+	APIKey  string `json:"apiKey"`
+	Enabled bool   `json:"enabled"`
+}
+
+// Profile is the single quality profile used to pick releases.
+type Profile struct {
+	// Resolutions in order of preference for movies and for TV, e.g.
+	// ["2160p","1080p"]. Resolutions not listed are rejected.
+	Resolutions   []string `json:"resolutions"`
+	TVResolutions []string `json:"tvResolutions"`
+	MinSeeders    int      `json:"minSeeders"`
+	MovieMinMB    int      `json:"movieMinMB"`
+	MovieMaxMB    int      `json:"movieMaxMB"`
+	EpisodeMinMB  int      `json:"episodeMinMB"`
+	EpisodeMaxMB  int      `json:"episodeMaxMB"`
+	// PreferredWords add to the score, BlockedWords reject a release.
+	PreferredWords []string `json:"preferredWords"`
+	BlockedWords   []string `json:"blockedWords"`
+	// PreferX265 favours smaller HEVC encodes.
+	PreferX265 bool `json:"preferX265"`
+}
+
+type Paths struct {
+	// Optional qBittorrent save paths; empty uses the category's path.
+	MoviesSavePath string `json:"moviesSavePath"`
+	TVSavePath     string `json:"tvSavePath"`
+	// Library roots as seer sees them.
+	MoviesLibrary string `json:"moviesLibrary"`
+	TVLibrary     string `json:"tvLibrary"`
+	// DownloadMap translates qBittorrent paths to seer paths when the two
+	// containers mount the data differently. Empty = same paths.
+	DownloadMap PathMap `json:"downloadMap"`
+	// JellyfinMap translates seer paths to Jellyfin paths (e.g. /data -> /media).
+	JellyfinMap PathMap `json:"jellyfinMap"`
+}
+
+type PathMap struct {
+	From string `json:"from"`
+	To   string `json:"to"`
+}
+
+// Apply rewrites p when it starts with From.
+func (m PathMap) Apply(p string) string {
+	if m.From == "" || !strings.HasPrefix(p, m.From) {
+		return p
+	}
+	return m.To + strings.TrimPrefix(p, m.From)
+}
+
+type Subtitles struct {
+	Enabled bool `json:"enabled"`
+	// Languages as ISO 639-1 codes, e.g. ["en"] or ["en","nl"].
+	Languages []string `json:"languages"`
+	// OpenSubtitles.com: API key from opensubtitles.com/consumers, plus an
+	// account for a larger daily download quota.
+	OpenSubtitlesAPIKey   string `json:"openSubtitlesApiKey"`
+	OpenSubtitlesUsername string `json:"openSubtitlesUsername"`
+	OpenSubtitlesPassword string `json:"openSubtitlesPassword"`
+	// PreferNonHI prefers subtitles without hearing-impaired cues and strips
+	// [SOUND] cues and SPEAKER: labels from downloads.
+	PreferNonHI bool `json:"preferNonHI"`
+}
+
+type Import struct {
+	// RenameFiles renames files to "{Title} - S01E02 - {Episode} {Quality}" /
+	// "{Title} ({Year}) {Quality}"; off keeps the release file name.
+	RenameFiles bool `json:"renameFiles"`
+	// RemoveAfterImport deletes the torrent and its data from qBittorrent
+	// once the files are hardlinked into the library.
+	RemoveAfterImport bool `json:"removeAfterImport"`
+	// BlockedExtensions reject a torrent as soon as its file list is known.
+	BlockedExtensions []string `json:"blockedExtensions"`
+	// StrikeLimit is how many 5 minute checks a torrent may be stalled
+	// without progress before it is removed, blocklisted and replaced.
+	StrikeLimit int `json:"strikeLimit"`
+}
+
+// Default returns settings seeded from environment variables.
+func Default() Settings {
+	return Settings{
+		TMDB: TMDB{
+			APIKey:   os.Getenv("SEER_TMDB_API_KEY"),
+			Language: getenv("SEER_TMDB_LANGUAGE", "en-US"),
+			Region:   getenv("SEER_TMDB_REGION", "NL"),
+		},
+		QBittorrent: QBittorrent{
+			URL:           getenv("SEER_QBIT_URL", "http://qbittorrent:8888"),
+			Username:      getenv("SEER_QBIT_USERNAME", "admin"),
+			Password:      os.Getenv("SEER_QBIT_PASSWORD"),
+			MovieCategory: getenv("SEER_QBIT_MOVIE_CATEGORY", "movies"),
+			TVCategory:    getenv("SEER_QBIT_TV_CATEGORY", "series"),
+		},
+		Jellyfin: Jellyfin{
+			URL:       os.Getenv("SEER_JELLYFIN_URL"),
+			APIKey:    os.Getenv("SEER_JELLYFIN_API_KEY"),
+			PublicURL: os.Getenv("SEER_JELLYFIN_PUBLIC_URL"),
+		},
+		Indexers: Indexers{
+			YTS:  SiteIndexer{Enabled: true, BaseURL: getenv("SEER_YTS_URL", "https://movies-api.accel.li")},
+			EZTV: SiteIndexer{Enabled: true, BaseURL: getenv("SEER_EZTV_URL", "https://eztvx.to")},
+			TPB:  SiteIndexer{Enabled: true, BaseURL: getenv("SEER_APIBAY_URL", "https://apibay.org")},
+		},
+		Profile: Profile{
+			Resolutions:   splitList(getenv("SEER_MOVIE_RESOLUTIONS", "2160p,1080p")),
+			TVResolutions: splitList(getenv("SEER_TV_RESOLUTIONS", "1080p")),
+			MinSeeders:    atoi(getenv("SEER_MIN_SEEDERS", "1")),
+			MovieMinMB:    500,
+			MovieMaxMB:    50000,
+			EpisodeMinMB:  100,
+			EpisodeMaxMB:  6000,
+			BlockedWords:  []string{"hdcam", "telesync", "hdts", "telecine", "screener", "dvdscr", "workprint"},
+		},
+		Paths: Paths{
+			MoviesSavePath: os.Getenv("SEER_MOVIES_SAVE_PATH"),
+			TVSavePath:     os.Getenv("SEER_TV_SAVE_PATH"),
+			MoviesLibrary:  getenv("SEER_MOVIES_LIBRARY", "/data/Movies"),
+			TVLibrary:      getenv("SEER_TV_LIBRARY", "/data/Series"),
+			JellyfinMap:    PathMap{From: getenv("SEER_JELLYFIN_MAP_FROM", "/data"), To: getenv("SEER_JELLYFIN_MAP_TO", "/media")},
+		},
+		Subtitles: Subtitles{
+			Enabled:               true,
+			Languages:             splitList(getenv("SEER_SUBTITLE_LANGUAGES", "en")),
+			OpenSubtitlesAPIKey:   os.Getenv("SEER_OPENSUBTITLES_API_KEY"),
+			OpenSubtitlesUsername: os.Getenv("SEER_OPENSUBTITLES_USERNAME"),
+			OpenSubtitlesPassword: os.Getenv("SEER_OPENSUBTITLES_PASSWORD"),
+			PreferNonHI:           true,
+		},
+		Import: Import{
+			RemoveAfterImport: true,
+			StrikeLimit:       3,
+			BlockedExtensions: []string{".exe", ".scr", ".bat", ".cmd", ".com", ".lnk", ".msi", ".ps1", ".vbs", ".js",
+				".jar", ".apk", ".dll", ".zip", ".rar", ".7z", ".iso", ".img", ".dmg"},
+		},
+		SearchIntervalMinutes: 360,
+	}
+}
+
+func getenv(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
+}
+
+func atoi(s string) int {
+	n, _ := strconv.Atoi(s)
+	return n
+}
+
+func splitList(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}

@@ -1,0 +1,787 @@
+// Package api serves seer's JSON API and the web UI.
+package api
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/HJSielcken/seer/internal/config"
+	"github.com/HJSielcken/seer/internal/core"
+	"github.com/HJSielcken/seer/internal/qbit"
+	"github.com/HJSielcken/seer/internal/release"
+	"github.com/HJSielcken/seer/internal/store"
+	"github.com/HJSielcken/seer/internal/tmdb"
+)
+
+type Server struct {
+	Svc  *core.Service
+	Env  config.Env
+	Log  *slog.Logger
+	Web  fs.FS // built frontend (index.html at the root)
+	Base context.Context
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, map[string]string{"status": "ok"}) })
+	mux.HandleFunc("GET /api/discover/search", s.search)
+	mux.HandleFunc("GET /api/discover/trending", s.trending)
+	mux.HandleFunc("GET /api/discover/list/{name}", s.discoverList)
+	mux.HandleFunc("GET /api/discover/home", s.discoverHome)
+	mux.HandleFunc("GET /api/tmdb/movie/{id}", s.tmdbMovie)
+	mux.HandleFunc("GET /api/tmdb/tv/{id}", s.tmdbShow)
+	mux.HandleFunc("POST /api/requests", s.createRequest)
+	mux.HandleFunc("GET /api/library", s.library)
+	mux.HandleFunc("POST /api/library", s.addToLibrary)
+	mux.HandleFunc("GET /api/media/{id}", s.media)
+	mux.HandleFunc("PATCH /api/media/{id}", s.patchMedia)
+	mux.HandleFunc("DELETE /api/media/{id}", s.deleteMedia)
+	mux.HandleFunc("POST /api/media/{id}/search", s.searchMedia)
+	mux.HandleFunc("GET /api/media/{id}/releases", s.releases)
+	mux.HandleFunc("POST /api/media/{id}/grab", s.grab)
+	mux.HandleFunc("POST /api/files/{id}/subtitles", s.fileSubtitles)
+	mux.HandleFunc("GET /api/downloads", s.downloads)
+	mux.HandleFunc("DELETE /api/downloads/{id}", s.deleteDownload)
+	mux.HandleFunc("POST /api/downloads/{id}/{action}", s.downloadAction)
+	mux.HandleFunc("GET /api/downloads/{id}/files", s.downloadFiles)
+	mux.HandleFunc("GET /api/transfer", s.transfer)
+	mux.HandleFunc("GET /api/settings", s.getSettings)
+	mux.HandleFunc("PUT /api/settings", s.putSettings)
+	mux.HandleFunc("POST /api/settings/test/{service}", s.testService)
+	mux.HandleFunc("POST /api/jellyfin/sync", s.jellyfinSync)
+	mux.Handle("/", s.static())
+	return s.logging(s.auth(mux))
+}
+
+// ---------------------------------------------------------------- middleware
+
+func (s *Server) auth(next http.Handler) http.Handler {
+	if s.Env.AuthPassword == "" {
+		return next
+	}
+	user, pass := []byte(s.Env.AuthUser), []byte(s.Env.AuthPassword)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/health" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		u, p, ok := r.BasicAuth()
+		if !ok || subtle.ConstantTimeCompare([]byte(u), user) != 1 || subtle.ConstantTimeCompare([]byte(p), pass) != 1 {
+			w.Header().Set("WWW-Authenticate", `Basic realm="seer"`)
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(code int) { w.status = code; w.ResponseWriter.WriteHeader(code) }
+
+func (s *Server) logging(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		sw := &statusWriter{ResponseWriter: w, status: 200}
+		next.ServeHTTP(sw, r)
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			s.Log.Debug("http", "method", r.Method, "path", r.URL.Path, "status", sw.status, "dur", time.Since(start))
+		}
+	})
+}
+
+func (s *Server) static() http.Handler {
+	files := http.FileServerFS(s.Web)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			http.NotFound(w, r)
+			return
+		}
+		path := strings.TrimPrefix(r.URL.Path, "/")
+		if path != "" {
+			if _, err := fs.Stat(s.Web, path); err == nil {
+				if strings.HasPrefix(path, "assets/") {
+					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				}
+				files.ServeHTTP(w, r)
+				return
+			}
+		}
+		// SPA fallback.
+		b, err := fs.ReadFile(s.Web, "index.html")
+		if err != nil {
+			http.Error(w, "web UI not built: run `npm run build` in web/", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		w.Write(b)
+	})
+}
+
+// ---------------------------------------------------------------- helpers
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeErr(w http.ResponseWriter, code int, err error) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+}
+
+func fail(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeErr(w, http.StatusNotFound, err)
+	case errors.Is(err, tmdb.ErrNoKey):
+		writeErr(w, http.StatusPreconditionFailed, errors.New("add a TMDB API key in Settings first"))
+	default:
+		writeErr(w, http.StatusBadGateway, err)
+	}
+}
+
+func pathID(r *http.Request) (int64, error) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		return 0, errors.New("bad id")
+	}
+	return id, nil
+}
+
+func queryInt(r *http.Request, k string) int {
+	n, _ := strconv.Atoi(r.URL.Query().Get(k))
+	return n
+}
+
+// ---------------------------------------------------------------- discover
+
+// Hit is a TMDB result annotated with library state.
+type Hit struct {
+	tmdb.Result
+	MediaID int64  `json:"mediaId,omitempty"`
+	Status  string `json:"status,omitempty"`
+}
+
+func (s *Server) annotate(ctx context.Context, rs []tmdb.Result) []Hit {
+	out := make([]Hit, 0, len(rs))
+	for _, r := range rs {
+		h := Hit{Result: r}
+		if m, err := s.Svc.Store.MediaByTMDB(ctx, r.Type, r.TMDBID); err == nil {
+			if sum, err := s.Svc.Summarize(ctx, m); err == nil {
+				h.MediaID, h.Status = m.ID, sum.Status
+			}
+		}
+		out = append(out, h)
+	}
+	return out
+}
+
+func (s *Server) search(w http.ResponseWriter, r *http.Request) {
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if q == "" {
+		writeJSON(w, map[string]any{"results": []Hit{}, "totalPages": 0})
+		return
+	}
+	rs, pages, err := s.Svc.TMDB().Search(r.Context(), q, r.URL.Query().Get("type"), queryInt(r, "page"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"results": s.annotate(r.Context(), rs), "totalPages": pages})
+}
+
+func (s *Server) trending(w http.ResponseWriter, r *http.Request) {
+	rs, pages, err := s.Svc.TMDB().Trending(r.Context(), queryInt(r, "page"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"results": s.annotate(r.Context(), rs), "totalPages": pages})
+}
+
+func (s *Server) discoverHome(w http.ResponseWriter, r *http.Request) {
+	typ := r.URL.Query().Get("type")
+	if typ != "tv" {
+		typ = "movie"
+	}
+	rows, err := s.Svc.TMDB().Home(r.Context(), typ)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	type row struct {
+		Key     string `json:"key"`
+		Title   string `json:"title"`
+		Results []Hit  `json:"results"`
+	}
+	out := make([]row, 0, len(rows))
+	for _, rw := range rows {
+		out = append(out, row{rw.Key, rw.Title, s.annotate(r.Context(), rw.Results)})
+	}
+	writeJSON(w, out)
+}
+
+func (s *Server) discoverList(w http.ResponseWriter, r *http.Request) {
+	rs, pages, err := s.Svc.TMDB().List(r.Context(), r.PathValue("name"), queryInt(r, "page"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"results": s.annotate(r.Context(), rs), "totalPages": pages})
+}
+
+func (s *Server) libraryState(ctx context.Context, typ string, tmdbID int64) map[string]any {
+	m, err := s.Svc.Store.MediaByTMDB(ctx, typ, tmdbID)
+	if err != nil {
+		return nil
+	}
+	s.Svc.ResolveJellyfinID(ctx, &m)
+	sum, _ := s.Svc.Summarize(ctx, m)
+	eps, _ := s.Svc.Store.Episodes(ctx, m.ID)
+	return map[string]any{"media": sum, "episodes": eps}
+}
+
+func (s *Server) tmdbMovie(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	m, err := s.Svc.TMDB().Movie(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"movie": m, "library": s.libraryState(r.Context(), "movie", id)})
+}
+
+func (s *Server) tmdbShow(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	sh, err := s.Svc.TMDB().Show(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"show": sh, "library": s.libraryState(r.Context(), "tv", id)})
+}
+
+// ---------------------------------------------------------------- requests
+
+type requestBody struct {
+	Type    string `json:"type"`
+	TMDBID  int64  `json:"tmdbId"`
+	Seasons []int  `json:"seasons"`
+}
+
+func (s *Server) user(r *http.Request) string {
+	if u, _, ok := r.BasicAuth(); ok {
+		return u
+	}
+	return "local"
+}
+
+func (s *Server) createRequest(w http.ResponseWriter, r *http.Request) {
+	var body requestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.TMDBID == 0 {
+		writeErr(w, http.StatusBadRequest, errors.New("need type and tmdbId"))
+		return
+	}
+	var (
+		m   store.Media
+		err error
+	)
+	switch body.Type {
+	case "movie":
+		m, err = s.Svc.RequestMovie(r.Context(), body.TMDBID, s.user(r))
+	case "tv":
+		m, err = s.Svc.RequestShow(r.Context(), body.TMDBID, body.Seasons, s.user(r))
+	default:
+		writeErr(w, http.StatusBadRequest, errors.New("type must be movie or tv"))
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	sum, _ := s.Svc.Summarize(r.Context(), m)
+	w.WriteHeader(http.StatusCreated)
+	writeJSON(w, sum)
+}
+
+// ---------------------------------------------------------------- library
+
+func (s *Server) library(w http.ResponseWriter, r *http.Request) {
+	lib, err := s.Svc.Library(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, lib)
+}
+
+func (s *Server) media(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	m, err := s.Svc.Store.Media(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	s.Svc.ResolveJellyfinID(r.Context(), &m)
+	sum, err := s.Svc.Summarize(r.Context(), m)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	eps, _ := s.Svc.Store.Episodes(r.Context(), id)
+	dls, _ := s.Svc.Store.Downloads(r.Context(), id)
+	files, _ := s.Svc.Store.Files(r.Context(), id)
+	writeJSON(w, map[string]any{"media": sum, "episodes": eps, "downloads": dls, "files": files})
+}
+
+func (s *Server) patchMedia(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	var body struct {
+		Monitored *bool `json:"monitored"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	if body.Monitored != nil {
+		if err := s.Svc.Store.SetMonitored(r.Context(), id, *body.Monitored); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) deleteMedia(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	if err := s.Svc.Store.DeleteMedia(r.Context(), id); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) searchMedia(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	if _, err := s.Svc.Store.Media(r.Context(), id); err != nil {
+		fail(w, err)
+		return
+	}
+	go func() {
+		if err := s.Svc.SearchMedia(s.Base, id); err != nil {
+			s.Log.Warn("search failed", "media", id, "err", err)
+		}
+	}()
+	w.WriteHeader(http.StatusAccepted)
+}
+
+func (s *Server) releases(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	rs, errs, err := s.Svc.ManualSearch(r.Context(), id, queryInt(r, "season"), queryInt(r, "episode"), r.URL.Query().Get("q"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"releases": rs, "errors": errs})
+}
+
+func (s *Server) grab(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	var body struct {
+		Release release.Release `json:"release"`
+		Season  int             `json:"season"`
+		Episode int             `json:"episode"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	d, err := s.Svc.GrabRelease(r.Context(), id, body.Release, body.Season, body.Episode)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusCreated)
+	writeJSON(w, d)
+}
+
+// ---------------------------------------------------------------- downloads
+
+type downloadView struct {
+	store.Download
+	MediaTitle string        `json:"mediaTitle"`
+	MediaType  string        `json:"mediaType"`
+	PosterPath string        `json:"posterPath"`
+	Live       *qbit.Torrent `json:"live,omitempty"` // current qBittorrent state
+}
+
+// qbitControls is the part of the qBittorrent client used for controls.
+type qbitControls interface {
+	Torrents(ctx context.Context, category string, hashes ...string) ([]qbit.Torrent, error)
+	Pause(ctx context.Context, hashes ...string) error
+	Resume(ctx context.Context, hashes ...string) error
+	ForceStart(ctx context.Context, on bool, hashes ...string) error
+	Recheck(ctx context.Context, hashes ...string) error
+	Reannounce(ctx context.Context, hashes ...string) error
+	TopPriority(ctx context.Context, hashes ...string) error
+	Transfer(ctx context.Context) (qbit.TransferInfo, error)
+}
+
+func (s *Server) downloads(w http.ResponseWriter, r *http.Request) {
+	var statuses []string
+	if st := r.URL.Query().Get("status"); st != "" {
+		statuses = strings.Split(st, ",")
+	}
+	dls, err := s.Svc.Store.Downloads(r.Context(), 0, statuses...)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	cache := map[int64]store.Media{}
+	out := make([]downloadView, 0, len(dls))
+	for _, d := range dls {
+		m, ok := cache[d.MediaID]
+		if !ok {
+			m, _ = s.Svc.Store.Media(r.Context(), d.MediaID)
+			cache[d.MediaID] = m
+		}
+		out = append(out, downloadView{Download: d, MediaTitle: m.Title, MediaType: m.Type, PosterPath: m.PosterPath})
+	}
+	// Merge live state (speed, peers, paused) for active torrents.
+	if qc, ok := s.Svc.Torrent().(qbitControls); ok {
+		active := false
+		for _, d := range out {
+			if d.Status == store.DownloadDownloading || d.Status == store.DownloadQueued || d.Status == store.DownloadCompleted {
+				active = true
+			}
+		}
+		if active {
+			if ts, err := qc.Torrents(r.Context(), ""); err == nil {
+				live := qbit.Index(ts)
+				for i := range out {
+					st := out[i].Status
+					if st != store.DownloadDownloading && st != store.DownloadQueued && st != store.DownloadCompleted {
+						continue
+					}
+					if t, ok := live[out[i].InfoHash]; ok {
+						out[i].Live = &t
+					}
+				}
+			}
+		}
+	}
+	writeJSON(w, out)
+}
+
+func (s *Server) deleteDownload(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	q := r.URL.Query()
+	if q.Get("forget") == "1" {
+		// Drop a finished/failed/removed entry from the history.
+		if err := s.Svc.Store.DeleteDownload(r.Context(), id); err != nil {
+			fail(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if err := s.Svc.RemoveDownload(r.Context(), id, q.Get("blocklist") == "1", q.Get("deleteFiles") == "1"); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ---------------------------------------------------------------- settings
+
+const mask = "********"
+
+func maskSecret(v string) string {
+	if v == "" {
+		return ""
+	}
+	return mask
+}
+
+func unmask(v, old string) string {
+	if v == mask {
+		return old
+	}
+	return v
+}
+
+func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
+	st := s.Svc.Settings()
+	st.TMDB.APIKey = maskSecret(st.TMDB.APIKey)
+	st.QBittorrent.Password = maskSecret(st.QBittorrent.Password)
+	st.Jellyfin.APIKey = maskSecret(st.Jellyfin.APIKey)
+	st.Subtitles.OpenSubtitlesAPIKey = maskSecret(st.Subtitles.OpenSubtitlesAPIKey)
+	st.Subtitles.OpenSubtitlesPassword = maskSecret(st.Subtitles.OpenSubtitlesPassword)
+	st.Indexers.Torznab = append([]config.Torznab(nil), st.Indexers.Torznab...)
+	for i := range st.Indexers.Torznab {
+		st.Indexers.Torznab[i].APIKey = maskSecret(st.Indexers.Torznab[i].APIKey)
+	}
+	writeJSON(w, st)
+}
+
+func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
+	old := s.Svc.Settings()
+	var st config.Settings
+	if err := json.NewDecoder(r.Body).Decode(&st); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	st.TMDB.APIKey = unmask(st.TMDB.APIKey, old.TMDB.APIKey)
+	st.QBittorrent.Password = unmask(st.QBittorrent.Password, old.QBittorrent.Password)
+	st.Jellyfin.APIKey = unmask(st.Jellyfin.APIKey, old.Jellyfin.APIKey)
+	st.Subtitles.OpenSubtitlesAPIKey = unmask(st.Subtitles.OpenSubtitlesAPIKey, old.Subtitles.OpenSubtitlesAPIKey)
+	st.Subtitles.OpenSubtitlesPassword = unmask(st.Subtitles.OpenSubtitlesPassword, old.Subtitles.OpenSubtitlesPassword)
+	for i := range st.Indexers.Torznab {
+		prev := ""
+		for _, o := range old.Indexers.Torznab {
+			if o.URL == st.Indexers.Torznab[i].URL {
+				prev = o.APIKey
+			}
+		}
+		st.Indexers.Torznab[i].APIKey = unmask(st.Indexers.Torznab[i].APIKey, prev)
+	}
+	if err := s.Svc.SaveSettings(r.Context(), st); err != nil {
+		fail(w, err)
+		return
+	}
+	s.getSettings(w, r)
+}
+
+func (s *Server) testService(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	var msg string
+	var err error
+	switch r.PathValue("service") {
+	case "tmdb":
+		_, _, err = s.Svc.TMDB().Trending(ctx, 1)
+		msg = "TMDB works"
+	case "qbittorrent":
+		type versioner interface {
+			Version(context.Context) (string, error)
+		}
+		if v, ok := s.Svc.Torrent().(versioner); ok {
+			msg, err = v.Version(ctx)
+			msg = "qBittorrent " + msg
+		}
+	case "jellyfin":
+		msg, err = s.Svc.Jellyfin().Ping(ctx)
+	case "indexers":
+		var parts []string
+		for _, ix := range s.Svc.Indexers() {
+			typ := "movie"
+			if !ix.Supports("movie") {
+				typ = "tv"
+			}
+			// The Matrix / Breaking Bad: well seeded everywhere.
+			q := map[string]struct {
+				title, imdb string
+				year        int
+			}{"movie": {"The Matrix", "tt0133093", 1999}, "tv": {"Breaking Bad", "tt0903747", 2008}}[typ]
+			rs, ierr := ix.Search(ctx, indexerQuery(typ, q.title, q.imdb, q.year))
+			if ierr != nil {
+				parts = append(parts, ix.Name()+": "+ierr.Error())
+			} else {
+				parts = append(parts, ix.Name()+": "+strconv.Itoa(len(rs))+" results")
+			}
+		}
+		msg = strings.Join(parts, "\n")
+	default:
+		writeErr(w, http.StatusNotFound, errors.New("unknown service"))
+		return
+	}
+	if err != nil {
+		writeJSON(w, map[string]any{"ok": false, "message": err.Error()})
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "message": msg})
+}
+
+func (s *Server) jellyfinSync(w http.ResponseWriter, r *http.Request) {
+	go func() {
+		n, err := s.Svc.SyncJellyfin(s.Base)
+		if err != nil {
+			s.Log.Warn("jellyfin sync", "err", err)
+			return
+		}
+		s.Log.Info("jellyfin sync", "matched", n)
+	}()
+	w.WriteHeader(http.StatusAccepted)
+}
+
+func (s *Server) fileSubtitles(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	f, err := s.Svc.Store.File(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if err := s.Svc.ProcessSubtitles(r.Context(), f); err != nil {
+		fail(w, err)
+		return
+	}
+	f, _ = s.Svc.Store.File(r.Context(), id)
+	writeJSON(w, f)
+}
+
+func (s *Server) downloadAction(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	d, err := s.Svc.Store.Download(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	qc, ok := s.Svc.Torrent().(qbitControls)
+	if !ok {
+		writeErr(w, http.StatusNotImplemented, errors.New("torrent client has no controls"))
+		return
+	}
+	h := d.QbitID()
+	switch r.PathValue("action") {
+	case "pause":
+		err = qc.Pause(r.Context(), h)
+	case "resume":
+		err = qc.Resume(r.Context(), h)
+	case "force":
+		err = qc.ForceStart(r.Context(), true, h)
+	case "unforce":
+		err = qc.ForceStart(r.Context(), false, h)
+	case "recheck":
+		err = qc.Recheck(r.Context(), h)
+	case "reannounce":
+		err = qc.Reannounce(r.Context(), h)
+	case "top":
+		err = qc.TopPriority(r.Context(), h)
+	case "import":
+		// Retry importing a finished download right away.
+		if d.Status != store.DownloadCompleted {
+			writeErr(w, http.StatusConflict, errors.New("download is not finished"))
+			return
+		}
+		d.StrikeCheckedAt = nil
+		err = s.Svc.Store.UpdateDownload(r.Context(), &d)
+		if err == nil {
+			err = s.Svc.PollDownloads(r.Context())
+		}
+	default:
+		writeErr(w, http.StatusNotFound, errors.New("unknown action"))
+		return
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
+	qc, ok := s.Svc.Torrent().(qbitControls)
+	if !ok {
+		writeJSON(w, map[string]any{})
+		return
+	}
+	t, err := qc.Transfer(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, t)
+}
+
+func (s *Server) addToLibrary(w http.ResponseWriter, r *http.Request) {
+	var body requestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.TMDBID == 0 || (body.Type != "movie" && body.Type != "tv") {
+		writeErr(w, http.StatusBadRequest, errors.New("need type (movie or tv) and tmdbId"))
+		return
+	}
+	m, err := s.Svc.AddToLibrary(r.Context(), body.Type, body.TMDBID)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	sum, _ := s.Svc.Summarize(r.Context(), m)
+	w.WriteHeader(http.StatusCreated)
+	writeJSON(w, sum)
+}
+
+func (s *Server) downloadFiles(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	d, err := s.Svc.Store.Download(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	files, err := s.Svc.DownloadFiles(r.Context(), d)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, files)
+}

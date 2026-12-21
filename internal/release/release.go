@@ -1,0 +1,388 @@
+// Package release parses torrent release names and scores them against the
+// quality profile.
+package release
+
+import (
+	"math"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/HJSielcken/seer/internal/config"
+)
+
+// Release is a search result from any indexer.
+type Release struct {
+	Title    string `json:"title"`
+	Indexer  string `json:"indexer"`
+	InfoHash string `json:"infoHash"`
+	Magnet   string `json:"magnet"`
+	// TorrentURL is used when no magnet is known (e.g. some Torznab feeds).
+	TorrentURL string `json:"torrentUrl,omitempty"`
+	Size       int64  `json:"size"`
+	Seeders    int    `json:"seeders"`
+	Leechers   int    `json:"leechers"`
+	IMDBID     string `json:"imdbId,omitempty"`
+	// Quality hints supplied by the indexer (YTS) override parsing.
+	Resolution string `json:"resolution,omitempty"`
+	// Season and Episode supplied by the indexer (EZTV); zero if unknown.
+	Season  int `json:"season,omitempty"`
+	Episode int `json:"episode,omitempty"`
+}
+
+// Info is what we can learn from a release name.
+type Info struct {
+	Title      string `json:"title"` // normalised title part
+	Year       int    `json:"year"`
+	Resolution string `json:"resolution"`
+	Source     string `json:"source"`
+	Codec      string `json:"codec"`
+	Seasons    []int  `json:"seasons"`  // one or more for packs
+	Episodes   []int  `json:"episodes"` // empty for season packs
+	Complete   bool   `json:"complete"` // "complete series" style packs
+	Proper     bool   `json:"proper"`
+	Cam        bool   `json:"cam"`
+}
+
+var (
+	reResolution = regexp.MustCompile(`(?i)\b(2160p|4k|uhd|1080[pi]|720p|576p|480p)\b`)
+	reYear       = regexp.MustCompile(`\b(19[2-9]\d|20[0-4]\d)\b`)
+	reSxE        = regexp.MustCompile(`(?i)\bS(\d{1,2})[ ._-]?E(\d{1,3})(?:(?:[ ._-]?E|-E?)(\d{1,3}))?\b`)
+	reNxN        = regexp.MustCompile(`(?i)\b(\d{1,2})x(\d{2,3})\b`)
+	reSeasonRng  = regexp.MustCompile(`(?i)\bS(\d{1,2})[ ._-]?-[ ._-]?S?(\d{1,2})\b`)
+	reSeason     = regexp.MustCompile(`(?i)\b(?:S|Season[ ._-]?)(\d{1,2})\b`)
+	reComplete   = regexp.MustCompile(`(?i)\bcomplete\b`)
+	reProper     = regexp.MustCompile(`(?i)\b(proper|repack)\b`)
+	rePack       = regexp.MustCompile(`(?i)\b(collection|pack|trilogy|duology|quadrilogy|anthology|saga|box ?set)\b`)
+	reCam        = regexp.MustCompile(`(?i)\b(cam|camrip|hdcam|ts|hdts|telesync|tc|telecine|hdtc|scr|screener|dvdscr)\b`)
+	reNonWord    = regexp.MustCompile(`[^a-z0-9]+`)
+	sources      = []struct {
+		re   *regexp.Regexp
+		name string
+	}{
+		{regexp.MustCompile(`(?i)\b(remux)\b`), "remux"},
+		{regexp.MustCompile(`(?i)\b(blu[ .-]?ray|bdrip|brrip|bd)\b`), "bluray"},
+		{regexp.MustCompile(`(?i)\b(web[ .-]?dl|webdl|amzn|nf|dsnp|hmax|atvp)\b`), "webdl"},
+		{regexp.MustCompile(`(?i)\b(web[ .-]?rip|web)\b`), "webrip"},
+		{regexp.MustCompile(`(?i)\b(hdtv|pdtv)\b`), "hdtv"},
+		{regexp.MustCompile(`(?i)\b(dvd[ .-]?rip|dvd)\b`), "dvd"},
+	}
+	codecs = []struct {
+		re   *regexp.Regexp
+		name string
+	}{
+		{regexp.MustCompile(`(?i)\b(x265|h\.?265|hevc)\b`), "x265"},
+		{regexp.MustCompile(`(?i)\b(av1)\b`), "av1"},
+		{regexp.MustCompile(`(?i)\b(x264|h\.?264|avc)\b`), "x264"},
+		{regexp.MustCompile(`(?i)\b(xvid|divx)\b`), "xvid"},
+	}
+)
+
+// Parse extracts metadata from a release title.
+func Parse(name string) Info {
+	var in Info
+	s := strings.NewReplacer("_", " ", "[", " ", "]", " ", "(", " ", ")", " ").Replace(name)
+
+	if m := reResolution.FindStringSubmatch(s); m != nil {
+		switch r := strings.ToLower(m[1]); r {
+		case "4k", "uhd":
+			in.Resolution = "2160p"
+		case "1080i":
+			in.Resolution = "1080p"
+		default:
+			in.Resolution = r
+		}
+	}
+	for _, src := range sources {
+		if src.re.MatchString(s) {
+			in.Source = src.name
+			break
+		}
+	}
+	for _, c := range codecs {
+		if c.re.MatchString(s) {
+			in.Codec = c.name
+			break
+		}
+	}
+	in.Proper = reProper.MatchString(s)
+	in.Cam = reCam.MatchString(s)
+
+	// Title ends where the first episode/season/year/quality marker starts.
+	cut := len(s)
+	mark := func(loc []int) {
+		if loc != nil && loc[0] < cut && loc[0] > 0 {
+			cut = loc[0]
+		}
+	}
+
+	if m := reSxE.FindStringSubmatchIndex(s); m != nil {
+		mark(m)
+		sn, _ := strconv.Atoi(s[m[2]:m[3]])
+		e1, _ := strconv.Atoi(s[m[4]:m[5]])
+		in.Seasons = []int{sn}
+		in.Episodes = []int{e1}
+		if m[6] >= 0 {
+			if e2, _ := strconv.Atoi(s[m[6]:m[7]]); e2 > e1 && e2-e1 < 50 {
+				for e := e1 + 1; e <= e2; e++ {
+					in.Episodes = append(in.Episodes, e)
+				}
+			}
+		}
+	} else if m := reNxN.FindStringSubmatchIndex(s); m != nil && s[m[4]:m[5]] != "264" && s[m[4]:m[5]] != "265" {
+		mark(m)
+		sn, _ := strconv.Atoi(s[m[2]:m[3]])
+		ep, _ := strconv.Atoi(s[m[4]:m[5]])
+		in.Seasons, in.Episodes = []int{sn}, []int{ep}
+	} else if m := reSeasonRng.FindStringSubmatchIndex(s); m != nil {
+		mark(m)
+		a, _ := strconv.Atoi(s[m[2]:m[3]])
+		b, _ := strconv.Atoi(s[m[4]:m[5]])
+		// "S01-S02-S03-S05" style chains: extend to the highest season named.
+		for _, sm := range reSeason.FindAllStringSubmatch(s[m[0]:], -1) {
+			if n, _ := strconv.Atoi(sm[1]); n > b {
+				b = n
+			}
+		}
+		for sn := a; sn <= b && b-a < 50; sn++ {
+			in.Seasons = append(in.Seasons, sn)
+		}
+	} else if all := reSeason.FindAllStringSubmatchIndex(s, -1); all != nil {
+		mark(all[0])
+		for _, m := range all {
+			sn, _ := strconv.Atoi(s[m[2]:m[3]])
+			in.Seasons = appendUnique(in.Seasons, sn)
+		}
+	}
+	in.Complete = reComplete.MatchString(s)
+	if in.Complete {
+		mark(reComplete.FindStringIndex(s))
+	}
+
+	// The year is the last plausible year before quality markers, so titles
+	// like "2001 A Space Odyssey 1968" work.
+	years := reYear.FindAllStringSubmatchIndex(s, -1)
+	for i := len(years) - 1; i >= 0; i-- {
+		loc := years[i]
+		if loc[0] == 0 {
+			continue
+		}
+		if loc[0] <= cut {
+			in.Year, _ = strconv.Atoi(s[loc[2]:loc[3]])
+			cut = loc[0]
+			break
+		}
+	}
+	mark(reResolution.FindStringIndex(s))
+	in.Title = Normalize(s[:cut])
+	return in
+}
+
+// Normalize lowercases a title and strips punctuation for comparisons.
+func Normalize(t string) string {
+	t = strings.ToLower(t)
+	t = strings.ReplaceAll(t, "&", " and ")
+	t = strings.ReplaceAll(t, "'", "")
+	t = reNonWord.ReplaceAllString(t, " ")
+	return strings.TrimSpace(t)
+}
+
+func appendUnique(xs []int, v int) []int {
+	for _, x := range xs {
+		if x == v {
+			return xs
+		}
+	}
+	return append(xs, v)
+}
+
+// Target describes what we are looking for.
+type Target struct {
+	Type    string   // movie | tv
+	Titles  []string // title and alternatives
+	Year    int
+	IMDBID  string
+	Season  int // tv: season wanted
+	Episode int // tv: 0 = season pack wanted
+	// EpisodeCount is the number of episodes in the season; it bounds the
+	// size of season packs. Zero = unknown.
+	EpisodeCount int
+}
+
+// Scored is a release with its evaluation.
+type Scored struct {
+	Release
+	Info     Info     `json:"info"`
+	Score    int      `json:"score"`
+	Rejected []string `json:"rejected"`
+}
+
+func (s Scored) Accepted() bool { return len(s.Rejected) == 0 }
+
+var sourceScore = map[string]int{"remux": 50, "bluray": 40, "webdl": 35, "webrip": 30, "hdtv": 20, "dvd": 10}
+
+// Evaluate checks r against target and profile and computes a score.
+func Evaluate(r Release, t Target, p config.Profile) Scored {
+	in := Parse(r.Title)
+	if r.Resolution != "" {
+		in.Resolution = r.Resolution
+	}
+	if r.Season > 0 {
+		in.Seasons = []int{r.Season}
+		if r.Episode > 0 {
+			in.Episodes = []int{r.Episode}
+		}
+	}
+	s := Scored{Release: r, Info: in, Rejected: []string{}}
+	reject := func(reason string) { s.Rejected = append(s.Rejected, reason) }
+
+	// Identity: the title must always match (indexers' IMDb ids are not
+	// always right); a differing IMDb id rejects.
+	if t.IMDBID != "" && r.IMDBID != "" && !strings.EqualFold(t.IMDBID, r.IMDBID) {
+		reject("different IMDb id")
+	}
+	if !titleMatches(in.Title, t.Titles) {
+		reject("title does not match")
+	}
+	if t.Type == "movie" && t.Year > 0 && in.Year > 0 && abs(in.Year-t.Year) > 1 {
+		reject("wrong year")
+	}
+	if t.Type == "movie" && rePack.MatchString(r.Title) {
+		reject("movie collection")
+	}
+
+	// Episode coverage.
+	if t.Type == "tv" {
+		switch {
+		case len(in.Seasons) == 0 && !in.Complete:
+			reject("no season or episode in name")
+		case len(in.Seasons) > 0 && !contains(in.Seasons, t.Season):
+			reject("wrong season")
+		case t.Episode == 0 && (len(in.Seasons) > 1 || (in.Complete && len(in.Seasons) == 0)):
+			reject("contains other seasons")
+		case t.Episode == 0 && len(in.Episodes) > 0:
+			reject("single episode, wanted season pack")
+		case t.Episode > 0 && len(in.Episodes) > 0 && !contains(in.Episodes, t.Episode):
+			reject("wrong episode")
+		}
+	} else if len(in.Episodes) > 0 {
+		reject("looks like an episode")
+	}
+
+	if in.Cam {
+		reject("cam/telesync")
+	}
+
+	// Resolution preference.
+	resolutions := p.Resolutions
+	if t.Type == "tv" && len(p.TVResolutions) > 0 {
+		resolutions = p.TVResolutions
+	}
+	idx := -1
+	for i, res := range resolutions {
+		if strings.EqualFold(res, in.Resolution) {
+			idx = i
+		}
+	}
+	if idx < 0 {
+		if in.Resolution == "" {
+			reject("unknown resolution")
+		} else {
+			reject("resolution " + in.Resolution + " not allowed")
+		}
+	} else {
+		s.Score += (len(resolutions) - idx) * 1000
+	}
+
+	// Size bounds (per episode for packs).
+	if r.Size > 0 {
+		mb := float64(r.Size) / (1 << 20)
+		minMB, maxMB := p.MovieMinMB, p.MovieMaxMB
+		if t.Type == "tv" {
+			minMB, maxMB = p.EpisodeMinMB, p.EpisodeMaxMB
+			n := float64(max(len(in.Episodes), 1))
+			if t.Episode == 0 {
+				// Season pack: per-episode bounds when the episode count is
+				// known, otherwise only a sanity minimum.
+				n = float64(t.EpisodeCount)
+				if n == 0 {
+					n, maxMB = 1, 0
+				}
+			}
+			mb /= n
+		}
+		if minMB > 0 && mb < float64(minMB) {
+			reject("too small")
+		}
+		if maxMB > 0 && mb > float64(maxMB) {
+			reject("too big")
+		}
+	}
+
+	if r.Seeders < p.MinSeeders {
+		reject("not enough seeders")
+	}
+
+	lower := " " + Normalize(r.Title) + " "
+	for _, w := range p.BlockedWords {
+		if w = Normalize(w); w != "" && strings.Contains(lower, " "+w+" ") {
+			reject("blocked word: " + w)
+		}
+	}
+	for _, w := range p.PreferredWords {
+		if w = Normalize(w); w != "" && strings.Contains(lower, " "+w+" ") {
+			s.Score += 150
+		}
+	}
+
+	s.Score += sourceScore[in.Source]
+	if p.PreferX265 && (in.Codec == "x265" || in.Codec == "av1") {
+		s.Score += 60
+	}
+	if in.Proper {
+		s.Score += 20
+	}
+	// Seeders matter, but with diminishing returns: log2 scaled, max ~150.
+	s.Score += int(math.Min(150, 15*math.Log2(float64(r.Seeders)+1)))
+	return s
+}
+
+func titleMatches(got string, want []string) bool {
+	if got == "" {
+		return false
+	}
+	g := stripArticles(got)
+	for _, w := range want {
+		w = Normalize(w)
+		if w == "" {
+			continue
+		}
+		if got == w || g == stripArticles(w) {
+			return true
+		}
+	}
+	return false
+}
+
+func stripArticles(s string) string {
+	for _, a := range []string{"the ", "a ", "an "} {
+		s = strings.TrimPrefix(s, a)
+	}
+	return strings.ReplaceAll(s, " and ", " ")
+}
+
+func contains(xs []int, v int) bool {
+	for _, x := range xs {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}
+
+func abs(x int) int {
+	if x < 0 {
+		return -x
+	}
+	return x
+}

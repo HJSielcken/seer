@@ -1,0 +1,4 @@
+{
+    "movies": { "save_path": "/data/torrents/Movies" },
+    "series": { "save_path": "/data/torrents/Series" }
+}

@@ -1,0 +1,311 @@
+package core
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+
+	"github.com/HJSielcken/seer/internal/release"
+	"github.com/HJSielcken/seer/internal/store"
+)
+
+var videoExts = map[string]bool{".mkv": true, ".mp4": true, ".avi": true, ".m4v": true, ".ts": true, ".m2ts": true,
+	".webm": true, ".mov": true, ".wmv": true, ".mpg": true, ".mpeg": true}
+
+var reSample = regexp.MustCompile(`(?i)(^|[ ._\-\[(/])sample([ ._\-\])/]|$)`)
+
+// isVideo reports whether name is a video that is not a sample.
+func isVideo(name string, size int64) bool {
+	if !videoExts[strings.ToLower(filepath.Ext(name))] {
+		return false
+	}
+	return !(reSample.MatchString(name) && size < 500<<20)
+}
+
+type sourceFile struct {
+	path string
+	rel  string
+	size int64
+}
+
+func collect(root string) (videos, subs []sourceFile, err error) {
+	info, err := os.Stat(root)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !info.IsDir() {
+		if isVideo(root, info.Size()) {
+			videos = append(videos, sourceFile{root, filepath.Base(root), info.Size()})
+		}
+		return videos, nil, nil
+	}
+	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		fi, err := d.Info()
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		switch {
+		case isVideo(rel, fi.Size()):
+			videos = append(videos, sourceFile{p, rel, fi.Size()})
+		case strings.EqualFold(filepath.Ext(p), ".srt"):
+			subs = append(subs, sourceFile{p, rel, fi.Size()})
+		}
+		return nil
+	})
+	return videos, subs, err
+}
+
+var (
+	reColonSpace = regexp.MustCompile(`\s*:\s+`)
+	reIllegal    = regexp.MustCompile(`[<>"/\\|?*\x00-\x1f]`)
+)
+
+// CleanName makes a title safe for a file or folder name, replacing colons
+// the way Sonarr/Radarr's "smart" mode does.
+func CleanName(s string) string {
+	s = reColonSpace.ReplaceAllString(s, " - ")
+	s = strings.ReplaceAll(s, ":", "-")
+	s = reIllegal.ReplaceAllString(s, "")
+	s = strings.Join(strings.Fields(s), " ")
+	return strings.TrimRight(s, ". ")
+}
+
+// MovieFolder is "{Movie Title} ({Release Year})".
+func MovieFolder(m store.Media) string {
+	if m.Year > 0 {
+		return CleanName(fmt.Sprintf("%s (%d)", m.Title, m.Year))
+	}
+	return CleanName(m.Title)
+}
+
+// SeasonFolder is "Season N", or "Specials" for season 0.
+func SeasonFolder(season int) string {
+	if season == 0 {
+		return "Specials"
+	}
+	return fmt.Sprintf("Season %d", season)
+}
+
+var qualityNames = map[string]string{"remux": "Remux", "bluray": "Bluray", "webdl": "WEBDL", "webrip": "WEBRip",
+	"hdtv": "HDTV", "dvd": "DVD"}
+
+// QualityFull mimics Sonarr/Radarr's {Quality Full}, e.g. "WEBDL-1080p".
+func QualityFull(in release.Info) string {
+	q := qualityNames[in.Source]
+	switch {
+	case q != "" && in.Resolution != "":
+		q += "-" + in.Resolution
+	case q == "":
+		q = in.Resolution
+	}
+	if in.Proper && q != "" {
+		q += " Proper"
+	}
+	return q
+}
+
+// linkOrCopy hardlinks src to dst (replacing an older file), falling back to
+// a copy when they are on different filesystems.
+func linkOrCopy(src, dst string) error {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o775); err != nil {
+		return err
+	}
+	if si, err := os.Stat(src); err == nil {
+		if di, err := os.Stat(dst); err == nil {
+			if os.SameFile(si, di) {
+				return nil
+			}
+			if err := os.Remove(dst); err != nil {
+				return err
+			}
+		}
+	}
+	if err := os.Link(src, dst); err == nil {
+		return nil
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	tmp := dst + ".seer-partial"
+	out, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		os.Remove(tmp)
+		return err
+	}
+	if err := out.Close(); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, dst)
+}
+
+// subtitleSuffix keeps the language part of a sidecar, e.g. ".en.srt".
+func subtitleSuffix(name string) string {
+	base := strings.TrimSuffix(filepath.Base(name), filepath.Ext(name))
+	if i := strings.LastIndex(base, "."); i >= 0 && len(base)-i <= 8 {
+		return base[i:] + ".srt"
+	}
+	return ".srt"
+}
+
+// ImportDownload hardlinks a finished download into the library and returns
+// the library paths it created.
+func (s *Service) ImportDownload(ctx context.Context, d store.Download) ([]string, error) {
+	m, err := s.Store.Media(ctx, d.MediaID)
+	if err != nil {
+		return nil, err
+	}
+	st := s.Settings()
+	src := st.Paths.DownloadMap.Apply(d.ContentPath)
+	if src == "" {
+		return nil, errors.New("qBittorrent did not report a content path")
+	}
+	videos, subs, err := collect(src)
+	if err != nil {
+		return nil, fmt.Errorf("read download: %w", err)
+	}
+	if len(videos) == 0 {
+		return nil, errors.New("no video files found (samples are ignored)")
+	}
+	relInfo := release.Parse(d.Title)
+	var imported []string
+
+	if m.Type == "movie" {
+		sort.Slice(videos, func(i, j int) bool { return videos[i].size > videos[j].size })
+		v := videos[0]
+		dir := filepath.Join(st.Paths.MoviesLibrary, MovieFolder(m))
+		name := filepath.Base(v.path)
+		if st.Import.RenameFiles {
+			name = strings.TrimSpace(MovieFolder(m)+" "+QualityFull(relInfo)) + strings.ToLower(filepath.Ext(name))
+		}
+		dst := filepath.Join(dir, name)
+		if err := linkOrCopy(v.path, dst); err != nil {
+			return nil, err
+		}
+		imported = append(imported, dst)
+		s.importSubs(subs, v, dst, st.Import.RenameFiles, true)
+		did := d.ID
+		if err := s.Store.AddFile(ctx, &store.File{MediaID: m.ID, Path: dst, Size: v.size, Release: d.Title,
+			Resolution: relInfo.Resolution, DownloadID: &did}); err != nil {
+			return imported, err
+		}
+		return imported, s.Store.SetMediaFile(ctx, m.ID, true, "")
+	}
+
+	eps, err := s.Store.Episodes(ctx, m.ID)
+	if err != nil {
+		return nil, err
+	}
+	known := map[[2]int]store.Episode{}
+	for _, e := range eps {
+		known[[2]int{e.Season, e.Episode}] = e
+	}
+	showDir := filepath.Join(st.Paths.TVLibrary, CleanName(m.Title))
+	for _, v := range videos {
+		in := release.Parse(filepath.Base(v.path))
+		season := 0
+		if len(in.Seasons) > 0 {
+			season = in.Seasons[0]
+		} else if d.Season != nil {
+			season = *d.Season
+		}
+		if len(in.Episodes) == 0 {
+			// A single-episode download whose file name has no SxxEyy.
+			if len(videos) == 1 && len(d.Episodes) == 1 && d.Season != nil {
+				season, in.Episodes = *d.Season, d.Episodes
+			} else {
+				s.Log.Warn("import: cannot tell episode", "file", v.rel)
+				continue
+			}
+		}
+		first, ok := known[[2]int{season, in.Episodes[0]}]
+		if !ok {
+			s.Log.Warn("import: episode not known", "file", v.rel, "season", season, "episode", in.Episodes[0])
+			continue
+		}
+		name := filepath.Base(v.path)
+		if st.Import.RenameFiles {
+			q := QualityFull(in)
+			if q == "" {
+				q = QualityFull(relInfo)
+			}
+			epPart := fmt.Sprintf("S%02dE%02d", season, in.Episodes[0])
+			if len(in.Episodes) > 1 {
+				epPart += fmt.Sprintf("-E%02d", in.Episodes[len(in.Episodes)-1])
+			}
+			name = CleanName(strings.TrimSpace(fmt.Sprintf("%s - %s - %s %s", m.Title, epPart, first.Title, q))) +
+				strings.ToLower(filepath.Ext(name))
+		}
+		dst := filepath.Join(showDir, SeasonFolder(season), name)
+		if err := linkOrCopy(v.path, dst); err != nil {
+			return imported, err
+		}
+		imported = append(imported, dst)
+		s.importSubs(subs, v, dst, st.Import.RenameFiles, len(videos) == 1)
+		for _, ep := range in.Episodes {
+			if _, ok := known[[2]int{season, ep}]; !ok {
+				continue
+			}
+			sn, e, did := season, ep, d.ID
+			if err := s.Store.AddFile(ctx, &store.File{MediaID: m.ID, Season: &sn, Episode: &e, Path: dst, Size: v.size,
+				Release: d.Title, Resolution: in.Resolution, DownloadID: &did}); err != nil {
+				// path is unique: a multi-episode file is stored once
+				if !strings.Contains(err.Error(), "UNIQUE") {
+					return imported, err
+				}
+			}
+			if err := s.Store.SetEpisodeFile(ctx, m.ID, season, ep, true); err != nil {
+				return imported, err
+			}
+		}
+	}
+	if len(imported) == 0 {
+		return nil, errors.New("no video file matched a known episode")
+	}
+	return imported, nil
+}
+
+var reEnglish = regexp.MustCompile(`(?i)(^|[^a-z])(en|eng|english)([^a-z]|$)`)
+
+// importSubs brings along sidecar subtitles that belong to video v: files
+// named after the video, and (for single-video downloads) an English file in
+// a Subs folder.
+func (s *Service) importSubs(subs []sourceFile, v sourceFile, dst string, rename, single bool) {
+	vbase := strings.TrimSuffix(filepath.Base(v.path), filepath.Ext(v.path))
+	dstBase := strings.TrimSuffix(dst, filepath.Ext(dst))
+	tookEnglish := false
+	for _, sub := range subs {
+		sb := filepath.Base(sub.path)
+		var target string
+		switch {
+		case strings.HasPrefix(sb, vbase) && rename:
+			target = dstBase + subtitleSuffix(sb)
+		case strings.HasPrefix(sb, vbase):
+			target = filepath.Join(filepath.Dir(dst), sb)
+		case single && !tookEnglish && reEnglish.MatchString(strings.TrimSuffix(sb, ".srt")):
+			target, tookEnglish = dstBase+".en.srt", true
+		default:
+			continue
+		}
+		if err := linkOrCopy(sub.path, target); err != nil {
+			s.Log.Warn("import subtitle", "file", sub.rel, "err", err)
+		}
+	}
+}
