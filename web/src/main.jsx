@@ -51,7 +51,7 @@ function NextUp() {
   const { data } = useFetch('/downloads?status=downloading,queued', 15000);
   const next = (data || []).filter(isLive).map((d) => ({ d, t: finish(d) })).filter((x) => x.t).sort((a, b) => a.t - b.t)[0];
   if (!next) return null;
-  return <a class="nextup" href="#/activity"><b>{finishLabel(next.t)}</b><span>{next.d.mediaTitle || next.d.title} is ready</span></a>;
+  return <a class="nextup" href="#/activity"><span>{next.d.mediaTitle || next.d.title} ready around</span><b>{finishLabel(next.t)}</b></a>;
 }
 
 function Shell({ route, auth, logout, children }) {
