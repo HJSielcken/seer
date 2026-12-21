@@ -357,7 +357,7 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request) {
 	eps, _ := s.Svc.Store.Episodes(r.Context(), id)
 	dls, _ := s.Svc.Store.Downloads(r.Context(), id)
 	files, _ := s.Svc.Store.Files(r.Context(), id)
-	writeJSON(w, map[string]any{"media": sum, "episodes": eps, "downloads": dls, "files": files})
+	writeJSON(w, map[string]any{"media": sum, "episodes": eps, "downloads": s.downloadViews(r.Context(), dls), "files": files})
 }
 
 func (s *Server) patchMedia(w http.ResponseWriter, r *http.Request) {
@@ -483,12 +483,18 @@ func (s *Server) downloads(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	writeJSON(w, s.downloadViews(r.Context(), dls))
+}
+
+// downloadViews adds media info and live qBittorrent state (speed, peers,
+// paused) to download records.
+func (s *Server) downloadViews(ctx context.Context, dls []store.Download) []downloadView {
 	cache := map[int64]store.Media{}
 	out := make([]downloadView, 0, len(dls))
 	for _, d := range dls {
 		m, ok := cache[d.MediaID]
 		if !ok {
-			m, _ = s.Svc.Store.Media(r.Context(), d.MediaID)
+			m, _ = s.Svc.Store.Media(ctx, d.MediaID)
 			cache[d.MediaID] = m
 		}
 		out = append(out, downloadView{Download: d, MediaTitle: m.Title, MediaType: m.Type, PosterPath: m.PosterPath})
@@ -502,7 +508,7 @@ func (s *Server) downloads(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if active {
-			if ts, err := qc.Torrents(r.Context(), ""); err == nil {
+			if ts, err := qc.Torrents(ctx, ""); err == nil {
 				live := qbit.Index(ts)
 				for i := range out {
 					st := out[i].Status
@@ -516,7 +522,7 @@ func (s *Server) downloads(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	writeJSON(w, out)
+	return out
 }
 
 func (s *Server) deleteDownload(w http.ResponseWriter, r *http.Request) {

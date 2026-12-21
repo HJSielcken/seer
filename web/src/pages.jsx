@@ -266,7 +266,7 @@ export function Library() {
 // ------------------------------------------------------------ Library item
 
 export function Media({ id }) {
-  const { data, error, reload } = useFetch(`/media/${id}`, 10000);
+  const { data, error, reload } = useFetch(`/media/${id}`, 5000);
   const [manual, setManual] = useState(null); // {season, episode}
   const [showFiles, setShowFiles] = useState(false);
   const [open, setOpen] = useState({});
@@ -277,6 +277,10 @@ export function Media({ id }) {
   const { media: m, episodes, downloads, files = [] } = data;
   const seasons = [...new Set(episodes.map((e) => e.season))].sort((a, b) => (a === 0) - (b === 0) || a - b);
   const today = new Date().toISOString().slice(0, 10);
+  const isActive = (d) => d.status === 'downloading' || d.status === 'queued' || d.status === 'completed';
+  const activeDls = downloads.filter(isActive);
+  const pastDls = downloads.filter((d) => !isActive(d));
+  const busyDl = activeDls.length > 0;
 
   const search = async () => { await api.post(`/media/${id}/search`); setMsg('Searching in the background…'); setTimeout(reload, 5000); };
   const monitor = async () => { await api.patch(`/media/${id}`, { monitored: !m.monitored }); reload(); };
@@ -296,7 +300,8 @@ export function Media({ id }) {
           <ExtLinks links={m.links} />
           <p class="clamp">{m.overview}</p>
           <div class="actions">
-            <button class="primary" onClick={search}>Search now</button>
+            <button class={busyDl ? '' : 'primary'} onClick={search}
+              title={busyDl ? 'A download is already running; this searches for anything still missing' : ''}>Search now</button>
             {m.type === 'movie' && <button onClick={() => setManual({ season: 0, episode: 0 })}>Manual search</button>}
             <button onClick={monitor}>{m.monitored ? 'Unmonitor' : 'Monitor'}</button>
             <a class="button" href={`#/tmdb/${m.type}/${m.tmdbId}`}>{m.type === 'tv' ? 'Request seasons' : 'TMDB info'}</a>
@@ -375,10 +380,16 @@ export function Media({ id }) {
         </>
       )}
 
-      {downloads.length > 0 && (
+      {activeDls.length > 0 && (
+        <>
+          <h3>Downloading</h3>
+          <DownloadList items={activeDls} reload={reload} />
+        </>
+      )}
+      {pastDls.length > 0 && (
         <>
           <h3>History</h3>
-          <DownloadList items={downloads} reload={reload} />
+          <DownloadList items={pastDls} reload={reload} />
         </>
       )}
     </section>
