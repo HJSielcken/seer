@@ -149,6 +149,9 @@ func BuildIndexers(st config.Settings) []indexer.Indexer {
 	if st.Indexers.TPB.Enabled && st.Indexers.TPB.BaseURL != "" {
 		out = append(out, &indexer.Apibay{BaseURL: st.Indexers.TPB.BaseURL})
 	}
+	if st.Indexers.Lime.Enabled && st.Indexers.Lime.BaseURL != "" {
+		out = append(out, &indexer.LimeTorrents{BaseURL: st.Indexers.Lime.BaseURL})
+	}
 	for _, t := range st.Indexers.Torznab {
 		if t.Enabled && t.URL != "" {
 			name := t.Name

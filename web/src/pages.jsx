@@ -421,7 +421,7 @@ function FileRow({ f, reload }) {
       <div class="subs">
         {langs.map(([l, st]) => <span key={l} class={`badge sub-${st}`}>{l.toUpperCase()} {subLabels[st] || st}</span>)}
         {!langs.length && <span class="muted">subtitles not checked yet</span>}
-        <button class="small" disabled={busy} onClick={run}>{busy ? 'Looking…' : 'Find subtitles'}</button>
+        <button class="small" disabled={busy} onClick={run} title="Check this file now: built-in tracks and .srt files count; missing languages are downloaded from OpenSubtitles (needs an API key)">{busy ? 'Looking…' : 'Find subtitles'}</button>
       </div>
       <Error error={err} />
     </div>

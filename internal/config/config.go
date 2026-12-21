@@ -74,6 +74,7 @@ type Indexers struct {
 	YTS     SiteIndexer `json:"yts"`
 	EZTV    SiteIndexer `json:"eztv"`
 	TPB     SiteIndexer `json:"tpb"`
+	Lime    SiteIndexer `json:"limetorrents"`
 	Torznab []Torznab   `json:"torznab"`
 }
 
@@ -239,6 +240,7 @@ func Default() Settings {
 			YTS:  SiteIndexer{Enabled: true, BaseURL: getenv("SEER_YTS_URL", "https://movies-api.accel.li")},
 			EZTV: SiteIndexer{Enabled: true, BaseURL: getenv("SEER_EZTV_URL", "https://eztvx.to")},
 			TPB:  SiteIndexer{Enabled: true, BaseURL: getenv("SEER_APIBAY_URL", "https://apibay.org")},
+			Lime: SiteIndexer{Enabled: true, BaseURL: getenv("SEER_LIMETORRENTS_URL", "https://www.limetorrents.fun")},
 		},
 		Profile: Profile{
 			Resolutions:         splitList(getenv("SEER_MOVIE_RESOLUTIONS", "2160p,1080p")),

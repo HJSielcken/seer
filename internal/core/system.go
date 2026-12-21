@@ -296,9 +296,9 @@ func (s *Service) System(ctx context.Context, dataDir string) SystemStatus {
 		add(c)
 	}()
 	wg.Wait()
-	sub := Check{Name: "OpenSubtitles", OK: true, Detail: "embedded tracks only"}
+	sub := Check{Name: "OpenSubtitles", OK: true, Detail: "no API key: only subtitles already in the file or next to it count, nothing is downloaded"}
 	if st.Subtitles.OpenSubtitlesAPIKey != "" {
-		sub.Detail = "API key set"
+		sub.Detail = "API key set: missing languages are downloaded"
 	}
 	if !st.Subtitles.Enabled {
 		sub.Detail = "subtitles off"

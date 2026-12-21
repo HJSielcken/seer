@@ -231,13 +231,14 @@ export function Settings() {
 
       <fieldset>
         <legend>Indexers</legend>
-        {[['yts', 'YTS (movies)'], ['eztv', 'EZTV (TV)'], ['tpb', 'The Pirate Bay (apibay)']].map(([k, l]) => (
+        {[['yts', 'YTS (movies)'], ['eztv', 'EZTV (TV)'], ['tpb', 'The Pirate Bay (apibay)'], ['limetorrents', 'LimeTorrents']].map(([k, l]) => (
           <div class="indexer" key={k}>
             <Toggle label={l} checked={s.indexers[k].enabled} onChange={(v) => set(`indexers.${k}.enabled`, v)} />
             <Field label="Base URL" value={s.indexers[k].baseUrl} onInput={(v) => set(`indexers.${k}.baseUrl`, v)} />
           </div>
         ))}
         <h4>Torznab (Jackett / Prowlarr)</h4>
+        <p class="muted small">1337x, ExtraTorrent and RuTracker sit behind a Cloudflare challenge, so seer can't search them directly. Add them here through Jackett or Prowlarr.</p>
         {torznab.map((t, i) => (
           <div class="indexer" key={i}>
             <Toggle label="Enabled" checked={t.enabled} onChange={(v) => set(`indexers.torznab.${i}.enabled`, v)} />
