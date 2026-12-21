@@ -47,7 +47,7 @@ export function Library() {
                   <td><Thumb path={m.posterPath} /></td>
                   <td class="cell-title"><a href={`#/media/${m.id}`}><strong>{m.title}</strong></a> <span class="muted">{m.year || ''}</span></td>
                   <td data-label="Type">{typeName(m.type)}</td>
-                  <td data-label="Episodes">{m.type === 'tv' ? `${m.episodeFiles} of ${m.episodeCount}` : ''}</td>
+                  <td data-label="Episodes">{m.type !== 'tv' ? '' : m.episodeCount ? `${m.episodeFiles} of ${m.episodeCount}` : 'None yet'}</td>
                   <td data-label="Added" class="nowrap">{day(m.addedAt)}</td>
                   <td><Badge status={m.status} />{!m.monitored && <span class="muted small"> Not monitored</span>}</td>
                   <td class="cell-links">

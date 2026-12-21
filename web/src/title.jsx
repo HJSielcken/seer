@@ -204,7 +204,7 @@ function summary(m, states, active) {
   }
   const n = (s) => states.filter((x) => x === s).length;
   return [
-    `You have ${m.episodeFiles} of ${plural(m.episodeCount, 'episode')}.`,
+    m.episodeCount ? `You have ${m.episodeFiles} of ${plural(m.episodeCount, 'episode')}.` : 'No episodes yet.',
     n('downloading') ? `${n('downloading')} downloading${next ? `, the first ready at ${finishLabel(next)}` : ''}.` : null,
     n('missing') ? `seer is looking for ${n('missing')} more.` : null,
     n('future') ? `${n('future')} not out yet.` : null,
