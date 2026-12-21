@@ -8,7 +8,7 @@ import { allDownloads } from './commands.js';
 import { ask, toast } from './dialog.jsx';
 import { History } from './more.jsx';
 import { Icon } from './icons.jsx';
-import { clock, dlEpisodes, finish, finishLabel, isLive, plural } from './format.js';
+import { clock, dlEpisodes, finish, finishAt, finishLabel, isLive, plural } from './format.js';
 
 const speed = (b) => (b ? `${bytes(b)}/s` : '0 B/s');
 const stateLabels = {
@@ -194,13 +194,13 @@ export function Activity() {
   return (
     <section>
       <div class="page-head">
-        <h1>{!data ? 'Activity' : times.length ? <>Next up<br />at {finishLabel(times[0])}</> : active.length ? <>Nothing<br />finishing yet</> : <>All<br />quiet</>}</h1>
+        <h1>{!data ? 'Activity' : times.length ? <>Next up<br />{finishAt(times[0])}</> : active.length ? <>Nothing<br />finishing yet</> : <>All<br />quiet</>}</h1>
         <div class="lead">
           {tr?.connection_status && (
             <>
               <strong>↓ {speed(tr.dl_info_speed)}</strong>{tr.dl_rate_limit ? ` (limit ${speed(tr.dl_rate_limit)})` : ''} across {plural(running, 'download')}<br />
               <strong>↑ {speed(tr.up_info_speed)}</strong>{tr.up_rate_limit ? ` (limit ${speed(tr.up_rate_limit)})` : ''}, qBittorrent is {tr.connection_status}
-              {near.length > 1 && <><br />Everything with a finish time is done by <strong>{finishLabel(times.at(-1))}</strong></>}
+              {near.length > 1 && <><br />The last one is ready <strong>{finishAt(times.at(-1))}</strong></>}
             </>
           )}
         </div>

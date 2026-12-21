@@ -480,6 +480,8 @@ html:has(dialog[open]) { overflow: hidden; }
   .slot.live .slot-text { padding-right: 120px; }
   .slot-time { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); }
   .axis { display: none; }
+  .controls { gap: 0 2px; margin: 2px -7px 0; }
+  .controls button { padding: 0 7px; }
   .download:not(.compact) { grid-template-columns: minmax(0, 1fr); }
   .track .bar { width: 100% !important; height: 46px; }
   .fields { grid-template-columns: minmax(0, 1fr); }

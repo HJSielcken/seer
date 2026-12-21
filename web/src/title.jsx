@@ -8,7 +8,7 @@ import { ask, toast } from './dialog.jsx';
 import { DownloadList } from './activity.jsx';
 import { History } from './more.jsx';
 import { Icon } from './icons.jsx';
-import { day, epCode, finish, finishLabel, isLive, plural, today } from './format.js';
+import { day, epCode, finish, finishAt, isLive, plural, today } from './format.js';
 
 const newTab = (href) => () => window.open(href, '_blank', 'noreferrer');
 
@@ -192,7 +192,7 @@ const epLabels = { have: 'Ready', downloading: 'Downloading', future: 'Not out y
 // summary says in a sentence or two what you have and what happens next.
 function summary(m, states, active) {
   const next = active.map(finish).filter(Boolean).sort((a, b) => a - b)[0];
-  const when = next ? ` It should be ready at ${finishLabel(next)}.` : '';
+  const when = next ? ` It should be ready ${finishAt(next)}.` : '';
   if (m.type === 'movie') {
     if (active.length) return `Downloading now.${when}`;
     if (m.status === 'available') return 'Ready to watch.';
@@ -201,7 +201,7 @@ function summary(m, states, active) {
   const n = (s) => states.filter((x) => x === s).length;
   return [
     m.episodeCount ? `You have ${m.episodeFiles} of ${plural(m.episodeCount, 'episode')}.` : 'No episodes yet.',
-    n('downloading') ? `${n('downloading')} downloading${next ? `, the first ready at ${finishLabel(next)}` : ''}.` : null,
+    n('downloading') ? `${n('downloading')} downloading${next ? `, the first ready ${finishAt(next)}` : ''}.` : null,
     n('missing') ? `seer is looking for ${n('missing')} more.` : null,
     n('future') ? `${n('future')} not out yet.` : null,
   ].filter(Boolean).join(' ');
