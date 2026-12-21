@@ -57,7 +57,7 @@ export function Requests() {
       {data && !data.length && <p class="muted">{filter === 'pending' ? 'No requests are waiting.' : 'No requests yet.'} <a href="#/search">Find something to request.</a></p>}
       <div class="rows">
         {(data || []).map((r) => {
-          const m = r.media?.media || {};
+          const m = r.media || {};
           return (
             <article class="row-item" key={r.id}>
               <Thumb path={m.posterPath} />

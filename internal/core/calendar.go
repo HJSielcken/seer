@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/HJSielcken/seer/internal/store"
+	"github.com/HJSielcken/seer/internal/tmdb"
 )
 
 // CalendarEntry is an episode airing or a movie coming out.
@@ -31,30 +32,67 @@ type digitalCache struct {
 }
 
 type digitalEntry struct {
-	date string
-	at   time.Time
+	movie tmdb.Movie // only its release dates
+	at    time.Time
 }
 
-// digitalDate returns the movie's first digital/physical release, cached
-// for a day.
+// digitalDate returns the movie's first digital/physical release.
 func (s *Service) digitalDate(ctx context.Context, tmdbID int64) string {
+	return s.homeDates(ctx, tmdbID).HomeRelease()
+}
+
+// homeDates returns a movie with its digital and disc dates, cached for a
+// day. The dates are empty when TMDB can't be reached.
+func (s *Service) homeDates(ctx context.Context, tmdbID int64) tmdb.Movie {
 	s.digital.mu.Lock()
 	if e, ok := s.digital.m[tmdbID]; ok && time.Since(e.at) < 24*time.Hour {
 		s.digital.mu.Unlock()
-		return e.date
+		return e.movie
 	}
 	s.digital.mu.Unlock()
 	mv, err := s.TMDB().Movie(ctx, tmdbID)
 	if err != nil {
-		return ""
+		return tmdb.Movie{}
 	}
+	mv = tmdb.Movie{DigitalRelease: mv.DigitalRelease, PhysicalRelease: mv.PhysicalRelease}
 	s.digital.mu.Lock()
 	if s.digital.m == nil {
 		s.digital.m = map[int64]digitalEntry{}
 	}
-	s.digital.m[tmdbID] = digitalEntry{date: mv.DigitalRelease, at: time.Now()}
+	s.digital.m[tmdbID] = digitalEntry{movie: mv, at: time.Now()}
 	s.digital.mu.Unlock()
-	return mv.DigitalRelease
+	return mv
+}
+
+// ReleaseDates are when a movie comes out, and what that means for seer.
+type ReleaseDates struct {
+	Cinema   string `json:"cinema"`
+	Digital  string `json:"digital"`
+	Physical string `json:"physical"`
+	// SearchFrom is the day seer starts searching; empty means it already
+	// may. Estimated is true when it is counted from the cinema release,
+	// because no digital or disc date is known.
+	SearchFrom string `json:"searchFrom"`
+	Estimated  bool   `json:"estimated"`
+}
+
+// ReleaseDates looks up the release dates of a movie in the library.
+func (s *Service) ReleaseDates(ctx context.Context, m store.Media) ReleaseDates {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	out := ReleaseDates{Cinema: m.ReleaseDate}
+	if s.TMDB().APIKey != "" {
+		mv := s.homeDates(ctx, m.TMDBID)
+		out.Digital, out.Physical = mv.DigitalRelease, mv.PhysicalRelease
+	}
+	if wait, until := s.awaitingDigital(ctx, m); wait {
+		out.SearchFrom, out.Estimated = until, out.Digital == "" && out.Physical == ""
+	}
+	// searchMovie never searches before the release date either.
+	if m.ReleaseDate > s.Now().UTC().Format("2006-01-02") && m.ReleaseDate > out.SearchFrom {
+		out.SearchFrom, out.Estimated = m.ReleaseDate, false
+	}
+	return out
 }
 
 // Calendar lists episodes and movie releases of library items between from

@@ -58,6 +58,17 @@ function Providers({ p }) {
   );
 }
 
+// ReleaseDates lists when a movie is in cinemas, online and on disc.
+function ReleaseDates({ cinema, digital, physical }) {
+  return (
+    <dl class="dates">
+      {[['In cinemas', cinema], ['Digital', digital], ['Blu-ray or DVD', physical]].map(([name, date]) => (
+        <div key={name}><dt>{name}</dt><dd class={date ? '' : 'muted'}>{date ? day(date) : 'No date yet'}</dd></div>
+      ))}
+    </dl>
+  );
+}
+
 function Facts({ item, type }) {
   const r = item.rich || {};
   const next = item.next_episode_to_air;
@@ -76,9 +87,7 @@ function Facts({ item, type }) {
     <>
       <p class="facts">{facts.map((f) => <span key={f}>{f}</span>)}</p>
       {item.genres?.length > 0 && <p class="genres">{item.genres.map((g) => <span class="tag" key={g.name}>{g.name}</span>)}</p>}
-      {type === 'movie' && item.release_date && (
-        <p>Released {day(item.release_date)}.{item.digitalRelease ? ` Digital or disc: ${day(item.digitalRelease)}.` : ''}</p>
-      )}
+      {type === 'movie' && <ReleaseDates cinema={item.release_date} digital={item.digitalRelease} physical={item.physicalRelease} />}
       {next && <p>Next episode: {epCode(next.season_number, next.episode_number)} on {day(next.air_date)}.</p>}
     </>
   );
@@ -108,7 +117,7 @@ export function Details({ type, id }) {
   };
   const request = () => run(async () => {
     const res = await api.post('/requests', { type, tmdbId: Number(id), seasons: type === 'tv' ? picked : [] });
-    setReqMsg(can('auto_approve') || res?.media?.monitored ? 'Requested. seer is searching for it.' : 'Requested. An admin will approve it soon.');
+    setReqMsg(can('auto_approve') || res?.monitored ? 'Requested. seer is searching for it.' : 'Requested. An admin will approve it soon.');
   });
   const addOnly = () => run(() => api.post('/library', { type, tmdbId: Number(id) }));
   const toggle = (n) => setSeasons(picked.includes(n) ? picked.filter((x) => x !== n) : [...picked, n].sort((a, b) => a - b));
@@ -190,12 +199,15 @@ export function Details({ type, id }) {
 const epLabels = { have: 'Ready', downloading: 'Downloading', future: 'Not out yet', tba: 'No date yet', missing: 'Missing', skipped: 'Not monitored' };
 
 // summary says in a sentence or two what you have and what happens next.
-function summary(m, states, active) {
+function summary(m, states, active, releases) {
   const next = active.map(finish).filter(Boolean).sort((a, b) => a - b)[0];
   const when = next ? ` It should be ready ${finishAt(next)}.` : '';
   if (m.type === 'movie') {
     if (active.length) return `Downloading now.${when}`;
     if (m.status === 'available') return 'Ready to watch.';
+    if (m.monitored && releases?.searchFrom) {
+      return `Not available at home yet. seer starts looking on ${day(releases.searchFrom)}${releases.estimated ? ', or earlier if a digital or disc date is announced' : ''}.`;
+    }
     return m.monitored ? 'Not here yet. seer keeps looking for it.' : 'Not monitored, so seer is not looking for it.';
   }
   const n = (s) => states.filter((x) => x === s).length;
@@ -241,7 +253,7 @@ export function Media({ id }) {
   const getLabel = can('auto_approve') ? 'Get' : 'Request';
   const pick = (season, episode) => setManual({ season, episode });
 
-  const { episodes = [], downloads = [], files = [], subtitleLanguages = [], canFindSubtitles } = data || {};
+  const { episodes = [], downloads = [], files = [], subtitleLanguages = [], canFindSubtitles, releases } = data || {};
   const seasons = [...new Set(episodes.map((e) => e.season))].sort((a, b) => (a === 0) - (b === 0) || a - b);
   const now = today();
   const active = downloads.filter(isLive);
@@ -278,7 +290,8 @@ export function Media({ id }) {
     <section>
       <Hero poster={m.posterPath} backdrop={m.backdropPath} title={m.title} year={m.year}>
         <p class="inline"><Badge status={m.status} />{!m.monitored && <span class="muted">Not monitored</span>}</p>
-        <p class="lead">{summary(m, states, active)}</p>
+        <p class="lead">{summary(m, states, active, releases)}</p>
+        {releases && <ReleaseDates {...releases} />}
         <p class="overview">{m.overview}</p>
         <div class="actions">
           <ExtLinks links={m.links} />

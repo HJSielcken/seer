@@ -287,8 +287,18 @@ type Movie struct {
 		} `json:"results"`
 	} `json:"release_dates"`
 	Rich Rich `json:"rich"`
-	// DigitalRelease is the first digital (4) or physical (5) release date.
-	DigitalRelease string `json:"digitalRelease"`
+	// First digital and first disc release anywhere, YYYY-MM-DD or empty.
+	DigitalRelease  string `json:"digitalRelease"`
+	PhysicalRelease string `json:"physicalRelease"`
+}
+
+// HomeRelease is when a movie can first be watched at home: its digital or
+// disc release, whichever comes first.
+func (m Movie) HomeRelease() string {
+	if m.DigitalRelease == "" || m.PhysicalRelease != "" && m.PhysicalRelease < m.DigitalRelease {
+		return m.PhysicalRelease
+	}
+	return m.DigitalRelease
 }
 
 func (m Movie) Year() int { return year(m.ReleaseDate) }
@@ -310,8 +320,9 @@ func (c *Client) Movie(ctx context.Context, id int64) (Movie, error) {
 			if (r.Country == region || r.Country == "US") && d.Certification != "" && (m.Rich.Certification == "" || r.Country == region) {
 				m.Rich.Certification = d.Certification
 			}
-			if (d.Type == 4 || d.Type == 5) && len(d.ReleaseDate) >= 10 && (m.DigitalRelease == "" || d.ReleaseDate[:10] < m.DigitalRelease) {
-				m.DigitalRelease = d.ReleaseDate[:10]
+			first := map[int]*string{4: &m.DigitalRelease, 5: &m.PhysicalRelease}[d.Type]
+			if first != nil && len(d.ReleaseDate) >= 10 && (*first == "" || d.ReleaseDate[:10] < *first) {
+				*first = d.ReleaseDate[:10]
 			}
 		}
 	}
