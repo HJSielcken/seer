@@ -335,3 +335,16 @@ func (s *Server) patchUser(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, u)
 }
+
+func (s *Server) deleteUser(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if id == currentUser(r).ID {
+		writeErr(w, http.StatusBadRequest, errors.New("you can't remove yourself"))
+		return
+	}
+	if err := s.Svc.Store.DeleteUser(r.Context(), id); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

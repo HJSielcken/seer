@@ -49,6 +49,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/users/{id}", s.getUser)
 	mux.HandleFunc("PATCH /api/users/{id}", s.patchUser)
 	mux.HandleFunc("POST /api/users/import", s.importUsers)
+	mux.HandleFunc("DELETE /api/users/{id}", s.deleteUser)
 	mux.HandleFunc("GET /api/history", s.history)
 	mux.HandleFunc("GET /api/calendar", s.calendar)
 	mux.HandleFunc("GET /api/system", s.system)

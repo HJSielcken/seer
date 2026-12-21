@@ -43,6 +43,10 @@ func fakeJellyfin(t *testing.T) *httptest.Server {
 	return srv
 }
 
+var servers = map[*httptest.Server]*core.Service{}
+
+func svcOf(t *testing.T, srv *httptest.Server) *core.Service { return servers[srv] }
+
 func newTestServer(t *testing.T) *httptest.Server {
 	st, err := store.Open(":memory:")
 	if err != nil {
@@ -64,6 +68,7 @@ func newTestServer(t *testing.T) *httptest.Server {
 		Web: fstest.MapFS{"index.html": {Data: []byte("ui")}}, Base: ctx}
 	srv := httptest.NewServer(api.Handler())
 	t.Cleanup(srv.Close)
+	servers[srv] = svc
 	return srv
 }
 
@@ -138,6 +143,22 @@ func TestJellyfinLoginAndRoles(t *testing.T) {
 	}
 	if code := do(t, admin, "GET", srv.URL+"/api/users/u3", ""); code != http.StatusOK {
 		t.Fatalf("imported granny = %d", code)
+	}
+	// A user seer knows but Jellyfin no longer has is flagged on import.
+	if _, err := svcOf(t, srv).Store.UpsertUser(context.Background(), store.User{ID: "old", Name: "old"}, false); err != nil {
+		t.Fatal(err)
+	}
+	if code := do(t, admin, "POST", srv.URL+"/api/users/import", ""); code != http.StatusOK {
+		t.Fatalf("re-import = %d", code)
+	}
+	if u, _ := svcOf(t, srv).Store.User(context.Background(), "old"); !u.Gone {
+		t.Fatalf("old user not marked gone: %+v", u)
+	}
+	if u, _ := svcOf(t, srv).Store.User(context.Background(), "u3"); u.Gone {
+		t.Fatal("granny marked gone")
+	}
+	if code := do(t, admin, "DELETE", srv.URL+"/api/users/old", ""); code != http.StatusNoContent {
+		t.Fatalf("delete user = %d", code)
 	}
 	if code := do(t, admin, "PATCH", srv.URL+"/api/users/u2", `{"permissions":["request","manage_downloads"]}`); code != http.StatusOK {
 		t.Fatalf("grant = %d", code)

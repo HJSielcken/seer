@@ -168,6 +168,7 @@ var migrations = []string{
 	UPDATE users SET jellyfin_admin = admin;
 	UPDATE users SET permissions = '["request","auto_approve"]' WHERE auto_approve = 1 AND admin = 0;
 	UPDATE users SET permissions = '["request"]' WHERE auto_approve = 0 AND admin = 0;`,
+	`ALTER TABLE users ADD COLUMN gone INTEGER NOT NULL DEFAULT 0;`,
 }
 
 func (s *Store) migrate() error {
@@ -533,6 +534,7 @@ type User struct {
 	Admin         bool       `json:"admin"`         // effective: Jellyfin admin or the admin permission
 	JellyfinAdmin bool       `json:"jellyfinAdmin"` // administrator in Jellyfin
 	Disabled      bool       `json:"disabled"`      // disabled in Jellyfin
+	Gone          bool       `json:"gone"`          // no longer exists in Jellyfin
 	Permissions   []string   `json:"permissions"`
 	Email         string     `json:"email"`
 	NotifyEvents  []string   `json:"notifyEvents"`
@@ -555,13 +557,13 @@ func (u User) Can(p string) bool {
 	return false
 }
 
-const userCols = `id, name, jellyfin_admin, disabled, permissions, email, notify_events, notify_all, created_at, last_seen`
+const userCols = `id, name, jellyfin_admin, disabled, gone, permissions, email, notify_events, notify_all, created_at, last_seen`
 
 func scanUser(sc scanner) (User, error) {
 	var u User
 	var last sql.NullTime
 	var perms, events string
-	err := sc.Scan(&u.ID, &u.Name, &u.JellyfinAdmin, &u.Disabled, &perms, &u.Email, &events, &u.NotifyAll, &u.CreatedAt, &last)
+	err := sc.Scan(&u.ID, &u.Name, &u.JellyfinAdmin, &u.Disabled, &u.Gone, &perms, &u.Email, &events, &u.NotifyAll, &u.CreatedAt, &last)
 	if last.Valid {
 		u.LastSeen = &last.Time
 	}
@@ -600,7 +602,7 @@ func (s *Store) UpsertUser(ctx context.Context, u User, seen bool) (User, error)
 	_, err := s.db.ExecContext(ctx, `INSERT INTO users (id, name, admin, jellyfin_admin, disabled, permissions, created_at, last_seen)
 		VALUES (?,?,?,?,?,?,?,?)
 		ON CONFLICT(id) DO UPDATE SET name = excluded.name, admin = excluded.admin, jellyfin_admin = excluded.jellyfin_admin,
-			disabled = excluded.disabled, last_seen = COALESCE(excluded.last_seen, users.last_seen)`,
+			disabled = excluded.disabled, gone = 0, last_seen = COALESCE(excluded.last_seen, users.last_seen)`,
 		u.ID, u.Name, u.JellyfinAdmin, u.JellyfinAdmin, u.Disabled, string(perms), now, last)
 	if err != nil {
 		return u, err
@@ -624,7 +626,7 @@ func (s *Store) User(ctx context.Context, id string) (User, error) {
 }
 
 func (s *Store) Users(ctx context.Context) ([]User, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+userCols+` FROM users ORDER BY jellyfin_admin DESC, lower(name)`)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+userCols+` FROM users ORDER BY gone, jellyfin_admin DESC, lower(name)`)
 	if err != nil {
 		return nil, err
 	}
@@ -638,6 +640,35 @@ func (s *Store) Users(ctx context.Context) ([]User, error) {
 		out = append(out, u)
 	}
 	return out, rows.Err()
+}
+
+// MarkGone flags users that no longer exist in Jellyfin (everyone except
+// keep and the local login) and ends their sessions.
+func (s *Store) MarkGone(ctx context.Context, keep []string) (int, error) {
+	q := `UPDATE users SET gone = 1 WHERE id != 'local' AND gone = 0`
+	args := []any{}
+	if len(keep) > 0 {
+		q += ` AND id NOT IN (?` + strings.Repeat(`, ?`, len(keep)-1) + `)`
+		for _, k := range keep {
+			args = append(args, k)
+		}
+	}
+	res, err := s.db.ExecContext(ctx, q, args...)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	_, err = s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE gone = 1 OR disabled = 1)`)
+	return int(n), err
+}
+
+// DeleteUser forgets a user and their sessions; their requests stay.
+func (s *Store) DeleteUser(ctx context.Context, id string) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, id); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id)
+	return err
 }
 
 func (s *Store) SetPermissions(ctx context.Context, id string, perms []string) error {
@@ -708,7 +739,8 @@ func (s *Store) CreateSession(ctx context.Context, token, userID string, expires
 // SessionUser returns the user of a live session.
 func (s *Store) SessionUser(ctx context.Context, token string) (User, error) {
 	var userID string
-	err := s.db.QueryRowContext(ctx, `SELECT user_id FROM sessions WHERE token = ? AND expires > ?`, token, time.Now().UTC()).Scan(&userID)
+	err := s.db.QueryRowContext(ctx, `SELECT s.user_id FROM sessions s JOIN users u ON u.id = s.user_id
+		WHERE s.token = ? AND s.expires > ? AND u.disabled = 0 AND u.gone = 0`, token, time.Now().UTC()).Scan(&userID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrNotFound
 	}

@@ -319,7 +319,7 @@ function UserHead({ u }) {
         <div class="muted small">
           {u.id === 'local' ? 'Fallback login (not a Jellyfin account)' : 'Jellyfin account'}
           {u.jellyfinAdmin && u.id !== 'local' ? ' · Jellyfin administrator' : ''}
-          {u.disabled ? ' · disabled in Jellyfin' : ''}
+          {u.gone ? ' · removed from Jellyfin' : u.disabled ? ' · disabled in Jellyfin' : ''}
           {u.lastSeen ? ` · last signed in ${ago(u.lastSeen)}` : ' · never signed in'}
         </div>
       </div>
@@ -355,7 +355,7 @@ export function Users() {
     try { const r = await api.post('/users/import'); setMsg(`${r.users} users`); reload(); } catch (e) { setMsg(e.message); }
     setBusy(false);
   };
-  const label = (u) => u.admin ? 'Admin' : permInfo.filter(([k]) => k !== 'request' && u.permissions.includes(k)).map(([, l]) => l).join(', ') || (u.permissions.includes('request') ? 'Can request' : 'No access');
+  const label = (u) => u.admin ? 'Admin' : permInfo.filter(([k]) => u.permissions.includes(k)).map(([, l]) => l).join(', ') || 'No access';
   return (
     <section>
       <div class="toolbar">
@@ -370,7 +370,7 @@ export function Users() {
           <a key={u.id} class="request user-row" href={`#/users/${u.id}`}>
             <div class="avatar small">{u.name.slice(0, 1).toUpperCase()}</div>
             <div class="request-main">
-              <strong>{u.name}</strong> {u.disabled && <span class="pill req-declined">disabled</span>}
+              <strong>{u.name}</strong> {u.gone ? <span class="pill req-declined">removed from Jellyfin</span> : u.disabled && <span class="pill req-declined">disabled</span>}
               <div class="muted small">{label(u)}{u.email ? ` · ${u.email}` : ''}</div>
             </div>
             <span class="muted small">{u.lastSeen ? ago(u.lastSeen) : 'never signed in'}</span>
@@ -414,6 +414,13 @@ export function UserEdit({ id }) {
         <div class="savebar inline"><button class="primary small" disabled={!perms} onClick={savePerms}>Save permissions</button> <span class="muted small">{msg}</span></div>
       </fieldset>
       <Prefs user={u} admin save={async (p) => { await api.patch(`/users/${encodeURIComponent(id)}`, { ...p, hasPrefs: true }); reload(); }} />
+      {u.id !== session.user?.id && (
+        <fieldset>
+          <legend>Remove</legend>
+          <p class="muted small">{u.gone ? 'This account no longer exists in Jellyfin.' : 'They can still sign in again with Jellyfin and will get the default permissions.'} Their requests stay.</p>
+          <button class="small danger" onClick={async () => { if (confirm(`Remove ${u.name} from seer?`)) { await api.del(`/users/${encodeURIComponent(id)}`); location.hash = '#/users'; } }}>Remove from seer</button>
+        </fieldset>
+      )}
     </section>
   );
 }

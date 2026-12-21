@@ -17,9 +17,16 @@ func (s *Service) ImportJellyfinUsers(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	def := s.Settings().Users.DefaultPermissions
+	ids := make([]string, 0, len(users))
 	for i, ju := range users {
+		ids = append(ids, ju.ID)
 		u := store.User{ID: ju.ID, Name: ju.Name, JellyfinAdmin: ju.Admin, Disabled: disabled[i], Permissions: def}
 		if _, err := s.Store.UpsertUser(ctx, u, false); err != nil {
+			return 0, err
+		}
+	}
+	if len(ids) > 0 { // never mark everyone gone on an odd empty answer
+		if _, err := s.Store.MarkGone(ctx, ids); err != nil {
 			return 0, err
 		}
 	}
@@ -41,7 +48,7 @@ func (s *Service) recipients(ctx context.Context, kind string, mediaID int64) []
 	}
 	var out []string
 	for _, u := range users {
-		if u.Email == "" || u.Disabled || !slices.Contains(u.NotifyEvents, kind) {
+		if u.Email == "" || u.Disabled || u.Gone || !slices.Contains(u.NotifyEvents, kind) {
 			continue
 		}
 		mine := requesters[u.ID]
