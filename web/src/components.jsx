@@ -1,59 +1,108 @@
 import { img } from './api.js';
+import { Icon } from './icons.jsx';
 
 const labels = {
-  available: 'Available', partial: 'Partial', downloading: 'Downloading',
+  available: 'Ready', partial: 'Not complete', downloading: 'Downloading',
   wanted: 'Requested', unmonitored: 'In library',
 };
 
 export function Badge({ status }) {
   if (!status) return null;
-  return <span class={`badge ${status}`}>{labels[status] || status}</span>;
+  return <span class={`tag ${status}`}>{labels[status] || status}</span>;
 }
 
-export function Poster({ path, title }) {
-  const src = img(path);
-  return src ? <img class="poster" src={src} alt={title} loading="lazy" /> : <div class="poster empty">{title}</div>;
+export function Poster({ path, title, size, decorative }) {
+  const src = img(path, size);
+  return src ? <img class="poster" src={src} alt={decorative ? '' : title} loading="lazy" /> : <div class="poster empty"><span>{title}</span></div>;
+}
+
+export function Thumb({ path }) {
+  return path ? <img class="thumb" src={img(path, 'w92')} alt="" loading="lazy" /> : <span class="thumb" />;
 }
 
 export function Rating({ value }) {
   if (!value) return null;
-  return <span class="rating">★ {value.toFixed(1)}</span>;
+  return <span class="rating" title="TMDB score">★ {value.toFixed(1)}</span>;
 }
+
+export const typeName = (t) => (t === 'tv' ? 'Series' : 'Movie');
 
 export function Card({ href, poster, title, year, type, status, rating, hideType }) {
   return (
     <a class="card" href={href}>
-      <Poster path={poster} title={title} />
-      <div class="card-badges">
-        {!hideType ? <span class="badge type">{type === 'tv' ? 'Series' : 'Movie'}</span> : <span />}
-        <Badge status={status} />
-      </div>
-      <div class="card-title">{title}</div>
-      <div class="muted small card-meta">{year || ''} <Rating value={rating} /></div>
+      <Poster path={poster} title={title} decorative />
+      <span class="card-title" title={title}>{title}</span>
+      <span class="card-meta muted small">
+        <span>{[year, !hideType && typeName(type)].filter(Boolean).join(' · ')}</span><Rating value={rating} />
+      </span>
+      <Badge status={status} />
     </a>
   );
+}
+
+export function HitCard({ r }) {
+  return <Card href={`#/tmdb/${r.type}/${r.tmdbId}`} poster={r.posterPath} title={r.title} year={r.year} type={r.type}
+    status={r.status} rating={r.voteAverage} hideType />;
 }
 
 export function ExtLinks({ links }) {
   if (!links) return null;
   return (
-    <div class="links">
-      {links.jellyfin && <a class="button small jf" href={links.jellyfin} target="_blank" rel="noreferrer">▶ Open in Jellyfin</a>}
-      {links.tmdb && <a class="button small" href={links.tmdb} target="_blank" rel="noreferrer">TMDB</a>}
-      {links.imdb && <a class="button small" href={links.imdb} target="_blank" rel="noreferrer">IMDb</a>}
-    </div>
+    <>
+      {links.jellyfin && <a class="button primary" href={links.jellyfin} target="_blank" rel="noreferrer"><Icon name="play" size={16} />Open in Jellyfin</a>}
+      {links.tmdb && <a class="button" href={links.tmdb} target="_blank" rel="noreferrer">TMDB<Icon name="link" size={14} /></a>}
+      {links.imdb && <a class="button" href={links.imdb} target="_blank" rel="noreferrer">IMDb<Icon name="link" size={14} /></a>}
+    </>
   );
 }
 
 export function Error({ error }) {
   if (!error) return null;
-  return <div class="error">{error.message || String(error)}</div>;
+  return <div class="error" role="alert">{error.message || String(error)}</div>;
 }
 
 export function Spinner() {
-  return <div class="spinner" aria-label="Loading" />;
+  return <div class="spinner" role="status" aria-label="Loading" />;
 }
 
 export function Progress({ value }) {
   return <div class="progress"><div style={{ width: `${Math.round(value * 100)}%` }} /></div>;
+}
+
+// Seg is a switch between a few views. options: [value, label, icon?][]
+export function Seg({ value, options, onChange, label }) {
+  return (
+    <div class="seg" role="group" aria-label={label}>
+      {options.map(([v, l, i]) => (
+        <button key={v} aria-pressed={value === v} onClick={() => onChange(v)}>{i && <Icon name={i} size={16} />}{l}</button>
+      ))}
+    </div>
+  );
+}
+
+// Counts are the big numbers that filter a list. options: [value, label, n][]
+export function Counts({ value, options, onChange, label }) {
+  return (
+    <div class="counts" role="group" aria-label={label}>
+      {options.map(([v, l, n]) => (
+        <button key={v} aria-pressed={value === v} onClick={() => onChange(v)}><b>{n ?? '–'}</b><span>{l}</span></button>
+      ))}
+    </div>
+  );
+}
+
+export function Check({ label, checked, onChange, disabled }) {
+  return (
+    <label class="check"><input type="checkbox" checked={!!checked} disabled={disabled} onChange={() => onChange(!checked)} /><span>{label}</span></label>
+  );
+}
+
+// Drawer is a heading that opens and closes the part under it.
+export function Drawer({ title, open, onToggle, children, small }) {
+  return (
+    <div class={`drawer ${small ? 'small-drawer' : ''}`}>
+      <button class="drawer-head" aria-expanded={open} onClick={onToggle}><Icon name={open ? 'open' : 'right'} size={small ? 14 : 18} />{title}</button>
+      {open && children}
+    </div>
+  );
 }

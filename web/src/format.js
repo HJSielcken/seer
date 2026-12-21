@@ -1,0 +1,43 @@
+// Dates, times and episode labels as people read them.
+const pad = (n) => String(n).padStart(2, '0');
+
+export const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+export const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+export const clock = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+export const today = () => iso(new Date());
+
+export const ago = (t) => {
+  const s = (Date.now() - new Date(t)) / 1000;
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  if (s < 86400 * 7) return `${Math.floor(s / 86400)} d ago`;
+  return new Date(t).toLocaleDateString();
+};
+
+// day turns 2026-12-23 into "23 December" (with the year when it isn't this one).
+export const day = (s) => {
+  if (!s) return '';
+  const d = new Date(`${s.slice(0, 10)}T12:00:00`);
+  if (isNaN(d)) return s;
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
+};
+
+export const epCode = (season, episode) => `S${pad(season)}${episode ? `E${pad(episode)}` : ''}`;
+
+// dlEpisodes names what a download contains: " S01E08" or " S01 (10 ep)".
+export const dlEpisodes = (d) => d.season == null ? '' :
+  d.episodes?.length === 1 ? epCode(d.season, d.episodes[0]) : `${epCode(d.season)} (${d.episodes?.length || 0} ep)`;
+
+// finish is when a download is done, or null when unknown (qBittorrent
+// reports 100 days for "never").
+export const finish = (d) => (d.eta > 0 && d.eta < 8640000 ? new Date(Date.now() + d.eta * 1000) : null);
+export const finishLabel = (t) => {
+  if (!t) return '';
+  if (iso(t) === today()) return clock(t);
+  if (iso(t) === iso(addDays(new Date(), 1))) return `Tomorrow ${clock(t)}`;
+  return `${t.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' })} ${clock(t)}`;
+};
+
+export const isLive = (d) => d.status === 'downloading' || d.status === 'queued' || d.status === 'completed';
+export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;

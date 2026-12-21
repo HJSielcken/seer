@@ -1,0 +1,102 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { img } from './api.js';
+import { useFetch } from './hooks.js';
+import { Badge, Error, Seg, Spinner, Thumb, typeName } from './components.jsx';
+import { Icon } from './icons.jsx';
+
+const recent = () => { try { return JSON.parse(localStorage.getItem('recentSearches')) || []; } catch { return []; } };
+const remember = (q) => localStorage.setItem('recentSearches', JSON.stringify([q, ...recent().filter((x) => x !== q)].slice(0, 8)));
+
+export function Search({ initial }) {
+  const [q, setQ] = useState(initial ?? sessionStorage.getItem('q') ?? '');
+  const [term, setTerm] = useState(q.trim());
+  const [type, setType] = useState('');
+  const [sel, setSel] = useState(0);
+  const field = useRef();
+  const list = useRef();
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const v = q.trim();
+      setTerm(v);
+      setSel(0);
+      sessionStorage.setItem('q', q);
+      // Keep the address in step, so Back and a reload return to these results.
+      history.replaceState(null, '', v ? `#/search?q=${encodeURIComponent(v)}` : '#/search');
+    }, 350);
+    return () => clearTimeout(t);
+  }, [q]);
+  useEffect(() => { if (matchMedia('(pointer: fine)').matches) field.current?.focus(); }, []);
+
+  const { data, error, loading } = useFetch(term ? `/discover/search?type=${type}&q=${encodeURIComponent(term)}` : null);
+  const results = data?.results || [];
+  const cur = results[Math.min(sel, results.length - 1)];
+  const open = (r) => { remember(term); location.hash = `#/tmdb/${r.type}/${r.tmdbId}`; };
+  const onKey = (e) => {
+    if (!results.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const n = Math.max(0, Math.min(results.length - 1, sel + (e.key === 'ArrowDown' ? 1 : -1)));
+      setSel(n);
+      list.current?.children[n]?.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter' && cur && term === q.trim()) open(cur);
+  };
+
+  return (
+    <section class="search-page">
+      <h1 class="sr">Search</h1>
+      <div class="bigfield">
+        <Icon name="search" size={36} width={2.4} />
+        <input ref={field} type="search" aria-label="Search movies and series" placeholder="Movie or series" value={q}
+          onInput={(e) => setQ(e.currentTarget.value)} onKeyDown={onKey} autocomplete="off" spellcheck={false} />
+        {q && <button class="icon plain" aria-label="Clear search" onClick={() => { setQ(''); field.current.focus(); }}><Icon name="x" size={24} /></button>}
+      </div>
+      <div class="toolbar">
+        <Seg label="Type" value={type} onChange={(t) => { setType(t); setSel(0); }} options={[['', 'Everything'], ['movie', 'Movies'], ['tv', 'Series']]} />
+        <span class="muted small keys-hint">Arrow keys move, Enter opens</span>
+      </div>
+      <Error error={error} />
+      {!term && (
+        <div class="recent">
+          {recent().length > 0 ? (
+            <>
+              <h2>Recent searches</h2>
+              {recent().map((r) => <button key={r} class="line" onClick={() => setQ(r)}>{r}<Icon name="up" /></button>)}
+            </>
+          ) : <p class="muted">Type a title to find something to request, or something you already have.</p>}
+        </div>
+      )}
+      {term && loading && !data && <Spinner />}
+      {term && data && !results.length && <p class="muted">Nothing found for “{term}”.</p>}
+      {results.length > 0 && (
+        <div class="split">
+          <div class="results" ref={list}>
+            {results.map((r, i) => (
+              <a key={r.type + r.tmdbId} class={`result ${i === sel ? 'on' : ''}`} href={`#/tmdb/${r.type}/${r.tmdbId}`}
+                onMouseEnter={() => setSel(i)} onFocus={() => setSel(i)} onClick={() => remember(term)}>
+                <Thumb path={r.posterPath} />
+                <span class="grow"><strong>{r.title}</strong>
+                  <span class="muted small">{[typeName(r.type), r.year, r.voteAverage ? `★ ${r.voteAverage.toFixed(1)}` : null].filter(Boolean).join(' · ')}</span></span>
+                {r.status ? <Badge status={r.status} /> : <span class="muted small">Not requested</span>}
+              </a>
+            ))}
+          </div>
+          {cur && (
+            <aside class="preview" aria-label={cur.title}>
+              {(cur.backdropPath || cur.posterPath) && <img src={img(cur.backdropPath || cur.posterPath, 'w780')} alt="" />}
+              <div>
+                <h2>{cur.title}</h2>
+                <p class="facts">{[cur.year, typeName(cur.type), cur.voteAverage ? `★ ${cur.voteAverage.toFixed(1)} on TMDB` : null].filter(Boolean).map((f) => <span key={f}>{f}</span>)}</p>
+                <Badge status={cur.status} />
+                <p>{cur.overview || 'No description yet.'}</p>
+                <div class="actions">
+                  <a class="button primary" href={`#/tmdb/${cur.type}/${cur.tmdbId}`} onClick={() => remember(term)}>{cur.status ? 'Details' : 'Details and request'}</a>
+                  {cur.mediaId && <a class="button" href={`#/media/${cur.mediaId}`}>Open in library</a>}
+                </div>
+              </div>
+            </aside>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
