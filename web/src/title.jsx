@@ -4,11 +4,11 @@ import { api, img, bytes, can } from './api.js';
 import { useFetch } from './hooks.js';
 import { Badge, Check, Drawer, Error, ExtLinks, HitCard, Poster, Spinner } from './components.jsx';
 import { useCommands } from './commands.js';
-import { ask, toast } from './dialog.jsx';
+import { ask, Modal, toast } from './dialog.jsx';
 import { DownloadList } from './activity.jsx';
 import { History } from './more.jsx';
 import { Icon } from './icons.jsx';
-import { day, epCode, finish, finishAt, isLive, plural, today } from './format.js';
+import { day, epCode, finish, finishAt, isLive, languageName, plural, today } from './format.js';
 
 const newTab = (href) => () => window.open(href, '_blank', 'noreferrer');
 
@@ -240,18 +240,7 @@ export function Media({ id }) {
   const getLabel = can('auto_approve') ? 'Get' : 'Request';
   const pick = (season, episode) => setManual({ season, episode });
 
-  useCommands(m ? [
-    m.links?.jellyfin && { label: 'Open in Jellyfin', icon: 'play', words: 'watch play', run: newTab(m.links.jellyfin) },
-    manage && { label: `Search now for ${m.title}`, icon: 'search', words: 'find missing', run: search },
-    manage && m.type === 'movie' && { label: 'Choose a release by hand', icon: 'list', words: 'manual search', run: () => pick(0, 0) },
-    manage && { label: m.monitored ? 'Stop monitoring' : 'Monitor', icon: 'eye', words: 'unmonitor', run: monitor },
-    { label: 'Cast, trailer and more', words: 'details tmdb similar recommended', icon: 'info', run: () => { location.hash = `#/tmdb/${m.type}/${m.tmdbId}`; } },
-    manage && { label: `Remove ${m.title} from seer`, icon: 'trash', words: 'delete', run: remove },
-  ] : []);
-
-  if (error && !data) return <Error error={error} />;
-  if (!data) return <Spinner />;
-  const { episodes, downloads, files = [], subtitleLanguages = [] } = data;
+  const { episodes = [], downloads = [], files = [], subtitleLanguages = [], canFindSubtitles } = data || {};
   const seasons = [...new Set(episodes.map((e) => e.season))].sort((a, b) => (a === 0) - (b === 0) || a - b);
   const now = today();
   const active = downloads.filter(isLive);
@@ -264,6 +253,21 @@ export function Media({ id }) {
     if (e.airDate > now) return 'future';
     return e.monitored ? 'missing' : 'skipped';
   };
+  // Search now only looks for what is missing, so it hides when nothing is.
+  const searchable = m && (m.type === 'movie' ? m.status !== 'available' && !active.length
+    : episodes.some((e) => e.season > 0 && epState(e) === 'missing'));
+
+  useCommands(m ? [
+    m.links?.jellyfin && { label: 'Open in Jellyfin', icon: 'play', words: 'watch play', run: newTab(m.links.jellyfin) },
+    manage && searchable && { label: `Search now for ${m.title}`, icon: 'search', words: 'find missing', run: search },
+    manage && m.type === 'movie' && { label: 'Choose a release by hand', icon: 'list', words: 'manual search', run: () => pick(0, 0) },
+    manage && { label: m.monitored ? 'Stop monitoring' : 'Monitor', icon: 'eye', words: 'unmonitor', run: monitor },
+    { label: 'Cast, trailer and more', words: 'details tmdb similar recommended', icon: 'info', run: () => { location.hash = `#/tmdb/${m.type}/${m.tmdbId}`; } },
+    manage && { label: `Remove ${m.title} from seer`, icon: 'trash', words: 'delete', run: remove },
+  ] : []);
+
+  if (error && !data) return <Error error={error} />;
+  if (!data) return <Spinner />;
   const states = episodes.map(epState);
   // Until you choose, the season with something going on is open.
   const lively = [...seasons].reverse().find((sn) => episodes.some((e) => e.season === sn && ['downloading', 'missing'].includes(epState(e))));
@@ -279,8 +283,7 @@ export function Media({ id }) {
           <ExtLinks links={m.links} />
           {manage && (
             <>
-              <button class={active.length || m.status === 'available' ? '' : 'solid'} onClick={search}
-                title={active.length ? 'A download is already running; this searches for anything still missing' : ''}><Icon name="search" size={16} />Search now</button>
+              {searchable && <button class="solid" onClick={search}><Icon name="search" size={16} />Search now</button>}
               {m.type === 'movie' && <button onClick={() => pick(0, 0)}>Choose release</button>}
               <button onClick={monitor}>{m.monitored ? 'Unmonitor' : 'Monitor'}</button>
             </>
@@ -351,7 +354,7 @@ export function Media({ id }) {
 
       {files.length > 0 && (
         <Drawer title={`Files (${files.length})`} open={showFiles} onToggle={() => setShowFiles(!showFiles)}>
-          <div class="files">{files.map((f) => <FileRow key={f.id} f={f} wanted={subtitleLanguages} reload={reload} />)}</div>
+          <div class="files">{files.map((f) => <FileRow key={f.id} f={f} wanted={subtitleLanguages} canFind={canFindSubtitles} reload={reload} />)}</div>
         </Drawer>
       )}
       {can('manage_downloads') && past.length > 0 && (
@@ -367,28 +370,68 @@ export function Media({ id }) {
 
 const subLabels = { embedded: 'in the file', sidecar: '.srt', downloaded: 'downloaded', missing: 'missing' };
 
-// FileRow offers to look for subtitles only while a wanted language is missing.
-function FileRow({ f, wanted, reload }) {
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState(null);
-  const run = async () => {
-    setBusy(true); setErr(null);
-    try { await api.post(`/files/${f.id}/subtitles`); reload(); } catch (e) { setErr(e); }
-    setBusy(false);
-  };
-  const langs = Object.entries(f.subtitles || {});
-  const missing = wanted.filter((l) => !f.subtitles?.[l] || f.subtitles[l] === 'missing');
+// FileRow shows a file and where its subtitles come from. A missing language
+// opens the picker.
+function FileRow({ f, wanted, canFind, reload }) {
+  const [lang, setLang] = useState(null);
+  const langs = Object.entries(f.subtitles || {}).filter(([l, st]) => st !== 'missing' || wanted.includes(l));
   return (
     <div class="file">
       <code>{f.path}</code>
       <div class="inline">
         <span class="muted small">{bytes(f.size)}</span>
-        {langs.map(([l, st]) => <span key={l} class={`tag ${st === 'missing' ? 'missing' : 'have'}`}>{l.toUpperCase()} {subLabels[st] || st}</span>)}
+        {langs.map(([l, st]) => (st === 'missing' && can('manage_library')
+          ? <button key={l} class="tag missing" title={`Choose ${languageName(l)} subtitles`} onClick={() => setLang(l)}>{l.toUpperCase()} missing<Icon name="right" size={14} /></button>
+          : <span key={l} class={`tag ${st === 'missing' ? 'missing' : 'have'}`}>{l.toUpperCase()} {subLabels[st] || st}</span>))}
         {!langs.length && wanted.length > 0 && <span class="muted small">Subtitles not checked yet</span>}
-        {can('manage_library') && missing.length > 0 && <button class="small" disabled={busy} onClick={run} title={`Look for ${missing.join(', ').toUpperCase()} now: in the file, next to it, and then on OpenSubtitles (needs an API key)`}>{busy ? 'Looking…' : 'Find subtitles'}</button>}
       </div>
-      <Error error={err} />
+      {lang && <SubtitlePicker f={f} lang={lang} canFind={canFind} onClose={() => setLang(null)} onDone={() => { setLang(null); reload(); }} />}
     </div>
+  );
+}
+
+// SubtitlePicker lists what OpenSubtitles has for a file, best rated first.
+function SubtitlePicker({ f, lang, canFind, onClose, onDone }) {
+  const name = languageName(lang);
+  const { data, error, loading } = useFetch(canFind ? `/files/${f.id}/subtitles/${lang}` : null);
+  const [busy, setBusy] = useState(null);
+  const [err, setErr] = useState(null);
+  const choose = async (s) => {
+    setBusy(s.fileId); setErr(null);
+    try { await api.post(`/files/${f.id}/subtitles/${lang}`, s); toast(`${name} subtitles added.`); onDone(); } catch (e) { setErr(e); setBusy(null); }
+  };
+  return (
+    <Modal label={`${name} subtitles`} class="picker" onClose={onClose}>
+      <div class="picker-head">
+        <div><h2>{name} subtitles</h2><span class="muted small wrap">{f.path.split('/').pop()}</span></div>
+        <button class="icon plain" aria-label="Close" onClick={onClose}><Icon name="x" /></button>
+      </div>
+      <Error error={error || err} />
+      <div class="picker-list">
+        {!canFind && (
+          <p>seer needs an OpenSubtitles API key to look for subtitles. {can('manage_settings')
+            ? <a href="#/settings/subtitles" onClick={onClose}>Add it in Settings</a> : 'Ask your administrator to add one.'}</p>
+        )}
+        {canFind && loading && <Spinner />}
+        {data && !data.length && <p class="muted">OpenSubtitles has no {name} subtitles for this file.</p>}
+        {data?.map((s) => (
+          <div class="release" key={s.fileId}>
+            <div>
+              <strong class="wrap">{s.release || 'Unknown release'}</strong>
+              <div class="stats muted small">
+                <span class="state">{s.rating > 0 ? `★ ${s.rating.toFixed(1)}${s.votes ? ` (${plural(s.votes, 'vote')})` : ''}` : 'Not rated'}</span>
+                <span>{plural(s.downloads, 'download')}</span>
+                {s.hashMatch && <span class="good">Made for this file</span>}
+                {s.trusted && <span>Trusted uploader</span>}
+                {s.hearingImpaired && <span>For hearing-impaired</span>}
+                {s.machineMade && <span class="bad">Machine translated</span>}
+              </div>
+            </div>
+            <button disabled={busy != null} onClick={() => choose(s)}>{busy === s.fileId ? 'Adding…' : 'Choose'}</button>
+          </div>
+        ))}
+      </div>
+    </Modal>
   );
 }
 

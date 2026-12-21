@@ -1002,11 +1002,15 @@ func (s *Store) File(ctx context.Context, id int64) (File, error) {
 	return f, err
 }
 
-// FilesMissingSubs returns files with a missing subtitle language, or never
-// checked, last checked before the given time.
-func (s *Store) FilesMissingSubs(ctx context.Context, before time.Time) ([]File, error) {
-	return s.queryFiles(ctx, `SELECT `+fileCols+` FROM files WHERE (subs_checked_at IS NULL OR
-		(subtitles LIKE '%"missing"%' AND subs_checked_at < ?)) ORDER BY added_at DESC LIMIT 200`, before)
+// FilesMissingSubs returns files that were never checked, or not for one of
+// langs, and files with a missing language last checked before the given time.
+func (s *Store) FilesMissingSubs(ctx context.Context, before time.Time, langs []string) ([]File, error) {
+	q, args := `subs_checked_at IS NULL OR (subtitles LIKE '%"missing"%' AND subs_checked_at < ?)`, []any{before}
+	for _, l := range langs {
+		q += ` OR instr(subtitles, ?) = 0`
+		args = append(args, `"`+l+`":`)
+	}
+	return s.queryFiles(ctx, `SELECT `+fileCols+` FROM files WHERE (`+q+`) ORDER BY added_at DESC LIMIT 200`, args...)
 }
 
 func (s *Store) SetFileSubtitles(ctx context.Context, id int64, subs map[string]string) error {

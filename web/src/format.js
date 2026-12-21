@@ -48,3 +48,6 @@ export const finishAt = (t) => {
 
 export const isLive = (d) => d.status === 'downloading' || d.status === 'queued' || d.status === 'completed';
 export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+
+const names = new Intl.DisplayNames('en', { type: 'language' });
+export const languageName = (code) => { try { return names.of(code); } catch { return code.toUpperCase(); } };

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -106,6 +107,7 @@ type Query struct {
 	Season   int
 	Episode  int
 	Release  string // release / file name for matching
+	ByRating bool   // best rated first, instead of OpenSubtitles' own order
 }
 
 type Subtitle struct {
@@ -114,6 +116,8 @@ type Subtitle struct {
 	Language      string  `json:"language"`
 	HearingImpair bool    `json:"hearingImpaired"`
 	HashMatch     bool    `json:"hashMatch"`
+	Rating        float64 `json:"rating"` // 0-10, 0 without votes
+	Votes         int     `json:"votes"`
 	Downloads     int     `json:"downloads"`
 	Trusted       bool    `json:"trusted"`
 	MachineMade   bool    `json:"machineMade"`
@@ -123,16 +127,19 @@ type Subtitle struct {
 type searchResp struct {
 	Data []struct {
 		Attributes struct {
-			Language          string `json:"language"`
-			Release           string `json:"release"`
-			HearingImpaired   bool   `json:"hearing_impaired"`
-			MovieHashMatch    bool   `json:"moviehash_match"`
-			DownloadCount     int    `json:"download_count"`
-			FromTrusted       bool   `json:"from_trusted"`
-			AITranslated      bool   `json:"ai_translated"`
-			MachineTranslated bool   `json:"machine_translated"`
+			Language          string  `json:"language"`
+			Release           string  `json:"release"`
+			HearingImpaired   bool    `json:"hearing_impaired"`
+			MovieHashMatch    bool    `json:"moviehash_match"`
+			Ratings           float64 `json:"ratings"`
+			Votes             int     `json:"votes"`
+			DownloadCount     int     `json:"download_count"`
+			FromTrusted       bool    `json:"from_trusted"`
+			AITranslated      bool    `json:"ai_translated"`
+			MachineTranslated bool    `json:"machine_translated"`
 			Files             []struct {
-				FileID int64 `json:"file_id"`
+				FileID   int64  `json:"file_id"`
+				FileName string `json:"file_name"`
 			} `json:"files"`
 		} `json:"attributes"`
 	} `json:"data"`
@@ -163,6 +170,10 @@ func (o *OpenSubtitles) Search(ctx context.Context, q Query) ([]Subtitle, error)
 			v.Set("tmdb_id", strconv.FormatInt(q.TMDBID, 10))
 		}
 	}
+	if q.ByRating {
+		v.Set("order_by", "ratings")
+		v.Set("order_direction", "desc")
+	}
 	var r searchResp
 	if _, err := o.do(ctx, http.MethodGet, "/subtitles", v, nil, &r, false); err != nil {
 		return nil, err
@@ -173,9 +184,26 @@ func (o *OpenSubtitles) Search(ctx context.Context, q Query) ([]Subtitle, error)
 		if len(a.Files) == 0 {
 			continue
 		}
-		out = append(out, Subtitle{FileID: a.Files[0].FileID, Release: a.Release, Language: a.Language,
-			HearingImpair: a.HearingImpaired, HashMatch: a.MovieHashMatch, Downloads: a.DownloadCount,
+		release := a.Release
+		if release == "" {
+			release = a.Files[0].FileName
+		}
+		out = append(out, Subtitle{FileID: a.Files[0].FileID, Release: release, Language: a.Language,
+			HearingImpair: a.HearingImpaired, HashMatch: a.MovieHashMatch,
+			Rating: a.Ratings, Votes: a.Votes, Downloads: a.DownloadCount,
 			Trusted: a.FromTrusted, MachineMade: a.AITranslated || a.MachineTranslated})
+	}
+	if q.ByRating {
+		sort.SliceStable(out, func(i, j int) bool {
+			a, b := out[i], out[j]
+			if a.Rating != b.Rating {
+				return a.Rating > b.Rating
+			}
+			if a.Votes != b.Votes {
+				return a.Votes > b.Votes
+			}
+			return a.Downloads > b.Downloads
+		})
 	}
 	return out, nil
 }

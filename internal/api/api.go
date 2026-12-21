@@ -18,6 +18,7 @@ import (
 	"github.com/HJSielcken/seer/internal/qbit"
 	"github.com/HJSielcken/seer/internal/release"
 	"github.com/HJSielcken/seer/internal/store"
+	"github.com/HJSielcken/seer/internal/subs"
 	"github.com/HJSielcken/seer/internal/tmdb"
 )
 
@@ -65,6 +66,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/media/{id}/releases", s.releases)
 	mux.HandleFunc("POST /api/media/{id}/grab", s.grab)
 	mux.HandleFunc("POST /api/files/{id}/subtitles", s.fileSubtitles)
+	mux.HandleFunc("GET /api/files/{id}/subtitles/{lang}", s.findSubtitles)
+	mux.HandleFunc("POST /api/files/{id}/subtitles/{lang}", s.chooseSubtitle)
 	mux.HandleFunc("GET /api/downloads", s.downloads)
 	mux.HandleFunc("DELETE /api/downloads/{id}", s.deleteDownload)
 	mux.HandleFunc("POST /api/downloads/{id}/{action}", s.downloadAction)
@@ -352,7 +355,7 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request) {
 	dls, _ := s.Svc.Store.Downloads(r.Context(), id)
 	files, _ := s.Svc.Store.Files(r.Context(), id)
 	writeJSON(w, map[string]any{"media": sum, "episodes": eps, "downloads": s.downloadViews(r.Context(), dls), "files": files,
-		"subtitleLanguages": s.Svc.SubtitleLanguages()})
+		"subtitleLanguages": s.Svc.SubtitleLanguages(), "canFindSubtitles": s.Svc.CanFindSubtitles()})
 }
 
 func (s *Server) patchMedia(w http.ResponseWriter, r *http.Request) {
@@ -673,6 +676,69 @@ func (s *Server) fileSubtitles(w http.ResponseWriter, r *http.Request) {
 	}
 	f, _ = s.Svc.Store.File(r.Context(), id)
 	writeJSON(w, f)
+}
+
+// findSubtitles lists what OpenSubtitles has for a file, best rated first.
+func (s *Server) findSubtitles(w http.ResponseWriter, r *http.Request) {
+	f, ok := s.pathFile(w, r)
+	if !ok {
+		return
+	}
+	found, err := s.Svc.FindSubtitles(r.Context(), f, r.PathValue("lang"))
+	if err != nil {
+		subtitleFail(w, err)
+		return
+	}
+	if found == nil {
+		found = []subs.Subtitle{}
+	}
+	writeJSON(w, found)
+}
+
+func (s *Server) chooseSubtitle(w http.ResponseWriter, r *http.Request) {
+	f, ok := s.pathFile(w, r)
+	if !ok {
+		return
+	}
+	var sub subs.Subtitle
+	if err := json.NewDecoder(r.Body).Decode(&sub); err != nil || sub.FileID <= 0 {
+		writeErr(w, http.StatusBadRequest, errors.New("choose a subtitle"))
+		return
+	}
+	if err := s.Svc.ChooseSubtitle(r.Context(), f, r.PathValue("lang"), sub); err != nil {
+		subtitleFail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) pathFile(w http.ResponseWriter, r *http.Request) (store.File, bool) {
+	id, err := pathID(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return store.File{}, false
+	}
+	f, err := s.Svc.Store.File(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return f, false
+	}
+	return f, true
+}
+
+func subtitleFail(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, core.ErrSubtitleLanguage):
+		writeErr(w, http.StatusBadRequest, err)
+	case errors.Is(err, core.ErrSubtitleKey):
+		writeErr(w, http.StatusPreconditionFailed, err)
+	case errors.Is(err, core.ErrSubtitleExists):
+		writeErr(w, http.StatusConflict, err)
+	case errors.Is(err, subs.ErrQuota):
+		writeErr(w, http.StatusTooManyRequests, errors.New("you have used all of today's OpenSubtitles downloads"))
+	default:
+		fail(w, err)
+	}
 }
 
 func (s *Server) downloadAction(w http.ResponseWriter, r *http.Request) {
