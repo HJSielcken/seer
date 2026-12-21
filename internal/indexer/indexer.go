@@ -23,7 +23,14 @@ type Query struct {
 	TVDBID  int64
 	Season  int // 0 = any
 	Episode int // 0 = whole season
+	// Text, when set, is sent as-is to indexers that search by text
+	// (manual search text, or "Title Season 1" for season packs).
+	Text string
 }
+
+// TextOnly is implemented by indexers that only search by text, so seer
+// can try extra phrasings (e.g. "Season 1" next to "S01") with them.
+type TextOnly interface{ TextOnly() bool }
 
 // Indexer is a source of releases.
 type Indexer interface {
@@ -118,6 +125,9 @@ func redact(u string) string {
 
 // SearchText is the text query used by indexers without id search.
 func SearchText(q Query) string {
+	if q.Text != "" {
+		return q.Text
+	}
 	t := cleanTitle(q.Title)
 	switch {
 	case q.Type == "movie" && q.Year > 0:

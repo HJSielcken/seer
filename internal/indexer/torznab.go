@@ -48,8 +48,16 @@ var reBtih = regexp.MustCompile(`(?i)urn:btih:([a-z0-9]{32,40})`)
 func (t *Torznab) Search(ctx context.Context, q Query) ([]release.Release, error) {
 	v := url.Values{}
 	v.Set("apikey", t.APIKey)
-	switch q.Type {
-	case "movie":
+	switch {
+	case q.Text != "":
+		v.Set("t", "search")
+		v.Set("q", q.Text)
+		if q.Type == "movie" {
+			v.Set("cat", "2000")
+		} else if q.Type == "tv" {
+			v.Set("cat", "5000")
+		}
+	case q.Type == "movie":
 		v.Set("t", "movie")
 		v.Set("cat", "2000")
 		if q.IMDBID != "" {
@@ -57,7 +65,7 @@ func (t *Torznab) Search(ctx context.Context, q Query) ([]release.Release, error
 		} else {
 			v.Set("q", SearchText(q))
 		}
-	case "tv":
+	case q.Type == "tv":
 		v.Set("t", "tvsearch")
 		v.Set("cat", "5000")
 		v.Set("q", cleanTitle(q.Title))

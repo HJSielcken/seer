@@ -20,6 +20,7 @@ type Apibay struct {
 
 func (a *Apibay) Name() string         { return "The Pirate Bay" }
 func (a *Apibay) Supports(string) bool { return true }
+func (a *Apibay) TextOnly() bool       { return true }
 
 // apibay returns every field as a string.
 type apibayItem struct {
