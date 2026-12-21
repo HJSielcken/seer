@@ -523,6 +523,8 @@ html:has(dialog[open]) { overflow: hidden; }
   .hero .actions > * { flex: 1 1 auto; }
   .strip { display: none; }
   .season-title { flex: 1; min-width: 0; }
+  .season-head { flex-wrap: wrap; }
+  .season-toggle { flex: 1 0 100%; }
   .release { flex-direction: column; align-items: stretch; gap: 10px; }
   .row-item { flex-wrap: wrap; }
   .row-item > .actions { flex: 1 0 100%; }

@@ -226,6 +226,22 @@ export function Media({ id }) {
     if (!await ask({ title: `Remove ${m.title} from seer?`, text: 'Files on disk are not touched.', options: [{ label: 'Remove', value: true, kind: 'danger' }] })) return;
     try { await api.del(`/media/${id}`); location.hash = '#/library'; } catch (e) { toast(e.message, true); }
   };
+  // Asking for a season (or an unmonitored movie) from here: with auto-approve
+  // it starts right away, otherwise it waits for approval.
+  const { data: waiting, reload: reloadWaiting } = useFetch(can('request') ? '/requests?status=pending' : null);
+  const mine = (waiting || []).filter((r) => r.mediaId === Number(id));
+  const isWaiting = (sn) => mine.some((r) => sn == null || !r.seasons?.length || r.seasons.includes(sn));
+  const [asking, setAsking] = useState(false);
+  const get = async (seasons, what) => {
+    setAsking(true);
+    try {
+      await api.post('/requests', { type: m.type, tmdbId: m.tmdbId, seasons });
+      toast(can('auto_approve') ? `seer is looking for ${what}.` : `${what} requested. It waits for approval.`);
+      await Promise.all([reload(), reloadWaiting()]);
+    } catch (e) { toast(e.message, true); }
+    setAsking(false);
+  };
+  const getLabel = can('auto_approve') ? 'Get' : 'Request';
   const pick = (season, episode) => setManual({ season, episode });
 
   useCommands(m ? [
@@ -233,7 +249,7 @@ export function Media({ id }) {
     manage && { label: `Search now for ${m.title}`, icon: 'search', words: 'find missing', run: search },
     manage && m.type === 'movie' && { label: 'Choose a release by hand', icon: 'list', words: 'manual search', run: () => pick(0, 0) },
     manage && { label: m.monitored ? 'Stop monitoring' : 'Monitor', icon: 'eye', words: 'unmonitor', run: monitor },
-    { label: m.type === 'tv' ? 'Request seasons' : 'Details from TMDB', icon: 'info', run: () => { location.hash = `#/tmdb/${m.type}/${m.tmdbId}`; } },
+    { label: 'Cast, trailer and more', words: 'details tmdb similar recommended', icon: 'info', run: () => { location.hash = `#/tmdb/${m.type}/${m.tmdbId}`; } },
     manage && { label: `Remove ${m.title} from seer`, icon: 'trash', words: 'delete', run: remove },
   ] : []);
 
@@ -269,11 +285,14 @@ export function Media({ id }) {
             <>
               <button class={active.length || m.status === 'available' ? '' : 'solid'} onClick={search}
                 title={active.length ? 'A download is already running; this searches for anything still missing' : ''}><Icon name="search" size={16} />Search now</button>
-              {m.type === 'movie' && <button onClick={() => pick(0, 0)}>Manual search</button>}
+              {m.type === 'movie' && <button onClick={() => pick(0, 0)}>Choose release</button>}
               <button onClick={monitor}>{m.monitored ? 'Unmonitor' : 'Monitor'}</button>
             </>
           )}
-          <a class="button" href={`#/tmdb/${m.type}/${m.tmdbId}`}>{m.type === 'tv' ? 'Request seasons' : 'TMDB info'}</a>
+          {m.type === 'movie' && can('request') && !m.monitored && m.status !== 'available' && (isWaiting()
+            ? <span class="tag">Waiting for approval</span>
+            : <button class="solid" disabled={asking} onClick={() => get([], m.title)}><Icon name="plus" size={16} />{getLabel} this movie</button>)}
+          <a class="button" href={`#/tmdb/${m.type}/${m.tmdbId}`}>Cast, trailer and more</a>
           {manage && <button class="danger" onClick={remove}>Remove</button>}
         </div>
       </Hero>
@@ -307,7 +326,10 @@ export function Media({ id }) {
                   <span class="muted small">{have} of {plural(eps.length, 'episode')}{unaired ? `, ${unaired} not out yet` : ''}{eps.some((e) => e.monitored) ? ', monitored' : ', not monitored'}</span></span>
                 <span class="strip" aria-hidden="true">{eps.map((e) => <i key={e.id} class={`cell ${epState(e)}`} />)}</span>
               </button>
-              {manage && <button title={`Search for ${name}`} onClick={() => pick(sn, 0)}><Icon name="search" size={16} />Search</button>}
+              {can('request') && sn > 0 && eps.some((e) => !e.hasFile && !e.monitored) && (isWaiting(sn)
+                ? <span class="tag">Waiting for approval</span>
+                : <button class="solid" disabled={asking} onClick={() => get([sn], name)}><Icon name="plus" size={16} />{getLabel} {name.toLowerCase()}</button>)}
+              {manage && <button title={`See every release of ${name} and choose one yourself`} onClick={() => pick(sn, 0)}>Choose release</button>}
             </div>
             {manual && manual.season === sn && (
               <Releases key={manual.episode} mediaId={id} {...manual} onClose={() => setManual(null)} onGrab={() => { setManual(null); reload(); }} />
@@ -321,7 +343,7 @@ export function Media({ id }) {
                       <b class="ep-num">{e.episode}</b>
                       <span class="ep-main"><strong>{e.title || `Episode ${e.episode}`}</strong><span class="muted small">{e.airDate ? day(e.airDate) : 'No air date'}</span></span>
                       <span class={`tag ${st}`}>{epLabels[st]}</span>
-                      {manage && <button class="icon" aria-label={`Search for episode ${e.episode}`} title="Search for this episode" onClick={() => pick(sn, e.episode)}><Icon name="search" size={16} /></button>}
+                      {manage && <button class="icon" aria-label={`Choose a release for episode ${e.episode}`} title="Choose a release for this episode" onClick={() => pick(sn, e.episode)}><Icon name="search" size={16} /></button>}
                     </div>
                   );
                 })}
