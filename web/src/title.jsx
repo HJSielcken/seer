@@ -406,6 +406,7 @@ function Releases({ mediaId, season, episode, onClose, onGrab }) {
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   const [sort, setSort] = useState('score');
+  const [filter, setFilter] = useState('');
   const params = new URLSearchParams();
   if (season || episode) { params.set('season', season); params.set('episode', episode); }
   if (q) params.set('q', q);
@@ -423,7 +424,14 @@ function Releases({ mediaId, season, episode, onClose, onGrab }) {
     } catch (e) { setErr(e); }
   };
   const all = data?.releases || [];
-  const list = all.filter((r) => showRejected || !r.rejected.length).sort(sorters[sort]);
+  const shown = all.filter((r) => showRejected || !r.rejected.length);
+  // Instant filter on the current results: every word must appear in the
+  // title, indexer or quality.
+  const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
+  const list = shown.filter((r) => {
+    const hay = [r.title, r.indexer, r.info.resolution, r.info.source, r.info.codec].join(' ').toLowerCase();
+    return words.every((w) => hay.includes(w));
+  }).sort(sorters[sort]);
   const rejected = all.filter((r) => r.rejected.length).length;
   const label = episode ? ` for ${epCode(season, episode)}` : season ? ` for season ${season}` : '';
   return (
@@ -442,6 +450,12 @@ function Releases({ mediaId, season, episode, onClose, onGrab }) {
         </select>
         {data && <Check label={`Show rejected (${rejected})`} checked={showRejected} onChange={setShowRejected} />}
       </form>
+      {all.length > 0 && (
+        <div class="release-tools">
+          <input type="search" aria-label="Filter results" placeholder="Filter these results, e.g. 720p complete" value={filter} onInput={(e) => setFilter(e.currentTarget.value)} />
+          {words.length > 0 && <span class="muted small release-count">{list.length} of {shown.length}</span>}
+        </div>
+      )}
       {loading && <Spinner />}
       <Error error={error || err} />
       {data?.errors?.map((e) => <div class="warn small" key={e}><Icon name="warn" size={16} />{e}</div>)}
@@ -459,7 +473,8 @@ function Releases({ mediaId, season, episode, onClose, onGrab }) {
             <button onClick={() => grab(r)}>Grab</button>
           </div>
         ))}
-        {data && !list.length && <p class="muted">No acceptable releases.{rejected > 0 && !showRejected ? ` ${rejected} were rejected; tick “Show rejected” to see why.` : ''}</p>}
+        {data && !list.length && words.length > 0 && shown.length > 0 && <p class="muted">No results match “{filter.trim()}”.</p>}
+        {data && !list.length && !(words.length > 0 && shown.length > 0) && <p class="muted">No acceptable releases.{rejected > 0 && !showRejected ? ` ${rejected} were rejected; tick “Show rejected” to see why.` : ''}</p>}
       </div>
     </div>
   );

@@ -403,26 +403,42 @@ func (s *Service) SearchReleases(ctx context.Context, q indexer.Query) ([]releas
 		all  []release.Release
 		errs []error
 	)
+	// Season packs are often named "Season 1" instead of "S01"; text-only
+	// indexers and Torznab get that phrasing as a second query. Results of
+	// both queries are merged and duplicates (same info hash) removed.
+	var alt *indexer.Query
+	if q.Type == "tv" && q.Season > 0 && q.Episode == 0 && q.Text == "" {
+		a := q
+		a.Text = fmt.Sprintf("%s Season %d", indexer.SearchText(indexer.Query{Type: "tv", Title: q.Title}), q.Season)
+		alt = &a
+	}
 	for _, ix := range s.Indexers() {
 		if !ix.Supports(q.Type) {
 			continue
 		}
-		wg.Add(1)
-		go func(ix indexer.Indexer) {
-			defer wg.Done()
-			cctx, cancel := context.WithTimeout(ctx, 45*time.Second)
-			defer cancel()
-			start := time.Now()
-			rs, err := ix.Search(cctx, q)
-			s.health.record(ix.Name(), len(rs), time.Since(start), err, s.Now().UTC())
-			mu.Lock()
-			defer mu.Unlock()
-			if err != nil {
-				s.Log.Warn("indexer search failed", "indexer", ix.Name(), "err", err)
-				errs = append(errs, fmt.Errorf("%s: %w", ix.Name(), err))
-			}
-			all = append(all, rs...)
-		}(ix)
+		queries := []indexer.Query{q}
+		_, torznab := ix.(*indexer.Torznab)
+		if t, ok := ix.(indexer.TextOnly); alt != nil && (torznab || ok && t.TextOnly()) {
+			queries = append(queries, *alt)
+		}
+		for _, q := range queries {
+			wg.Add(1)
+			go func(ix indexer.Indexer, q indexer.Query) {
+				defer wg.Done()
+				cctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+				defer cancel()
+				start := time.Now()
+				rs, err := ix.Search(cctx, q)
+				s.health.record(ix.Name(), len(rs), time.Since(start), err, s.Now().UTC())
+				mu.Lock()
+				defer mu.Unlock()
+				if err != nil {
+					s.Log.Warn("indexer search failed", "indexer", ix.Name(), "err", err)
+					errs = append(errs, fmt.Errorf("%s: %w", ix.Name(), err))
+				}
+				all = append(all, rs...)
+			}(ix, q)
+		}
 	}
 	wg.Wait()
 	return dedupe(all), errs
@@ -503,7 +519,9 @@ func (s *Service) ManualSearch(ctx context.Context, mediaID int64, season, episo
 	}
 	q := s.query(m, season, episode)
 	if text = strings.TrimSpace(text); text != "" {
-		q.Title, q.IMDBID, q.Year = text, "", 0
+		// Custom text is sent as-is to text indexers; EZTV and YTS keep
+		// looking up the IMDb id.
+		q.Text = text
 	}
 	rs, errs := s.SearchReleases(ctx, q)
 	return s.evaluate(ctx, rs, s.target(m, season, episode)), errStrings(errs), nil
