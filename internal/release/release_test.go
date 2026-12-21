@@ -83,3 +83,27 @@ func TestEvaluateTV(t *testing.T) {
 		t.Error("wrong season accepted")
 	}
 }
+
+func TestLiveFindings(t *testing.T) {
+	// EZTV maps Breaking Bad's IMDb id to "Breaking Brad": the title must still match.
+	bb := Target{Type: "tv", Titles: []string{"Breaking Bad"}, IMDBID: "tt0903747", Season: 1, Episode: 1}
+	if s := Evaluate(Release{Title: "Breaking Brad S01E01 1080p WEB-DL", IMDBID: "tt0903747", Size: 1 << 30, Seeders: 50}, bb, profile); s.Accepted() {
+		t.Error("Breaking Brad accepted for Breaking Bad")
+	}
+	// Collections are not the movie.
+	mx := Target{Type: "movie", Titles: []string{"The Matrix"}, Year: 1999, IMDBID: "tt0133093"}
+	if s := Evaluate(Release{Title: "The Matrix 1-4 Pack 1999-2021 1080p BluRay", IMDBID: "tt0133093", Size: 9 << 30, Seeders: 50}, mx, profile); s.Accepted() {
+		t.Error("collection accepted")
+	}
+	// Multi-season packs and oversized packs are rejected for a season.
+	pack := Target{Type: "tv", Titles: []string{"Breaking Bad"}, Season: 1, EpisodeCount: 7}
+	if s := Evaluate(Release{Title: "Breaking.Bad.S01-S02-S03-S04-S05.1080p.BluRay", Size: 143 << 30, Seeders: 50}, pack, profile); s.Accepted() {
+		t.Error("multi-season pack accepted")
+	}
+	if s := Evaluate(Release{Title: "Breaking.Bad.S01.2160p.REMUX", Size: 143 << 30, Seeders: 50}, pack, config.Profile{Resolutions: []string{"2160p"}, EpisodeMaxMB: 6000}); s.Accepted() {
+		t.Error("oversized pack accepted")
+	}
+	if got := Parse("Breaking.Bad.S01-S02-S03-S04-S05.1080p").Seasons; !reflect.DeepEqual(got, []int{1, 2, 3, 4, 5}) {
+		t.Errorf("season chain = %v", got)
+	}
+}

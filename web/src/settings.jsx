@@ -72,12 +72,15 @@ export function Settings() {
 
       <fieldset>
         <legend>qBittorrent</legend>
-        <Field label="URL" value={s.qbittorrent.url} onInput={(v) => set('qbittorrent.url', v)} placeholder="http://qbittorrent:8080" />
+        <Field label="URL" value={s.qbittorrent.url} onInput={(v) => set('qbittorrent.url', v)} placeholder="http://qbittorrent:8888" />
         <Field label="Username" value={s.qbittorrent.username} onInput={(v) => set('qbittorrent.username', v)} />
         <Field label="Password" type="password" value={s.qbittorrent.password} onInput={(v) => set('qbittorrent.password', v)} />
-        <Field label="Category" value={s.qbittorrent.category} onInput={(v) => set('qbittorrent.category', v)} />
+        <div class="row">
+          <Field label="Movie category" value={s.qbittorrent.movieCategory} onInput={(v) => set('qbittorrent.movieCategory', v)} />
+          <Field label="TV category" value={s.qbittorrent.tvCategory} onInput={(v) => set('qbittorrent.tvCategory', v)} />
+        </div>
         <Field label="Movies download folder" value={s.paths.moviesSavePath} onInput={(v) => set('paths.moviesSavePath', v)}
-          hint="As qBittorrent sees it. Empty = category default." />
+          hint="Leave empty to use the category's save path (recommended)." />
         <Field label="TV download folder" value={s.paths.tvSavePath} onInput={(v) => set('paths.tvSavePath', v)} />
         <Test service="qbittorrent" />
       </fieldset>
@@ -115,8 +118,9 @@ export function Settings() {
 
       <fieldset>
         <legend>Quality</legend>
-        <Field label="Resolutions, best first" value={list(p.resolutions)} onInput={(v) => set('profile.resolutions', unlist(v))}
-          hint="Others are rejected. E.g. 1080p, 2160p, 720p" />
+        <Field label="Movie resolutions, best first" value={list(p.resolutions)} onInput={(v) => set('profile.resolutions', unlist(v))}
+          hint="Others are rejected. E.g. 2160p, 1080p" />
+        <Field label="TV resolutions, best first" value={list(p.tvResolutions)} onInput={(v) => set('profile.tvResolutions', unlist(v))} />
         <Field label="Minimum seeders" type="number" value={p.minSeeders} onInput={(v) => set('profile.minSeeders', v)} />
         <div class="row">
           <Field label="Movie min MB" type="number" value={p.movieMinMB} onInput={(v) => set('profile.movieMinMB', v)} />

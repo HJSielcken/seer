@@ -52,7 +52,10 @@ type QBittorrent struct {
 	URL      string `json:"url"`
 	Username string `json:"username"`
 	Password string `json:"password"`
-	Category string `json:"category"`
+	// Categories per media type; with automatic torrent management qBittorrent
+	// uses the category's save path.
+	MovieCategory string `json:"movieCategory"`
+	TVCategory    string `json:"tvCategory"`
 }
 
 type Jellyfin struct {
@@ -83,14 +86,15 @@ type Torznab struct {
 
 // Profile is the single quality profile used to pick releases.
 type Profile struct {
-	// Resolutions in order of preference, e.g. ["1080p","2160p","720p"].
-	// Resolutions not listed are rejected.
-	Resolutions  []string `json:"resolutions"`
-	MinSeeders   int      `json:"minSeeders"`
-	MovieMinMB   int      `json:"movieMinMB"`
-	MovieMaxMB   int      `json:"movieMaxMB"`
-	EpisodeMinMB int      `json:"episodeMinMB"`
-	EpisodeMaxMB int      `json:"episodeMaxMB"`
+	// Resolutions in order of preference for movies and for TV, e.g.
+	// ["2160p","1080p"]. Resolutions not listed are rejected.
+	Resolutions   []string `json:"resolutions"`
+	TVResolutions []string `json:"tvResolutions"`
+	MinSeeders    int      `json:"minSeeders"`
+	MovieMinMB    int      `json:"movieMinMB"`
+	MovieMaxMB    int      `json:"movieMaxMB"`
+	EpisodeMinMB  int      `json:"episodeMinMB"`
+	EpisodeMaxMB  int      `json:"episodeMaxMB"`
 	// PreferredWords add to the score, BlockedWords reject a release.
 	PreferredWords []string `json:"preferredWords"`
 	BlockedWords   []string `json:"blockedWords"`
@@ -112,28 +116,30 @@ func Default() Settings {
 			Region:   os.Getenv("SEER_TMDB_REGION"),
 		},
 		QBittorrent: QBittorrent{
-			URL:      getenv("SEER_QBIT_URL", "http://qbittorrent:8080"),
-			Username: getenv("SEER_QBIT_USERNAME", "admin"),
-			Password: os.Getenv("SEER_QBIT_PASSWORD"),
-			Category: getenv("SEER_QBIT_CATEGORY", "seer"),
+			URL:           getenv("SEER_QBIT_URL", "http://qbittorrent:8888"),
+			Username:      getenv("SEER_QBIT_USERNAME", "admin"),
+			Password:      os.Getenv("SEER_QBIT_PASSWORD"),
+			MovieCategory: getenv("SEER_QBIT_MOVIE_CATEGORY", "movies"),
+			TVCategory:    getenv("SEER_QBIT_TV_CATEGORY", "series"),
 		},
 		Jellyfin: Jellyfin{
 			URL:    os.Getenv("SEER_JELLYFIN_URL"),
 			APIKey: os.Getenv("SEER_JELLYFIN_API_KEY"),
 		},
 		Indexers: Indexers{
-			YTS:  SiteIndexer{Enabled: true, BaseURL: getenv("SEER_YTS_URL", "https://yts.mx")},
+			YTS:  SiteIndexer{Enabled: true, BaseURL: getenv("SEER_YTS_URL", "https://movies-api.accel.li")},
 			EZTV: SiteIndexer{Enabled: true, BaseURL: getenv("SEER_EZTV_URL", "https://eztvx.to")},
 			TPB:  SiteIndexer{Enabled: true, BaseURL: getenv("SEER_APIBAY_URL", "https://apibay.org")},
 		},
 		Profile: Profile{
-			Resolutions:  splitList(getenv("SEER_RESOLUTIONS", "1080p,2160p,720p")),
-			MinSeeders:   atoi(getenv("SEER_MIN_SEEDERS", "3")),
-			MovieMinMB:   500,
-			MovieMaxMB:   30000,
-			EpisodeMinMB: 100,
-			EpisodeMaxMB: 6000,
-			BlockedWords: []string{"cam", "hdcam", "telesync", "hdts", "telecine", "screener", "dvdscr"},
+			Resolutions:   splitList(getenv("SEER_MOVIE_RESOLUTIONS", "2160p,1080p")),
+			TVResolutions: splitList(getenv("SEER_TV_RESOLUTIONS", "1080p")),
+			MinSeeders:    atoi(getenv("SEER_MIN_SEEDERS", "1")),
+			MovieMinMB:    500,
+			MovieMaxMB:    50000,
+			EpisodeMinMB:  100,
+			EpisodeMaxMB:  6000,
+			BlockedWords:  []string{"hdcam", "telesync", "hdts", "telecine", "screener", "dvdscr", "workprint"},
 		},
 		Paths: Paths{
 			MoviesSavePath: os.Getenv("SEER_MOVIES_SAVE_PATH"),

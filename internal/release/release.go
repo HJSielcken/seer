@@ -53,6 +53,7 @@ var (
 	reSeason     = regexp.MustCompile(`(?i)\b(?:S|Season[ ._-]?)(\d{1,2})\b`)
 	reComplete   = regexp.MustCompile(`(?i)\bcomplete\b`)
 	reProper     = regexp.MustCompile(`(?i)\b(proper|repack)\b`)
+	rePack       = regexp.MustCompile(`(?i)\b(collection|pack|trilogy|duology|quadrilogy|anthology|saga|box ?set)\b`)
 	reCam        = regexp.MustCompile(`(?i)\b(cam|camrip|hdcam|ts|hdts|telesync|tc|telecine|hdtc|scr|screener|dvdscr)\b`)
 	reNonWord    = regexp.MustCompile(`[^a-z0-9]+`)
 	sources      = []struct {
@@ -137,6 +138,12 @@ func Parse(name string) Info {
 		mark(m)
 		a, _ := strconv.Atoi(s[m[2]:m[3]])
 		b, _ := strconv.Atoi(s[m[4]:m[5]])
+		// "S01-S02-S03-S05" style chains: extend to the highest season named.
+		for _, sm := range reSeason.FindAllStringSubmatch(s[m[0]:], -1) {
+			if n, _ := strconv.Atoi(sm[1]); n > b {
+				b = n
+			}
+		}
 		for sn := a; sn <= b && b-a < 50; sn++ {
 			in.Seasons = append(in.Seasons, sn)
 		}
@@ -197,6 +204,9 @@ type Target struct {
 	IMDBID  string
 	Season  int // tv: season wanted
 	Episode int // tv: 0 = season pack wanted
+	// EpisodeCount is the number of episodes in the season; it bounds the
+	// size of season packs. Zero = unknown.
+	EpisodeCount int
 }
 
 // Scored is a release with its evaluation.
@@ -226,16 +236,19 @@ func Evaluate(r Release, t Target, p config.Profile) Scored {
 	s := Scored{Release: r, Info: in, Rejected: []string{}}
 	reject := func(reason string) { s.Rejected = append(s.Rejected, reason) }
 
-	// Identity: IMDb match wins, otherwise compare titles.
-	if !(t.IMDBID != "" && r.IMDBID != "" && strings.EqualFold(t.IMDBID, r.IMDBID)) {
-		if t.IMDBID != "" && r.IMDBID != "" {
-			reject("different IMDb id")
-		} else if !titleMatches(in.Title, t.Titles) {
-			reject("title does not match")
-		}
-		if t.Type == "movie" && t.Year > 0 && in.Year > 0 && abs(in.Year-t.Year) > 1 {
-			reject("wrong year")
-		}
+	// Identity: the title must always match (indexers' IMDb ids are not
+	// always right); a differing IMDb id rejects.
+	if t.IMDBID != "" && r.IMDBID != "" && !strings.EqualFold(t.IMDBID, r.IMDBID) {
+		reject("different IMDb id")
+	}
+	if !titleMatches(in.Title, t.Titles) {
+		reject("title does not match")
+	}
+	if t.Type == "movie" && t.Year > 0 && in.Year > 0 && abs(in.Year-t.Year) > 1 {
+		reject("wrong year")
+	}
+	if t.Type == "movie" && rePack.MatchString(r.Title) {
+		reject("movie collection")
 	}
 
 	// Episode coverage.
@@ -245,6 +258,8 @@ func Evaluate(r Release, t Target, p config.Profile) Scored {
 			reject("no season or episode in name")
 		case len(in.Seasons) > 0 && !contains(in.Seasons, t.Season):
 			reject("wrong season")
+		case t.Episode == 0 && (len(in.Seasons) > 1 || (in.Complete && len(in.Seasons) == 0)):
+			reject("contains other seasons")
 		case t.Episode == 0 && len(in.Episodes) > 0:
 			reject("single episode, wanted season pack")
 		case t.Episode > 0 && len(in.Episodes) > 0 && !contains(in.Episodes, t.Episode):
@@ -259,8 +274,12 @@ func Evaluate(r Release, t Target, p config.Profile) Scored {
 	}
 
 	// Resolution preference.
+	resolutions := p.Resolutions
+	if t.Type == "tv" && len(p.TVResolutions) > 0 {
+		resolutions = p.TVResolutions
+	}
 	idx := -1
-	for i, res := range p.Resolutions {
+	for i, res := range resolutions {
 		if strings.EqualFold(res, in.Resolution) {
 			idx = i
 		}
@@ -272,7 +291,7 @@ func Evaluate(r Release, t Target, p config.Profile) Scored {
 			reject("resolution " + in.Resolution + " not allowed")
 		}
 	} else {
-		s.Score += (len(p.Resolutions) - idx) * 1000
+		s.Score += (len(resolutions) - idx) * 1000
 	}
 
 	// Size bounds (per episode for packs).
@@ -280,17 +299,17 @@ func Evaluate(r Release, t Target, p config.Profile) Scored {
 		mb := float64(r.Size) / (1 << 20)
 		minMB, maxMB := p.MovieMinMB, p.MovieMaxMB
 		if t.Type == "tv" {
+			minMB, maxMB = p.EpisodeMinMB, p.EpisodeMaxMB
 			n := float64(max(len(in.Episodes), 1))
 			if t.Episode == 0 {
-				n = 0 // season pack: unknown episode count, check minimum only
+				// Season pack: per-episode bounds when the episode count is
+				// known, otherwise only a sanity minimum.
+				n = float64(t.EpisodeCount)
+				if n == 0 {
+					n, maxMB = 1, 0
+				}
 			}
-			if n > 0 {
-				mb /= n
-			}
-			minMB, maxMB = p.EpisodeMinMB, p.EpisodeMaxMB
-			if n == 0 {
-				maxMB = 0
-			}
+			mb /= n
 		}
 		if minMB > 0 && mb < float64(minMB) {
 			reject("too small")

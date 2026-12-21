@@ -26,13 +26,13 @@ Torznab feed from Jackett/Prowlarr in the meantime.
    with its TMDB/IMDb/TVDB ids and the episode list.
 2. **Search**: every enabled indexer is queried in parallel (by IMDb id where
    the site supports it). Each release is parsed (resolution, source, codec,
-   season/episode) and checked against the single quality profile:
-   resolutions in order of preference, size limits, minimum seeders, blocked
+   season/episode) and checked against the quality profile: resolutions in
+   order of preference (default 2160p then 1080p for movies, 1080p for TV), size limits, minimum seeders, blocked
    and preferred words. Cams are always rejected.
 3. For a finished season with nothing on disk seer prefers a **season pack**,
    otherwise it grabs single episodes. Unaired episodes are skipped.
-4. The best release is sent to **qBittorrent** (category `seer`, tag
-   `seer-<id>`), and progress is polled every 10 seconds. Torrents that error
+4. The best release is sent to **qBittorrent** (category `movies` or
+   `series`, so qBittorrent's category save paths apply; tag `seer-<id>`), and progress is polled every 10 seconds. Torrents that error
    are blocklisted and searched again.
 5. Every few hours (configurable) everything monitored and missing is
    searched again. Jellyfin is read on start and every 6 hours to mark what

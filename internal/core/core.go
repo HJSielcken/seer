@@ -288,8 +288,17 @@ func (s *Service) target(m store.Media, season, episode int) release.Target {
 	if m.OriginalTitle != "" && m.OriginalTitle != m.Title {
 		titles = append(titles, m.OriginalTitle)
 	}
-	// Shows often drop a trailing year or country in release names.
-	return release.Target{Type: m.Type, Titles: titles, Year: m.Year, IMDBID: m.IMDBID, Season: season, Episode: episode}
+	t := release.Target{Type: m.Type, Titles: titles, Year: m.Year, IMDBID: m.IMDBID, Season: season, Episode: episode}
+	if m.Type == "tv" && episode == 0 {
+		if eps, err := s.Store.Episodes(context.Background(), m.ID); err == nil {
+			for _, e := range eps {
+				if e.Season == season {
+					t.EpisodeCount++
+				}
+			}
+		}
+	}
+	return t
 }
 
 func (s *Service) query(m store.Media, season, episode int) indexer.Query {
@@ -350,13 +359,13 @@ func (s *Service) Grab(ctx context.Context, m store.Media, r release.Release, sc
 		return store.Download{}, errors.New("release has no magnet or torrent link")
 	}
 	st := s.Settings()
-	savePath := st.Paths.MoviesSavePath
+	savePath, category := st.Paths.MoviesSavePath, st.QBittorrent.MovieCategory
 	if m.Type == "tv" {
-		savePath = st.Paths.TVSavePath
+		savePath, category = st.Paths.TVSavePath, st.QBittorrent.TVCategory
 	}
 	err := s.Torrent().Add(ctx, link, qbit.AddOptions{
 		SavePath: savePath,
-		Category: st.QBittorrent.Category,
+		Category: category,
 		Tags:     []string{"seer", "seer-" + strconv.FormatInt(m.ID, 10)},
 	})
 	if err != nil {
