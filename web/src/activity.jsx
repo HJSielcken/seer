@@ -116,43 +116,47 @@ export function DownloadList({ items, reload, compact, span = 0 }) {
         const trouble = live && (d.strikes > 0 || d.error || ['error', 'missingFiles', 'stalledDL'].includes(t?.state));
         const btn = (action, icon, label, title) => <button disabled={busy === d.id} title={title} onClick={() => act(d, action)}><Icon name={icon} size={16} />{label}</button>;
         return (
-          <article class={`download ${trouble ? 'trouble' : ''} ${live ? '' : 'past'}`} key={d.id}>
-            <div class="download-top">
-              {!compact && <Thumb path={d.posterPath} />}
-              <div class="download-main">
-                <div class="download-title">
-                  {!compact && d.mediaTitle && <a href={`#/media/${d.mediaId}`}><strong>{d.mediaTitle}</strong></a>} {d.season != null && <span class="nowrap">{dlEpisodes(d)}</span>}
-                </div>
-                <button class="release-toggle small" aria-expanded={!!open[d.id]} onClick={() => setOpen({ ...open, [d.id]: !open[d.id] })}>
-                  <Icon name={open[d.id] ? 'open' : 'right'} size={14} /><span class="wrap">{d.title}</span>
-                </button>
-                <div class="stats small muted">
-                  <span class="state">{live ? stateLabels[t?.state] || t?.state || statusLabels[d.status] : statusLabels[d.status] || d.status}</span>
-                  <span>{bytes(d.size)}</span>
-                  {t && active && <span>↓ {speed(t.dlspeed)}</span>}
-                  {t && active && t.upspeed > 0 && <span>↑ {speed(t.upspeed)}</span>}
-                  {t && active && <span>{plural(t.num_seeds, 'seed')}, {plural(t.num_leechs, 'peer')}</span>}
-                  {active && finish(d) && <span>{eta(d.eta)} left</span>}
-                  {t?.force_start && <span>forced</span>}
-                  {d.strikes ? <span class="bad">{plural(d.strikes, 'strike')}</span> : null}
-                  <span>{d.indexer}</span>
+          <article class={`download ${compact ? 'compact' : ''} ${trouble ? 'trouble' : ''} ${live ? '' : 'past'}`} key={d.id}>
+            {!compact && (
+              <div class="download-head">
+                <Thumb path={d.posterPath} />
+                <div>
+                  <a href={`#/media/${d.mediaId}`}><strong>{d.mediaTitle || 'Unknown title'}</strong></a>
+                  {d.season != null && <div class="small">{dlEpisodes(d)}</div>}
                 </div>
               </div>
+            )}
+            <div class="download-body">
               {live && <Track d={d} span={span} />}
+              <div class="stats small muted">
+                {compact && d.season != null && <span class="state">{dlEpisodes(d)}</span>}
+                <span class="state">{live ? stateLabels[t?.state] || t?.state || statusLabels[d.status] : statusLabels[d.status] || d.status}</span>
+                {active && finish(d) && <span>{eta(d.eta)} left</span>}
+                {t && active && <span>↓ {speed(t.dlspeed)}</span>}
+                {t && active && t.upspeed > 0 && <span>↑ {speed(t.upspeed)}</span>}
+                <span>{bytes(d.size)}</span>
+                {t && active && <span>{plural(t.num_seeds, 'seed')}, {plural(t.num_leechs, 'peer')}</span>}
+                {t?.force_start && <span>forced</span>}
+                {d.strikes ? <span class="bad">{plural(d.strikes, 'strike')}</span> : null}
+                <span>{d.indexer}</span>
+              </div>
+              {d.error && <div class="download-error small bad"><Icon name="warn" size={16} /><span class="wrap">{d.error}</span></div>}
+              <button class="release-toggle" title={d.title} aria-expanded={!!open[d.id]} onClick={() => setOpen({ ...open, [d.id]: !open[d.id] })}>
+                <Icon name={open[d.id] ? 'open' : 'right'} size={14} /><span>{d.title}</span>
+              </button>
+              {open[d.id] && <TorrentDetails d={d} />}
+              <div class="controls">
+                {active && (isPaused(d) ? btn('resume', 'play', 'Resume') : btn('pause', 'pause', 'Pause'))}
+                {active && (t?.force_start ? btn('unforce', 'fast', 'Unforce') : btn('force', 'fast', 'Force start', "Ignore qBittorrent's queue limits"))}
+                {active && btn('top', 'top', 'Top of queue')}
+                {active && btn('reannounce', 'refresh', 'Reannounce', 'Ask trackers for more peers')}
+                {live && btn('recheck', 'check', 'Recheck')}
+                {d.status === 'completed' && btn('import', 'down', 'Import now')}
+                {live
+                  ? <button class="danger" disabled={busy === d.id} onClick={() => remove(d)}><Icon name="trash" size={16} />Remove</button>
+                  : <button title="Remove this entry from the list" onClick={() => del(d, 'forget=1')}><Icon name="x" size={16} />Remove entry</button>}
+              </div>
             </div>
-            {d.error && <div class="small bad wrap"><Icon name="warn" size={16} /> {d.error}</div>}
-            <div class="controls">
-              {active && (isPaused(d) ? btn('resume', 'play', 'Resume') : btn('pause', 'pause', 'Pause'))}
-              {active && (t?.force_start ? btn('unforce', 'fast', 'Unforce') : btn('force', 'fast', 'Force start', "Ignore qBittorrent's queue limits"))}
-              {active && btn('top', 'top', 'Top of queue')}
-              {active && btn('reannounce', 'refresh', 'Reannounce', 'Ask trackers for more peers')}
-              {live && btn('recheck', 'check', 'Recheck')}
-              {d.status === 'completed' && btn('import', 'down', 'Import now')}
-              {live
-                ? <button class="danger" disabled={busy === d.id} onClick={() => remove(d)}><Icon name="trash" size={16} />Remove</button>
-                : <button title="Remove this entry from the list" onClick={() => del(d, 'forget=1')}><Icon name="x" size={16} />Remove entry</button>}
-            </div>
-            {open[d.id] && <TorrentDetails d={d} />}
           </article>
         );
       })}
