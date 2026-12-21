@@ -222,6 +222,10 @@ input::-webkit-search-cancel-button { display: none; }
 .hero .overview { max-width: 72ch; font-size: 16px; }
 .hero .actions { margin: 18px 0; }
 .hero .lead { margin-bottom: 12px; }
+.dates { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 14px 0; }
+.dates dt { font-size: 13.5px; color: var(--muted); }
+.dates dd { margin: 2px 0 0; font-weight: 600; }
+.dates dd.muted { font-weight: 400; }
 .tagline { font-size: 18px; color: var(--muted); }
 .genres { display: flex; flex-wrap: wrap; gap: 6px; }
 .providers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0; }
