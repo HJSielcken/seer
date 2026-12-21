@@ -46,6 +46,7 @@ var eventTitles = map[string]string{
 // Removed records that someone removed an item from the library. The
 // event keeps the title; the media id no longer resolves.
 func (s *Service) Removed(ctx context.Context, m store.Media, by string) {
+	m.ID = 0 // gone, so history has nothing to link to
 	s.event(ctx, EventDeleted, m, "by "+by)
 }
 
