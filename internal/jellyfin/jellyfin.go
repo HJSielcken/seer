@@ -254,3 +254,17 @@ func (c *Client) Users(ctx context.Context) ([]User, []bool, error) {
 	}
 	return users, disabled, nil
 }
+
+// Library is a Jellyfin library with its folders.
+type Library struct {
+	Name      string   `json:"Name"`
+	Type      string   `json:"CollectionType"`
+	Locations []string `json:"Locations"`
+}
+
+// Libraries lists Jellyfin's libraries and their folders.
+func (c *Client) Libraries(ctx context.Context) ([]Library, error) {
+	var out []Library
+	err := c.req(ctx, http.MethodGet, "/Library/VirtualFolders", nil, &out)
+	return out, err
+}

@@ -257,3 +257,9 @@ table.users td { padding: .45rem .4rem; border-bottom: 1px solid var(--line); ve
 .perm-summary { margin: .3rem 0; padding-left: 1.1rem; }
 .perm-summary li { margin: .25rem 0; }
 .savebar.inline { position: static; padding: 0; margin-top: .6rem; background: none; }
+.steps { list-style: none; padding: 0; margin: .5rem 0 0; display: flex; flex-direction: column; gap: .3rem; font-size: .85rem; }
+.step { display: flex; gap: .5rem; align-items: flex-start; }
+.step-icon { width: 1.3rem; height: 1.3rem; border-radius: 50%; display: grid; place-items: center; font-size: .72rem; font-weight: 700; flex-shrink: 0; margin-top: .05rem; }
+.step.ok .step-icon { background: rgba(63,185,80,.15); color: var(--ok); }
+.step.warn .step-icon { background: rgba(210,153,34,.15); color: var(--warn); }
+.step.fail .step-icon { background: rgba(248,81,73,.15); color: var(--bad); }

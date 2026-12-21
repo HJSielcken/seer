@@ -278,3 +278,34 @@ func overlap(a, b map[string]bool) float64 {
 	}
 	return float64(n) / float64(len(a))
 }
+
+// Account is what OpenSubtitles says about the configured account.
+type Account struct {
+	LoggedIn  bool
+	Level     string
+	Allowed   int
+	Remaining int
+}
+
+// Check verifies the API key (and login, when set) and reports the quota.
+func (o *OpenSubtitles) Check(ctx context.Context) (Account, error) {
+	if o.Username == "" {
+		// Without an account only the key can be checked, with a search.
+		_, err := o.Search(ctx, Query{Language: "en", IMDBID: "tt0133093"})
+		return Account{}, err
+	}
+	if err := o.login(ctx); err != nil {
+		return Account{}, err
+	}
+	var r struct {
+		Data struct {
+			Level              string `json:"level"`
+			AllowedDownloads   int    `json:"allowed_downloads"`
+			RemainingDownloads int    `json:"remaining_downloads"`
+		} `json:"data"`
+	}
+	if _, err := o.do(ctx, http.MethodGet, "/infos/user", nil, nil, &r, true); err != nil {
+		return Account{}, err
+	}
+	return Account{LoggedIn: true, Level: r.Data.Level, Allowed: r.Data.AllowedDownloads, Remaining: r.Data.RemainingDownloads}, nil
+}

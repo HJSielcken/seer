@@ -17,18 +17,30 @@ function Toggle({ label, checked, onChange }) {
   return <label class="check"><input type="checkbox" checked={!!checked} onChange={() => onChange(!checked)} /> {label}</label>;
 }
 
-function Test({ service }) {
+// Test saves the form, then runs the section's checks and lists each one.
+function Test({ service, before }) {
   const [res, setRes] = useState(null);
   const [busy, setBusy] = useState(false);
   const run = async () => {
     setBusy(true);
-    try { setRes(await api.post(`/settings/test/${service}`)); } catch (e) { setRes({ ok: false, message: e.message }); }
+    setRes(null);
+    try {
+      if (before) await before();
+      setRes(await api.post(`/settings/test/${service}`));
+    } catch (e) { setRes({ ok: false, steps: [{ name: 'Test', status: 'fail', detail: e.message }] }); }
     setBusy(false);
   };
+  const icon = { ok: '✓', warn: '!', fail: '✕' };
   return (
     <div class="test">
-      <button class="small" disabled={busy} onClick={run}>{busy ? 'Testing…' : 'Test'}</button>
-      {res && <pre class={res.ok ? 'ok' : 'reasons'}>{res.message}</pre>}
+      <button class="small" disabled={busy} onClick={run}>{busy ? 'Testing…' : 'Save and test'}</button>
+      {res && (
+        <ul class="steps">
+          {(res.steps || []).map((s, i) => (
+            <li key={i} class={`step ${s.status}`}><span class="step-icon">{icon[s.status]}</span><span><strong>{s.name}</strong> {s.detail}</span></li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
@@ -147,7 +159,7 @@ export function Settings() {
           <Field label="Language" value={s.tmdb.language} onInput={(v) => set('tmdb.language', v)} placeholder="en-US" />
           <Field label="Region" value={s.tmdb.region} onInput={(v) => set('tmdb.region', v)} placeholder="NL" hint="For streaming providers and release dates" />
         </div>
-        <Test service="tmdb" />
+        <Test service="tmdb" before={saveQuiet} />
       </fieldset>
 
       <fieldset>
@@ -163,7 +175,7 @@ export function Settings() {
           placeholder={qp?.movies || ''} hint={pathHint(qp?.movies, s.qbittorrent.movieCategory)} />
         <Field label="TV download folder" value={s.paths.tvSavePath} onInput={(v) => set('paths.tvSavePath', v)}
           placeholder={qp?.tv || ''} hint={pathHint(qp?.tv, s.qbittorrent.tvCategory)} />
-        <Test service="qbittorrent" />
+        <Test service="qbittorrent" before={saveQuiet} />
       </fieldset>
 
       <fieldset>
@@ -185,6 +197,7 @@ export function Settings() {
           hint="A torrent containing any of these is removed and blocklisted" />
         <Field label="Strikes before a stalled or unimportable download is replaced" type="number" value={s.import.strikeLimit}
           onInput={(v) => set('import.strikeLimit', v)} hint="Checked every 5 minutes" />
+        <Test service="library" before={saveQuiet} />
       </fieldset>
 
       <fieldset>
@@ -194,7 +207,7 @@ export function Settings() {
           hint="Dashboard → API Keys" />
         <Field label="Public URL for links" value={s.jellyfin.publicUrl} onInput={(v) => set('jellyfin.publicUrl', v)}
           placeholder="https://jellyfin.example.com" hint="What your browser uses; empty = same as URL" />
-        <Test service="jellyfin" />
+        <Test service="jellyfin" before={saveQuiet} />
         <button class="small" onClick={() => api.post('/jellyfin/sync').then(() => setSaved('Jellyfin import started'))}>Import library now</button>
       </fieldset>
 
@@ -211,6 +224,7 @@ export function Settings() {
         </div>
         <Toggle label="Prefer subtitles without hearing-impaired cues (and strip them)" checked={s.subtitles.preferNonHI}
           onChange={(v) => set('subtitles.preferNonHI', v)} />
+        <Test service="subtitles" before={saveQuiet} />
       </fieldset>
 
       <fieldset>
@@ -233,7 +247,7 @@ export function Settings() {
           </div>
         ))}
         <button class="small" onClick={() => set('indexers.torznab', [...torznab, { name: '', url: '', apiKey: '', enabled: true }])}>Add Torznab feed</button>
-        <Test service="indexers" />
+        <Test service="indexers" before={saveQuiet} />
       </fieldset>
 
       <fieldset>
