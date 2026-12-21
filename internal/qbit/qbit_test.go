@@ -61,3 +61,33 @@ func TestClient(t *testing.T) {
 		t.Error("expected auth error")
 	}
 }
+
+// Newer qBittorrent answers 204 No Content on a successful login, and 401 on
+// bad credentials.
+func TestLogin204(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v2/auth/login":
+			if r.FormValue("password") != "secret" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			http.SetCookie(w, &http.Cookie{Name: "SID", Value: "s1", Path: "/"})
+			w.WriteHeader(http.StatusNoContent)
+		case "/api/v2/app/version":
+			if c, err := r.Cookie("SID"); err != nil || c.Value != "s1" {
+				w.WriteHeader(http.StatusForbidden)
+				return
+			}
+			w.Write([]byte("v5.1.0"))
+		}
+	}))
+	defer srv.Close()
+	ctx := context.Background()
+	if v, err := New(srv.URL, "admin", "secret").Version(ctx); err != nil || v != "v5.1.0" {
+		t.Fatalf("version = %q, %v", v, err)
+	}
+	if _, err := New(srv.URL, "admin", "wrong").Version(ctx); err == nil {
+		t.Fatal("expected login error on 401")
+	}
+}

@@ -51,7 +51,10 @@ func (c *Client) login(ctx context.Context) error {
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-	if resp.StatusCode != http.StatusOK || strings.TrimSpace(string(body)) == "Fails." {
+	// Older qBittorrent answers 200 "Ok." or 200 "Fails."; newer versions
+	// answer 204 No Content on success (and when auth is bypassed for the
+	// client's subnet) and 401 on bad credentials.
+	if resp.StatusCode < 200 || resp.StatusCode > 299 || strings.TrimSpace(string(body)) == "Fails." {
 		return fmt.Errorf("%w: %s %s", ErrAuth, resp.Status, strings.TrimSpace(string(body)))
 	}
 	c.loggedIn = true
