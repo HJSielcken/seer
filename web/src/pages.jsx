@@ -1,6 +1,6 @@
 import { Fragment } from 'preact';
 import { useState, useEffect } from 'preact/hooks';
-import { api, img, bytes, eta, isAdmin } from './api.js';
+import { api, img, bytes, eta, can } from './api.js';
 import { History } from './more.jsx';
 import { useFetch } from './hooks.js';
 import { Badge, Card, Error, ExtLinks, Poster, Progress, Spinner } from './components.jsx';
@@ -152,7 +152,7 @@ export function Details({ type, id }) {
   const [reqMsg, setReqMsg] = useState('');
   const request = () => run(async () => {
     const res = await api.post('/requests', { type, tmdbId: Number(id), seasons: type === 'tv' ? picked : [] });
-    setReqMsg(isAdmin() || res?.media?.monitored ? 'Requested. seer is searching for it.' : 'Requested. An admin will approve it soon.');
+    setReqMsg(can('auto_approve') || res?.media?.monitored ? 'Requested. seer is searching for it.' : 'Requested. An admin will approve it soon.');
   });
   const addOnly = () => run(() => api.post('/library', { type, tmdbId: Number(id) }));
   const toggle = (n) => setSeasons(picked.includes(n) ? picked.filter((x) => x !== n) : [...picked, n].sort((a, b) => a - b));
@@ -171,12 +171,12 @@ export function Details({ type, id }) {
           <p>{item.overview}</p>
           <Providers p={r.providers} />
           <div class="actions">
-            {!(type === 'movie' && lib?.media.monitored) && (
+            {can('request') && !(type === 'movie' && lib?.media.monitored) && (
               <button class="primary" disabled={busy || (type === 'tv' && !picked.length)} onClick={request}>
                 {busy ? 'Working…' : type === 'tv' ? `Request ${picked.length} season${picked.length === 1 ? '' : 's'}` : 'Request'}
               </button>
             )}
-            {!lib && isAdmin() && <button disabled={busy} onClick={addOnly} title="Track it without searching or downloading">+ Add to library</button>}
+            {!lib && can('manage_library') && <button disabled={busy} onClick={addOnly} title="Track it without searching or downloading">+ Add to library</button>}
             {r.trailer && <button onClick={() => setTrailer(!trailer)}>▶ Trailer</button>}
           </div>
           <Error error={reqErr} />
@@ -305,7 +305,7 @@ export function Media({ id }) {
           <p><Badge status={m.status} />{m.type === 'tv' && <span class="muted"> {m.episodeFiles}/{m.episodeCount} episodes</span>}</p>
           <ExtLinks links={m.links} />
           <p class="clamp">{m.overview}</p>
-          {isAdmin() && <div class="actions">
+          {can('manage_library') && <div class="actions">
             <button class={busyDl ? '' : 'primary'} onClick={search}
               title={busyDl ? 'A download is already running; this searches for anything still missing' : ''}>Search now</button>
             {m.type === 'movie' && <button onClick={() => setManual({ season: 0, episode: 0 })}>Manual search</button>}
@@ -347,7 +347,7 @@ export function Media({ id }) {
                 </span>
               </div>
               <div class={`season-bar ${have === eps.length && eps.length ? 'full' : ''}`}><div style={{ width: `${pct}%` }} /></div>
-              {isAdmin() && <button class="small ghost" title="Search for this season" onClick={(e) => { e.stopPropagation(); setManual({ season: sn, episode: 0 }); }}>Search</button>}
+              {can('manage_library') && <button class="small ghost" title="Search for this season" onClick={(e) => { e.stopPropagation(); setManual({ season: sn, episode: 0 }); }}>Search</button>}
             </div>
             {isOpen && (
               <div class="episodes">
@@ -361,7 +361,7 @@ export function Media({ id }) {
                         <div class="muted small">{e.airDate || 'No air date'}</div>
                       </div>
                       <span class={`pill ${cls}`}>{label}</span>
-{isAdmin() && (<button class="icon ghost" title="Search for this episode" onClick={() => setManual({ season: sn, episode: e.episode })}>
+{can('manage_library') && (<button class="icon ghost" title="Search for this episode" onClick={() => setManual({ season: sn, episode: e.episode })}>
                         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
                       </button>)}
                     </div>
@@ -386,13 +386,13 @@ export function Media({ id }) {
         </>
       )}
 
-      {isAdmin() && activeDls.length > 0 && (
+      {can('manage_downloads') && activeDls.length > 0 && (
         <>
           <h3>Downloading</h3>
           <DownloadList items={activeDls} reload={reload} compact />
         </>
       )}
-      {isAdmin() && pastDls.length > 0 && (
+      {can('manage_downloads') && pastDls.length > 0 && (
         <details class="past">
           <summary>Earlier downloads ({pastDls.length})</summary>
           <DownloadList items={pastDls} reload={reload} compact />
@@ -421,7 +421,7 @@ function FileRow({ f, reload }) {
       <div class="subs">
         {langs.map(([l, st]) => <span key={l} class={`badge sub-${st}`}>{l.toUpperCase()} {subLabels[st] || st}</span>)}
         {!langs.length && <span class="muted">subtitles not checked yet</span>}
-        <button class="small" disabled={busy} onClick={run} title="Check this file now: built-in tracks and .srt files count; missing languages are downloaded from OpenSubtitles (needs an API key)">{busy ? 'Looking…' : 'Find subtitles'}</button>
+        {can('manage_library') && <button class="small" disabled={busy} onClick={run} title="Check this file now: built-in tracks and .srt files count; missing languages are downloaded from OpenSubtitles (needs an API key)">{busy ? 'Looking…' : 'Find subtitles'}</button>}
       </div>
       <Error error={err} />
     </div>

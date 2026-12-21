@@ -1,6 +1,6 @@
 // Requests, calendar, history, system and sign-in pages.
 import { useState } from 'preact/hooks';
-import { api, img, bytes } from './api.js';
+import { api, img, bytes, can, session } from './api.js';
 import { useFetch } from './hooks.js';
 import { Badge, Error, Spinner } from './components.jsx';
 
@@ -43,14 +43,15 @@ export function Login({ onDone, jellyfin }) {
 
 const reqLabels = { pending: 'Waiting for approval', approved: 'Approved', declined: 'Declined' };
 
-export function Requests({ me, onMe }) {
-  const [filter, setFilter] = useState(me.admin ? 'pending' : '');
+export function Requests() {
+  const approver = can('manage_requests');
+  const [filter, setFilter] = useState(approver ? 'pending' : '');
   const { data, error, reload } = useFetch(`/requests${filter ? `?status=${filter}` : ''}`, 15000);
   const decide = async (r, d) => { await api.post(`/requests/${r.id}/${d}`); reload(); };
   return (
     <section>
       <div class="toolbar">
-        <h2>{me.admin ? 'Requests' : 'My requests'}</h2>
+        <h2>{approver ? 'Requests' : 'My requests'}</h2>
         <div class="tabs">
           {[['pending', 'Waiting'], ['approved', 'Approved'], ['declined', 'Declined'], ['', 'All']].map(([k, l]) => (
             <button key={k} class={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>
@@ -78,7 +79,7 @@ export function Requests({ me, onMe }) {
                   {r.status === 'approved' && r.media && <Badge status={r.media.status} />}
                 </div>
               </div>
-              {me.admin && r.status === 'pending' && (
+              {approver && r.status === 'pending' && (
                 <div class="controls">
                   <button class="small primary" onClick={() => decide(r, 'approve')}>Approve</button>
                   <button class="small danger" onClick={() => decide(r, 'decline')}>Decline</button>
@@ -88,23 +89,7 @@ export function Requests({ me, onMe }) {
           );
         })}
       </div>
-      {me.id !== 'local' && <EmailPref me={me} onMe={onMe} />}
     </section>
-  );
-}
-
-function EmailPref({ me, onMe }) {
-  const [email, setEmail] = useState(me.email || '');
-  const [msg, setMsg] = useState('');
-  const save = async () => {
-    try { onMe(await api.patch('/me', { email })); setMsg(email ? 'Saved. You will get an email when your requests are ready.' : 'Saved.'); } catch (e) { setMsg(e.message); }
-  };
-  return (
-    <div class="emailpref">
-      <label class="field"><span>Email me when my requests are approved or ready</span>
-        <input type="email" value={email} placeholder="you@example.com" onInput={(e) => setEmail(e.currentTarget.value)} /></label>
-      <button class="small" onClick={save}>Save</button> <span class="muted small">{msg}</span>
-    </div>
   );
 }
 
@@ -268,4 +253,167 @@ export function System() {
 
 function Toggle2({ label, checked, onChange }) {
   return <label class="check"><input type="checkbox" checked={checked} onChange={() => onChange(!checked)} /> {label}</label>;
+}
+
+// ---------------------------------------------------------------- users
+
+const permInfo = [
+  ['admin', 'Admin', 'Everything, including making others admin.'],
+  ['request', 'Request', 'Ask for movies and series.'],
+  ['auto_approve', 'Auto-approve', 'Their requests start downloading without review.'],
+  ['manage_requests', 'Manage requests', 'See everyone\'s requests and approve or decline them. No weekly limit.'],
+  ['manage_library', 'Manage library', 'Add, search, grab releases, monitor and remove items.'],
+  ['manage_downloads', 'Manage downloads', 'See Activity and pause, resume or remove torrents.'],
+  ['manage_settings', 'Manage settings', 'Change settings and see the System page.'],
+  ['manage_users', 'Manage users', 'Give people permissions.'],
+];
+
+const notifyInfo = [
+  ['requested', 'New requests', 'Someone asked for something (only if you can approve requests).'],
+  ['approved', 'Approved', 'Your request was approved.'],
+  ['declined', 'Declined', 'Your request was declined.'],
+  ['grabbed', 'Download started', 'A release was found and is downloading.'],
+  ['imported', 'Ready to watch', 'It\'s in the library.'],
+  ['failed', 'Failed', 'A download failed and seer is looking for another.'],
+  ['subtitle', 'Subtitle added', 'A missing subtitle was downloaded.'],
+];
+
+function Prefs({ user, save, admin }) {
+  const [email, setEmail] = useState(user.email || '');
+  const [events, setEvents] = useState(user.notifyEvents || []);
+  const [all, setAll] = useState(!!user.notifyAll);
+  const [msg, setMsg] = useState('');
+  const mayAll = admin || (user.permissions || []).some((p) => ['admin', 'manage_requests', 'manage_downloads'].includes(p)) || user.admin;
+  const submit = async () => {
+    setMsg('');
+    try { await save({ email, notifyEvents: events, notifyAll: all }); setMsg('Saved'); } catch (e) { setMsg(e.message); }
+  };
+  return (
+    <fieldset>
+      <legend>Notifications</legend>
+      <label class="field"><span>Email address</span>
+        <input type="email" value={email} placeholder="you@example.com" onInput={(e) => setEmail(e.currentTarget.value)} />
+        <small class="muted">Leave empty for no email.</small></label>
+      <div class="perm-list">
+        {notifyInfo.map(([k, l, d]) => (
+          <label key={k} class="perm">
+            <input type="checkbox" checked={events.includes(k)} onChange={() => setEvents(events.includes(k) ? events.filter((x) => x !== k) : [...events, k])} />
+            <span><strong>{l}</strong><br /><span class="muted small">{d}</span></span>
+          </label>
+        ))}
+      </div>
+      {mayAll && (
+        <label class="check"><input type="checkbox" checked={all} onChange={() => setAll(!all)} /> About everything, not only {user.id === session.user?.id ? 'my' : 'their'} own requests</label>
+      )}
+      <div class="savebar inline"><button class="primary small" onClick={submit}>Save</button> <span class="muted small">{msg}</span></div>
+    </fieldset>
+  );
+}
+
+function UserHead({ u }) {
+  return (
+    <div class="user-head">
+      <div class="avatar">{(u.name || '?').slice(0, 1).toUpperCase()}</div>
+      <div>
+        <h2>{u.name}</h2>
+        <div class="muted small">
+          {u.id === 'local' ? 'Fallback login (not a Jellyfin account)' : 'Jellyfin account'}
+          {u.jellyfinAdmin && u.id !== 'local' ? ' · Jellyfin administrator' : ''}
+          {u.disabled ? ' · disabled in Jellyfin' : ''}
+          {u.lastSeen ? ` · last signed in ${ago(u.lastSeen)}` : ' · never signed in'}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function Profile({ me, onMe }) {
+  const { data: u, error, reload } = useFetch('/auth/me');
+  if (error) return <Error error={error} />;
+  if (!u) return <Spinner />;
+  const user = u.user;
+  return (
+    <section class="settings">
+      <UserHead u={user} />
+      <Prefs user={user} save={async (p) => { const nu = await api.patch('/me', p); onMe(nu); reload(); }} />
+      <fieldset>
+        <legend>What you can do</legend>
+        <ul class="perm-summary">
+          {permInfo.filter(([k]) => user.admin || user.permissions.includes(k)).map(([k, l, d]) => <li key={k}><strong>{l}</strong> <span class="muted small">{d}</span></li>)}
+        </ul>
+      </fieldset>
+    </section>
+  );
+}
+
+export function Users() {
+  const { data, error, reload } = useFetch('/users');
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const importAll = async () => {
+    setBusy(true); setMsg('');
+    try { const r = await api.post('/users/import'); setMsg(`${r.users} users`); reload(); } catch (e) { setMsg(e.message); }
+    setBusy(false);
+  };
+  const label = (u) => u.admin ? 'Admin' : permInfo.filter(([k]) => k !== 'request' && u.permissions.includes(k)).map(([, l]) => l).join(', ') || (u.permissions.includes('request') ? 'Can request' : 'No access');
+  return (
+    <section>
+      <div class="toolbar">
+        <h2>Users</h2>
+        <div><span class="muted small">{msg}</span> <button class="small" disabled={busy} onClick={importAll}>{busy ? 'Importing…' : 'Import from Jellyfin'}</button></div>
+      </div>
+      <p class="muted small">Everyone signs in with their Jellyfin account. Import them to set permissions before they first sign in.</p>
+      <Error error={error} />
+      {!data && <Spinner />}
+      <div class="requests">
+        {(data || []).map((u) => (
+          <a key={u.id} class="request user-row" href={`#/users/${u.id}`}>
+            <div class="avatar small">{u.name.slice(0, 1).toUpperCase()}</div>
+            <div class="request-main">
+              <strong>{u.name}</strong> {u.disabled && <span class="pill req-declined">disabled</span>}
+              <div class="muted small">{label(u)}{u.email ? ` · ${u.email}` : ''}</div>
+            </div>
+            <span class="muted small">{u.lastSeen ? ago(u.lastSeen) : 'never signed in'}</span>
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+export function UserEdit({ id }) {
+  const { data: u, error, reload } = useFetch(`/users/${encodeURIComponent(id)}`);
+  const [perms, setPerms] = useState(null);
+  const [msg, setMsg] = useState('');
+  if (error) return <Error error={error} />;
+  if (!u) return <Spinner />;
+  const cur = perms || u.permissions;
+  const forced = u.jellyfinAdmin;
+  const toggle = (k) => setPerms(cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k]);
+  const savePerms = async () => {
+    setMsg('');
+    try { await api.patch(`/users/${encodeURIComponent(id)}`, { permissions: cur }); setMsg('Saved'); setPerms(null); reload(); } catch (e) { setMsg(e.message); }
+  };
+  const adminOn = forced || cur.includes('admin');
+  return (
+    <section class="settings">
+      <p><a href="#/users">← Users</a></p>
+      <UserHead u={u} />
+      <fieldset>
+        <legend>Permissions</legend>
+        {forced && <p class="muted small">Administrators in Jellyfin are always admins in seer.</p>}
+        <div class="perm-list">
+          {permInfo.map(([k, l, d]) => (
+            <label key={k} class={`perm ${k !== 'admin' && adminOn ? 'dim' : ''}`}>
+              <input type="checkbox" disabled={(forced && k === 'admin') || (k !== 'admin' && adminOn) || (k === 'admin' && !session.user?.admin)}
+                checked={k === 'admin' ? adminOn : adminOn || cur.includes(k)} onChange={() => toggle(k)} />
+              <span><strong>{l}</strong><br /><span class="muted small">{d}</span></span>
+            </label>
+          ))}
+        </div>
+        <div class="savebar inline"><button class="primary small" disabled={!perms} onClick={savePerms}>Save permissions</button> <span class="muted small">{msg}</span></div>
+      </fieldset>
+      <Prefs user={u} admin save={async (p) => { await api.patch(`/users/${encodeURIComponent(id)}`, { ...p, hasPrefs: true }); reload(); }} />
+    </section>
+  );
 }

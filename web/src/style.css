@@ -243,3 +243,17 @@ table.users td { padding: .45rem .4rem; border-bottom: 1px solid var(--line); ve
 .log { white-space: pre-wrap; word-break: break-word; }
 .log.lvl-warn b { color: var(--warn); } .log.lvl-error b { color: var(--bad); } .log.lvl-info b { color: var(--dl); }
 .events { display: flex; flex-wrap: wrap; gap: .2rem .9rem; margin: .4rem 0; }
+.who a.on { color: var(--text); }
+.user-head { display: flex; gap: .9rem; align-items: center; margin: .6rem 0 1rem; }
+.user-head h2 { margin: 0; }
+.avatar { width: 52px; height: 52px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 1.3rem; flex-shrink: 0; }
+.avatar.small { width: 36px; height: 36px; font-size: .95rem; }
+.user-row { color: var(--text); }
+.user-row:hover { outline: 1px solid var(--line); }
+.perm-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .4rem .8rem; margin: .5rem 0; }
+.perm { display: flex; gap: .5rem; align-items: flex-start; padding: .45rem .5rem; border-radius: 8px; background: rgba(255,255,255,.02); cursor: pointer; }
+.perm input { margin-top: .25rem; }
+.perm.dim { opacity: .55; }
+.perm-summary { margin: .3rem 0; padding-left: 1.1rem; }
+.perm-summary li { margin: .25rem 0; }
+.savebar.inline { position: static; padding: 0; margin-top: .6rem; background: none; }

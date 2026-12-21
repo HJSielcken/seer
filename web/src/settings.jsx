@@ -100,33 +100,9 @@ function NotifyTest({ body, before }) {
   );
 }
 
-function UsersTable() {
-  const [users, setUsers] = useState(null);
-  const load = () => api.get('/users').then(setUsers, () => setUsers([]));
-  useEffect(() => { load(); }, []);
-  if (!users) return <Spinner />;
-  if (!users.length) return <p class="muted small">Nobody has signed in with Jellyfin yet.</p>;
-  const toggle = async (u) => { await api.patch(`/users/${u.id}`, { autoApprove: !u.autoApprove }); load(); };
-  return (
-    <table class="users">
-      <thead><tr><th>User</th><th>Role</th><th>Requests</th><th>Last seen</th></tr></thead>
-      <tbody>
-        {users.map((u) => (
-          <tr key={u.id}>
-            <td>{u.name}{u.email && <div class="muted small">{u.email}</div>}</td>
-            <td>{u.admin ? 'Admin' : 'User'}</td>
-            <td>{u.admin ? <span class="muted">always approved</span>
-              : <Toggle label="Auto-approve" checked={u.autoApprove} onChange={() => toggle(u)} />}</td>
-            <td class="muted small">{u.lastSeen ? new Date(u.lastSeen).toLocaleString() : ''}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
 export function Settings() {
   const [s, setS] = useState(null);
+  const [testTo, setTestTo] = useState('');
   const [err, setErr] = useState(null);
   const [saved, setSaved] = useState('');
   useEffect(() => { api.get('/settings').then(setS, setErr); }, []);
@@ -277,12 +253,18 @@ export function Settings() {
 
       <fieldset>
         <legend>Users</legend>
-        <p class="muted small">Everyone signs in with their Jellyfin account. Jellyfin admins are seer admins; others can browse and request.</p>
-        <Toggle label="Approve requests from new users automatically" checked={users.autoApprove} onChange={(v) => set('users.autoApprove', v)} />
-        <Field label="Requests per user per week (0 = no limit)" type="number" value={users.weeklyLimit} onInput={(v) => set('users.weeklyLimit', v)} />
+        <p class="muted small">Everyone signs in with their Jellyfin account. Set what each person may do on the <a href="#/users">Users</a> page.</p>
+        <div class="events">
+          <span class="muted small">New users can:</span>
+          {[['request', 'Request'], ['auto_approve', 'Auto-approve'], ['manage_requests', 'Manage requests'], ['manage_library', 'Manage library'], ['manage_downloads', 'Manage downloads']].map(([k, l]) => (
+            <Toggle key={k} label={l} checked={(users.defaultPermissions || []).includes(k)}
+              onChange={(on) => set('users.defaultPermissions', on ? [...(users.defaultPermissions || []), k] : (users.defaultPermissions || []).filter((x) => x !== k))} />
+          ))}
+        </div>
+        <Field label="Requests per user per week (0 = no limit)" type="number" value={users.weeklyLimit} onInput={(v) => set('users.weeklyLimit', v)}
+          hint="People who can manage requests have no limit." />
         <ListField label="Only these Jellyfin users may sign in" value={users.allowed} onInput={(v) => set('users.allowed', v)}
-          hint="Comma-separated user names; empty lets every Jellyfin user in. Admins can always sign in." />
-        <UsersTable />
+          hint="Comma-separated user names; empty lets every Jellyfin user in. Jellyfin admins can always sign in." />
       </fieldset>
 
       <fieldset>
@@ -300,10 +282,9 @@ export function Settings() {
         <Toggle label="Ignore certificate errors (not recommended)" checked={em.insecureSkipVerify} onChange={(v) => set('notify.email.insecureSkipVerify', v)} />
         <Field label="From address" value={em.from} onInput={(v) => set('notify.email.from', v)} placeholder="seer <noreply@example.com>"
           hint="Use an address your mail server lets you send from." />
-        <ListField label="Send to" value={em.to} onInput={(v) => set('notify.email.to', v)} placeholder="you@example.com"
-          hint="Gets every selected event. People who request something also get mail about their own requests if they set an address on their Requests page." />
-        <Events value={em.events} onChange={(v) => set('notify.email.events', v)} />
-        <NotifyTest body={{ kind: 'email' }} before={saveQuiet} />
+        <p class="muted small">Who gets which email is set per person: on <a href="#/profile">your own settings</a>, or for others on the <a href="#/users">Users</a> page.</p>
+        <Field label="Send the test email to" value={testTo} onInput={setTestTo} placeholder="you@example.com" />
+        <NotifyTest body={{ kind: 'email', to: testTo }} before={saveQuiet} />
       </fieldset>
 
       <fieldset>

@@ -1,6 +1,8 @@
 // session.user is the signed-in user ({name, admin, ...}); set by main.jsx.
 export const session = { user: null, onUnauthorized: null };
 export const isAdmin = () => !!session.user?.admin;
+// can(p) mirrors the server's permission check.
+export const can = (p) => !!session.user && (session.user.admin || (session.user.permissions || []).includes(p) || (session.user.permissions || []).includes('admin'));
 
 async function req(method, path, body) {
   const res = await fetch('/api' + path, {
