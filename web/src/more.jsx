@@ -2,7 +2,7 @@
 import { useState } from 'preact/hooks';
 import { api, bytes, can } from './api.js';
 import { useFetch } from './hooks.js';
-import { Badge, Check, Error, Progress, Seg, Spinner, Thumb } from './components.jsx';
+import { Badge, Check, Error, Progress, Seg, Skeleton, Thumb } from './components.jsx';
 import { useCommands } from './commands.js';
 import { toast } from './dialog.jsx';
 import { entryLabel } from './home.jsx';
@@ -44,7 +44,7 @@ const reqLabels = { pending: 'Waiting for approval', approved: 'Approved', decli
 export function Requests() {
   const approver = can('manage_requests');
   const [filter, setFilter] = useState(approver ? 'pending' : '');
-  const { data, error, reload } = useFetch(`/requests${filter ? `?status=${filter}` : ''}`, 15000);
+  const { data, error, reload } = useFetch(`/requests${filter ? `?status=${filter}` : ''}`, 15000, { keep: true });
   const decide = async (r, d) => { try { await api.post(`/requests/${r.id}/${d}`); } catch (e) { toast(e.message, true); } reload(); };
   return (
     <section>
@@ -53,9 +53,9 @@ export function Requests() {
         <Seg label="Show" value={filter} onChange={setFilter} options={[['pending', 'Waiting'], ['approved', 'Approved'], ['declined', 'Declined'], ['', 'All']]} />
       </div>
       <Error error={error} />
-      {!data && !error && <Spinner />}
+      {!data && !error && <Skeleton kind="rows" />}
       {data && !data.length && <p class="muted">{filter === 'pending' ? 'No requests are waiting.' : 'No requests yet.'} <a href="#/search">Find something to request.</a></p>}
-      <div class="rows">
+      <div class="rows" hidden={!data?.length}>
         {(data || []).map((r) => {
           const m = r.media || {};
           return (
@@ -94,7 +94,7 @@ const monday = () => { const d = new Date(); d.setHours(12); return addDays(d, -
 export function Calendar() {
   const [start, setStart] = useState(monday);
   const end = addDays(start, 27);
-  const { data, error } = useFetch(`/calendar?from=${iso(start)}&to=${iso(end)}`);
+  const { data, error } = useFetch(`/calendar?from=${iso(start)}&to=${iso(end)}`, 0, { keep: true });
   const byDay = {};
   (data?.entries || []).forEach((e) => (byDay[e.date] ||= []).push(e));
   const now = iso(new Date());
@@ -114,8 +114,7 @@ export function Calendar() {
       <p class="legend small">Episodes of series in your library and release dates of movies.
         <span><i class="cell have" />Ready</span><span><i class="cell want" />Wanted</span><span><i class="cell skipped" />Not monitored</span></p>
       <Error error={error} />
-      {!data && !error && <Spinner />}
-      <div class="calendar">
+      <div class="calendar" aria-busy={!data && !error}>
         {days.map((d) => {
           const k = iso(d);
           const items = byDay[k] || [];
@@ -150,7 +149,7 @@ export function History({ mediaId }) {
   const q = new URLSearchParams({ limit });
   if (kind) q.set('kind', kind);
   if (mediaId) q.set('media', mediaId);
-  const { data, error } = useFetch(`/history?${q}`, 15000);
+  const { data, error } = useFetch(`/history?${q}`, 15000, { keep: true });
   return (
     <div>
       {!mediaId && (
@@ -181,12 +180,12 @@ export function History({ mediaId }) {
 export function System() {
   const { data, error, reload } = useFetch('/system', 30000);
   const [problems, setProblems] = useState(false);
-  const { data: logs } = useFetch(`/system/logs${problems ? '?level=problems' : ''}`, 10000);
+  const { data: logs } = useFetch(`/system/logs${problems ? '?level=problems' : ''}`, 10000, { keep: true });
   const [testing, setTesting] = useState(false);
   const test = async () => { setTesting(true); try { await api.post('/indexers/test'); } catch (_) { /* shown below */ } setTesting(false); reload(); };
   useCommands([{ label: problems ? 'Show all log lines' : 'Show only problems in the logs', icon: 'list', run: () => setProblems(!problems) }]);
   if (error && !data) return <Error error={error} />;
-  if (!data) return <Spinner />;
+  if (!data) return <Skeleton kind="rows" />;
   const c = data.counts;
   return (
     <section>

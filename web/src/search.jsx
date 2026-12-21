@@ -21,13 +21,13 @@ export function Search({ initial }) {
       setSel(0);
       sessionStorage.setItem('q', q);
       // Keep the address in step, so Back and a reload return to these results.
-      history.replaceState(null, '', v ? `#/search?q=${encodeURIComponent(v)}` : '#/search');
+      history.replaceState(history.state, '', v ? `#/search?q=${encodeURIComponent(v)}` : '#/search');
     }, 350);
     return () => clearTimeout(t);
   }, [q]);
   useEffect(() => { if (matchMedia('(pointer: fine)').matches) field.current?.focus(); }, []);
 
-  const { data, error, loading } = useFetch(term ? `/discover/search?type=${type}&q=${encodeURIComponent(term)}` : null);
+  const { data, error, loading } = useFetch(term ? `/discover/search?type=${type}&q=${encodeURIComponent(term)}` : null, 0, { keep: true });
   const results = data?.results || [];
   const cur = results[Math.min(sel, results.length - 1)];
   const open = (r) => { remember(term); location.hash = `#/tmdb/${r.type}/${r.tmdbId}`; };
@@ -38,7 +38,7 @@ export function Search({ initial }) {
       const n = Math.max(0, Math.min(results.length - 1, sel + (e.key === 'ArrowDown' ? 1 : -1)));
       setSel(n);
       list.current?.children[n]?.scrollIntoView({ block: 'nearest' });
-    } else if (e.key === 'Enter' && cur && term === q.trim()) open(cur);
+    } else if (e.key === 'Enter' && cur && !loading && term === q.trim()) open(cur);
   };
 
   return (
@@ -65,8 +65,8 @@ export function Search({ initial }) {
           ) : <p class="muted">Type a title to find something to request, or something you already have.</p>}
         </div>
       )}
-      {term && loading && !data && <Spinner />}
-      {term && data && !results.length && <p class="muted">Nothing found for “{term}”.</p>}
+      {term && loading && !results.length && <Spinner />}
+      {term && data && !loading && !results.length && <p class="muted">Nothing found for “{term}”.</p>}
       {results.length > 0 && (
         <div class="split">
           <div class="results" ref={list}>
