@@ -51,11 +51,14 @@ rejected, and lets you grab any of them.
 ## Running
 
 ```sh
-docker build -t seer .
-docker run -p 8484:8484 -v ./config:/config -e SEER_AUTH_PASSWORD=secret seer
+docker run -p 8484:8484 -v ./config:/config -e SEER_AUTH_PASSWORD=secret ghcr.io/hjsielcken/seer:latest
 ```
 
-See `docker-compose.example.yml`. Then open http://localhost:8484, go to
+Every merge to main publishes a new `latest` image (amd64), also tagged with
+its commit as `sha-<commit>`. To build it yourself: `docker build -t seer .`
+
+See `docker-compose.example.yml`; update with
+`docker compose pull && docker compose up -d`. Then open http://localhost:8484, go to
 Settings and fill in TMDB, qBittorrent and Jellyfin.
 
 ### Environment
