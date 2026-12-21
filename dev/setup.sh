@@ -61,7 +61,8 @@ until curl -sf "$SEER/api/health" >/dev/null; do sleep 2; done
 SA="-u admin:${SEER_AUTH_PASSWORD:-}"
 [ -z "${SEER_AUTH_PASSWORD:-}" ] && SA=""
 # shellcheck disable=SC2086
-curl -sf $SA "$SEER/api/settings" | jq --arg key "$KEY" '.jellyfin.url="http://jellyfin:8096" | .jellyfin.apiKey=$key' \
+curl -sf $SA "$SEER/api/settings" | jq --arg key "$KEY" '.jellyfin.url="http://jellyfin:8096" | .jellyfin.apiKey=$key
+  | if (.jellyfin.publicUrl // "") == "" then .jellyfin.publicUrl="http://localhost:8096" else . end' \
   | curl -sf $SA -X PUT "$SEER/api/settings" -H 'Content-Type: application/json' -d @- >/dev/null
 # shellcheck disable=SC2086
 curl -sf $SA -X POST "$SEER/api/jellyfin/sync" >/dev/null || true

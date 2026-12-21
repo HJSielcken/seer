@@ -76,6 +76,7 @@ services:
       SEER_QBIT_USERNAME: admin
       SEER_QBIT_PASSWORD: adminadmin
       SEER_JELLYFIN_URL: http://jellyfin:8096
+      SEER_JELLYFIN_PUBLIC_URL: http://localhost:8096   # for "Open in Jellyfin" links
       SEER_JELLYFIN_MAP_FROM: /data
       SEER_JELLYFIN_MAP_TO: /data       # Jellyfin mounts the same /data here
       SEER_DEBUG: ${SEER_DEBUG:-}
