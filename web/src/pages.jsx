@@ -205,7 +205,7 @@ export function Media({ id }) {
         <>
           <h3>Files</h3>
           <div class="files">
-            {files.map((f) => <div key={f.id} class="small"><code>{f.path}</code> <span class="muted">{bytes(f.size)}</span></div>)}
+            {files.map((f) => <FileRow key={f.id} f={f} reload={reload} />)}
           </div>
         </>
       )}
@@ -217,6 +217,30 @@ export function Media({ id }) {
         </>
       )}
     </section>
+  );
+}
+
+const subLabels = { embedded: 'in file', sidecar: '.srt', downloaded: 'downloaded', missing: 'missing' };
+
+function FileRow({ f, reload }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const run = async () => {
+    setBusy(true); setErr(null);
+    try { await api.post(`/files/${f.id}/subtitles`); reload(); } catch (e) { setErr(e); }
+    setBusy(false);
+  };
+  const langs = Object.entries(f.subtitles || {});
+  return (
+    <div class="file small">
+      <code>{f.path}</code> <span class="muted">{bytes(f.size)}</span>
+      <div class="subs">
+        {langs.map(([l, st]) => <span key={l} class={`badge sub-${st}`}>{l.toUpperCase()} {subLabels[st] || st}</span>)}
+        {!langs.length && <span class="muted">subtitles not checked yet</span>}
+        <button class="small" disabled={busy} onClick={run}>{busy ? 'Looking…' : 'Find subtitles'}</button>
+      </div>
+      <Error error={err} />
+    </div>
   );
 }
 

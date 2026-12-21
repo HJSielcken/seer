@@ -38,6 +38,7 @@ type Settings struct {
 	Profile     Profile     `json:"profile"`
 	Paths       Paths       `json:"paths"`
 	Import      Import      `json:"import"`
+	Subtitles   Subtitles   `json:"subtitles"`
 	// SearchIntervalMinutes controls how often wanted items are searched.
 	SearchIntervalMinutes int `json:"searchIntervalMinutes"`
 }
@@ -130,6 +131,20 @@ func (m PathMap) Apply(p string) string {
 	return m.To + strings.TrimPrefix(p, m.From)
 }
 
+type Subtitles struct {
+	Enabled bool `json:"enabled"`
+	// Languages as ISO 639-1 codes, e.g. ["en"] or ["en","nl"].
+	Languages []string `json:"languages"`
+	// OpenSubtitles.com: API key from opensubtitles.com/consumers, plus an
+	// account for a larger daily download quota.
+	OpenSubtitlesAPIKey   string `json:"openSubtitlesApiKey"`
+	OpenSubtitlesUsername string `json:"openSubtitlesUsername"`
+	OpenSubtitlesPassword string `json:"openSubtitlesPassword"`
+	// PreferNonHI prefers subtitles without hearing-impaired cues and strips
+	// [SOUND] cues and SPEAKER: labels from downloads.
+	PreferNonHI bool `json:"preferNonHI"`
+}
+
 type Import struct {
 	// RenameFiles renames files to "{Title} - S01E02 - {Episode} {Quality}" /
 	// "{Title} ({Year}) {Quality}"; off keeps the release file name.
@@ -184,6 +199,14 @@ func Default() Settings {
 			MoviesLibrary:  getenv("SEER_MOVIES_LIBRARY", "/data/Movies"),
 			TVLibrary:      getenv("SEER_TV_LIBRARY", "/data/Series"),
 			JellyfinMap:    PathMap{From: getenv("SEER_JELLYFIN_MAP_FROM", "/data"), To: getenv("SEER_JELLYFIN_MAP_TO", "/media")},
+		},
+		Subtitles: Subtitles{
+			Enabled:               true,
+			Languages:             splitList(getenv("SEER_SUBTITLE_LANGUAGES", "en")),
+			OpenSubtitlesAPIKey:   os.Getenv("SEER_OPENSUBTITLES_API_KEY"),
+			OpenSubtitlesUsername: os.Getenv("SEER_OPENSUBTITLES_USERNAME"),
+			OpenSubtitlesPassword: os.Getenv("SEER_OPENSUBTITLES_PASSWORD"),
+			PreferNonHI:           true,
 		},
 		Import: Import{
 			RemoveAfterImport: true,

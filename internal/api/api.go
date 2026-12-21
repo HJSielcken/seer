@@ -43,6 +43,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/media/{id}/search", s.searchMedia)
 	mux.HandleFunc("GET /api/media/{id}/releases", s.releases)
 	mux.HandleFunc("POST /api/media/{id}/grab", s.grab)
+	mux.HandleFunc("POST /api/files/{id}/subtitles", s.fileSubtitles)
 	mux.HandleFunc("GET /api/downloads", s.downloads)
 	mux.HandleFunc("DELETE /api/downloads/{id}", s.deleteDownload)
 	mux.HandleFunc("GET /api/settings", s.getSettings)
@@ -479,6 +480,8 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 	st.TMDB.APIKey = maskSecret(st.TMDB.APIKey)
 	st.QBittorrent.Password = maskSecret(st.QBittorrent.Password)
 	st.Jellyfin.APIKey = maskSecret(st.Jellyfin.APIKey)
+	st.Subtitles.OpenSubtitlesAPIKey = maskSecret(st.Subtitles.OpenSubtitlesAPIKey)
+	st.Subtitles.OpenSubtitlesPassword = maskSecret(st.Subtitles.OpenSubtitlesPassword)
 	st.Indexers.Torznab = append([]config.Torznab(nil), st.Indexers.Torznab...)
 	for i := range st.Indexers.Torznab {
 		st.Indexers.Torznab[i].APIKey = maskSecret(st.Indexers.Torznab[i].APIKey)
@@ -496,6 +499,8 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	st.TMDB.APIKey = unmask(st.TMDB.APIKey, old.TMDB.APIKey)
 	st.QBittorrent.Password = unmask(st.QBittorrent.Password, old.QBittorrent.Password)
 	st.Jellyfin.APIKey = unmask(st.Jellyfin.APIKey, old.Jellyfin.APIKey)
+	st.Subtitles.OpenSubtitlesAPIKey = unmask(st.Subtitles.OpenSubtitlesAPIKey, old.Subtitles.OpenSubtitlesAPIKey)
+	st.Subtitles.OpenSubtitlesPassword = unmask(st.Subtitles.OpenSubtitlesPassword, old.Subtitles.OpenSubtitlesPassword)
 	for i := range st.Indexers.Torznab {
 		prev := ""
 		for _, o := range old.Indexers.Torznab {
@@ -572,4 +577,23 @@ func (s *Server) jellyfinSync(w http.ResponseWriter, r *http.Request) {
 		s.Log.Info("jellyfin sync", "matched", n)
 	}()
 	w.WriteHeader(http.StatusAccepted)
+}
+
+func (s *Server) fileSubtitles(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	f, err := s.Svc.Store.File(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if err := s.Svc.ProcessSubtitles(r.Context(), f); err != nil {
+		fail(w, err)
+		return
+	}
+	f, _ = s.Svc.Store.File(r.Context(), id)
+	writeJSON(w, f)
 }

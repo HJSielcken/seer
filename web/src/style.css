@@ -114,3 +114,7 @@ input.search { font-size: 1.05rem; padding: .7rem 1rem; }
 .release-tools { display: flex; gap: .4rem; margin-bottom: .6rem; }
 .release-tools input { flex: 1; min-width: 0; }
 select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: .3rem; }
+.file { background: var(--panel); border-radius: 8px; padding: .5rem .6rem; }
+.subs { display: flex; gap: .3rem; align-items: center; flex-wrap: wrap; margin-top: .3rem; }
+.badge.sub-embedded, .badge.sub-sidecar, .badge.sub-downloaded { background: var(--ok); color: #000; }
+.badge.sub-missing { background: var(--bad); color: #fff; }

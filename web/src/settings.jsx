@@ -116,6 +116,21 @@ export function Settings() {
       </fieldset>
 
       <fieldset>
+        <legend>Subtitles</legend>
+        <Toggle label="Find subtitles after import" checked={s.subtitles.enabled} onChange={(v) => set('subtitles.enabled', v)} />
+        <Field label="Languages" value={list(s.subtitles.languages)} onInput={(v) => set('subtitles.languages', unlist(v))}
+          hint="ISO codes, e.g. en or en, nl. A subtitle track inside the video counts; OpenSubtitles is only the fallback." />
+        <Field label="OpenSubtitles.com API key" type="password" value={s.subtitles.openSubtitlesApiKey}
+          onInput={(v) => set('subtitles.openSubtitlesApiKey', v)} hint="opensubtitles.com → Profile → API consumers" />
+        <div class="row">
+          <Field label="Username" value={s.subtitles.openSubtitlesUsername} onInput={(v) => set('subtitles.openSubtitlesUsername', v)} />
+          <Field label="Password" type="password" value={s.subtitles.openSubtitlesPassword} onInput={(v) => set('subtitles.openSubtitlesPassword', v)} />
+        </div>
+        <Toggle label="Prefer subtitles without hearing-impaired cues (and strip them)" checked={s.subtitles.preferNonHI}
+          onChange={(v) => set('subtitles.preferNonHI', v)} />
+      </fieldset>
+
+      <fieldset>
         <legend>Indexers</legend>
         {[['yts', 'YTS (movies)'], ['eztv', 'EZTV (TV)'], ['tpb', 'The Pirate Bay (apibay)']].map(([k, l]) => (
           <div class="indexer" key={k}>

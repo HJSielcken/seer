@@ -20,6 +20,7 @@ import (
 	"github.com/HJSielcken/seer/internal/qbit"
 	"github.com/HJSielcken/seer/internal/release"
 	"github.com/HJSielcken/seer/internal/store"
+	"github.com/HJSielcken/seer/internal/subs"
 	"github.com/HJSielcken/seer/internal/tmdb"
 )
 
@@ -42,21 +43,27 @@ type Service struct {
 	torrent  TorrentClient
 	jelly    *jellyfin.Client
 	indexers []indexer.Indexer
+	subs     SubtitleSearcher
 
 	searchMu sync.Mutex // one automatic search at a time keeps grabs consistent
 	queue    chan int64 // media ids to search soon
+	subsKick chan struct{}
 
 	// Now is overridable in tests.
 	Now func() time.Time
 	// NewIndexers/NewTorrent are overridable in tests.
 	NewIndexers func(config.Settings) []indexer.Indexer
 	NewTorrent  func(config.Settings) TorrentClient
+	NewSubs     func(config.Settings) SubtitleSearcher
 }
 
 func New(st *store.Store, log *slog.Logger) *Service {
-	return &Service{Store: st, Log: log, Now: time.Now, queue: make(chan int64, 256),
+	return &Service{Store: st, Log: log, Now: time.Now, queue: make(chan int64, 256), subsKick: make(chan struct{}, 1),
 		NewIndexers: BuildIndexers, NewTorrent: func(s config.Settings) TorrentClient {
 			return qbit.New(s.QBittorrent.URL, s.QBittorrent.Username, s.QBittorrent.Password)
+		}, NewSubs: func(s config.Settings) SubtitleSearcher {
+			st := s.Subtitles
+			return subs.NewOpenSubtitles(st.OpenSubtitlesAPIKey, st.OpenSubtitlesUsername, st.OpenSubtitlesPassword)
 		}}
 }
 
@@ -78,6 +85,13 @@ func (s *Service) apply(st config.Settings) {
 	s.torrent = s.NewTorrent(st)
 	s.jelly = jellyfin.New(st.Jellyfin.URL, st.Jellyfin.APIKey)
 	s.indexers = s.NewIndexers(st)
+	s.subs = s.NewSubs(st)
+}
+
+func (s *Service) Subtitles() SubtitleSearcher {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.subs
 }
 
 func (s *Service) Settings() config.Settings {
@@ -140,6 +154,14 @@ func BuildIndexers(st config.Settings) []indexer.Indexer {
 		}
 	}
 	return out
+}
+
+// kickSubtitles asks the background loop to look for subtitles soon.
+func (s *Service) kickSubtitles() {
+	select {
+	case s.subsKick <- struct{}{}:
+	default:
+	}
 }
 
 // Enqueue asks the background loop to search one item soon.
@@ -744,6 +766,7 @@ func (s *Service) importOrStrike(ctx context.Context, d *store.Download, now tim
 	d.Status, d.Error, d.Strikes = store.DownloadImported, "", 0
 	s.Log.Info("imported", "release", d.Title, "files", len(paths))
 	s.afterImport(ctx, *d, paths)
+	s.kickSubtitles()
 }
 
 // afterImport refreshes Jellyfin and removes the torrent if configured.
@@ -854,6 +877,7 @@ func (s *Service) Run(ctx context.Context) {
 	defer poll.Stop()
 	nextSearch := s.Now().Add(time.Minute)
 	nextSync := s.Now().Add(30 * time.Second)
+	nextSubs := s.Now().Add(2 * time.Minute)
 	tick := time.NewTicker(30 * time.Second)
 	defer tick.Stop()
 	for {
@@ -864,6 +888,9 @@ func (s *Service) Run(ctx context.Context) {
 			if err := s.PollDownloads(ctx); err != nil {
 				s.Log.Debug("poll downloads", "err", err)
 			}
+		case <-s.subsKick:
+			s.SubtitleSweep(ctx)
+			nextSubs = s.Now().Add(time.Hour)
 		case id := <-s.queue:
 			if err := s.SearchMedia(ctx, id); err != nil {
 				s.Log.Warn("search failed", "media", id, "err", err)
@@ -874,6 +901,10 @@ func (s *Service) Run(ctx context.Context) {
 				s.SearchWanted(ctx)
 				every := time.Duration(max(s.Settings().SearchIntervalMinutes, 15)) * time.Minute
 				nextSearch = now.Add(every)
+			}
+			if now.After(nextSubs) {
+				s.SubtitleSweep(ctx)
+				nextSubs = now.Add(time.Hour)
 			}
 			if now.After(nextSync) {
 				if j := s.Jellyfin(); j.Configured() {

@@ -129,6 +129,8 @@ var migrations = []string{
 		added_at TIMESTAMP NOT NULL
 	);
 	CREATE INDEX files_media ON files(media_id);`,
+	`ALTER TABLE files ADD COLUMN subtitles TEXT NOT NULL DEFAULT '{}';
+	ALTER TABLE files ADD COLUMN subs_checked_at TIMESTAMP;`,
 }
 
 func (s *Store) migrate() error {
@@ -551,6 +553,81 @@ type File struct {
 	Resolution string    `json:"resolution"`
 	DownloadID *int64    `json:"downloadId"`
 	AddedAt    time.Time `json:"addedAt"`
+	// Subtitles maps a language to where it comes from: "embedded",
+	// "sidecar", "downloaded" or "missing".
+	Subtitles     map[string]string `json:"subtitles"`
+	SubsCheckedAt *time.Time        `json:"subsCheckedAt"`
+}
+
+const fileCols = `id, media_id, season, episode, path, size, release, resolution, download_id, added_at, subtitles, subs_checked_at`
+
+func scanFile(r scanner) (File, error) {
+	var f File
+	var sn, ep, dl sql.NullInt64
+	var subs string
+	var checked sql.NullTime
+	if err := r.Scan(&f.ID, &f.MediaID, &sn, &ep, &f.Path, &f.Size, &f.Release, &f.Resolution, &dl, &f.AddedAt,
+		&subs, &checked); err != nil {
+		return f, err
+	}
+	if sn.Valid {
+		v := int(sn.Int64)
+		f.Season = &v
+	}
+	if ep.Valid {
+		v := int(ep.Int64)
+		f.Episode = &v
+	}
+	if dl.Valid {
+		f.DownloadID = &dl.Int64
+	}
+	if checked.Valid {
+		f.SubsCheckedAt = &checked.Time
+	}
+	_ = json.Unmarshal([]byte(subs), &f.Subtitles)
+	if f.Subtitles == nil {
+		f.Subtitles = map[string]string{}
+	}
+	return f, nil
+}
+
+func (s *Store) File(ctx context.Context, id int64) (File, error) {
+	f, err := scanFile(s.db.QueryRowContext(ctx, `SELECT `+fileCols+` FROM files WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return f, ErrNotFound
+	}
+	return f, err
+}
+
+// FilesMissingSubs returns files with a missing subtitle language, or never
+// checked, last checked before the given time.
+func (s *Store) FilesMissingSubs(ctx context.Context, before time.Time) ([]File, error) {
+	return s.queryFiles(ctx, `SELECT `+fileCols+` FROM files WHERE (subs_checked_at IS NULL OR
+		(subtitles LIKE '%"missing"%' AND subs_checked_at < ?)) ORDER BY added_at DESC LIMIT 200`, before)
+}
+
+func (s *Store) SetFileSubtitles(ctx context.Context, id int64, subs map[string]string) error {
+	b, _ := json.Marshal(subs)
+	_, err := s.db.ExecContext(ctx, `UPDATE files SET subtitles = ?, subs_checked_at = ? WHERE id = ?`,
+		string(b), time.Now().UTC(), id)
+	return err
+}
+
+func (s *Store) queryFiles(ctx context.Context, q string, args ...any) ([]File, error) {
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []File{}
+	for rows.Next() {
+		f, err := scanFile(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) AddFile(ctx context.Context, f *File) error {
@@ -564,31 +641,5 @@ func (s *Store) AddFile(ctx context.Context, f *File) error {
 }
 
 func (s *Store) Files(ctx context.Context, mediaID int64) ([]File, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, media_id, season, episode, path, size, release, resolution,
-		download_id, added_at FROM files WHERE media_id = ? ORDER BY season, episode, path`, mediaID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []File{}
-	for rows.Next() {
-		var f File
-		var sn, ep, dl sql.NullInt64
-		if err := rows.Scan(&f.ID, &f.MediaID, &sn, &ep, &f.Path, &f.Size, &f.Release, &f.Resolution, &dl, &f.AddedAt); err != nil {
-			return nil, err
-		}
-		if sn.Valid {
-			v := int(sn.Int64)
-			f.Season = &v
-		}
-		if ep.Valid {
-			v := int(ep.Int64)
-			f.Episode = &v
-		}
-		if dl.Valid {
-			f.DownloadID = &dl.Int64
-		}
-		out = append(out, f)
-	}
-	return out, rows.Err()
+	return s.queryFiles(ctx, `SELECT `+fileCols+` FROM files WHERE media_id = ? ORDER BY season, episode, path`, mediaID)
 }
