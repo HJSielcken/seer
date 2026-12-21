@@ -8,7 +8,7 @@ import { ask, toast } from './dialog.jsx';
 import { DownloadList } from './activity.jsx';
 import { History } from './more.jsx';
 import { Icon } from './icons.jsx';
-import { day, epCode, finish, finishLabel, isLive, plural, today } from './format.js';
+import { day, epCode, finish, finishAt, isLive, plural, today } from './format.js';
 
 const newTab = (href) => () => window.open(href, '_blank', 'noreferrer');
 
@@ -192,7 +192,7 @@ const epLabels = { have: 'Ready', downloading: 'Downloading', future: 'Not out y
 // summary says in a sentence or two what you have and what happens next.
 function summary(m, states, active) {
   const next = active.map(finish).filter(Boolean).sort((a, b) => a - b)[0];
-  const when = next ? ` It should be ready at ${finishLabel(next)}.` : '';
+  const when = next ? ` It should be ready ${finishAt(next)}.` : '';
   if (m.type === 'movie') {
     if (active.length) return `Downloading now.${when}`;
     if (m.status === 'available') return 'Ready to watch.';
@@ -201,7 +201,7 @@ function summary(m, states, active) {
   const n = (s) => states.filter((x) => x === s).length;
   return [
     m.episodeCount ? `You have ${m.episodeFiles} of ${plural(m.episodeCount, 'episode')}.` : 'No episodes yet.',
-    n('downloading') ? `${n('downloading')} downloading${next ? `, the first ready at ${finishLabel(next)}` : ''}.` : null,
+    n('downloading') ? `${n('downloading')} downloading${next ? `, the first ready ${finishAt(next)}` : ''}.` : null,
     n('missing') ? `seer is looking for ${n('missing')} more.` : null,
     n('future') ? `${n('future')} not out yet.` : null,
   ].filter(Boolean).join(' ');
@@ -251,7 +251,7 @@ export function Media({ id }) {
 
   if (error && !data) return <Error error={error} />;
   if (!data) return <Spinner />;
-  const { episodes, downloads, files = [] } = data;
+  const { episodes, downloads, files = [], subtitleLanguages = [] } = data;
   const seasons = [...new Set(episodes.map((e) => e.season))].sort((a, b) => (a === 0) - (b === 0) || a - b);
   const now = today();
   const active = downloads.filter(isLive);
@@ -351,7 +351,7 @@ export function Media({ id }) {
 
       {files.length > 0 && (
         <Drawer title={`Files (${files.length})`} open={showFiles} onToggle={() => setShowFiles(!showFiles)}>
-          <div class="files">{files.map((f) => <FileRow key={f.id} f={f} reload={reload} />)}</div>
+          <div class="files">{files.map((f) => <FileRow key={f.id} f={f} wanted={subtitleLanguages} reload={reload} />)}</div>
         </Drawer>
       )}
       {can('manage_downloads') && past.length > 0 && (
@@ -367,7 +367,8 @@ export function Media({ id }) {
 
 const subLabels = { embedded: 'in the file', sidecar: '.srt', downloaded: 'downloaded', missing: 'missing' };
 
-function FileRow({ f, reload }) {
+// FileRow offers to look for subtitles only while a wanted language is missing.
+function FileRow({ f, wanted, reload }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const run = async () => {
@@ -376,14 +377,15 @@ function FileRow({ f, reload }) {
     setBusy(false);
   };
   const langs = Object.entries(f.subtitles || {});
+  const missing = wanted.filter((l) => !f.subtitles?.[l] || f.subtitles[l] === 'missing');
   return (
     <div class="file">
       <code>{f.path}</code>
       <div class="inline">
         <span class="muted small">{bytes(f.size)}</span>
         {langs.map(([l, st]) => <span key={l} class={`tag ${st === 'missing' ? 'missing' : 'have'}`}>{l.toUpperCase()} {subLabels[st] || st}</span>)}
-        {!langs.length && <span class="muted small">Subtitles not checked yet</span>}
-        {can('manage_library') && <button class="small" disabled={busy} onClick={run} title="Check this file now: built-in tracks and .srt files count; missing languages are downloaded from OpenSubtitles (needs an API key)">{busy ? 'Looking…' : 'Find subtitles'}</button>}
+        {!langs.length && wanted.length > 0 && <span class="muted small">Subtitles not checked yet</span>}
+        {can('manage_library') && missing.length > 0 && <button class="small" disabled={busy} onClick={run} title={`Look for ${missing.join(', ').toUpperCase()} now: in the file, next to it, and then on OpenSubtitles (needs an API key)`}>{busy ? 'Looking…' : 'Find subtitles'}</button>}
       </div>
       <Error error={err} />
     </div>
