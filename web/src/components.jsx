@@ -65,6 +65,20 @@ export function Spinner() {
   return <div class="spinner" role="status" aria-label="Loading" />;
 }
 
+// Skeleton takes the place of a page or list while it loads for the first
+// time. kind: grid, rows, ranked or title (a title page).
+export function Skeleton({ kind, n = 8 }) {
+  if (kind === 'title') {
+    return (
+      <div role="status" aria-label="Loading">
+        <div class="backdrop skel" />
+        <div class="hero over"><div class="poster skel" /><div class="hero-main"><h1 class="skel">&nbsp;</h1><p class="skel" /><p class="skel" /><p class="skel" /></div></div>
+      </div>
+    );
+  }
+  return <div class={`skels ${kind}`} role="status" aria-label="Loading">{Array.from({ length: n }, (_, i) => <i key={i} class="skel" />)}</div>;
+}
+
 export function Progress({ value }) {
   return <div class="progress"><div style={{ width: `${Math.round(value * 100)}%` }} /></div>;
 }

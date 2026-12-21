@@ -2,8 +2,8 @@
 import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
 import { api, bytes, eta } from './api.js';
-import { useFetch } from './hooks.js';
-import { Drawer, Error, Progress, Spinner, Thumb } from './components.jsx';
+import { useFetch, usePatience } from './hooks.js';
+import { Drawer, Error, Progress, Skeleton, Spinner, Thumb } from './components.jsx';
 import { allDownloads } from './commands.js';
 import { ask, toast } from './dialog.jsx';
 import { History } from './more.jsx';
@@ -180,8 +180,11 @@ function Axis({ span }) {
 }
 
 export function Activity() {
-  const { data, error, reload } = useFetch('/downloads', 3000);
-  const { data: tr } = useFetch('/transfer', 3000);
+  const { data: all, error, reload } = useFetch('/downloads', 3000);
+  const { data: tr, error: trError } = useFetch('/transfer', 3000);
+  // Everything appears together; qBittorrent's speeds may take longer.
+  const waited = usePatience();
+  const data = waited || tr || trError ? all : null;
   const [showDone, setShowDone] = useState(false);
   const active = (data || []).filter(isLive)
     .sort((a, b) => (finish(a) || Infinity) - (finish(b) || Infinity));
@@ -194,8 +197,9 @@ export function Activity() {
   return (
     <section>
       <div class="page-head">
-        <h1>{!data ? 'Activity' : times.length ? <>Next up<br />{finishAt(times[0])}</> : active.length ? <>Nothing<br />finishing yet</> : <>All<br />quiet</>}</h1>
+        <h1>{!data ? <>Activity<br />&nbsp;</> : times.length ? <>Next up<br />{finishAt(times[0])}</> : active.length ? <>Nothing<br />finishing yet</> : <>All<br />quiet</>}</h1>
         <div class="lead">
+          {!tr && !trError && <>&nbsp;<br />&nbsp;<br />&nbsp;</>}
           {tr?.connection_status && (
             <>
               <strong>↓ {speed(tr.dl_info_speed)}</strong>{tr.dl_rate_limit ? ` (limit ${speed(tr.dl_rate_limit)})` : ''} across {plural(running, 'download')}<br />
@@ -212,7 +216,7 @@ export function Activity() {
         )}
       </div>
       <Error error={error} />
-      {!data && !error && <Spinner />}
+      {!data && !error && <Skeleton kind="rows tall" n={5} />}
       <h2 class="sr">Downloading</h2>
       {data && !active.length && <p class="muted">Nothing is downloading.</p>}
       {span > 0 && <Axis span={span} />}
@@ -222,8 +226,7 @@ export function Activity() {
           <DownloadList items={done.slice(0, 100)} reload={reload} />
         </Drawer>
       )}
-      <h2>History</h2>
-      <History />
+      {(data || error) && <><h2>History</h2><History /></>}
     </section>
   );
 }

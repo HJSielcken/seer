@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { useFetch } from './hooks.js';
-import { Badge, Card, Counts, Error, Seg, Spinner, Thumb, typeName } from './components.jsx';
+import { Badge, Card, Counts, Error, Seg, Skeleton, Thumb, typeName } from './components.jsx';
 import { day } from './format.js';
 
 const is = {
@@ -30,7 +30,7 @@ export function Library() {
         ['wanted', 'Missing', n('wanted')], ['downloading', 'Downloading', n('downloading')]]} />
       <input class="search" type="search" aria-label="Filter library" placeholder="Filter library" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
       <Error error={error} />
-      {!data && !error && <Spinner />}
+      {!data && !error && <Skeleton kind={view === 'grid' ? 'grid' : 'rows'} n={18} />}
       {view === 'grid' ? (
         <div class="grid">
           {items.map((m) => (

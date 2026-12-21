@@ -1,8 +1,8 @@
 // This week: what lands when, then what is popular to request.
 import { useState } from 'preact/hooks';
 import { api, can, img } from './api.js';
-import { useFetch } from './hooks.js';
-import { Badge, Error, HitCard, Seg, Spinner, Thumb } from './components.jsx';
+import { useFetch, usePatience } from './hooks.js';
+import { Badge, Error, HitCard, Seg, Skeleton, Thumb } from './components.jsx';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { addDays, dlEpisodes, epCode, finish, finishLabel, iso, plural } from './format.js';
@@ -25,22 +25,25 @@ function Slot({ href, poster, time, title, sub, live, state }) {
   );
 }
 
-function Week() {
+// Week draws the seven days. What follows it (children) waits until they are
+// filled in, so it isn't pushed down.
+function Week({ children }) {
   const start = new Date();
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   const first = iso(days[0]);
   const { data, error } = useFetch(`/calendar?from=${first}&to=${iso(days[6])}`);
-  const { data: dls } = useFetch(can('manage_downloads') ? '/downloads?status=downloading,queued' : null, 10000);
+  const { data: dls, error: dlError } = useFetch(can('manage_downloads') ? '/downloads?status=downloading,queued' : null, 10000);
   const entries = data?.entries || [];
   const running = (dls || []).map((d) => ({ d, t: finish(d) }));
   const on = (k) => running.filter(({ t }) => (t ? iso(t) === k : k === first)).sort((a, b) => (a.t || Infinity) - (b.t || Infinity));
   const landing = on(first).length;
+  const ready = usePatience() || ((data || error) && (dls || dlError || !can('manage_downloads')));
   const later = entries.filter((e) => e.date > first).length;
   return (
     <>
       <div class="page-head">
         <h1>{start.toLocaleDateString('en-GB', { weekday: 'long' })}<br />{start.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}</h1>
-        <p class="lead">
+        <p class="lead" style={ready ? undefined : { visibility: 'hidden' }}>
           {can('manage_downloads') && <>{landing ? `${plural(landing, 'download')} running.` : 'Nothing is downloading.'}<br /></>}
           {data ? (later ? `${plural(later, 'release')} later this week.` : 'Nothing else is planned this week.') : ''}<br />
           <a href="#/calendar">Four weeks in the calendar</a>
@@ -50,8 +53,8 @@ function Week() {
       <div class="week">
         {days.map((d, i) => {
           const k = iso(d);
-          const live = on(k);
-          const items = entries.filter((e) => e.date === k);
+          const live = ready ? on(k) : [];
+          const items = ready ? entries.filter((e) => e.date === k) : [];
           return (
             <div key={k} class={`week-day ${i === 0 ? 'today' : ''} ${live.length + items.length ? '' : 'empty'}`}>
               <h2>{d.toLocaleDateString('en-GB', { weekday: 'short' })} <span>{d.getDate()}</span></h2>
@@ -64,11 +67,13 @@ function Week() {
                 <Slot key={j} href={`#/media/${e.mediaId}`} poster={e.posterPath} title={e.title} sub={entryLabel(e)}
                   state={e.hasFile ? <Badge status="available" /> : !e.monitored ? <span class="small muted">Not monitored</span> : null} />
               ))}
-              {!live.length && !items.length && <p class="muted small">{data ? 'Nothing planned' : ''}</p>}
+              {!ready && <span class="slot skel" />}
+              {ready && !live.length && !items.length && <p class="muted small">{data ? 'Nothing planned' : ''}</p>}
             </div>
           );
         })}
       </div>
+      {ready && children}
     </>
   );
 }
@@ -109,22 +114,23 @@ function Ranked({ row, reload }) {
 export function Home() {
   const [type, setType] = useState(localStorage.getItem('discoverType') || 'movie');
   const pick = (t) => { setType(t); localStorage.setItem('discoverType', t); };
-  const { data, error, reload } = useFetch(`/discover/home?type=${type}`);
+  const { data, error, reload } = useFetch(`/discover/home?type=${type}`, 0, { keep: true });
   return (
     <section>
-      <Week />
-      <div class="section-head">
-        <h2>Popular to request</h2>
-        <Seg label="Type" value={type} onChange={pick} options={[['movie', 'Movies'], ['tv', 'Series']]} />
-      </div>
-      <Error error={error} />
-      {!data && !error && <Spinner />}
-      {data?.map((row, i) => (
-        <div class="row-section" key={row.key}>
-          <h3>{row.title}</h3>
-          {i === 0 ? <Ranked row={row} reload={reload} /> : <div class="scroller">{row.results.map((r) => <HitCard key={r.type + r.tmdbId} r={r} />)}</div>}
+      <Week>
+        <div class="section-head">
+          <h2>Popular to request</h2>
+          <Seg label="Type" value={type} onChange={pick} options={[['movie', 'Movies'], ['tv', 'Series']]} />
         </div>
-      ))}
+        <Error error={error} />
+        {!data && !error && <><h3>&nbsp;</h3><Skeleton kind="ranked" n={10} /></>}
+        {data?.map((row, i) => (
+          <div class="row-section" key={row.key}>
+            <h3>{row.title}</h3>
+            {i === 0 ? <Ranked row={row} reload={reload} /> : <div class="scroller">{row.results.map((r) => <HitCard key={r.type + r.tmdbId} r={r} />)}</div>}
+          </div>
+        ))}
+      </Week>
     </section>
   );
 }

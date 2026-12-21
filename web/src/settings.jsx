@@ -4,7 +4,7 @@ import { createContext } from 'preact';
 import { useContext, useEffect, useState } from 'preact/hooks';
 import { api } from './api.js';
 import { useFetch } from './hooks.js';
-import { Check, Error, Spinner } from './components.jsx';
+import { Check, Error, Skeleton } from './components.jsx';
 import { useCommands } from './commands.js';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
@@ -566,7 +566,7 @@ export function Settings({ section }) {
   };
   useCommands([dirty && { label: 'Save settings', icon: 'check', run: submit }, dirty && { label: 'Undo changes to settings', icon: 'x', run: () => setS(saved) }]);
 
-  if (!s) return err ? <Error error={err} /> : <Spinner />;
+  if (!s) return err ? <Error error={err} /> : <Skeleton kind="rows" />;
   return (
     <Draft.Provider value={{ s, saved, set, save, dirty }}>
       <section class="settings">
