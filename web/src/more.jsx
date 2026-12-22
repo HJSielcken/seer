@@ -40,12 +40,12 @@ export function Login({ onDone, jellyfin }) {
 // ---------------------------------------------------------------- requests
 
 const reqLabels = { pending: 'Waiting for approval', approved: 'Approved', declined: 'Declined', withdrawn: 'Withdrawn' };
-const reqFilters = [['pending', 'Waiting'], ['approved', 'Approved'], ['declined', 'Declined'], ['withdrawn', 'Withdrawn'], ['all', 'All']];
+const reqFilters = [['all', 'All'], ['pending', 'Waiting'], ['approved', 'Approved'], ['declined', 'Declined'], ['withdrawn', 'Withdrawn']];
 const seasonNames = (list) => `season${list.length > 1 ? 's' : ''} ${list.join(', ')}`;
 
 export function Requests() {
   const approver = can('manage_requests');
-  const [show, setFilter] = useParam('show', approver ? 'pending' : 'all');
+  const [show, setFilter] = useParam('show', 'all');
   const filter = reqFilters.some(([k]) => k === show) ? show : 'all';
   const { data: found, error, reload } = useFetch(`/requests${filter !== 'all' ? `?status=${filter}` : ''}`, 15000, { keep: true });
   // The totals and the list appear together.
