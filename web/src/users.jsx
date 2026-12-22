@@ -1,7 +1,7 @@
 // Users, one user's permissions, and your own settings.
 import { useState } from 'preact/hooks';
 import { api, can, session } from './api.js';
-import { useFetch } from './hooks.js';
+import { clearCache, useFetch } from './hooks.js';
 import { Check, Error, Skeleton } from './components.jsx';
 import { ask, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
@@ -98,7 +98,7 @@ export function Profile({ onMe }) {
 }
 
 export function Users() {
-  const { data, error, reload } = useFetch('/users');
+  const { data, error, reload } = useFetch('/users', 60000);
   const [busy, setBusy] = useState(false);
   const importAll = async () => {
     setBusy(true);
@@ -153,7 +153,7 @@ export function UserEdit({ id }) {
   };
   const remove = async () => {
     if (!await ask({ title: `Remove ${u.name} from seer?`, text: 'Their requests stay.', options: [{ label: 'Remove', value: true, kind: 'danger' }] })) return;
-    try { await api.del(path); location.hash = '#/users'; } catch (e) { toast(e.message, true); }
+    try { await api.del(path); clearCache(); location.hash = '#/users'; } catch (e) { toast(e.message, true); }
   };
   return (
     <section class="narrow">

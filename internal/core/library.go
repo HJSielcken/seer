@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/HJSielcken/seer/internal/store"
@@ -53,22 +54,57 @@ func (s *Service) links(m store.Media) Links {
 	return l
 }
 
-// ResolveJellyfinID looks up (and stores) the Jellyfin id of an item that
-// has files but no id yet. Errors are ignored: links are best effort.
+// jellyfinLookups remembers when each title was last looked for in Jellyfin.
+type jellyfinLookups struct {
+	mu sync.Mutex
+	at map[int64]time.Time
+}
+
+// due reports whether it is time to look for a title, and whether this is the
+// first time.
+func (l *jellyfinLookups) due(mediaID int64) (due, first bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	at, seen := l.at[mediaID]
+	if seen && time.Since(at) < time.Minute {
+		return false, false
+	}
+	if l.at == nil {
+		l.at = map[int64]time.Time{}
+	}
+	l.at[mediaID] = time.Now()
+	return true, !seen
+}
+
+// ResolveJellyfinID looks up (and stores) the Jellyfin id of an item without
+// one. Errors are ignored: links are best effort. Pages ask for the same title
+// every few seconds, so only the first lookup is waited for; later ones happen
+// in the background, once a minute.
 func (s *Service) ResolveJellyfinID(ctx context.Context, m *store.Media) {
-	if m.JellyfinID != "" {
-		return
-	}
 	j := s.Jellyfin()
-	if !j.Configured() {
+	if m.JellyfinID != "" || !j.Configured() {
 		return
 	}
-	cctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	if id, err := j.FindByTMDB(cctx, m.Type, m.TMDBID); err == nil && id != "" {
-		m.JellyfinID = id
-		_ = s.Store.SetJellyfinID(ctx, m.ID, id)
+	due, first := s.lookups.due(m.ID)
+	if !due {
+		return
 	}
+	id, typ, tmdbID := m.ID, m.Type, m.TMDBID
+	look := func(ctx context.Context) string {
+		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		found, err := j.FindByTMDB(ctx, typ, tmdbID)
+		if err != nil || found == "" {
+			return ""
+		}
+		_ = s.Store.SetJellyfinID(ctx, id, found)
+		return found
+	}
+	if first {
+		m.JellyfinID = look(ctx)
+		return
+	}
+	go look(context.WithoutCancel(ctx))
 }
 
 func (s *Service) Summarize(ctx context.Context, m store.Media) (Summary, error) {

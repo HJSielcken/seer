@@ -1,14 +1,38 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { api } from './api.js';
+import { api, changes } from './api.js';
 
 // The last answer per path. A page you return to starts with it and refreshes
 // behind it, so it doesn't build up from nothing each time.
 const cache = new Map();
-export const clearCache = () => cache.clear();
+export const clearCache = () => { changes.count++; cache.clear(); };
+
+// Everything on screen is loaded again after you change something, wherever
+// the button was, and when you come back to the tab.
+const shown = new Set();
+let soon;
+changes.listeners.add(() => {
+  clearTimeout(soon);
+  soon = setTimeout(() => shown.forEach((refresh) => refresh(false)), 30);
+});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) shown.forEach((refresh) => refresh(true));
+});
+
+// useRefresh runs fn at those moments.
+export function useRefresh(fn) {
+  const latest = useRef(fn);
+  latest.current = fn;
+  useEffect(() => {
+    const refresh = (returned) => latest.current(returned);
+    shown.add(refresh);
+    return () => shown.delete(refresh);
+  }, []);
+}
 
 // useFetch loads path and optionally refreshes every `every` ms.
 //   keep   show the previous answer while another path loads (filters, weeks)
-//   fresh  never start from an earlier answer (forms you edit, live searches)
+//   fresh  never start from an earlier answer, and only load again when asked
+//          (forms you edit, live searches)
 export function useFetch(path, every = 0, { keep = false, fresh = false } = {}) {
   const initial = (old = null) => {
     const hit = fresh ? undefined : cache.get(path);
@@ -16,16 +40,30 @@ export function useFetch(path, every = 0, { keep = false, fresh = false } = {}) 
   };
   const [state, set] = useState(() => initial());
   const current = useRef(path);
+  // Answers can overtake each other: only one newer than what is shown counts.
+  const asked = useRef({ n: 0, shown: 0, change: 0 });
   const load = useCallback(() => {
     if (!path) return Promise.resolve();
+    const n = ++asked.current.n;
+    const change = asked.current.change = changes.count;
+    const outdated = () => current.current !== path || n < asked.current.shown || (!fresh && change !== changes.count);
     return api.get(path).then(
       (data) => {
+        if (outdated()) return;
+        asked.current.shown = n;
         if (!fresh) cache.set(path, data);
-        if (current.current === path) set({ data, error: null, loading: false });
+        set({ data, error: null, loading: false });
       },
-      (error) => { if (current.current === path) set((s) => ({ data: s.data, error, loading: false })); },
+      (error) => {
+        if (outdated()) return;
+        asked.current.shown = n;
+        set((s) => ({ data: s.data, error, loading: false }));
+      },
     );
   }, [path]);
+  useRefresh((returned) => {
+    if (!fresh && (returned || asked.current.change !== changes.count)) load();
+  });
   useEffect(() => {
     if (current.current !== path) {
       current.current = path;

@@ -31,7 +31,7 @@ function Week({ children }) {
   const start = new Date();
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   const first = iso(days[0]);
-  const { data, error } = useFetch(`/calendar?from=${first}&to=${iso(days[6])}`);
+  const { data, error } = useFetch(`/calendar?from=${first}&to=${iso(days[6])}`, 60000, { keep: true });
   const { data: dls, error: dlError } = useFetch(can('manage_downloads') ? '/downloads?status=downloading,queued' : null, 10000);
   const entries = data?.entries || [];
   const running = (dls || []).map((d) => ({ d, t: finish(d) }));
@@ -114,7 +114,7 @@ function Ranked({ row, reload }) {
 export function Home() {
   const [type, setType] = useState(localStorage.getItem('discoverType') || 'movie');
   const pick = (t) => { setType(t); localStorage.setItem('discoverType', t); };
-  const { data, error, reload } = useFetch(`/discover/home?type=${type}`, 0, { keep: true });
+  const { data, error, reload } = useFetch(`/discover/home?type=${type}`, 300000, { keep: true });
   return (
     <section>
       <Week>

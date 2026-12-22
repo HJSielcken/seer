@@ -94,7 +94,7 @@ const monday = () => { const d = new Date(); d.setHours(12); return addDays(d, -
 export function Calendar() {
   const [start, setStart] = useState(monday);
   const end = addDays(start, 27);
-  const { data, error } = useFetch(`/calendar?from=${iso(start)}&to=${iso(end)}`, 0, { keep: true });
+  const { data, error } = useFetch(`/calendar?from=${iso(start)}&to=${iso(end)}`, 60000, { keep: true });
   const byDay = {};
   (data?.entries || []).forEach((e) => (byDay[e.date] ||= []).push(e));
   const now = iso(new Date());

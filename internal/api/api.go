@@ -99,6 +99,10 @@ func (s *Server) logging(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		sw := &statusWriter{ResponseWriter: w, status: 200}
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			// Neither the browser nor a proxy may answer with an old copy.
+			w.Header().Set("Cache-Control", "no-store")
+		}
 		next.ServeHTTP(sw, r)
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			s.Log.Debug("http", "method", r.Method, "path", r.URL.Path, "status", sw.status, "dur", time.Since(start))
@@ -355,9 +359,21 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	eps, _ := s.Svc.Store.Episodes(r.Context(), id)
-	dls, _ := s.Svc.Store.Downloads(r.Context(), id)
-	files, _ := s.Svc.Store.Files(r.Context(), id)
+	eps, err := s.Svc.Store.Episodes(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	dls, err := s.Svc.Store.Downloads(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	files, err := s.Svc.Store.Files(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	out := map[string]any{"media": sum, "episodes": eps, "downloads": s.downloadViews(r.Context(), dls), "files": files,
 		"subtitleLanguages": s.Svc.SubtitleLanguages(), "canFindSubtitles": s.Svc.CanFindSubtitles()}
 	if m.Type == "movie" {
@@ -551,6 +567,9 @@ func (s *Server) downloads(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.downloadViews(r.Context(), dls))
 }
 
+// liveTimeout is how long a page waits for qBittorrent's live state.
+const liveTimeout = 3 * time.Second
+
 // downloadViews adds media info and live qBittorrent state (speed, peers,
 // paused) to download records.
 func (s *Server) downloadViews(ctx context.Context, dls []store.Download) []downloadView {
@@ -573,6 +592,9 @@ func (s *Server) downloadViews(ctx context.Context, dls []store.Download) []down
 			}
 		}
 		if active {
+			// Better a page without speeds than one that waits for qBittorrent.
+			ctx, cancel := context.WithTimeout(ctx, liveTimeout)
+			defer cancel()
 			if ts, err := qc.Torrents(ctx, ""); err == nil {
 				live := qbit.Index(ts)
 				for i := range out {

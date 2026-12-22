@@ -93,3 +93,15 @@ func TestMonitorMovieRecordsRequest(t *testing.T) {
 		t.Error("not monitored")
 	}
 }
+
+func TestAnswersAreNotCached(t *testing.T) {
+	srv := newTestServer(t)
+	res, err := http.Get(srv.URL + "/api/health")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if got := res.Header.Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control %q", got)
+	}
+}
