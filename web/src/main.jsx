@@ -133,7 +133,7 @@ function App() {
   let page, m;
   if ((m = route.match(/^\/tmdb\/(movie|tv)\/(\d+)/))) page = <Details key={route} type={m[1]} id={m[2]} />;
   else if ((m = route.match(/^\/media\/(\d+)/))) page = <Media key={route} id={m[1]} />;
-  else if (route.startsWith('/search')) page = <Search key={route} initial={new URLSearchParams(route.split('?')[1]).get('q')} />;
+  else if (route.startsWith('/search')) page = <Search route={route} initial={new URLSearchParams(route.split('?')[1]).get('q')} />;
   else if (route.startsWith('/library')) page = <Library />;
   else if (route.startsWith('/requests')) page = <Requests />;
   else if (route.startsWith('/calendar')) page = <Calendar />;

@@ -7,10 +7,10 @@ import { Icon } from './icons.jsx';
 const recent = () => { try { return JSON.parse(localStorage.getItem('recentSearches')) || []; } catch { return []; } };
 const remember = (q) => localStorage.setItem('recentSearches', JSON.stringify([q, ...recent().filter((x) => x !== q)].slice(0, 8)));
 
-export function Search({ initial }) {
+export function Search({ route, initial }) {
   const [q, setQ] = useState(initial ?? sessionStorage.getItem('q') ?? '');
   const [term, setTerm] = useState(q.trim());
-  const [type, setType] = useParam('type', '', { replace: true });
+  const [type, setType] = useParam('type');
   const [sel, setSel] = useState(0);
   const [, setParam] = useParam('q', '', { replace: true });
   const field = useRef();
@@ -26,6 +26,14 @@ export function Search({ initial }) {
     }, 350);
     return () => clearTimeout(t);
   }, [q]);
+  // Back, or a search from elsewhere, brings its own words.
+  useEffect(() => {
+    if (initial == null) { setParam(q.trim()); return; }
+    if (initial === q.trim()) return;
+    setQ(initial);
+    setTerm(initial);
+    setSel(0);
+  }, [route]);
   useEffect(() => { if (matchMedia('(pointer: fine)').matches) field.current?.focus(); }, []);
 
   const { data, error, loading } = useFetch(term ? `/discover/search?type=${type}&q=${encodeURIComponent(term)}` : null, 0, { keep: true });
@@ -52,7 +60,7 @@ export function Search({ initial }) {
         {q && <button class="icon plain" aria-label="Clear search" onClick={() => { setQ(''); field.current.focus(); }}><Icon name="x" size={24} /></button>}
       </div>
       <div class="toolbar">
-        <Seg label="Type" value={type} onChange={(t) => { setType(t); setSel(0); }} options={[['', 'Everything'], ['movie', 'Movies'], ['tv', 'Series']]} />
+        <Seg label="Type" value={type} onChange={(t) => { setParam(q.trim()); setType(t); setSel(0); }} options={[['', 'Everything'], ['movie', 'Movies'], ['tv', 'Series']]} />
         <span class="muted small keys-hint">Arrow keys move, Enter opens</span>
       </div>
       <Error error={error} />
