@@ -1,26 +1,41 @@
-// Title pages: Details (anything on TMDB) and Media (what is in the library).
-import { useState } from 'preact/hooks';
+// The page of a title: what seer does with it and has of it, then everything
+// TMDB knows about it.
+import { useEffect, useState } from 'preact/hooks';
 import { api, img, bytes, can } from './api.js';
-import { clearCache, useFetch, useWide } from './hooks.js';
-import { Badge, Check, Drawer, Error, ExtLinks, HitCard, Poster, QualitySelect, Skeleton, Spinner } from './components.jsx';
-import { useCommands } from './commands.js';
+import { clearCache, isTitle, useFetch, useWide } from './hooks.js';
+import { Badge, Check, Drawer, Error, ExtLinks, HitCard, isLeftAlone, Poster, QualitySelect, Skeleton, Spinner } from './components.jsx';
+import { pages, useCommands } from './commands.js';
 import { ask, Modal, toast } from './dialog.jsx';
 import { DownloadList } from './activity.jsx';
 import { History } from './more.jsx';
 import { Icon } from './icons.jsx';
 import { ManageFiles } from './files.jsx';
+import { Menu } from './menu.jsx';
 import { Subtitles } from './subtitle.jsx';
 import { MonitorSeries, regularSeasons, RequestSeries, SeasonList, searchesFor } from './monitor.jsx';
-import { useMyRequests, WithdrawButtons } from './withdraw.jsx';
+import { requestPart, useMyRequests, withdraw } from './withdraw.jsx';
 import { ago, day, epCode, finish, finishAt, isLive, languageName, plural, today } from './format.js';
 
 const newTab = (href) => () => window.open(href, '_blank', 'noreferrer');
 
+// Back goes to the page you came from. Opened from an email there is none, and
+// it leads to the library or to search.
+function Back({ from, known }) {
+  const path = (from || (known ? '/library' : '/search')).split('?')[0];
+  const label = isTitle(path) ? 'Back' : pages.find((p) => p.path !== '/' && path.startsWith(p.path))?.label || (path === '/' ? pages[0].label : 'Back');
+  return (
+    <a class="back" href={`#${from || path}`} onClick={(e) => { if (from && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); history.back(); } }}>
+      <Icon name="left" size={16} />{label}
+    </a>
+  );
+}
+
 // TitlePage is a movie or series: picture, poster and heading, then the rest.
 // With side, the facts stand in a column on the right that stays in view.
-function TitlePage({ poster, backdrop, title, year, head, side, children }) {
+function TitlePage({ back, poster, backdrop, title, year, head, side, children }) {
   return (
-    <section class="full">
+    <section class="full title-page">
+      {back}
       {backdrop && <img class="backdrop" src={img(backdrop, 'w1280')} alt="" />}
       <div class={side ? 'with-side' : ''}>
         <div class="main-col">
@@ -81,7 +96,9 @@ function ReleaseDates({ cinema, digital, physical }) {
   );
 }
 
-function Facts({ item, type }) {
+// Facts is what TMDB says about a title. dates are the release dates seer goes
+// by, when it knows the title.
+function Facts({ item, type, dates }) {
   const r = item.rich || {};
   const next = item.next_episode_to_air;
   const facts = [
@@ -98,97 +115,12 @@ function Facts({ item, type }) {
   return (
     <>
       <p class="facts">{facts.map((f) => <span key={f}>{f}</span>)}</p>
-      {item.genres?.length > 0 && <p class="genres">{item.genres.map((g) => <span class="tag" key={g.name}>{g.name}</span>)}</p>}
-      {type === 'movie' && <ReleaseDates cinema={item.release_date} digital={item.digitalRelease} physical={item.physicalRelease} />}
+      {item.genres?.length > 0 && <p class="genres">{item.genres.map((g) => g.name).join(', ')}</p>}
+      {type === 'movie' && <ReleaseDates {...(dates || { cinema: item.release_date, digital: item.digitalRelease, physical: item.physicalRelease })} />}
       {next && <p>Next episode: {epCode(next.season_number, next.episode_number)} on {day(next.air_date)}.</p>}
     </>
   );
 }
-
-export function Details({ type, id }) {
-  const { data, error, reload } = useFetch(`/tmdb/${type}/${id}`, 30000);
-  const [busy, setBusy] = useState(false);
-  const [reqErr, setReqErr] = useState(null);
-  const [reqMsg, setReqMsg] = useState('');
-  const [requesting, setRequesting] = useState(false); // choosing what of a series
-  const [trailer, setTrailer] = useState(false);
-  const wide = useWide();
-
-  const item = data?.movie || data?.show;
-  const r = item?.rich || {};
-  const lib = data?.library;
-  const title = item?.title || item?.name;
-  const regular = regularSeasons(item);
-  const [mine, reloadMine] = useMyRequests(type, id);
-  const canRequest = can('request') && !(type === 'movie' && (lib?.media.monitored || mine.length > 0));
-
-  const run = async (fn) => {
-    setBusy(true); setReqErr(null);
-    try { await fn(); await Promise.all([reload(), reloadMine()]); } catch (e) { setReqErr(e); }
-    setBusy(false);
-  };
-  // A series first asks what to request of it.
-  const request = type === 'tv' ? () => setRequesting(true) : () => run(async () => {
-    const res = await api.post('/requests', { type, tmdbId: Number(id), seasons: [] });
-    setReqMsg(can('auto_approve') || res?.monitored ? 'Requested. seer is searching for it.' : 'Requested. An admin will approve it soon.');
-  });
-  const addOnly = () => run(() => api.post('/library', { type, tmdbId: Number(id) }));
-
-  useCommands(item ? [
-    canRequest && { label: `Request ${title}`, icon: 'plus', run: request },
-    !lib && can('manage_library') && { label: 'Add to library without searching', icon: 'library', run: addOnly },
-    r.trailer && { label: trailer ? 'Close the trailer' : 'Play the trailer', icon: 'play', run: () => setTrailer(!trailer) },
-    lib && { label: 'Open in library', icon: 'library', run: () => { location.hash = `#/media/${lib.media.id}`; } },
-  ] : []);
-
-  if (error && !data) return <Error error={error} />;
-  if (!data) return <Skeleton kind="title" />;
-  const imdb = item.imdb_id || item.external_ids?.imdb_id;
-  const links = lib?.media.links || {
-    tmdb: `https://www.themoviedb.org/${type}/${id}`,
-    imdb: imdb ? `https://www.imdb.com/title/${imdb}/` : null,
-  };
-  const facts = <Facts item={item} type={type} />;
-
-  return (
-    <TitlePage poster={item.poster_path} backdrop={item.backdrop_path} title={title} year={(item.release_date || item.first_air_date || '').slice(0, 4)}
-      side={wide && <>{facts}<Providers p={r.providers} /><div class="actions"><ExtLinks links={links} /></div></>}
-      head={<>
-        {item.tagline && <p class="tagline">{item.tagline}</p>}
-        {!wide && facts}
-        {lib && <p class="inline"><Badge status={lib.media.status} /><a href={`#/media/${lib.media.id}`}>Open in library</a></p>}
-        <p class="overview">{item.overview}</p>
-        <div class="actions">
-          {canRequest && (
-            <button class="primary" disabled={busy} onClick={request}>
-              <Icon name="plus" size={16} />{busy ? 'Working…' : 'Request'}
-            </button>
-          )}
-          <WithdrawButtons requests={mine} onDone={() => { setReqMsg(''); reload(); reloadMine(); }} />
-          {!lib && can('manage_library') && <button disabled={busy} onClick={addOnly} title="Track it without searching or downloading">Add to library</button>}
-          {r.trailer && <button aria-expanded={trailer} onClick={() => setTrailer(!trailer)}><Icon name={trailer ? 'x' : 'play'} size={16} />Trailer</button>}
-          {!wide && <ExtLinks links={links} />}
-        </div>
-        <Error error={reqErr} />
-        {reqMsg && <p class="notice" role="status">{reqMsg}</p>}
-        {!wide && <Providers p={r.providers} />}
-      </>}>
-      {trailer && r.trailer && (
-        <div class="trailer"><iframe title={`Trailer of ${title}`} src={`https://www.youtube-nocookie.com/embed/${r.trailer}?autoplay=1`} allow="autoplay; encrypted-media" allowFullScreen /></div>
-      )}
-
-      {type === 'tv' && regular.length > 0 && <><h2>Seasons</h2><SeasonList seasons={regular} episodes={lib?.episodes} /></>}
-      {requesting && <RequestSeries tmdbId={id} title={title} onClose={() => setRequesting(false)} onDone={async (msg) => { await Promise.all([reload(), reloadMine()]); setReqMsg(msg); setRequesting(false); }} />}
-
-      <People cast={r.cast} />
-      {[['Recommended', r.recommendations], ['Similar', r.similar]].map(([h, list]) => list?.length > 0 && (
-        <div key={h}><h2>{h}</h2><div class="scroller">{list.map((x) => <HitCard key={x.tmdbId} r={{ ...x, type: x.type || type }} />)}</div></div>
-      ))}
-    </TitlePage>
-  );
-}
-
-// ------------------------------------------------------------ Library item
 
 const epLabels = { have: 'Ready', downloading: 'Downloading', future: 'Not out yet', tba: 'No date yet', missing: 'Missing', skipped: 'Not monitored' };
 
@@ -196,6 +128,8 @@ const epLabels = { have: 'Ready', downloading: 'Downloading', future: 'Not out y
 function summary(m, states, active, releases) {
   const next = active.map(finish).filter(Boolean).sort((a, b) => a - b)[0];
   const when = next ? ` It should be ready ${finishAt(next)}.` : '';
+  if (m.status === 'pending') return 'Someone has to approve this first. seer starts looking after that.';
+  if (m.status === 'declined') return 'The request for this was declined, so seer is not looking for it.';
   if (m.type === 'movie') {
     if (active.length) return `Downloading now.${when}`;
     if (m.status === 'available') return 'Ready to watch.';
@@ -215,70 +149,102 @@ function summary(m, states, active, releases) {
   ].filter(Boolean).join(' ');
 }
 
-export function Media({ id }) {
-  const { data, error, reload } = useFetch(`/media/${id}`, 5000);
+// useTitle loads both halves of a title: media is what seer has of it (null
+// when it isn't in the library), tmdb everything else. One doesn't wait for
+// the other, and the library half works without TMDB.
+function useTitle({ mediaId, type, tmdbId }) {
+  const [known, setKnown] = useState(mediaId || null);
+  const media = useFetch(known ? `/media/${known}` : null, 5000);
+  const m = media.data?.media;
+  const kind = type || m?.type;
+  const number = tmdbId || m?.tmdbId;
+  const tmdb = useFetch(kind ? `/tmdb/${kind}/${number}` : null, 30000);
+  // Without TMDB's answer the library itself tells whether the title is in it.
+  const lost = !!tmdb.error && !tmdb.data && !known;
+  const library = useFetch(lost ? '/library' : null);
+  const found = tmdb.data ? tmdb.data.library?.media.id : library.data?.find((x) => x.type === kind && x.tmdbId === number)?.id;
+  useEffect(() => { if (found) setKnown(found); }, [found]);
+  return {
+    data: media.data, m, item: tmdb.data?.movie || tmdb.data?.show, type: kind, tmdbId: number, tmdbError: tmdb.error,
+    error: known ? media.error : lost && !library.loading ? tmdb.error : null,
+    loading: known || found ? !media.data : !tmdb.data,
+    reload: () => Promise.all([media.reload(), tmdb.reload()]),
+  };
+}
+
+export function Title({ from, ...at }) {
+  const { data, m, item, type, tmdbId, tmdbError, error, loading, reload } = useTitle(at);
+  const id = m?.id;
   const [manual, setManual] = useState(null); // {season, episode}
   const [showFiles, setShowFiles] = useState(false);
   const [managing, setManaging] = useState(false);
   const [choosing, setChoosing] = useState(false); // what to monitor of a series
+  const [requesting, setRequesting] = useState(false); // what to request of a series
+  const [settingQuality, setSettingQuality] = useState(false);
   const [showPast, setShowPast] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+  const [trailer, setTrailer] = useState(false);
   const [open, setOpen] = useState({});
-  const m = data?.media;
+  const [busy, setBusy] = useState(false);
   const wide = useWide();
   const manage = can('manage_library');
 
-  const search = async () => { try { await api.post(`/media/${id}/search`); toast('Searching in the background.'); setTimeout(reload, 5000); } catch (e) { toast(e.message, true); } };
-  const monitor = async () => {
-    if (m.type === 'tv' && !m.monitored) { setChoosing(true); return; }
-    try {
+  const { data: waiting, reload: reloadWaiting } = useFetch(can('request') ? '/requests?status=pending' : null, 15000);
+  const [own, reloadOwn] = useMyRequests(type, tmdbId);
+  const reloadAll = () => Promise.all([reload(), reloadWaiting(), reloadOwn()]);
+
+  const title = m?.title || item?.title || item?.name;
+  const rich = item?.rich || {};
+  const links = m?.links || (item && {
+    tmdb: `https://www.themoviedb.org/${type}/${tmdbId}`,
+    imdb: item.imdb_id || item.external_ids?.imdb_id ? `https://www.imdb.com/title/${item.imdb_id || item.external_ids.imdb_id}/` : null,
+  });
+
+  // run does something to the title and tells how it went. fn gives the sentence.
+  const run = async (fn) => {
+    setBusy(true);
+    try { const text = await fn(); await reloadAll(); if (text) toast(text); } catch (e) { toast(e.message, true); }
+    setBusy(false);
+  };
+  const search = () => run(async () => { await api.post(`/media/${id}/search`); setTimeout(reload, 5000); return 'Searching in the background.'; });
+  const monitor = () => {
+    if (type === 'tv' && !m.monitored) { setChoosing(true); return; }
+    run(async () => {
       await api.patch(`/media/${id}`, { monitored: !m.monitored });
-      await reload();
-      toast(m.monitored ? `seer no longer looks for ${m.title}.`
-        : m.status === 'available' ? `${m.title} is monitored.`
-        : releases?.searchFrom ? `seer starts looking for ${m.title} on ${day(releases.searchFrom)}.` : `seer is looking for ${m.title}.`);
-    } catch (e) { toast(e.message, true); }
+      return m.monitored ? `seer no longer looks for ${title}.`
+        : m.status === 'available' ? `${title} is monitored.`
+        : releases?.searchFrom ? `seer starts looking for ${title} on ${day(releases.searchFrom)}.` : `seer is looking for ${title}.`;
+    });
   };
-  const monitorSeries = async (choice) => {
+  const monitorSeries = (choice) => run(async () => {
     const n = searchesFor(data.episodes, choice);
-    try {
-      await api.patch(`/media/${id}`, choice === 'before' ? { monitored: true } : { monitored: true, monitor: choice });
-      await reload();
-      setChoosing(false);
-      toast(n ? `seer is looking for ${plural(n, 'episode')} of ${m.title}.` : `${m.title} is monitored.`);
-    } catch (e) { toast(e.message, true); }
-  };
-  const monitorSeason = async (sn, name, monitored) => {
-    try {
-      await api.patch(`/media/${id}/seasons/${sn}`, { monitored });
-      await reload();
-      toast(monitored ? `${name} is monitored.` : `seer no longer looks for ${name}.`);
-    } catch (e) { toast(e.message, true); }
-  };
-  const setQuality = async (resolutions) => { try { await api.patch(`/media/${id}`, { resolutions }); await reload(); toast('Quality saved.'); } catch (e) { toast(e.message, true); } };
+    await api.patch(`/media/${id}`, choice === 'before' ? { monitored: true } : { monitored: true, monitor: choice });
+    setChoosing(false);
+    return n ? `seer is looking for ${plural(n, 'episode')} of ${title}.` : `${title} is monitored.`;
+  });
+  const monitorSeason = (sn, name, monitored) => run(async () => {
+    await api.patch(`/media/${id}/seasons/${sn}`, { monitored });
+    return monitored ? `${name} is monitored.` : `seer no longer looks for ${name}.`;
+  });
+  const setQuality = (resolutions) => run(async () => { await api.patch(`/media/${id}`, { resolutions }); return 'Quality saved.'; });
   const remove = async () => {
-    if (!await ask({ title: `Remove ${m.title} from seer?`, text: 'Files on disk are not touched.', options: [{ label: 'Remove', value: true, kind: 'danger' }] })) return;
+    if (!await ask({ title: `Remove ${title} from seer?`, text: 'Files on disk are not touched.', options: [{ label: 'Remove', value: true, kind: 'danger' }] })) return;
     try { await api.del(`/media/${id}`); clearCache(); location.hash = '#/library'; } catch (e) { toast(e.message, true); }
   };
-  // Asking for a season (or an unmonitored movie) from here: with auto-approve
-  // it starts right away, otherwise it waits for approval.
-  const { data: waiting, reload: reloadWaiting } = useFetch(can('request') ? '/requests?status=pending' : null, 15000);
-  const [own, reloadOwn] = useMyRequests(m?.type, m?.tmdbId);
-  const mine = (waiting || []).filter((r) => r.mediaId === Number(id));
-  const isWaiting = (sn) => mine.some((r) => sn == null || (!r.seasons?.length && ['', 'all'].includes(r.monitor)) || r.seasons?.includes(sn));
-  const [asking, setAsking] = useState(false);
-  const get = async (seasons, what) => {
-    setAsking(true);
-    try {
-      await api.post('/requests', { type: m.type, tmdbId: m.tmdbId, seasons });
-      toast(can('auto_approve') ? `seer is looking for ${what}.` : `${what} requested. It waits for approval.`);
-      await Promise.all([reload(), reloadWaiting(), reloadOwn()]);
-    } catch (e) { toast(e.message, true); }
-    setAsking(false);
-  };
-  const getLabel = can('auto_approve') ? 'Monitor' : 'Request';
-  const pick = (season, episode) => setManual({ season, episode });
+  const addOnly = () => run(async () => { await api.post('/library', { type, tmdbId }); return `${title} is in the library. seer doesn't look for it yet.`; });
+  // With auto-approve a request starts right away, otherwise it waits.
+  const requestNow = (seasons, what) => run(async () => {
+    const res = await api.post('/requests', { type, tmdbId, seasons });
+    return can('auto_approve') || res?.monitored ? `${what} requested. seer is searching for it.` : `${what} requested. It waits for approval.`;
+  });
+  const request = () => (type === 'tv' ? setRequesting(true) : requestNow([], title));
 
   const { episodes = [], downloads = [], files = [], subtitleLanguages = [], canFindSubtitles, releases } = data || {};
+  const pick = (season, episode) => setManual({ season, episode });
+  const pending = (waiting || []).filter((r) => m && r.mediaId === id);
+  const whole = (r) => !r.seasons?.length && ['', 'all'].includes(r.monitor);
+  const isWaiting = (sn) => pending.some((r) => whole(r) || r.seasons?.includes(sn));
+
   const seasons = [...new Set(episodes.map((e) => e.season))].sort((a, b) => (a === 0) - (b === 0) || a - b);
   const now = today();
   const active = downloads.filter(isLive);
@@ -292,101 +258,138 @@ export function Media({ id }) {
     return e.monitored && m.monitored ? 'missing' : 'skipped';
   };
   // Search now only looks for what is missing, so it hides when nothing is.
-  const searchable = m && (m.type === 'movie' ? m.monitored && m.status !== 'available' && !active.length && !releases?.searchFrom
+  const searchable = m && manage && (type === 'movie' ? m.monitored && m.status !== 'available' && !active.length && !releases?.searchFrom
     : episodes.some((e) => e.season > 0 && epState(e) === 'missing'));
-
   const canManageFiles = manage && (files.length > 0 || m?.hasFile || episodes.some((e) => e.hasFile));
 
-  useCommands(m ? [
-    m.links?.jellyfin && { label: 'Open in Jellyfin', icon: 'play', words: 'watch play', run: newTab(m.links.jellyfin) },
-    manage && searchable && { label: `Search now for ${m.title}`, icon: 'search', words: 'find missing', run: search },
-    manage && m.type === 'movie' && { label: 'Choose a release by hand', icon: 'list', words: 'manual search', run: () => pick(0, 0) },
-    manage && { label: m.monitored ? 'Stop monitoring' : 'Monitor', icon: 'eye', words: 'unmonitor', run: monitor },
-    { label: 'Cast, trailer and similar titles', words: 'more details tmdb similar recommended', icon: 'info', run: () => { location.hash = `#/tmdb/${m.type}/${m.tmdbId}`; } },
-    canManageFiles && { label: 'Manage files', icon: 'trash', words: 'delete movie series season episode disk space', run: () => setManaging(true) },
-    manage && { label: `Remove ${m.title} from seer`, icon: 'trash', words: 'delete', run: remove },
-  ] : []);
+  // Who manages the library monitors. Others request what isn't here, isn't
+  // looked for, and wasn't asked for yet.
+  const running = !!item?.next_episode_to_air || item?.status === 'Returning Series';
+  const more = !m || (type === 'movie' ? !m.monitored && m.status !== 'available'
+    : !m.monitored || episodes.some((e) => e.season > 0 && !e.hasFile && !e.monitored) || (running && m.newEpisodes !== 'episodes'));
+  const canRequest = can('request') && !(m && manage) && more && !own.some(whole);
+  const requestLabel = m?.monitored || own.length ? 'Request more' : 'Request';
+  const review = can('manage_requests') && pending.length > 0;
 
-  if (error && !data) return <Error error={error} />;
-  if (!data) return <Skeleton kind="title" />;
+  // The first that applies is the big button, the rest is in the menu.
+  const actions = m || item ? [
+    links?.jellyfin && { label: 'Open in Jellyfin', icon: 'play', words: 'watch play', href: links.jellyfin },
+    review && { label: pending.length > 1 ? 'Review requests' : 'Review request', icon: 'requests', words: 'approve decline', href: '#/requests?show=pending' },
+    canRequest && { label: requestLabel, icon: 'plus', run: request },
+    searchable && { label: 'Search now', icon: 'search', words: 'find missing', run: search },
+    m && manage && !m.monitored && { label: 'Monitor', icon: 'eye', run: monitor },
+    !m && manage && { label: 'Add to library', icon: 'library', hint: 'Without searching for it', words: 'track', run: addOnly },
+    m && manage && type === 'movie' && { label: 'Choose release', icon: 'list', words: 'manual search by hand', run: () => pick(0, 0) },
+    m && manage && { label: 'Quality', icon: 'settings', hint: m.resolutions?.length ? m.resolutions.join(', then ') : 'As in Settings', words: 'resolution', run: () => setSettingQuality(true) },
+    m && manage && m.monitored && { label: 'Stop monitoring', icon: 'x', words: 'unmonitor', run: monitor },
+    ...(m && manage ? [] : own.map((r) => ({ label: `Withdraw request${own.length > 1 && requestPart(r) ? ` for ${requestPart(r)}` : ''}`, icon: 'x', danger: true, run: async () => { await withdraw(r); reloadAll(); } }))),
+    m && manage && { label: 'Remove from seer', icon: 'trash', danger: true, words: 'delete', run: remove },
+  ].filter(Boolean) : [];
+  const [main, ...others] = actions[0]?.danger || ['Quality', 'Choose release', 'Stop monitoring'].includes(actions[0]?.label) ? [null, ...actions] : actions;
+
+  useCommands([
+    ...actions.map((a) => ({ ...a, label: a.label === 'Open in Jellyfin' ? a.label : `${a.label}: ${title}`, run: a.run || (a.href.startsWith('#') ? () => { location.hash = a.href; } : newTab(a.href)) })),
+    canManageFiles && { label: 'Manage files', icon: 'trash', words: 'delete movie series season episode disk space', run: () => setManaging(true) },
+    rich.trailer && { label: trailer ? 'Close the trailer' : 'Play the trailer', icon: 'play', run: () => setTrailer(!trailer) },
+  ]);
+
+  const back = <Back from={from} known={!!at.mediaId} />;
+  if (error && !data) return <section>{back}<Error error={error} /></section>;
+  if (loading) return <Skeleton kind="title" />;
+
   const states = episodes.map(epState);
   // An unmonitored series keeps what its seasons were set to, but does nothing with it.
-  const paused = !m.monitored && episodes.some((e) => e.monitored && e.season > 0);
+  const paused = m && !m.monitored && episodes.some((e) => e.monitored && e.season > 0);
   // Until you choose, the season with something going on is open.
   const lively = [...seasons].reverse().find((sn) => episodes.some((e) => e.season === sn && ['downloading', 'missing'].includes(epState(e))));
-  const quality = manage && <label class="title-quality"><span>Quality</span><QualitySelect value={m.resolutions} onChange={setQuality} /></label>;
-  // What you do to the title in seer. On a wide screen it stays in view, in the side column.
-  const controls = manage && (
+  const openByDefault = lively ?? (seasons.length === 1 ? seasons[0] : null);
+  const about = (
     <>
-      <button class={!m.monitored && m.status !== 'available' ? 'solid' : ''} onClick={monitor}>{m.monitored ? 'Unmonitor' : 'Monitor'}</button>
-      {canManageFiles && <button onClick={() => setManaging(true)}><Icon name="trash" size={16} />Manage files</button>}
-      <button class="danger" onClick={remove}>Remove</button>
+      {item ? <Facts item={item} type={type} dates={releases} /> : releases && <ReleaseDates {...releases} />}
+      <Providers p={rich.providers} />
+      <ExtLinks links={links} />
     </>
   );
-  const openByDefault = lively ?? (seasons.length === 1 ? seasons[0] : null);
+  const seasonActions = (sn, name, eps) => {
+    const monitored = eps.some((e) => e.monitored);
+    const gettable = sn > 0 && eps.some((e) => !e.hasFile && !e.monitored);
+    return [
+      // While the series is off, switching one season on would also wake the others.
+      !paused && (!monitored || gettable) && { label: monitored ? 'Monitor all episodes' : 'Monitor', icon: 'eye', run: () => monitorSeason(sn, name, true) },
+      { label: 'Choose release', icon: 'list', hint: 'See every release and choose one yourself', run: () => pick(sn, 0) },
+      !paused && monitored && { label: 'Stop monitoring', icon: 'x', run: () => monitorSeason(sn, name, false) },
+    ];
+  };
 
   return (
-    <TitlePage poster={m.posterPath} backdrop={m.backdropPath} title={m.title} year={m.year}
+    <TitlePage back={back} poster={m?.posterPath || item?.poster_path} backdrop={m?.backdropPath || item?.backdrop_path} title={title}
+      year={m?.year || (item?.release_date || item?.first_air_date || '').slice(0, 4)}
       side={wide && (
         <>
-          <dl class="info-list">
-            {m.type === 'tv' && m.episodeCount > 0 && <div><dt>Episodes</dt><dd>{m.episodeFiles} of {m.episodeCount}</dd></div>}
-            {files.length > 0 && <div><dt>On disk</dt><dd>{bytes(files.reduce((n, f) => n + f.size, 0))} in {plural(files.length, 'file')}</dd></div>}
-            {files.some((f) => f.resolution) && <div><dt>Quality on disk</dt><dd>{[...new Set(files.map((f) => f.resolution).filter(Boolean))].join(', ')}</dd></div>}
-            <div><dt>Added</dt><dd>{day(m.addedAt)}</dd></div>
-            {m.lastSearchAt && <div><dt>Last search</dt><dd>{ago(m.lastSearchAt)}</dd></div>}
-          </dl>
-          {releases && <><h3>Release dates</h3><ReleaseDates {...releases} /></>}
-          {quality}
-          {manage && <div class="actions">{controls}</div>}
+          {m && (
+            <dl class="info-list">
+              {type === 'tv' && m.episodeCount > 0 && <div><dt>Episodes</dt><dd>{m.episodeFiles} of {m.episodeCount}</dd></div>}
+              {files.length > 0 && <div><dt>On disk</dt><dd>{bytes(files.reduce((n, f) => n + f.size, 0))} in {plural(files.length, 'file')}</dd></div>}
+              {files.some((f) => f.resolution) && <div><dt>Quality on disk</dt><dd>{[...new Set(files.map((f) => f.resolution).filter(Boolean))].join(', ')}</dd></div>}
+              <div><dt>Added</dt><dd>{day(m.addedAt)}</dd></div>
+              {m.lastSearchAt && <div><dt>Last search</dt><dd>{ago(m.lastSearchAt)}</dd></div>}
+            </dl>
+          )}
+          {about}
         </>
       )}
       head={<>
-        <p class="inline"><Badge status={m.status} />{!m.monitored && <span class="muted">Not monitored</span>}</p>
-        <p class="lead">{summary(m, states, active, releases)}</p>
-        {!wide && releases && <ReleaseDates {...releases} />}
-        <p class="overview">{m.overview}</p>
+        {m && <p class="inline"><Badge status={m.status} />{isLeftAlone(m) && <span class="muted">Not monitored</span>}</p>}
+        {m ? <p class="lead">{summary(m, states, active, releases)}</p> : item.tagline && <p class="tagline">{item.tagline}</p>}
+        <p class="overview">{item?.overview || m?.overview}</p>
         <div class="actions">
-          <ExtLinks links={m.links} />
-          {manage && (
-            <>
-              {searchable && <button class="solid" onClick={search}><Icon name="search" size={16} />Search now</button>}
-              {m.type === 'movie' && <button onClick={() => pick(0, 0)}>Choose release</button>}
-            </>
-          )}
-          {/* Who manages the library has Unmonitor for this. */}
-          {!manage && <WithdrawButtons requests={own} onDone={() => { reload(); reloadWaiting(); reloadOwn(); }} />}
-          {m.type === 'movie' && !manage && can('request') && !m.monitored && m.status !== 'available' && (isWaiting()
-            ? <span class="tag">Waiting for approval</span>
-            : <button class="solid" disabled={asking} onClick={() => get([], m.title)}><Icon name="plus" size={16} />{getLabel} this movie</button>)}
-          <a class="button" href={`#/tmdb/${m.type}/${m.tmdbId}`}><Icon name="info" size={16} />Cast, trailer and similar titles</a>
-          {!wide && controls}
+          {main && (main.href
+            ? <a class="button primary" href={main.href} {...(main.href.startsWith('#') ? {} : { target: '_blank', rel: 'noreferrer' })}><Icon name={main.icon} size={16} />{main.label}</a>
+            : <button class="primary" disabled={busy} onClick={main.run}><Icon name={main.icon} size={16} />{main.label}</button>)}
+          <Menu label={`More for ${title}`} items={others} />
+          {rich.trailer && <button aria-expanded={trailer} onClick={() => setTrailer(!trailer)}><Icon name={trailer ? 'x' : 'play'} size={16} />Trailer</button>}
         </div>
-        {!wide && quality}
+        {!m && !wide && <div>{about}</div>}
       </>}>
 
-      {manual && !manual.season && !manual.episode && m.type === 'movie' && (
-        <Releases mediaId={id} {...manual} onClose={() => setManual(null)} onGrab={() => { setManual(null); reload(); }} />
+      {trailer && rich.trailer && (
+        <div class="trailer"><iframe title={`Trailer of ${title}`} src={`https://www.youtube-nocookie.com/embed/${rich.trailer}?autoplay=1`} allow="autoplay; encrypted-media" allowFullScreen /></div>
       )}
+      {manual && (
+        <Releases mediaId={id} title={title} {...manual} onClose={() => setManual(null)} onGrab={() => { setManual(null); reload(); }} />
+      )}
+      {settingQuality && (
+        <Modal label={`Quality of ${title}`} class="ask" onClose={() => setSettingQuality(false)}>
+          <h2>Quality of {title}</h2>
+          <p>Which resolution should seer get, and what if that does not exist?</p>
+          <QualitySelect value={m.resolutions} disabled={busy} onChange={async (v) => { await setQuality(v); setSettingQuality(false); }} />
+          <div class="actions"><button class="plain" onClick={() => setSettingQuality(false)}>Cancel</button></div>
+        </Modal>
+      )}
+      {choosing && <MonitorSeries media={m} episodes={episodes} onChoose={monitorSeries} onClose={() => setChoosing(false)} />}
+      {requesting && <RequestSeries tmdbId={tmdbId} title={title} onClose={() => setRequesting(false)} onDone={async (msg) => { await reloadAll(); setRequesting(false); toast(msg); }} />}
+      {managing && <ManageFiles media={m} episodes={episodes} downloads={active.length} onClose={() => setManaging(false)} reload={reload} />}
 
       {can('manage_downloads') && active.length > 0 && (
         <><h2>Downloading</h2><DownloadList items={active} reload={reload} compact /></>
       )}
 
-      {m.type === 'tv' && (
+      {!m && regularSeasons(item).length > 0 && <><h2>Seasons</h2><SeasonList seasons={regularSeasons(item)} /></>}
+      {seasons.length > 0 && (
         <>
           <h2>Seasons</h2>
           <p class="legend small">{['have', 'downloading', 'missing', 'future', 'skipped'].map((s) => <span key={s}><i class={`cell ${s}`} />{epLabels[s]}</span>)}</p>
         </>
       )}
-      {m.type === 'tv' && seasons.map((sn) => {
+      {seasons.map((sn) => {
         const eps = episodes.filter((e) => e.season === sn);
         const have = eps.filter((e) => e.hasFile).length;
         const unaired = eps.filter((e) => !e.airDate || e.airDate > now).length;
         const isOpen = open[sn] ?? sn === openByDefault;
         const name = sn === 0 ? 'Specials' : `Season ${sn}`;
         const monitored = eps.some((e) => e.monitored);
-        const gettable = sn > 0 && eps.some((e) => !e.hasFile && !e.monitored);
+        // One that waits as a whole says so at the top.
+        const waits = isWaiting(sn);
         return (
           <div class={`season ${isOpen ? 'open' : ''}`} key={sn}>
             <div class="season-head">
@@ -396,17 +399,11 @@ export function Media({ id }) {
                   <span class="muted small">{have} of {plural(eps.length, 'episode')}{unaired ? `, ${unaired} not out yet` : ''}{!monitored ? ', not monitored' : m.monitored ? ', monitored' : ', paused, series not monitored'}</span></span>
                 <span class="strip" aria-hidden="true">{eps.map((e) => <i key={e.id} class={`cell ${epState(e)}`} />)}</span>
               </button>
-              {!manage && can('request') && gettable && (isWaiting(sn)
-                ? <span class="tag">Waiting for approval</span>
-                : <button class="solid" disabled={asking} onClick={() => get([sn], name)}><Icon name="plus" size={16} />{getLabel} {name.toLowerCase()}</button>)}
-              {/* While the series is off, switching one season on would also wake the others. */}
-              {manage && !paused && (!monitored || gettable) && <button class={`monitor ${gettable ? 'solid' : ''}`} onClick={() => monitorSeason(sn, name, true)}>{monitored ? 'Monitor all' : 'Monitor'}</button>}
-              {manage && !paused && monitored && <button class="monitor" onClick={() => monitorSeason(sn, name, false)}>Unmonitor</button>}
-              {manage && <button title={`See every release of ${name} and choose one yourself`} onClick={() => pick(sn, 0)}>Choose release</button>}
+              {waits && !pending.some(whole) && <span class="tag">Waiting for approval</span>}
+              {!waits && !manage && can('request') && sn > 0 && eps.some((e) => !e.hasFile && !e.monitored)
+                && <button disabled={busy} aria-label={`Request ${name.toLowerCase()}`} onClick={() => requestNow([sn], name)}><Icon name="plus" size={16} />Request</button>}
+              {manage && <Menu small label={`More for ${name.toLowerCase()}`} items={seasonActions(sn, name, eps)} />}
             </div>
-            {manual && manual.season === sn && (
-              <Releases key={manual.episode} mediaId={id} {...manual} onClose={() => setManual(null)} onGrab={() => { setManual(null); reload(); }} />
-            )}
             {isOpen && (
               <div class="episodes">
                 {eps.map((e) => {
@@ -416,7 +413,7 @@ export function Media({ id }) {
                       <b class="ep-num">{e.episode}</b>
                       <span class="ep-main"><strong>{e.title || `Episode ${e.episode}`}</strong><span class="muted small">{e.airDate ? day(e.airDate) : 'No air date'}</span></span>
                       <span class={`tag ${st}`}>{epLabels[st]}</span>
-                      {manage && <button class="icon" aria-label={`Choose a release for episode ${e.episode}`} title="Choose a release for this episode" onClick={() => pick(sn, e.episode)}><Icon name="search" size={16} /></button>}
+                      {manage && <button class="icon plain" aria-label={`Choose a release for episode ${e.episode}`} title="Choose a release for this episode" onClick={() => pick(sn, e.episode)}><Icon name="search" size={16} /></button>}
                     </div>
                   );
                 })}
@@ -434,15 +431,19 @@ export function Media({ id }) {
           </Drawer>
         </div>
       )}
-      {choosing && <MonitorSeries media={m} episodes={episodes} onChoose={monitorSeries} onClose={() => setChoosing(false)} />}
-      {managing && <ManageFiles media={m} episodes={episodes} downloads={active.length} onClose={() => setManaging(false)} reload={reload} />}
       {can('manage_downloads') && past.length > 0 && (
         <Drawer title={`Earlier downloads (${past.length})`} open={showPast} onToggle={() => setShowPast(!showPast)}>
           <DownloadList items={past} reload={reload} compact />
         </Drawer>
       )}
-      <h2>History</h2>
-      <History mediaId={id} />
+      {m && <Drawer title="History" open={showHistory} onToggle={() => setShowHistory(!showHistory)}><History mediaId={id} /></Drawer>}
+
+      {m && !wide && <div class="about"><h2>About</h2>{about}</div>}
+      {!item && tmdbError && <p class="muted">Cast and similar titles are not available: {tmdbError.message}</p>}
+      <People cast={rich.cast} />
+      {[['Recommended', rich.recommendations], ['Similar', rich.similar]].map(([h, list]) => list?.length > 0 && (
+        <div key={h}><h2>{h}</h2><div class="scroller">{list.map((x) => <HitCard key={x.tmdbId} r={{ ...x, type: x.type || type }} />)}</div></div>
+      ))}
     </TitlePage>
   );
 }
@@ -482,7 +483,7 @@ const sorters = {
   size: (a, b) => b.size - a.size,
 };
 
-function Releases({ mediaId, season, episode, onClose, onGrab }) {
+function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   const [sort, setSort] = useState('score');
@@ -513,13 +514,17 @@ function Releases({ mediaId, season, episode, onClose, onGrab }) {
     return words.every((w) => hay.includes(w));
   }).sort(sorters[sort]);
   const rejected = all.filter((r) => r.rejected.length).length;
-  const label = episode ? ` for ${epCode(season, episode)}` : season ? ` for season ${season}` : '';
+  const label = episode ? `, ${epCode(season, episode)}` : season ? `, season ${season}` : '';
   return (
-    <div class="panel">
-      <div class="panel-head">
-        <h3>Releases{label}</h3>
-        <button onClick={onClose}><Icon name="x" size={16} />Close</button>
+    <Modal label={`Releases of ${title}`} class="picker releases-picker" onClose={onClose}>
+      <div class="picker-head">
+        <div>
+          <h2>Choose release</h2>
+          <span class="muted small wrap">{title}{label}</span>
+        </div>
+        <button class="icon plain" aria-label="Close" onClick={onClose}><Icon name="x" /></button>
       </div>
+      <div class="picker-list">
       <form class="release-tools" onSubmit={(e) => { e.preventDefault(); setQ(text.trim()); }}>
         <input type="search" aria-label="Custom search text" placeholder="Custom search text (optional)" value={text} onInput={(e) => setText(e.currentTarget.value)} />
         <button type="submit">Search</button>
@@ -556,6 +561,7 @@ function Releases({ mediaId, season, episode, onClose, onGrab }) {
         {data && !list.length && words.length > 0 && shown.length > 0 && <p class="muted">No results match “{filter.trim()}”.</p>}
         {data && !list.length && !(words.length > 0 && shown.length > 0) && <p class="muted">No acceptable releases.{rejected > 0 && !showRejected ? ` ${rejected} were rejected; tick “Show rejected” to see why.` : ''}</p>}
       </div>
-    </div>
+      </div>
+    </Modal>
   );
 }

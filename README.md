@@ -137,7 +137,7 @@ event ticked gets everything, so this too.
 
 ### Backup and restore
 
-Settings → General → **Download a backup** gives a zip with a consistent copy of
+Settings → General → **Download a backup** (administrators only) gives a zip with a consistent copy of
 seer's database: settings, library, requests, users and history. It holds your
 passwords and API keys as plain text, so keep it somewhere safe. **Restore a
 backup** checks the file, replaces everything and restarts seer; everyone signs in

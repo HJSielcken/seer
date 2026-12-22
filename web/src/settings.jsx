@@ -2,7 +2,7 @@
 // (#/settings/{section}). Both edit the same draft, saved from one bar.
 import { createContext } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
-import { api } from './api.js';
+import { api, can } from './api.js';
 import { useFetch, useRefresh } from './hooks.js';
 import { Check, Error, Skeleton } from './components.jsx';
 import { useCommands } from './commands.js';
@@ -303,7 +303,7 @@ function General() {
       <Group title="Address">
         <Field path="notify.seerUrl" label="Public URL" placeholder="https://seer.example.com" hint="How people reach seer. Emails and webhooks link here; empty leaves the links out." />
       </Group>
-      <Group title="Backup"><Backup /></Group>
+      {can('admin') && <Group title="Backup"><Backup /></Group>}
     </>
   );
 }
@@ -467,18 +467,19 @@ function Short({ system }) {
   const on = (s.notify?.webhooks || []).length;
   const checks = Object.fromEntries((system?.checks || []).map((c) => [c.name, c]));
   const badDisk = (system?.disks || []).find((d) => d.error);
-  const line = (name) => { const c = checks[name]; return c ? [c.ok, c.problem || c.detail] : [true, 'Checking…']; };
+  const line = (name) => { const c = checks[name]; return c ? [c.ok, c.problem || c.detail] : [null, 'Checking…']; };
+  // ok is null for what is off or was never tested.
   const connections = [
-    ['Indexers', 'indexers', !failing.length, !system ? 'Checking…' : failing.length ? `${failing.map((x) => x.name).join(', ')} failing: ${failing[0].lastError}` : `${ix.length} in use`],
+    ['Indexers', 'indexers', system && ix.length ? !failing.length : null, !system ? 'Checking…' : failing.length ? `${failing.map((x) => x.name).join(', ')} failing: ${failing[0].lastError}` : `${ix.length} in use`],
     ['qBittorrent', 'qbittorrent', ...line('qBittorrent')],
     ['Jellyfin', 'jellyfin', ...line('Jellyfin')],
     ['TMDB', 'tmdb', ...line('TMDB')],
-    ['Subtitles', 'subtitles', ...line('Subtitles')],
-    ['Folders', 'import', !badDisk, badDisk ? `${badDisk.path}: ${badDisk.error}` : `${s.paths.moviesLibrary || 'no movies folder'}, ${s.paths.tvLibrary || 'no series folder'}`],
-    ['Public URL', 'general', true, s.notify?.seerUrl || 'Not set, so emails have no links'],
-    ['Email', 'email', true, s.notify?.email?.enabled ? `On, through ${s.notify.email.host || 'no server yet'}` : 'Off'],
-    ['Webhooks', 'webhooks', true, on ? `${on} set up` : 'None'],
-    ['New users', 'users', true, s.users?.weeklyLimit ? `${s.users.weeklyLimit} requests a week` : 'No weekly limit'],
+    ['Subtitles', 'subtitles', ...(s.subtitles.enabled ? line('Subtitles') : [null, 'Off'])],
+    ['Folders', 'import', system ? !badDisk : null, badDisk ? `${badDisk.path}: ${badDisk.error}` : `${s.paths.moviesLibrary || 'no movies folder'}, ${s.paths.tvLibrary || 'no series folder'}`],
+    ['Public URL', 'general', null, s.notify?.seerUrl || 'Not set, so emails have no links'],
+    ['Email', 'email', null, s.notify?.email?.enabled ? `On, through ${s.notify.email.host || 'no server yet'}` : 'Off'],
+    ['Webhooks', 'webhooks', null, on ? `${on} set up` : 'None'],
+    ['New users', 'users', null, s.users?.weeklyLimit ? `${s.users.weeklyLimit} requests a week` : 'No weekly limit'],
   ];
   return (
     <>
@@ -505,8 +506,8 @@ function Short({ system }) {
         <div>
           <h2>Connections</h2>
           {connections.map(([name, key, ok, text]) => (
-            <a key={key} class={`connection ${ok ? '' : 'bad'}`} href={`#/settings/${key}`}>
-              <Icon name={ok ? 'check' : 'warn'} size={22} /><span class="grow"><strong>{name}</strong><span class="small wrap">{text}</span></span><Icon name="right" />
+            <a key={key} class={`connection ${ok === false ? 'bad' : ''}`} href={`#/settings/${key}`}>
+              <Icon name={ok === null ? 'minus' : ok ? 'check' : 'warn'} size={22} /><span class="grow"><strong>{name}</strong><span class="small wrap">{text}</span></span><Icon name="right" />
             </a>
           ))}
         </div>

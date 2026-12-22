@@ -45,6 +45,18 @@ func TestBlockedPermissions(t *testing.T) {
 			t.Errorf("%s %s = %d, want %d", c.method, c.path, code, c.want)
 		}
 	}
+	// Nor is managing the settings: a restore replaces the users too.
+	if err := svc.Store.SetPermissions(ctx, "u2", []string{store.PermManageSettings}); err != nil {
+		t.Fatal(err)
+	}
+	if code := do(t, kid, "GET", srv.URL+"/api/settings", ""); code != 200 {
+		t.Errorf("settings = %d", code)
+	}
+	for _, c := range [][2]string{{"GET", "/api/backup"}, {"POST", "/api/backup/restore"}} {
+		if code := do(t, kid, c[0], srv.URL+c[1], ""); code != http.StatusForbidden {
+			t.Errorf("%s %s with manage settings = %d", c[0], c[1], code)
+		}
+	}
 }
 
 func TestBackupAndRestore(t *testing.T) {

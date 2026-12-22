@@ -17,6 +17,8 @@ const (
 	StatusDownloading = "downloading" // at least one active download
 	StatusWanted      = "wanted"      // monitored and missing
 	StatusUnmonitored = "unmonitored"
+	StatusPending     = "pending"  // nothing here, and a request waits for approval
+	StatusDeclined    = "declined" // nothing here, and the last request was declined
 )
 
 // Summary is a library item with computed state for the UI.
@@ -144,11 +146,37 @@ func (s *Service) Summarize(ctx context.Context, m store.Media) (Summary, error)
 	case m.Monitored:
 		sum.Status = StatusWanted
 	default:
-		sum.Status = StatusUnmonitored
+		sum.Status, err = s.requestStatus(ctx, m.ID)
 	}
-	return sum, nil
+	return sum, err
 }
 
+// requestStatus is the status of a title seer has nothing of and doesn't look
+// for: a request that waits comes first, then what the last one came to.
+func (s *Service) requestStatus(ctx context.Context, mediaID int64) (string, error) {
+	pending, err := s.Store.MediaRequests(ctx, mediaID, store.RequestPending)
+	if err != nil {
+		return "", err
+	}
+	if len(pending) > 0 {
+		return StatusPending, nil
+	}
+	declined, err := s.Store.MediaRequests(ctx, mediaID, store.RequestDeclined)
+	if err != nil || len(declined) == 0 {
+		return StatusUnmonitored, err
+	}
+	approved, err := s.Store.MediaRequests(ctx, mediaID, store.RequestApproved)
+	if err != nil {
+		return "", err
+	}
+	if n := len(approved); n > 0 && approved[n-1].ID > declined[len(declined)-1].ID {
+		return StatusUnmonitored, nil
+	}
+	return StatusDeclined, nil
+}
+
+// Library lists the titles seer has or looks for. A title that was only asked
+// for, and still waits or was declined, is not in it.
 func (s *Service) Library(ctx context.Context) ([]Summary, error) {
 	media, err := s.Store.ListMedia(ctx)
 	if err != nil {
@@ -159,6 +187,9 @@ func (s *Service) Library(ctx context.Context) ([]Summary, error) {
 		sum, err := s.Summarize(ctx, m)
 		if err != nil {
 			return nil, err
+		}
+		if sum.Status == StatusPending || sum.Status == StatusDeclined {
+			continue
 		}
 		out = append(out, sum)
 	}
