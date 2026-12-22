@@ -215,6 +215,10 @@ var migrations = []string{
 	DROP TABLE requests;
 	ALTER TABLE requests_new RENAME TO requests;
 	CREATE INDEX requests_media ON requests(media_id);`,
+	// What to do with episodes that appear later (see NewSeasons), and what
+	// a request for a series is about when it isn't a list of seasons.
+	`ALTER TABLE media ADD COLUMN new_episodes TEXT NOT NULL DEFAULT 'seasons';
+	ALTER TABLE requests ADD COLUMN monitor TEXT NOT NULL DEFAULT '';`,
 }
 
 func (s *Store) migrate() error {
@@ -302,11 +306,20 @@ type Media struct {
 	// Resolutions this title is wanted in, best first; empty follows the
 	// quality settings.
 	Resolutions []string `json:"resolutions"`
+	// NewEpisodes says which episodes that appear later are monitored too.
+	NewEpisodes string `json:"newEpisodes"`
 }
+
+// Values of Media.NewEpisodes. New episodes of a monitored season always are.
+const (
+	NewNone     = "none"
+	NewSeasons  = "seasons"  // new seasons
+	NewEpisodes = "episodes" // new seasons, and new episodes of the latest one
+)
 
 const mediaCols = `id, type, tmdb_id, imdb_id, tvdb_id, title, original_title, year, overview,
 	poster_path, backdrop_path, release_date, monitored, has_file, jellyfin_id, added_at, last_search_at,
-	resolutions`
+	resolutions, new_episodes`
 
 type scanner interface{ Scan(...any) error }
 
@@ -316,7 +329,7 @@ func scanMedia(r scanner) (Media, error) {
 	var resolutions string
 	err := r.Scan(&m.ID, &m.Type, &m.TMDBID, &m.IMDBID, &m.TVDBID, &m.Title, &m.OriginalTitle, &m.Year,
 		&m.Overview, &m.PosterPath, &m.BackdropPath, &m.ReleaseDate, &m.Monitored, &m.HasFile,
-		&m.JellyfinID, &m.AddedAt, &last, &resolutions)
+		&m.JellyfinID, &m.AddedAt, &last, &resolutions, &m.NewEpisodes)
 	_ = json.Unmarshal([]byte(resolutions), &m.Resolutions)
 	m.Resolutions = nonNil(m.Resolutions)
 	if last.Valid {
@@ -488,7 +501,46 @@ func (s *Store) SetSeasonMonitored(ctx context.Context, mediaID int64, season in
 	if n, err := res.RowsAffected(); err != nil || n == 0 {
 		return errors.Join(err, ErrNotFound)
 	}
-	return nil
+	if monitored {
+		return nil
+	}
+	// Without the latest season, its new episodes aren't wanted either.
+	_, err = s.db.ExecContext(ctx, `UPDATE media SET new_episodes = 'seasons' WHERE id = ? AND new_episodes = 'episodes'
+		AND ? = (SELECT MAX(season) FROM episodes WHERE media_id = media.id)`, mediaID, season)
+	return err
+}
+
+// MonitorEpisodes switches a series on for these episodes and for the new
+// ones follow names. With replace nothing else of it stays monitored;
+// without, this only adds to what is.
+func (s *Store) MonitorEpisodes(ctx context.Context, mediaID int64, ids []int64, follow string, replace bool) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if replace {
+		if _, err := tx.ExecContext(ctx, `UPDATE episodes SET monitored = 0 WHERE media_id = ?`, mediaID); err != nil {
+			return err
+		}
+	}
+	b, _ := json.Marshal(ids) // null matches nothing
+	if _, err := tx.ExecContext(ctx, `UPDATE episodes SET monitored = 1 WHERE media_id = ? AND id IN (SELECT value FROM json_each(?))`,
+		mediaID, string(b)); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE media SET monitored = 1,
+		new_episodes = CASE WHEN ? OR ? = 'episodes' THEN ? ELSE new_episodes END WHERE id = ?`,
+		replace, follow, follow, mediaID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// SetNewEpisodes sets which episodes that appear later are monitored.
+func (s *Store) SetNewEpisodes(ctx context.Context, mediaID int64, follow string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE media SET new_episodes = ? WHERE id = ?`, follow, mediaID)
+	return err
 }
 
 // MonitorEpisode marks one episode as monitored.
@@ -516,6 +568,7 @@ type Request struct {
 	ID          int64     `json:"id"`
 	MediaID     int64     `json:"mediaId"`
 	Seasons     []int     `json:"seasons"`
+	Monitor     string    `json:"monitor"` // of a series without seasons: all, future, ...
 	RequestedBy string    `json:"requestedBy"`
 	UserID      string    `json:"userId"`
 	Status      string    `json:"status"`
@@ -538,19 +591,19 @@ func (s *Store) AddRequest(ctx context.Context, r *Request) error {
 		r.Status = RequestApproved
 	}
 	b, _ := json.Marshal(r.Seasons)
-	return s.db.QueryRowContext(ctx, `INSERT INTO requests (media_id, seasons, requested_by, user_id, status, decided_by, created_at)
-		VALUES (?,?,?,?,?,?,?) RETURNING id`,
-		r.MediaID, string(b), r.RequestedBy, r.UserID, r.Status, r.DecidedBy, r.CreatedAt).Scan(&r.ID)
+	return s.db.QueryRowContext(ctx, `INSERT INTO requests (media_id, seasons, monitor, requested_by, user_id, status, decided_by, created_at)
+		VALUES (?,?,?,?,?,?,?,?) RETURNING id`,
+		r.MediaID, string(b), r.Monitor, r.RequestedBy, r.UserID, r.Status, r.DecidedBy, r.CreatedAt).Scan(&r.ID)
 }
 
-const requestCols = `id, media_id, seasons, requested_by, user_id, status, decided_by, created_at,
+const requestCols = `id, media_id, seasons, monitor, requested_by, user_id, status, decided_by, created_at,
 	type, tmdb_id, title, year, poster_path`
 
 func scanRequest(sc scanner) (Request, error) {
 	var r Request
 	var seasons string
 	var m Media
-	if err := sc.Scan(&r.ID, &r.MediaID, &seasons, &r.RequestedBy, &r.UserID, &r.Status, &r.DecidedBy, &r.CreatedAt,
+	if err := sc.Scan(&r.ID, &r.MediaID, &seasons, &r.Monitor, &r.RequestedBy, &r.UserID, &r.Status, &r.DecidedBy, &r.CreatedAt,
 		&m.Type, &m.TMDBID, &m.Title, &m.Year, &m.PosterPath); err != nil {
 		return r, err
 	}
@@ -619,7 +672,7 @@ func (s *Store) requests(ctx context.Context, q string, args ...any) ([]Request,
 func (s *Store) HasRequest(ctx context.Context, mediaID int64, userID string, season int) (bool, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM requests WHERE media_id = ? AND user_id = ? AND status NOT IN ('declined','withdrawn')
-		AND (? = 0 OR seasons = '[]' OR EXISTS (SELECT 1 FROM json_each(seasons) WHERE value = ?))`,
+		AND (? = 0 OR (seasons = '[]' AND monitor IN ('','all')) OR EXISTS (SELECT 1 FROM json_each(seasons) WHERE value = ?))`,
 		mediaID, userID, season, season).Scan(&n)
 	return n > 0, err
 }

@@ -20,6 +20,7 @@ type Withdrawal struct {
 	Downloads int      `json:"downloads"` // still coming in for what stops
 
 	downloads []store.Download
+	newToo    bool    // episodes that appear later are no longer wanted either
 	same      []int64 // open requests of the same person that ask for nothing more
 }
 
@@ -46,8 +47,12 @@ func (s *Service) PlanWithdrawal(ctx context.Context, req store.Request) (Withdr
 		if len(r.Seasons) > 0 {
 			return r.Seasons
 		}
+		about := eps
+		if r.Monitor != "" && r.Monitor != MonitorMissing { // what was missing then can be here now
+			about = chooseEpisodes(withoutFiles(eps), r.Monitor, r.CreatedAt.UTC().Format("2006-01-02"))
+		}
 		var all []int
-		for _, e := range eps {
+		for _, e := range about {
 			if e.Season > 0 && !slices.Contains(all, e.Season) {
 				all = append(all, e.Season)
 			}
@@ -60,12 +65,13 @@ func (s *Service) PlanWithdrawal(ctx context.Context, req store.Request) (Withdr
 		return w, err
 	}
 	wanted := map[int]bool{} // by the requests that stay
+	follows, followed := followsNew(req.Monitor), false
 	for _, r := range asked {
 		if r.ID == req.ID {
 			continue
 		}
 		theirs := seasonsOf(r)
-		overlap := m.Type == "movie" || slices.ContainsFunc(theirs, func(sn int) bool { return slices.Contains(mine, sn) })
+		overlap := m.Type == "movie" || follows && followsNew(r.Monitor) || slices.ContainsFunc(theirs, func(sn int) bool { return slices.Contains(mine, sn) })
 		if !overlap {
 			continue
 		}
@@ -74,6 +80,7 @@ func (s *Service) PlanWithdrawal(ctx context.Context, req store.Request) (Withdr
 			w.same = append(w.same, r.ID)
 			continue
 		}
+		followed = followed || followsNew(r.Monitor)
 		if r.UserID == req.UserID && r.RequestedBy == req.RequestedBy {
 			continue // their other seasons stay, the ones withdrawn here don't
 		}
@@ -93,7 +100,8 @@ func (s *Service) PlanWithdrawal(ctx context.Context, req store.Request) (Withdr
 			}
 		}
 		slices.Sort(w.Seasons)
-		w.Stops = len(w.Seasons) > 0
+		w.newToo = follows && !followed
+		w.Stops = len(w.Seasons) > 0 || w.newToo
 	}
 	if !w.Stops {
 		return w, nil
@@ -127,6 +135,11 @@ func (s *Service) WithdrawRequest(ctx context.Context, id int64, deleteDownloads
 	if err != nil {
 		return w, err
 	}
+	if w.newToo {
+		if err := s.Store.SetNewEpisodes(ctx, m.ID, store.NewNone); err != nil {
+			return w, err
+		}
+	}
 	if w.Stops {
 		if err := s.stopLooking(ctx, m, w.Seasons); err != nil {
 			return w, err
@@ -145,9 +158,20 @@ func (s *Service) WithdrawRequest(ctx context.Context, id int64, deleteDownloads
 	detail := "requested by " + req.RequestedBy + " · withdrawn by " + by
 	if len(req.Seasons) > 0 {
 		detail = seasonList(req.Seasons) + " · " + detail
+	} else if req.Monitor != "" {
+		detail = monitorNames[req.Monitor] + " · " + detail
 	}
 	s.event(ctx, EventWithdrawn, m, detail)
 	return w, nil
+}
+
+// withoutFiles is eps as if nothing was downloaded yet.
+func withoutFiles(eps []store.Episode) []store.Episode {
+	out := slices.Clone(eps)
+	for i := range out {
+		out[i].HasFile = false
+	}
+	return out
 }
 
 // stopLooking switches monitoring off for a movie, or for seasons of a series

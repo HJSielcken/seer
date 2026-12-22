@@ -22,7 +22,8 @@ Torznab feed from Jackett/Prowlarr in the meantime.
 
 ## How it works
 
-1. **Request** a movie, or seasons of a show, from Discover. seer stores it
+1. **Request** a movie, or a show (future episodes, everything, or the
+   seasons you pick), from Discover. seer stores it
    with its TMDB/IMDb/TVDB ids and the episode list.
 2. **Search**: every enabled indexer is queried in parallel (by IMDb id where
    the site supports it). Each release is parsed (resolution, source, codec,

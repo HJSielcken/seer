@@ -300,10 +300,13 @@ func (s *Server) tmdbShow(w http.ResponseWriter, r *http.Request) {
 
 // ---------------------------------------------------------------- requests
 
+var errNotMonitor = errors.New("monitor must be all, future, missing, first or latest, for a series and without seasons")
+
 type requestBody struct {
 	Type    string `json:"type"`
 	TMDBID  int64  `json:"tmdbId"`
 	Seasons []int  `json:"seasons"`
+	Monitor string `json:"monitor"` // for a series, in place of seasons
 }
 
 func (s *Server) createRequest(w http.ResponseWriter, r *http.Request) {
@@ -314,6 +317,10 @@ func (s *Server) createRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Type != "movie" && body.Type != "tv" {
 		writeErr(w, http.StatusBadRequest, errors.New("type must be movie or tv"))
+		return
+	}
+	if body.Monitor != "" && (body.Type != "tv" || len(body.Seasons) > 0 || !core.ValidMonitor(body.Monitor)) {
+		writeErr(w, http.StatusBadRequest, errNotMonitor)
 		return
 	}
 	u := currentUser(r)
@@ -327,7 +334,7 @@ func (s *Server) createRequest(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	m, err := s.Svc.Request(r.Context(), body.Type, body.TMDBID, body.Seasons, core.Requester{ID: u.ID, Name: u.Name, Approved: approved})
+	m, err := s.Svc.Request(r.Context(), body.Type, body.TMDBID, body.Seasons, body.Monitor, core.Requester{ID: u.ID, Name: u.Name, Approved: approved})
 	if err != nil {
 		fail(w, err)
 		return
@@ -396,10 +403,15 @@ func (s *Server) patchMedia(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Monitored   *bool     `json:"monitored"`
+		Monitor     string    `json:"monitor"` // for a series: what to monitor
 		Resolutions *[]string `json:"resolutions"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	if body.Monitor != "" && (body.Monitored == nil || !*body.Monitored || !core.ValidMonitor(body.Monitor)) {
+		writeErr(w, http.StatusBadRequest, errNotMonitor)
 		return
 	}
 	if body.Resolutions != nil {
@@ -413,7 +425,9 @@ func (s *Server) patchMedia(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if body.Monitored != nil {
-		if *body.Monitored {
+		if body.Monitor != "" {
+			err = s.Svc.MonitorSeries(r.Context(), id, body.Monitor, requester(r))
+		} else if *body.Monitored {
 			err = s.Svc.MonitorMedia(r.Context(), id, requester(r))
 		} else {
 			err = s.Svc.Store.SetMonitored(r.Context(), id, false)

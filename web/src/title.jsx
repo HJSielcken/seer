@@ -9,6 +9,7 @@ import { DownloadList } from './activity.jsx';
 import { History } from './more.jsx';
 import { Icon } from './icons.jsx';
 import { ManageFiles } from './files.jsx';
+import { monitorChoices, monitorName, MonitorOptions, MonitorSeries, searchesFor } from './monitor.jsx';
 import { ago, day, epCode, finish, finishAt, isLive, languageName, plural, today } from './format.js';
 
 const newTab = (href) => () => window.open(href, '_blank', 'noreferrer');
@@ -108,6 +109,7 @@ export function Details({ type, id }) {
   const [reqErr, setReqErr] = useState(null);
   const [reqMsg, setReqMsg] = useState('');
   const [seasons, setSeasons] = useState(null);
+  const [chosen, setChosen] = useState(null); // a Monitor choice, or 'seasons'
   const [trailer, setTrailer] = useState(false);
   const wide = useWide();
 
@@ -118,7 +120,11 @@ export function Details({ type, id }) {
   const regular = (item?.seasons || []).filter((s) => s.season_number > 0);
   const picked = seasons ?? regular.map((s) => s.season_number);
   const canRequest = can('request') && !(type === 'movie' && lib?.media.monitored);
-  const requestLabel = type === 'tv' ? `Request ${plural(picked.length, 'season')}` : 'Request';
+  // Only a series that is still running has future episodes to ask for.
+  const running = !!item?.next_episode_to_air || ['Returning Series', 'In Production', 'Planned', 'Pilot'].includes(item?.status);
+  const choice = chosen ?? (running ? 'future' : 'all');
+  const bySeason = type === 'tv' && choice === 'seasons';
+  const requestLabel = type !== 'tv' ? 'Request' : bySeason ? `Request ${plural(picked.length, 'season')}` : `Request ${monitorName(choice)}`;
 
   const run = async (fn) => {
     setBusy(true); setReqErr(null);
@@ -126,14 +132,14 @@ export function Details({ type, id }) {
     setBusy(false);
   };
   const request = () => run(async () => {
-    const res = await api.post('/requests', { type, tmdbId: Number(id), seasons: type === 'tv' ? picked : [] });
-    setReqMsg(can('auto_approve') || res?.monitored ? 'Requested. seer is searching for it.' : 'Requested. An admin will approve it soon.');
+    const res = await api.post('/requests', { type, tmdbId: Number(id), seasons: bySeason ? picked : [], monitor: type === 'tv' && !bySeason ? choice : '' });
+    setReqMsg(can('auto_approve') || res?.monitored ? (choice === 'future' && type === 'tv' ? 'Requested. seer gets new episodes when they air.' : 'Requested. seer is searching for it.') : 'Requested. An admin will approve it soon.');
   });
   const addOnly = () => run(() => api.post('/library', { type, tmdbId: Number(id) }));
   const toggle = (n) => setSeasons(picked.includes(n) ? picked.filter((x) => x !== n) : [...picked, n].sort((a, b) => a - b));
 
   useCommands(item ? [
-    canRequest && (type === 'movie' || picked.length > 0) && { label: `${requestLabel}: ${title}`, icon: 'plus', run: request },
+    canRequest && (!bySeason || picked.length > 0) && { label: `${requestLabel}: ${title}`, icon: 'plus', run: request },
     !lib && can('manage_library') && { label: 'Add to library without searching', icon: 'library', run: addOnly },
     r.trailer && { label: trailer ? 'Close the trailer' : 'Play the trailer', icon: 'play', run: () => setTrailer(!trailer) },
     lib && { label: 'Open in library', icon: 'library', run: () => { location.hash = `#/media/${lib.media.id}`; } },
@@ -159,7 +165,7 @@ export function Details({ type, id }) {
         <p class="overview">{item.overview}</p>
         <div class="actions">
           {canRequest && (
-            <button class="primary" disabled={busy || (type === 'tv' && !picked.length)} onClick={request}>
+            <button class="primary" disabled={busy || (bySeason && !picked.length)} onClick={request}>
               <Icon name="plus" size={16} />{busy ? 'Working…' : requestLabel}
             </button>
           )}
@@ -178,15 +184,21 @@ export function Details({ type, id }) {
       {type === 'tv' && regular.length > 0 && (
         <>
           <div class="section-head">
-            <h2>{can('request') ? 'Seasons to request' : 'Seasons'}</h2>
-            {can('request') && (
+            <h2>{can('request') ? 'What to request' : 'Seasons'}</h2>
+            {can('request') && bySeason && (
               <div class="actions">
                 <button class="plain" onClick={() => setSeasons(regular.map((s) => s.season_number))}>All</button>
                 <button class="plain" onClick={() => setSeasons([])}>None</button>
               </div>
             )}
           </div>
-          <div class="season-picks">
+          {can('request') && (
+            <MonitorOptions value={choice} onChange={setChosen} options={[
+              ...['future', 'all', 'first', 'latest'].map((k) => [k, ...monitorChoices[k]]),
+              ['seasons', 'Pick seasons', 'Choose them yourself.'],
+            ]} />
+          )}
+          {(bySeason || !can('request')) && <div class="season-picks">
             {regular.map((s) => (
               <label key={s.season_number} class="pick">
                 <input type="checkbox" checked={picked.includes(s.season_number)} disabled={!can('request')} onChange={() => toggle(s.season_number)} />
@@ -194,7 +206,7 @@ export function Details({ type, id }) {
                 {monitoredSeasons.has(s.season_number) && <Badge status="wanted" />}
               </label>
             ))}
-          </div>
+          </div>}
         </>
       )}
 
@@ -228,6 +240,7 @@ function summary(m, states, active, releases) {
     n('downloading') ? `${n('downloading')} downloading${next ? `, the first ready ${finishAt(next)}` : ''}.` : null,
     n('missing') ? `seer is looking for ${n('missing')} more.` : null,
     n('future') ? `${n('future')} not out yet.` : null,
+    m.monitored && m.newEpisodes === 'episodes' && !n('missing') ? 'seer gets new episodes when they air.' : null,
     m.monitored ? null : 'This series is not monitored, so seer is not looking for anything.',
   ].filter(Boolean).join(' ');
 }
@@ -237,6 +250,7 @@ export function Media({ id }) {
   const [manual, setManual] = useState(null); // {season, episode}
   const [showFiles, setShowFiles] = useState(false);
   const [managing, setManaging] = useState(false);
+  const [choosing, setChoosing] = useState(false); // what to monitor of a series
   const [showPast, setShowPast] = useState(false);
   const [open, setOpen] = useState({});
   const m = data?.media;
@@ -245,12 +259,22 @@ export function Media({ id }) {
 
   const search = async () => { try { await api.post(`/media/${id}/search`); toast('Searching in the background.'); setTimeout(reload, 5000); } catch (e) { toast(e.message, true); } };
   const monitor = async () => {
+    if (m.type === 'tv' && !m.monitored) { setChoosing(true); return; }
     try {
       await api.patch(`/media/${id}`, { monitored: !m.monitored });
       await reload();
       toast(m.monitored ? `seer no longer looks for ${m.title}.`
         : m.status === 'available' ? `${m.title} is monitored.`
         : releases?.searchFrom ? `seer starts looking for ${m.title} on ${day(releases.searchFrom)}.` : `seer is looking for ${m.title}.`);
+    } catch (e) { toast(e.message, true); }
+  };
+  const monitorSeries = async (choice) => {
+    const n = searchesFor(data.episodes, choice);
+    try {
+      await api.patch(`/media/${id}`, choice === 'before' ? { monitored: true } : { monitored: true, monitor: choice });
+      await reload();
+      setChoosing(false);
+      toast(n ? `seer is looking for ${plural(n, 'episode')} of ${m.title}.` : `${m.title} is monitored.`);
     } catch (e) { toast(e.message, true); }
   };
   const monitorSeason = async (sn, name, monitored) => {
@@ -269,7 +293,7 @@ export function Media({ id }) {
   // it starts right away, otherwise it waits for approval.
   const { data: waiting, reload: reloadWaiting } = useFetch(can('request') ? '/requests?status=pending' : null, 15000);
   const mine = (waiting || []).filter((r) => r.mediaId === Number(id));
-  const isWaiting = (sn) => mine.some((r) => sn == null || !r.seasons?.length || r.seasons.includes(sn));
+  const isWaiting = (sn) => mine.some((r) => sn == null || (!r.seasons?.length && ['', 'all'].includes(r.monitor)) || r.seasons?.includes(sn));
   const [asking, setAsking] = useState(false);
   const get = async (seasons, what) => {
     setAsking(true);
@@ -434,6 +458,7 @@ export function Media({ id }) {
           </Drawer>
         </div>
       )}
+      {choosing && <MonitorSeries media={m} episodes={episodes} onChoose={monitorSeries} onClose={() => setChoosing(false)} />}
       {managing && <ManageFiles media={m} episodes={episodes} downloads={active.length} onClose={() => setManaging(false)} reload={reload} />}
       {can('manage_downloads') && past.length > 0 && (
         <Drawer title={`Earlier downloads (${past.length})`} open={showPast} onToggle={() => setShowPast(!showPast)}>
