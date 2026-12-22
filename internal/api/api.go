@@ -28,6 +28,8 @@ type Server struct {
 	Log  *slog.Logger
 	Web  fs.FS // built frontend (index.html at the root)
 	Base context.Context
+
+	limiter loginLimiter
 }
 
 func (s *Server) Handler() http.Handler {

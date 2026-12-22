@@ -7,7 +7,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"sync"
@@ -66,16 +68,23 @@ func permFor(method, path string) string {
 func (s *Server) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
-		if !strings.HasPrefix(path, "/api/") || path == "/api/health" || path == "/api/auth/login" || path == "/api/auth/me" {
-			// The UI itself and the login endpoints are public; /auth/me
-			// reports whether a login is needed.
-			if u, ok := s.sessionUser(r); ok {
+		if !strings.HasPrefix(path, "/api/") || path == "/api/health" || path == "/api/auth/login" {
+			next.ServeHTTP(w, r) // the UI itself and the sign-in are public
+			return
+		}
+		u, ok, err := s.sessionUser(r)
+		if err != nil {
+			writeErr(w, http.StatusTooManyRequests, err)
+			return
+		}
+		if path == "/api/auth/me" {
+			// Public too: it reports whether a login is needed.
+			if ok {
 				r = r.WithContext(context.WithValue(r.Context(), ctxKey{}, u))
 			}
 			next.ServeHTTP(w, r)
 			return
 		}
-		u, ok := s.sessionUser(r)
 		if !ok {
 			if s.loginRequired() {
 				writeErr(w, http.StatusUnauthorized, errors.New("sign in first"))
@@ -91,18 +100,43 @@ func (s *Server) auth(next http.Handler) http.Handler {
 	})
 }
 
+var errTooManyAttempts = errors.New("too many attempts, try again in a few minutes")
+
 // sessionUser resolves the session cookie, or HTTP basic auth with the
-// fallback password (handy for scripts).
-func (s *Server) sessionUser(r *http.Request) (store.User, bool) {
+// fallback password (handy for scripts). Wrong basic auth passwords count as
+// failed sign-ins; the error says the client has had too many of them.
+func (s *Server) sessionUser(r *http.Request) (store.User, bool, error) {
 	if c, err := r.Cookie(sessionCookie); err == nil && c.Value != "" {
 		if u, err := s.Svc.Store.SessionUser(r.Context(), c.Value); err == nil {
-			return u, true
+			return u, true, nil
 		}
 	}
-	if user, pass, ok := r.BasicAuth(); ok && s.checkLocal(user, pass) {
-		return s.localAdmin(r.Context(), user), true
+	// Only the local account can use basic auth. Other names are ignored
+	// rather than counted: they can't get in, and a reverse proxy with its own
+	// basic auth may pass its credentials along with every request.
+	user, pass, ok := r.BasicAuth()
+	if !ok || !s.isLocalUser(user) {
+		return store.User{}, false, nil
 	}
-	return store.User{}, false
+	ip := s.clientIP(r)
+	if s.limiter.blocked(ip) {
+		return store.User{}, false, errTooManyAttempts
+	}
+	if !s.checkLocal(user, pass) {
+		s.loginFailed(user, ip, "basic auth")
+		return store.User{}, false, nil
+	}
+	return s.localAdmin(r.Context(), user), true, nil
+}
+
+// isLocalUser tells whether name is the local admin account, if there is one.
+func (s *Server) isLocalUser(name string) bool {
+	return s.Env.AuthPassword != "" && name == s.Env.AuthUser
+}
+
+func (s *Server) loginFailed(user, ip, via string) {
+	s.limiter.failed(ip)
+	s.Log.Warn("login failed", "user", user, "ip", ip, "via", via)
 }
 
 func (s *Server) checkLocal(user, pass string) bool {
@@ -130,8 +164,13 @@ func (l *loginLimiter) blocked(ip string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	cut := time.Now().Add(-15 * time.Minute)
-	l.fail[ip] = slices.DeleteFunc(l.fail[ip], func(t time.Time) bool { return t.Before(cut) })
-	return len(l.fail[ip]) >= 10
+	recent := slices.DeleteFunc(l.fail[ip], func(t time.Time) bool { return t.Before(cut) })
+	if len(recent) == 0 {
+		delete(l.fail, ip)
+		return false
+	}
+	l.fail[ip] = recent
+	return len(recent) >= 10
 }
 
 func (l *loginLimiter) failed(ip string) {
@@ -143,14 +182,34 @@ func (l *loginLimiter) failed(ip string) {
 	l.fail[ip] = append(l.fail[ip], time.Now())
 }
 
-var limiter = &loginLimiter{fail: map[string][]time.Time{}}
-
-func clientIP(r *http.Request) string {
-	host := r.RemoteAddr
-	if i := strings.LastIndex(host, ":"); i > 0 {
-		host = host[:i]
+// clientIP is the address sign-in attempts are counted against. The
+// X-Forwarded-For header only counts when the request comes from a trusted
+// proxy, and is read from the right: each proxy adds the address it saw, so
+// the last one that isn't a trusted proxy is the client. Anything before it
+// was sent by the client itself and can be made up.
+func (s *Server) clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
 	}
-	return host
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return host
+	}
+	addr = addr.Unmap()
+	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	for i := len(hops) - 1; i >= 0 && s.trustedProxy(addr); i-- {
+		hop, err := netip.ParseAddr(strings.TrimSpace(hops[i]))
+		if err != nil {
+			break
+		}
+		addr = hop.Unmap()
+	}
+	return addr.String()
+}
+
+func (s *Server) trustedProxy(a netip.Addr) bool {
+	return slices.ContainsFunc(s.Env.TrustedProxies, func(p netip.Prefix) bool { return p.Contains(a) })
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
@@ -162,9 +221,9 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("enter a user name and password"))
 		return
 	}
-	ip := clientIP(r)
-	if limiter.blocked(ip) {
-		writeErr(w, http.StatusTooManyRequests, errors.New("too many attempts, try again in a few minutes"))
+	ip := s.clientIP(r)
+	if s.limiter.blocked(ip) {
+		writeErr(w, http.StatusTooManyRequests, errTooManyAttempts)
 		return
 	}
 	var user store.User
@@ -173,12 +232,18 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		user = s.localAdmin(r.Context(), body.Username)
 	default:
 		ju, err := s.Svc.Jellyfin().Authenticate(r.Context(), body.Username, body.Password)
+		if s.Svc.Settings().Jellyfin.URL == "" {
+			err = jellyfin.ErrBadLogin // only the local account exists
+		}
 		if err != nil {
 			if errors.Is(err, jellyfin.ErrBadLogin) {
-				limiter.failed(ip)
-				s.Log.Warn("login failed", "user", body.Username, "ip", ip)
+				s.loginFailed(body.Username, ip, "sign-in page")
 				writeErr(w, http.StatusUnauthorized, err)
 				return
+			}
+			if s.isLocalUser(body.Username) {
+				// Jellyfin can't tell, but the local password was wrong.
+				s.loginFailed(body.Username, ip, "sign-in page")
 			}
 			writeErr(w, http.StatusBadGateway, errors.New("cannot reach Jellyfin: "+err.Error()))
 			return

@@ -123,11 +123,15 @@ and asks before it deletes anything, because it can't be undone.
 | `SEER_LISTEN` | `:8484` | |
 | `SEER_DATA_DIR` | `/config` | SQLite database lives here |
 | `SEER_AUTH_USER` / `SEER_AUTH_PASSWORD` | `admin` / empty | Local admin account, next to signing in with Jellyfin. Without this password and without a Jellyfin URL, anyone who can reach seer can use it |
+| `SEER_TRUSTED_PROXY` | empty | Address or range of the reverse proxy in front, comma separated. Its `X-Forwarded-For` then says who the visitor is. Without it, 10 wrong passwords from one visitor lock out everyone behind the proxy for 15 minutes |
 | `SEER_TMDB_API_KEY`, `SEER_QBIT_*`, `SEER_JELLYFIN_*` | | Fill in the settings on the first start |
 | `SEER_MOVIES_SAVE_PATH`, `SEER_TV_SAVE_PATH` | empty | Download folders, first start only. Empty uses the folder of the qBittorrent category |
 | `SEER_MOVIES_LIBRARY`, `SEER_TV_LIBRARY` | `/data/Movies`, `/data/Series` | Library folders, first start only |
 | `SEER_JELLYFIN_MAP_FROM`, `SEER_JELLYFIN_MAP_TO` | `/data`, `/media` | Where Jellyfin sees seer's `/data`, first start only |
 | `SEER_DEBUG` | | Verbose logs |
+
+To block password guessing at Cloudflare with fail2ban, see
+[deploy/fail2ban](deploy/fail2ban/README.md).
 
 ### Web UI
 
