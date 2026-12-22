@@ -432,7 +432,7 @@ export function Activity() {
         )}
         {active.length > 1 && (
           <Filters label="Downloads" value={view} onChange={setShow} options={[
-            ['', 'All', n('')], ['running', 'Running', n('running')], ['paused', 'Paused', n('paused')], ['trouble', 'Needs attention', n('trouble')]]} />
+            ['', 'All', n('')], ['running', 'Running', n('running')], ['paused', 'Paused', n('paused')], ['trouble', 'Stuck', n('trouble')]]} />
         )}
         {wide && showHistory && <Filters label="History" value={historyKind} onChange={setKind} options={historyFilters} />}
       </aside>
