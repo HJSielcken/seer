@@ -20,52 +20,102 @@ const stateLabels = {
   stoppedUP: 'Done', queuedUP: 'Done', forcedUP: 'Seeding', error: 'Error', missingFiles: 'Missing files',
 };
 const statusLabels = { queued: 'Queued', downloading: 'Downloading', completed: 'Downloaded', imported: 'Ready', failed: 'Failed', removed: 'Removed' };
-const kindLabels = { video: 'video', sample: 'sample, skipped', subtitle: 'subtitle', blocked: 'blocked', other: 'not imported' };
+const kindLabels = { sample: 'sample, skipped', blocked: 'blocked' };
 
-function TorrentDetails({ d }) {
-  const live = isLive(d);
-  const [showFiles, setShowFiles] = useState(false);
-  const { data, error } = useFetch(live && showFiles ? `/downloads/${d.id}/files` : null, live && showFiles ? 3000 : 0);
-  const t = d.live;
-  const info = [
-    ['Status in seer', statusLabels[d.status] || d.status],
-    t && ['qBittorrent state', `${stateLabels[t.state] || t.state} (${t.state})`],
-    ['Info hash', d.infoHash + (d.clientHash ? ` (qBittorrent id ${d.clientHash})` : '')],
-    ['Indexer', d.indexer],
-    ['Score', d.score],
-    ['Save path', d.savePath || t?.save_path],
-    ['Content path', d.contentPath || t?.content_path],
-    t && ['Downloaded', `${bytes(t.downloaded) || '0 B'} of ${bytes(t.size)}`],
-    t && ['Ratio', t.ratio?.toFixed(2)],
-    t && ['Category', t.category],
-    ['Added', dateTime(d.addedAt)],
-    ['Updated', dateTime(d.updatedAt)],
-    d.strikes ? ['Strikes', d.strikes] : null,
-    d.error ? ['Last error', d.error] : null,
-  ].filter((x) => x && x[1] !== undefined && x[1] !== '');
+const byName = (a, b) => a.localeCompare(b, 'en', { numeric: true });
+
+// sortFiles puts what goes in the library in main (with what is blocked) and
+// the rest, like featurettes and subtitles, in more. Names lose the folder
+// that everything is in.
+function sortFiles(d, files) {
+  const top = files[0]?.name.split('/')[0] + '/';
+  const cut = files.every((f) => f.name.startsWith(top)) ? top.length : 0;
+  const all = files.map((f) => ({ ...f, name: f.name.slice(cut), path: f.name }));
+  const videos = all.filter((f) => f.kind === 'video').sort((a, b) => b.size - a.size);
+  const episodes = videos.filter((f) => f.episodes?.length).sort((a, b) => a.episodes[0] - b.episodes[0]);
+  const wanted = d.mediaType === 'movie' ? videos.slice(0, 1) : episodes.length ? episodes : videos;
+  const main = [...all.filter((f) => f.kind === 'blocked'), ...wanted];
+  // The rest goes by folder and name, the loose files last.
+  const more = new Map();
+  all.filter((f) => !main.includes(f)).forEach((f) => {
+    const dir = f.name.slice(0, Math.max(0, f.name.lastIndexOf('/')));
+    more.set(dir, [...(more.get(dir) || []), f]);
+  });
+  more.forEach((list) => list.sort((a, b) => byName(a.name, b.name)));
+  return { main, more: [...more].sort(([a], [b]) => !a - !b || byName(a, b)) };
+}
+
+function TorrentFile({ f }) {
   return (
-    <div class="torrent-details">
-      <dl>{info.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{String(v)}</dd></Fragment>)}</dl>
-      {live && (
-        <Drawer small title={`Files${data ? ` (${data.length})` : ''}`} open={showFiles} onToggle={() => setShowFiles(!showFiles)}>
-          {!data && !error && <Spinner />}
-          {error && <p class="muted small">Files unavailable: {error.message}</p>}
-          {data && !data.length && <p class="muted small">No file list yet (fetching metadata).</p>}
-          {data?.map((f) => (
-            <div class={`tfile ${f.priority === 0 ? 'skipped' : ''}`} key={f.name}>
-              <div class="wrap small">{f.name}</div>
-              <div class="muted small stats">
-                <span>{bytes(f.size)}</span>
-                <span>{Math.floor(f.progress * 100)}%</span>
-                <span class={`kind ${f.kind}`}>{kindLabels[f.kind]}</span>
-                {f.priority === 0 && <span>not downloading</span>}
-                {f.availability >= 0 && f.progress < 1 && <span>availability {f.availability.toFixed(2)}</span>}
-              </div>
-              <Progress value={f.progress} />
-            </div>
+    <div class={`tfile ${f.priority === 0 ? 'skipped' : ''}`}>
+      <div class="tfile-line small">
+        <span class="wrap">{f.name.split('/').at(-1).match(/[^._]*[._]?/g).map((part) => <>{part}<wbr /></>)}</span>
+        <span class="muted">{bytes(f.size) || '0 B'}</span>
+        <span class="tfile-pct">{f.priority === 0 ? '' : f.progress >= 1 ? <><Icon name="check" size={16} /><span class="sr">Downloaded</span></> : `${Math.floor(f.progress * 100)}%`}</span>
+      </div>
+      {(kindLabels[f.kind] || f.priority === 0 || (f.availability >= 0 && f.availability < 1 && f.progress < 1)) && (
+        <div class="muted small stats">
+          {kindLabels[f.kind] && <span class={`kind ${f.kind}`}>{kindLabels[f.kind]}</span>}
+          {f.priority === 0 ? <span>not downloading</span> : f.availability >= 0 && f.availability < 1 && f.progress < 1 && <span>availability {f.availability.toFixed(2)}</span>}
+        </div>
+      )}
+      {f.priority !== 0 && f.progress < 1 && <Progress value={f.progress} />}
+    </div>
+  );
+}
+
+// TorrentFiles leaves the episodes out (rest) where they stand below already.
+function TorrentFiles({ d, rest }) {
+  const { data, error } = useFetch(`/downloads/${d.id}/files`, 3000);
+  const [showMore, setShowMore] = useState(false);
+  if (!data) return error ? <p class="muted small">Files unavailable: {error.message}</p> : <Spinner />;
+  if (!data.length) return <p class="muted small">No file list yet (fetching metadata).</p>;
+  const { main, more } = sortFiles(d, data);
+  const others = more.flatMap(([, files]) => files);
+  const shown = rest ? main.filter((f) => !f.episodes?.length) : main;
+  return (
+    <>
+      {shown.map((f) => <TorrentFile key={f.path} f={f} />)}
+      {others.length > 0 && (
+        <Drawer small title={`${plural(others.length, main.length ? 'other file' : 'file')}, ${bytes(others.reduce((n, f) => n + f.size, 0)) || '0 B'}`} open={showMore} onToggle={() => setShowMore(!showMore)}>
+          {more.map(([dir, files]) => (
+            <Fragment key={dir}>
+              {dir && <div class="tfile-dir small muted">{dir}</div>}
+              {files.map((f) => <TorrentFile key={f.path} f={f} />)}
+            </Fragment>
           ))}
         </Drawer>
       )}
+    </>
+  );
+}
+
+// TorrentDetails opens under a release: its files, then what is only of use
+// when something is wrong. Without files that stands open.
+function TorrentDetails({ d, rest }) {
+  const live = isLive(d);
+  const [open, setOpen] = useState(false);
+  const t = d.live;
+  const info = [
+    ['Indexer', d.indexer],
+    ['Score', d.score],
+    t && ['Seeds and peers', `${t.num_seeds} and ${t.num_leechs}`],
+    t && ['Ratio', t.ratio?.toFixed(2)],
+    t && ['Downloaded', `${bytes(t.downloaded) || '0 B'} of ${bytes(t.size)}`],
+    t && ['Upload', speed(t.upspeed)],
+    ['Added', dateTime(d.addedAt)],
+    ['Updated', dateTime(d.updatedAt)],
+    t && ['Category', t.category],
+    t && ['qBittorrent state', t.state],
+    ['Save path', d.savePath || t?.save_path, true],
+    ['Content path', d.contentPath || t?.content_path, true],
+    ['Info hash', d.infoHash + (d.clientHash ? ` (qBittorrent id ${d.clientHash})` : ''), true],
+  ].filter((x) => x && x[1] !== undefined && x[1] !== '');
+  const list = <dl>{info.map(([k, v, long]) => <div key={k} class={long ? 'long' : ''}><dt>{k}</dt><dd>{String(v)}</dd></div>)}</dl>;
+  return (
+    <div class="torrent-details">
+      {live && <TorrentFiles d={d} rest={rest} />}
+      {live ? <Drawer small title="Technical details" open={open} onToggle={() => setOpen(!open)}>{list}</Drawer> : list}
     </div>
   );
 }
@@ -107,6 +157,8 @@ function Download({ d, reload, cancel, compact, inGroup, span = 0 }) {
   const t = d.live;
   const active = d.status === 'downloading' || d.status === 'queued';
   const live = isLive(d);
+  // The bar says it all while it just downloads; the line names other states.
+  const plain = active && t?.state === 'downloading' && !inTrouble(d);
   const btn = (action, icon, label) => <button disabled={busy} onClick={() => act(action)}><Icon name={icon} size={16} />{label}</button>;
   return (
     <article class={`download ${compact || inGroup ? 'compact' : ''} ${inTrouble(d) && !inGroup ? 'trouble' : ''} ${live ? '' : 'past'}`}>
@@ -123,21 +175,18 @@ function Download({ d, reload, cancel, compact, inGroup, span = 0 }) {
         {live && !inGroup && <Track {...trackOf(d)} span={span} />}
         <div class="stats small muted">
           {compact && d.season != null && <span class="state">{dlEpisodes(d)}</span>}
-          <span class="state">{live ? stateLabels[t?.state] || t?.state || statusLabels[d.status] : statusLabels[d.status] || d.status}</span>
-          {active && finish(d) && <span>{eta(d.eta)} left</span>}
-          {t && active && <span>↓ {speed(t.dlspeed)}</span>}
-          {t && active && t.upspeed > 0 && <span>↑ {speed(t.upspeed)}</span>}
+          {(!plain || !finish(d)) && <span class="state">{live ? stateLabels[t?.state] || t?.state || statusLabels[d.status] : statusLabels[d.status] || d.status}</span>}
+          {active && !isPaused(d) && finish(d) && <span>{eta(d.eta)} left</span>}
+          {active && t?.dlspeed > 0 && <span>↓ {speed(t.dlspeed)}</span>}
           <span>{bytes(d.size)}</span>
-          {t && active && <span>{plural(t.num_seeds, 'seed')}, {plural(t.num_leechs, 'peer')}</span>}
-          {t?.force_start && <span>forced</span>}
+          {active && inTrouble(d) && t && <span>{plural(t.num_seeds, 'seed')}</span>}
           {d.strikes ? <span class="bad">{plural(d.strikes, 'strike')}</span> : null}
-          <span>{d.indexer}</span>
         </div>
         {d.error && <div class="download-error small bad"><Icon name="warn" size={16} /><span class="wrap">{d.error}</span></div>}
         <button class="release-toggle" title={d.title} aria-expanded={open} onClick={() => setOpen(!open)}>
           <Icon name={open ? 'open' : 'right'} size={14} /><span>{d.title}</span>
         </button>
-        {open && <TorrentDetails d={d} />}
+        {open && <TorrentDetails d={d} rest={inGroup && isPack(d)} />}
         <div class="controls">
           {active && (isPaused(d) ? btn('resume', 'play', 'Resume') : btn('pause', 'pause', 'Pause'))}
           {d.status === 'completed' && btn('import', 'down', 'Import now')}
