@@ -1,4 +1,4 @@
-// Requests, calendar, history, system and sign-in pages.
+// Requests, calendar, system and sign-in pages.
 import { useEffect, useState } from 'preact/hooks';
 import { api, bytes, can } from './api.js';
 import { useFetch, useList, useParam } from './hooks.js';
@@ -210,48 +210,6 @@ export function Calendar() {
         })}
       </div>
     </section>
-  );
-}
-
-// ---------------------------------------------------------------- history
-
-export const kindLabels = {
-  requested: ['Requested', 'plus'], approved: ['Approved', 'check'], declined: ['Declined', 'x'], withdrawn: ['Withdrawn', 'x'], grabbed: ['Download started', 'activity'],
-  imported: ['Ready', 'play'], failed: ['Failed', 'warn'], removed: ['Torrent gone', 'trash'], subtitle: ['Subtitle', 'subtitle'], deleted: ['Removed', 'trash'],
-  upgraded: ['New version', 'up'], waiting: ['Waiting for disk space', 'warn'], broken: ['Something broke', 'warn'], solved: ['Works again', 'check'],
-  problem: ['Problem reported', 'warn'], answered: ['Problem answered', 'check'],
-};
-
-// History lists what happened, everywhere or to one title. onKind shows the
-// choice of kinds above the list.
-export function History({ mediaId, kind = '', onKind }) {
-  const [limit, setLimit] = useState(100);
-  const q = new URLSearchParams({ limit });
-  if (kind) q.set('kind', kind);
-  if (mediaId) q.set('media', mediaId);
-  const { data, error } = useFetch(`/history?${q}`, 15000, { keep: true });
-  return (
-    <div>
-      {onKind && (
-        <Filters label="Kind" bare value={kind} onChange={onKind} options={[['', 'All'], ...Object.entries(kindLabels).map(([k, [l]]) => [k, l])]} />
-      )}
-      <Error error={error} />
-      {data && !data.length && <p class="muted">Nothing yet.</p>}
-      <ul class="history">
-        {(data || []).map((e) => (
-          <li key={e.id} class={`ev-${e.kind}`}>
-            <Icon name={kindLabels[e.kind]?.[1] || 'info'} size={20} />
-            <div class="grow">
-              {!mediaId && e.title && (e.mediaId ? <a href={`#/media/${e.mediaId}`}><strong>{e.title}</strong></a> : <strong>{e.title}</strong>)}{' '}
-              <span class={mediaId ? '' : 'muted'}>{kindLabels[e.kind]?.[0] || e.kind}</span>
-              {e.detail && <div class="muted small wrap">{e.detail}</div>}
-            </div>
-            <time class="muted small" title={dateTime(e.at)}>{ago(e.at)}</time>
-          </li>
-        ))}
-      </ul>
-      {data && data.length >= limit && <button onClick={() => setLimit(limit + 100)}>Show more</button>}
-    </div>
   );
 }
 

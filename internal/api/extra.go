@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/HJSielcken/seer/internal/core"
@@ -151,10 +152,10 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	var kinds []string
 	if k := q.Get("kind"); k != "" {
-		kinds = append(kinds, k)
+		kinds = strings.Split(k, ",")
 	}
 	mediaID, _ := strconv.ParseInt(q.Get("media"), 10, 64)
-	ev, err := s.Svc.Store.Events(r.Context(), mediaID, queryInt(r, "limit"), queryInt(r, "offset"), kinds...)
+	ev, err := s.Svc.History(r.Context(), mediaID, queryInt(r, "limit"), queryInt(r, "offset"), kinds...)
 	if err != nil {
 		fail(w, err)
 		return

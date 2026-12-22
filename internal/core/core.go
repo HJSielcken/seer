@@ -791,7 +791,7 @@ func (s *Service) grab(ctx context.Context, m store.Media, r release.Release, sc
 	s.Log.Info("grabbed release", "media", m.Title, "release", r.Title, "indexer", r.Indexer, "score", score, "upgrade", upgrade)
 	detail := epLabel(season, episodes) + r.Title + " · " + r.Indexer
 	if upgrade {
-		s.note(ctx, EventGrabbed, m, detail+" · replaces what you have")
+		s.note(ctx, EventGrabbed, m, detail+noteReplaces)
 		return d, nil
 	}
 	s.space.forget(m.ID)
@@ -1162,7 +1162,7 @@ func (s *Service) PollDownloads(ctx context.Context) error {
 			d.Status = store.DownloadRemoved
 			d.Error = "torrent is no longer in qBittorrent"
 			s.Log.Warn("download missing from qBittorrent, marking removed", "release", d.Title, "hash", d.InfoHash)
-			s.mediaEvent(ctx, EventRemoved, d.MediaID, d.Title+" is no longer in qBittorrent")
+			s.mediaEvent(ctx, EventRemoved, d.MediaID, d.Title+noteGone)
 		case t.Errored():
 			s.fail(ctx, &d, "qBittorrent state: "+t.State)
 		default:
@@ -1283,7 +1283,7 @@ func (s *Service) fail(ctx context.Context, d *store.Download, reason string) {
 	s.Log.Warn("download failed", "release", d.Title, "reason", reason)
 	if d.Upgrade {
 		m, _ := s.Store.Media(ctx, d.MediaID)
-		s.note(ctx, EventFailed, m, d.Title+": "+reason+" · the file you have stays")
+		s.note(ctx, EventFailed, m, d.Title+": "+reason+noteKept)
 	} else {
 		s.mediaEvent(ctx, EventFailed, d.MediaID, d.Title+": "+reason)
 	}

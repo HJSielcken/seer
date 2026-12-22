@@ -7,7 +7,7 @@ import { Drawer, Error, Filters, Progress, Skeleton, Spinner, Thumb } from './co
 import { useCancel } from './cancel.jsx';
 import { allDownloads, eachDownload } from './commands.js';
 import { toast } from './dialog.jsx';
-import { History, kindLabels as historyKinds } from './more.jsx';
+import { History, historyFilters } from './history.jsx';
 import { Icon } from './icons.jsx';
 import { Menu } from './menu.jsx';
 import { clock, dateTime, dlEpisodes, epNumbers, finish, finishAt, finishLabel, finishText, inTrouble, isLive, isPack, isPaused, isRunning, plural, seasonName } from './format.js';
@@ -330,12 +330,12 @@ export function Activity() {
   const span = near.length && !narrow ? Math.max(15 * 60000, (near.at(-1) - Date.now()) * 1.08) : 0;
   const wide = useWide();
   const [show, setShow] = useParam('show');
-  // History starts closed. Open, its kind is in the address, so Back from a
+  // History starts closed. Open, its filter is in the address, so Back from a
   // title returns to it. Opening and closing is no step for Back.
   const [kind, setKind] = useParam('history');
   const [, toggleHistory] = useParam('history', '', { replace: true });
   const allKinds = 'all';
-  const historyKind = kind === allKinds ? '' : kind;
+  const historyKind = historyFilters.some(([k]) => k === kind) ? kind : '';
   const pickKind = (k) => setKind(k || allKinds);
   const views = {
     '': () => true, running: isRunning, paused: isPaused, trouble: inTrouble,
@@ -373,7 +373,7 @@ export function Activity() {
           <Filters label="Downloads" value={view} onChange={setShow} options={[
             ['', 'All', n('')], ['running', 'Running', n('running')], ['paused', 'Paused', n('paused')], ['trouble', 'Needs attention', n('trouble')]]} />
         )}
-        {wide && kind && <Filters label="History" value={historyKind} onChange={pickKind} options={[['', 'All'], ...Object.entries(historyKinds).map(([k, [l]]) => [k, l])]} />}
+        {wide && kind && <Filters label="History" value={historyKind} onChange={pickKind} options={historyFilters} />}
       </aside>
       <div class="main-col" key={data ? 'list' : 'wait'}>
       <Error error={error} />
@@ -382,13 +382,13 @@ export function Activity() {
       {span > 0 && <Axis span={span} />}
       <DownloadList items={list} reload={reload} span={span} />
       {done.length > 0 && (
-        <Drawer title={`Finished, failed and removed downloads (${done.length})`} open={showDone} onToggle={() => setShowDone(!showDone)}>
+        <Drawer title={`Finished, failed and removed (${done.length})`} open={showDone} onToggle={() => setShowDone(!showDone)}>
           <DownloadList items={done} reload={reload} />
         </Drawer>
       )}
       {(data || error) && (
         <Drawer title="History" open={!!kind} onToggle={() => toggleHistory(kind ? '' : allKinds)}>
-          <History kind={historyKind} onKind={wide ? null : pickKind} />
+          <History filter={historyKind} onFilter={wide ? null : pickKind} />
         </Drawer>
       )}
       </div>
