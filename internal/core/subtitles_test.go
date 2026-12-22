@@ -118,8 +118,8 @@ func TestChooseSubtitle(t *testing.T) {
 	if found, err := svc.FindSubtitles(ctx, f, "nl"); err != nil || len(found) != 1 || found[0].Score == 0 || fs.last.Language != "nl" {
 		t.Fatalf("find: %v %v %+v", found, err, fs.last)
 	}
-	// The language becomes part of a file name, so only wanted ones pass.
-	for _, bad := range []string{"de", "../x", ""} {
+	// The language becomes part of a file name, so only real ones pass.
+	for _, bad := range []string{"qq", "../x", ""} {
 		if err := svc.ChooseSubtitle(ctx, f, bad, subs.Subtitle{FileID: 7}); err != ErrSubtitleLanguage {
 			t.Fatalf("%q: %v", bad, err)
 		}
@@ -134,6 +134,17 @@ func TestChooseSubtitle(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "Dune.nl.srt")); err != nil {
 		t.Fatal(err)
 	}
+	// Any language can be added, and checking the wanted ones keeps it.
+	if err := svc.ChooseSubtitle(ctx, f, "pt-br", subs.Subtitle{FileID: 7}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.ProcessSubtitles(ctx, f); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = svc.Store.File(ctx, f.ID); got.Subtitles["pt-br"] != SubDownloaded {
+		t.Fatalf("after checking: %v", got.Subtitles)
+	}
+	fs.downloads = 1
 	// An existing subtitle is never replaced.
 	if err := svc.ChooseSubtitle(ctx, f, "nl", subs.Subtitle{FileID: 7}); err != ErrSubtitleExists || fs.downloads != 1 {
 		t.Fatalf("second choice: %v, %d downloads", err, fs.downloads)

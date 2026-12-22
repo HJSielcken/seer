@@ -290,25 +290,3 @@ func (e *ebmlReader) trackEntry(end int64) (Track, int64, error) {
 	}
 	return t, typ, nil
 }
-
-// iso2 maps common ISO 639-1 codes to their 639-2 forms (B and T).
-var iso2 = map[string][]string{
-	"en": {"eng"}, "nl": {"dut", "nld"}, "de": {"ger", "deu"}, "fr": {"fre", "fra"}, "es": {"spa"},
-	"it": {"ita"}, "pt": {"por"}, "sv": {"swe"}, "da": {"dan"}, "no": {"nor", "nob", "nno"}, "fi": {"fin"},
-	"pl": {"pol"}, "ru": {"rus"}, "ja": {"jpn"}, "ko": {"kor"}, "zh": {"chi", "zho"},
-}
-
-// SameLanguage reports whether a track language (639-2 or BCP 47) is the
-// ISO 639-1 language lang.
-func SameLanguage(track, lang string) bool {
-	track, lang = strings.ToLower(track), strings.ToLower(lang)
-	if track == lang || strings.HasPrefix(track, lang+"-") {
-		return true
-	}
-	for _, c := range iso2[lang] {
-		if track == c {
-			return true
-		}
-	}
-	return false
-}

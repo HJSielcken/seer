@@ -123,7 +123,7 @@ type subtitleText struct {
 // subtitleText finds the subtitle of a file that is in use.
 func (s *Service) subtitleText(ctx context.Context, f store.File, lang string) (subtitleText, error) {
 	var t subtitleText
-	if !slices.Contains(s.SubtitleLanguages(), lang) {
+	if !subs.ValidLanguage(lang) {
 		return t, ErrSubtitleLanguage // it ends up in a file name
 	}
 	side := sidecarFor(f.Path, lang)
@@ -239,7 +239,7 @@ func (s *Service) CleanSubtitle(ctx context.Context, f store.File, lang string) 
 func (s *Service) RestoreSubtitle(ctx context.Context, f store.File, lang string) error {
 	s.filesMu.Lock()
 	defer s.filesMu.Unlock()
-	if !slices.Contains(s.SubtitleLanguages(), lang) {
+	if !subs.ValidLanguage(lang) {
 		return ErrSubtitleLanguage
 	}
 	o, err := s.Store.SubtitleOriginal(ctx, f.ID, lang)

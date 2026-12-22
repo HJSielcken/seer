@@ -148,6 +148,15 @@ func (s *Service) ProcessSubtitles(ctx context.Context, f store.File) error {
 			hi[lang] = sidecarHI(sidecarFor(f.Path, lang))
 		}
 	}
+	// Other languages were added by hand; they stay as long as their file does.
+	for lang, source := range f.Subtitles {
+		if _, checked := result[lang]; checked || source == SubMissing {
+			continue
+		}
+		if side := sidecarFor(f.Path, lang); side != "" {
+			result[lang], hi[lang] = source, sidecarHI(side)
+		}
+	}
 	if err := s.Store.SetFileSubtitlesHI(ctx, f.ID, hi); err != nil {
 		return err
 	}
@@ -220,15 +229,15 @@ func (s *Service) writeSubtitle(ctx context.Context, f store.File, lang string, 
 
 // Errors of choosing a subtitle by hand.
 var (
-	ErrSubtitleLanguage = errors.New("this language is not in your subtitle settings")
+	ErrSubtitleLanguage = errors.New("seer doesn't know this language")
 	ErrSubtitleKey      = errors.New("add an OpenSubtitles API key in Settings first")
 	ErrSubtitleExists   = errors.New("this file already has a subtitle in this language next to it")
 )
 
 // subtitleChoice checks that a subtitle in lang can be picked for a file. The
-// language ends up in a file name, so only configured ones are accepted.
+// language ends up in a file name, so only real codes are accepted.
 func (s *Service) subtitleChoice(lang string) (SubtitleSearcher, error) {
-	if !slices.Contains(s.SubtitleLanguages(), lang) {
+	if !subs.ValidLanguage(lang) {
 		return nil, ErrSubtitleLanguage
 	}
 	os := s.Subtitles()

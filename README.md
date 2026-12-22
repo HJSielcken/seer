@@ -116,6 +116,12 @@ and asks before it deletes anything, because it can't be undone.
 
 **Remove** only takes a title out of seer and leaves its files alone.
 
+### Finding subtitles by hand
+
+**Find subtitles** under a title's Files searches in any language, not only the
+ones in Settings, and adds the one you choose next to the video. A subtitle file
+that is already there in that language is never replaced.
+
 ### Hearing-impaired subtitles
 
 A subtitle for the hearing-impaired says **HI** on its tag under Files. seer

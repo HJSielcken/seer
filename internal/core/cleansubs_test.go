@@ -96,7 +96,7 @@ func TestCleanSidecar(t *testing.T) {
 	if err := svc.RestoreSubtitle(ctx, f, "en"); err != ErrNotCleaned {
 		t.Fatalf("again: %v", err)
 	}
-	for _, bad := range []string{"nl", "../x"} {
+	for _, bad := range []string{"qq", "../x"} {
 		if err := svc.CleanSubtitle(ctx, f, bad); err != ErrSubtitleLanguage {
 			t.Fatalf("%q: %v", bad, err)
 		}

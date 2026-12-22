@@ -465,16 +465,39 @@ function FileRow({ f, wanted, canFind, reload }) {
           : st !== 'missing' && can('manage_library')
             ? <button key={l} class="tag have" title={`Open ${languageName(l)} subtitles`} onClick={() => setViewing(l)}>{l.toUpperCase()} {f.subtitlesHI?.[l] && 'HI '}{subLabels[st] || st}<Icon name="right" size={14} /></button>
             : <span key={l} class={`tag ${st === 'missing' ? 'missing' : 'have'}`}>{l.toUpperCase()} {f.subtitlesHI?.[l] && 'HI '}{subLabels[st] || st}</span>))}
+        {wanted.length > 0 && can('manage_library') && (
+          <button class="tag" onClick={() => setLang(wanted.find((l) => !f.subtitles?.[l] || f.subtitles[l] === 'missing') || wanted[0])}><Icon name="search" size={14} />Find subtitles</button>
+        )}
         {!langs.length && wanted.length > 0 && <span class="muted small">Subtitles not checked yet</span>}
       </div>
-      {lang && <SubtitlePicker f={f} lang={lang} canFind={canFind} onClose={() => setLang(null)} onDone={(open) => { setLang(null); if (open) setViewing(lang); reload(); }} />}
+      {lang && <SubtitlePicker f={f} first={lang} wanted={wanted} canFind={canFind} onClose={() => setLang(null)} onDone={(open) => { setLang(null); if (open) setViewing(open); reload(); }} />}
       {viewing && <SubtitleView f={f} lang={viewing} onClose={() => setViewing(null)} />}
     </div>
   );
 }
 
+// The languages to choose from, next to the ones in Settings.
+const allLanguages = ['ar', 'bg', 'bn', 'bs', 'ca', 'cs', 'da', 'de', 'el', 'en', 'es', 'et', 'eu', 'fa', 'fi', 'fr', 'gl', 'he', 'hi', 'hr',
+  'hu', 'id', 'is', 'it', 'ja', 'ka', 'ko', 'lt', 'lv', 'mk', 'ms', 'nl', 'no', 'pl', 'pt-br', 'pt-pt', 'ro', 'ru', 'sk', 'sl', 'sq', 'sr',
+  'sv', 'ta', 'te', 'th', 'tl', 'tr', 'uk', 'ur', 'vi', 'zh-cn', 'zh-tw'];
+
+function LanguageSelect({ value, wanted, onChange }) {
+  const option = (l) => <option key={l} value={l}>{languageName(l)}</option>;
+  const others = allLanguages.filter((l) => !wanted.includes(l)).sort((a, b) => languageName(a).localeCompare(languageName(b)));
+  return (
+    <label class="picker-language">Language
+      <select value={value} onChange={(e) => onChange(e.currentTarget.value)}>
+        <optgroup label="Your languages">{wanted.map(option)}</optgroup>
+        <optgroup label="Other languages">{others.map(option)}</optgroup>
+      </select>
+    </label>
+  );
+}
+
 // SubtitlePicker lists what OpenSubtitles has for a file, best match first.
-function SubtitlePicker({ f, lang, canFind, onClose, onDone }) {
+function SubtitlePicker({ f, first, wanted, canFind, onClose, onDone }) {
+  const [lang, setLang] = useState(first);
+  const there = ['sidecar', 'downloaded', 'cleaned'].includes(f.subtitles?.[lang]);
   const name = languageName(lang);
   const { data, error, loading } = useFetch(canFind ? `/files/${f.id}/subtitles/${lang}` : null, 0, { fresh: true });
   const [busy, setBusy] = useState(null);
@@ -484,7 +507,7 @@ function SubtitlePicker({ f, lang, canFind, onClose, onDone }) {
     try { await api.post(`/files/${f.id}/subtitles/${lang}`, s); toast(`${name} subtitles added.`); } catch (e) { setErr(e); setBusy(null); return; }
     // With hearing-impaired tags, show them right away.
     const v = await api.get(`/files/${f.id}/subtitles/${lang}/content`).catch(() => null);
-    onDone(!!v && (v.hi || v.cleaned));
+    onDone(v && (v.hi || v.cleaned) ? lang : null);
   };
   return (
     <Modal label={`${name} subtitles`} class="picker" onClose={onClose}>
@@ -492,8 +515,10 @@ function SubtitlePicker({ f, lang, canFind, onClose, onDone }) {
         <div><h2>{name} subtitles</h2><span class="muted small wrap">{f.path.split('/').pop()}</span></div>
         <button class="icon plain" aria-label="Close" onClick={onClose}><Icon name="x" /></button>
       </div>
+      {canFind && <div class="picker-bar"><LanguageSelect value={lang} wanted={wanted} onChange={(l) => { setErr(null); setLang(l); }} /></div>}
       <Error error={error || err} />
       <div class="picker-list">
+        {canFind && there && <p>This file already has {name} subtitles next to it. seer doesn't replace those.</p>}
         {!canFind && (
           <p>seer needs an OpenSubtitles API key to look for subtitles. {can('manage_settings')
             ? <a href="#/settings/subtitles" onClick={onClose}>Add it in Settings</a> : 'Ask your administrator to add one.'}</p>
@@ -514,7 +539,7 @@ function SubtitlePicker({ f, lang, canFind, onClose, onDone }) {
                 {s.machineMade && <span class="bad">Machine translated</span>}
               </div>
             </div>
-            <button disabled={busy != null} onClick={() => choose(s)}>{busy === s.fileId ? 'Adding…' : 'Choose'}</button>
+            <button disabled={busy != null || there} onClick={() => choose(s)}>{busy === s.fileId ? 'Adding…' : 'Choose'}</button>
           </div>
         ))}
       </div>
