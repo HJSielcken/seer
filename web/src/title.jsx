@@ -10,6 +10,7 @@ import { History } from './more.jsx';
 import { Icon } from './icons.jsx';
 import { ManageFiles } from './files.jsx';
 import { MonitorSeries, regularSeasons, RequestSeries, SeasonList, searchesFor } from './monitor.jsx';
+import { useMyRequests, WithdrawButtons } from './withdraw.jsx';
 import { ago, day, epCode, finish, finishAt, isLive, languageName, plural, today } from './format.js';
 
 const newTab = (href) => () => window.open(href, '_blank', 'noreferrer');
@@ -117,11 +118,12 @@ export function Details({ type, id }) {
   const lib = data?.library;
   const title = item?.title || item?.name;
   const regular = regularSeasons(item);
-  const canRequest = can('request') && !(type === 'movie' && lib?.media.monitored);
+  const [mine, reloadMine] = useMyRequests(type, id);
+  const canRequest = can('request') && !(type === 'movie' && (lib?.media.monitored || mine.length > 0));
 
   const run = async (fn) => {
     setBusy(true); setReqErr(null);
-    try { await fn(); await reload(); } catch (e) { setReqErr(e); }
+    try { await fn(); await Promise.all([reload(), reloadMine()]); } catch (e) { setReqErr(e); }
     setBusy(false);
   };
   // A series first asks what to request of it.
@@ -161,6 +163,7 @@ export function Details({ type, id }) {
               <Icon name="plus" size={16} />{busy ? 'Working…' : 'Request'}
             </button>
           )}
+          <WithdrawButtons requests={mine} onDone={() => { setReqMsg(''); reload(); reloadMine(); }} />
           {!lib && can('manage_library') && <button disabled={busy} onClick={addOnly} title="Track it without searching or downloading">Add to library</button>}
           {r.trailer && <button aria-expanded={trailer} onClick={() => setTrailer(!trailer)}><Icon name={trailer ? 'x' : 'play'} size={16} />Trailer</button>}
           {!wide && <ExtLinks links={links} />}
@@ -174,7 +177,7 @@ export function Details({ type, id }) {
       )}
 
       {type === 'tv' && regular.length > 0 && <><h2>Seasons</h2><SeasonList seasons={regular} episodes={lib?.episodes} /></>}
-      {requesting && <RequestSeries tmdbId={id} title={title} onClose={() => setRequesting(false)} onDone={async (msg) => { await reload(); setReqMsg(msg); setRequesting(false); }} />}
+      {requesting && <RequestSeries tmdbId={id} title={title} onClose={() => setRequesting(false)} onDone={async (msg) => { await Promise.all([reload(), reloadMine()]); setReqMsg(msg); setRequesting(false); }} />}
 
       <People cast={r.cast} />
       {[['Recommended', r.recommendations], ['Similar', r.similar]].map(([h, list]) => list?.length > 0 && (
@@ -258,6 +261,7 @@ export function Media({ id }) {
   // Asking for a season (or an unmonitored movie) from here: with auto-approve
   // it starts right away, otherwise it waits for approval.
   const { data: waiting, reload: reloadWaiting } = useFetch(can('request') ? '/requests?status=pending' : null, 15000);
+  const [own, reloadOwn] = useMyRequests(m?.type, m?.tmdbId);
   const mine = (waiting || []).filter((r) => r.mediaId === Number(id));
   const isWaiting = (sn) => mine.some((r) => sn == null || (!r.seasons?.length && ['', 'all'].includes(r.monitor)) || r.seasons?.includes(sn));
   const [asking, setAsking] = useState(false);
@@ -266,7 +270,7 @@ export function Media({ id }) {
     try {
       await api.post('/requests', { type: m.type, tmdbId: m.tmdbId, seasons });
       toast(can('auto_approve') ? `seer is looking for ${what}.` : `${what} requested. It waits for approval.`);
-      await Promise.all([reload(), reloadWaiting()]);
+      await Promise.all([reload(), reloadWaiting(), reloadOwn()]);
     } catch (e) { toast(e.message, true); }
     setAsking(false);
   };
@@ -349,6 +353,8 @@ export function Media({ id }) {
               {m.type === 'movie' && <button onClick={() => pick(0, 0)}>Choose release</button>}
             </>
           )}
+          {/* Who manages the library has Unmonitor for this. */}
+          {!manage && <WithdrawButtons requests={own} onDone={() => { reload(); reloadWaiting(); reloadOwn(); }} />}
           {m.type === 'movie' && !manage && can('request') && !m.monitored && m.status !== 'available' && (isWaiting()
             ? <span class="tag">Waiting for approval</span>
             : <button class="solid" disabled={asking} onClick={() => get([], m.title)}><Icon name="plus" size={16} />{getLabel} this movie</button>)}
