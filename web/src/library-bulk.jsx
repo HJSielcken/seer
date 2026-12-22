@@ -21,10 +21,10 @@ function MonitorDialog({ titles, onChoose, onClose }) {
   const [choice, setChoice] = useState('future');
   const series = titles.filter((m) => m.type === 'tv').length;
   return (
-    <Modal title={`Monitor ${plural(titles.length, 'title')}?`} class="ask" onClose={onClose}>
+    <Modal title={`Turn on auto-download for ${plural(titles.length, 'title')}?`} class="ask" onClose={onClose}>
       <p>seer looks for what is missing right away.{series > 0 ? ` What do you want of the ${series} series?` : ''}</p>
       {series > 0 && (
-        <div role="radiogroup" aria-label="What to monitor of the series">
+        <div role="radiogroup" aria-label="What to download of the series">
           {Object.entries(monitorChoices).map(([k, [label, hint]]) => (
             <label class="manage-option" key={k}>
               <input type="radio" name="bulk-monitor" checked={choice === k} onChange={() => setChoice(k)} />
@@ -33,7 +33,7 @@ function MonitorDialog({ titles, onChoose, onClose }) {
           ))}
         </div>
       )}
-      <div class="actions"><button class="plain" onClick={onClose}>Cancel</button><button class="primary" onClick={() => onChoose(choice)}>Monitor</button></div>
+      <div class="actions"><button class="plain" onClick={onClose}>Cancel</button><button class="primary" onClick={() => onChoose(choice)}>Turn on</button></div>
     </Modal>
   );
 }
@@ -75,13 +75,13 @@ export function BulkBar({ titles, total, onAll, onNone, onDone }) {
       <div class="savebar bulkbar" role="region" aria-label="Chosen titles">
         <span class="grow" role="status">{step || (titles.length ? `${titles.length} chosen` : 'Choose titles to change')}</span>
         {titles.length < total ? <button disabled={!!step} onClick={onAll}>All {total}</button> : <button disabled={none} onClick={onNone}>None</button>}
-        <button disabled={none} onClick={() => setAsking('monitor')}>Monitor</button>
-        <button disabled={none} onClick={() => run(titles, patch({ monitored: false }), 'no longer monitored')}>Unmonitor</button>
+        <button disabled={none} onClick={() => setAsking('monitor')}>Auto-download on</button>
+        <button disabled={none} onClick={() => run(titles, patch({ monitored: false }), 'no longer download by themselves')}>Auto-download off</button>
         <button disabled={none} onClick={() => setAsking('quality')}>Quality</button>
         <button disabled={none} onClick={remove}>Remove</button>
       </div>
       {asking === 'monitor' && <MonitorDialog titles={titles} onClose={() => setAsking('')}
-        onChoose={(choice) => run(titles, patch((m) => (m.type === 'tv' ? { monitored: true, monitor: choice } : { monitored: true })), 'monitored')} />}
+        onChoose={(choice) => run(titles, patch((m) => (m.type === 'tv' ? { monitored: true, monitor: choice } : { monitored: true })), 'set to auto-download')} />}
       {asking === 'quality' && <QualityDialog titles={titles} onClose={() => setAsking('')} onChoose={(r) => run(titles, patch({ resolutions: r }), 'changed')} />}
     </>
   );

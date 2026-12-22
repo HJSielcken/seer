@@ -7,9 +7,12 @@ import { BulkBar } from './library-bulk.jsx';
 import { day, plural } from './format.js';
 
 const statuses = {
-  missing: ['Missing', (m) => m.status === 'wanted' || m.status === 'partial'],
+  missing: ['Searching', (m) => m.status === 'wanted' || (m.status === 'partial' && m.monitored)],
+  waiting: ['Waiting for release', (m) => m.status === 'waiting'],
   downloading: ['Downloading', (m) => m.status === 'downloading'],
   ready: ['Ready', (m) => m.status === 'available'],
+  partial: ['Not complete', (m) => m.status === 'partial'],
+  off: ['Not downloaded', (m) => m.status === 'unmonitored'],
 };
 
 const byTitle = (a, b) => a.title.localeCompare(b.title);
@@ -39,7 +42,7 @@ const describe = (f) => [
   f.status && statuses[f.status][0],
   f.genre,
   f.from && f.to ? (f.from === f.to ? f.from : `${f.from} to ${f.to}`) : f.from ? `From ${f.from}` : f.to ? `Until ${f.to}` : '',
-  f.monitor && 'Not monitored',
+  f.monitor && 'Auto-download off',
   f.subtitles && 'Missing subtitles',
 ].filter(Boolean);
 
@@ -66,7 +69,7 @@ function FilterDialog({ items, value, onApply, onClose }) {
             {pick('from', 'From year', 'Any', options(years.map(String), f.from))}
             {pick('to', 'Until year', 'Any', options(years.map(String), f.to))}
           </div>
-          <Switch label="Only what is not monitored" checked={f.monitor} onChange={(on) => set('monitor', on ? 'off' : '')} />
+          <Switch label="Only with auto-download off" checked={f.monitor} onChange={(on) => set('monitor', on ? 'off' : '')} />
           <Switch label="Only with missing subtitles" checked={f.subtitles} onChange={(on) => set('subtitles', on ? 'missing' : '')} />
         </div>
         <div class="actions">
@@ -120,7 +123,7 @@ export function Library() {
       <div class="library-tools">
       <Filters bare label="Quick filters" value={current} onChange={(k) => change(quick[k])} options={[
         ['all', 'All', n('all')], ['movie', 'Movies', n('movie')], ['tv', 'Series', n('tv')],
-        ['missing', 'Missing', n('missing')], ['downloading', 'Downloading', n('downloading')]]} />
+        ['missing', 'Searching', n('missing')], ['downloading', 'Downloading', n('downloading')]]} />
         <select aria-label="Sort by" value={sort} onChange={(e) => change({ sort: e.currentTarget.value === 'added' ? '' : e.currentTarget.value })}>
           {Object.entries(sorts).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}
         </select>
@@ -155,7 +158,7 @@ export function Library() {
                   <td class="cell-rating nowrap"><Rating value={m.rating} /></td>
                   <td class="cell-size nowrap">{bytes(m.size)}</td>
                   <td class="cell-added nowrap">{day(m.addedAt)}</td>
-                  <td class="cell-status nowrap"><Badge status={m.status} />{isLeftAlone(m) && <span class="muted small"> Not monitored</span>}</td>
+                  <td class="cell-status nowrap"><Badge status={m.status} />{isLeftAlone(m) && <span class="muted small"> Auto-download off</span>}</td>
                   <td class="cell-links">
                     {m.links?.jellyfin && <a href={m.links.jellyfin} target="_blank" rel="noreferrer">Jellyfin</a>}
                     {m.links?.tmdb && <a href={m.links.tmdb} target="_blank" rel="noreferrer">TMDB</a>}

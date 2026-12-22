@@ -102,7 +102,7 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
 
         {confirming && (
           <>
-            {!dropping && <p>seer won't download {isMovie ? 'this movie' : 'these episodes'} again, unless you monitor {isMovie ? 'it' : 'them'}.</p>}
+            {!dropping && <p>seer won't download {isMovie ? 'this movie' : 'these episodes'} again, unless you turn on auto-download for {isMovie ? 'it' : 'them'}.</p>}
             {touched.filter(goes).map((t) => <p key={t.name}>The torrent <span class="wrap">{t.name}</span> is removed from qBittorrent too, because it holds the same data.</p>)}
             {touched.filter((t) => !goes(t)).map((t) => <p key={t.name} class="warn"><Icon name="warn" size={18} /><span>The torrent <span class="wrap">{t.name}</span> stays in qBittorrent, because it {t.shared ? 'may hold' : 'holds'} other files too. The disk space is only freed when you remove that torrent.</span></p>)}
             {data.torrentError && <p class="warn"><Icon name="warn" size={18} /><span>qBittorrent can't be reached. Torrents with these files stay there and keep using the disk space.</span></p>}

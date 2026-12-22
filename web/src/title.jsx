@@ -18,6 +18,15 @@ import { Collection } from './collection.jsx';
 import { requestPart, useMyRequests, withdraw } from './withdraw.jsx';
 import { ago, day, epCode, finish, finishAt, isLive, languageName, plural, today } from './format.js';
 
+// Action is a button on a title, or a link that looks like one.
+function Action({ a, primary, busy }) {
+  const cls = primary ? 'primary' : '';
+  const inside = <><Icon name={a.icon} size={16} />{a.label}</>;
+  return a.href
+    ? <a class={`button ${cls}`} href={a.href} {...(a.href.startsWith('#') ? {} : { target: '_blank', rel: 'noreferrer' })}>{inside}</a>
+    : <button class={cls} disabled={busy} title={a.hint} onClick={a.run}>{inside}</button>;
+}
+
 const newTab = (href) => () => window.open(href, '_blank', 'noreferrer');
 
 // Back goes to the page you came from. Opened from an email there is none, and
@@ -124,7 +133,7 @@ function Facts({ item, type, dates }) {
   );
 }
 
-const epLabels = { have: 'Ready', downloading: 'Downloading', future: 'Not out yet', tba: 'No date yet', missing: 'Missing', skipped: 'Not monitored' };
+const epLabels = { have: 'Ready', downloading: 'Downloading', future: 'Not out yet', tba: 'No date yet', searching: 'Searching', skipped: 'Not downloaded' };
 
 // summary says in a sentence or two what you have and what happens next.
 function summary(m, states, active, releases) {
@@ -138,16 +147,16 @@ function summary(m, states, active, releases) {
     if (m.monitored && releases?.searchFrom) {
       return `Not available at home yet. seer starts looking on ${day(releases.searchFrom)}${releases.estimated ? ', or earlier if a digital or disc date is announced' : ''}.`;
     }
-    return m.monitored ? 'Not here yet. seer keeps looking for it.' : 'Not monitored, so seer is not looking for it.';
+    return m.monitored ? 'Not here yet. seer keeps looking for it.' : 'Auto-download is off, so seer is not looking for it.';
   }
   const n = (s) => states.filter((x) => x === s).length;
   return [
-    m.episodeCount ? `You have ${m.episodeFiles} of ${plural(m.episodeCount, 'episode')}.` : 'No episodes yet.',
+    m.episodeFiles || (m.monitored && m.episodeCount) ? `You have ${m.episodeFiles} of ${plural(m.episodeCount, 'episode')}.` : 'No episodes yet.',
     n('downloading') ? `${n('downloading')} downloading${next ? `, the first ready ${finishAt(next)}` : ''}.` : null,
-    n('missing') ? `seer is looking for ${n('missing')} more.` : null,
+    n('searching') ? `seer is looking for ${n('searching')} more.` : null,
     n('future') ? `${n('future')} not out yet.` : null,
-    m.monitored && m.newEpisodes === 'episodes' && !n('missing') ? 'seer gets new episodes when they air.' : null,
-    m.monitored ? null : 'This series is not monitored, so seer is not looking for anything.',
+    m.monitored && m.newEpisodes === 'episodes' && !n('searching') ? 'seer gets new episodes when they air.' : null,
+    m.monitored ? null : 'Auto-download is off, so seer is not looking for anything.',
   ].filter(Boolean).join(' ');
 }
 
@@ -214,20 +223,24 @@ export function Title({ from, ...at }) {
     if (type === 'tv' && !m.monitored) { setChoosing(true); return; }
     run(async () => {
       await api.patch(`/media/${id}`, { monitored: !m.monitored });
-      return m.monitored ? `seer no longer looks for ${title}.`
-        : m.status === 'available' ? `${title} is monitored.`
+      return m.monitored ? `Auto-download is off for ${title}.`
+        : m.status === 'available' ? `Auto-download is on for ${title}.`
         : releases?.searchFrom ? `seer starts looking for ${title} on ${day(releases.searchFrom)}.` : `seer is looking for ${title}.`;
     });
   };
   const monitorSeries = (choice) => run(async () => {
     const n = searchesFor(data.episodes, choice);
-    await api.patch(`/media/${id}`, choice === 'before' ? { monitored: true } : { monitored: true, monitor: choice });
+    await api.patch(`/media/${id}`, { monitored: true, ...(Array.isArray(choice) ? { seasons: choice } : choice === 'before' ? {} : { monitor: choice }) });
     setChoosing(false);
-    return n ? `seer is looking for ${plural(n, 'episode')} of ${title}.` : `${title} is monitored.`;
+    return n ? `seer is looking for ${plural(n, 'episode')} of ${title}.` : `Auto-download is on for ${title}.`;
   });
   const monitorSeason = (sn, name, monitored) => run(async () => {
     await api.patch(`/media/${id}/seasons/${sn}`, { monitored });
-    return monitored ? `${name} is monitored.` : `seer no longer looks for ${name}.`;
+    return monitored ? `Auto-download is on for ${name.toLowerCase()}.` : `Auto-download is off for ${name.toLowerCase()}.`;
+  });
+  const monitorEpisode = (e, monitored) => run(async () => {
+    await api.patch(`/media/${id}/episodes/${e.id}`, { monitored });
+    return `Auto-download is ${monitored ? 'on' : 'off'} for episode ${e.episode}.`;
   });
   const setQuality = (resolutions) => run(async () => { await api.patch(`/media/${id}`, { resolutions }); return 'Quality saved.'; });
   const remove = async () => {
@@ -258,11 +271,11 @@ export function Title({ from, ...at }) {
     if (downloading.has(`${e.season}/${e.episode}`)) return 'downloading';
     if (!e.airDate) return 'tba';
     if (e.airDate > now) return 'future';
-    return e.monitored && m.monitored ? 'missing' : 'skipped';
+    return e.monitored && m.monitored ? 'searching' : 'skipped';
   };
   // Search now only looks for what is missing, so it hides when nothing is.
   const searchable = m && manage && (type === 'movie' ? m.monitored && m.status !== 'available' && !active.length && !releases?.searchFrom
-    : episodes.some((e) => e.season > 0 && epState(e) === 'missing'));
+    : episodes.some((e) => e.season > 0 && epState(e) === 'searching'));
   const canManageFiles = manage && (files.length > 0 || m?.hasFile || episodes.some((e) => e.hasFile));
 
   // Who manages the library monitors. Others request what isn't here, isn't
@@ -274,25 +287,27 @@ export function Title({ from, ...at }) {
   const requestLabel = m?.monitored || own.length ? 'Request more' : 'Request';
   const review = can('manage_requests') && pending.length > 0;
 
-  // The first that applies is the big button, the rest is in the menu.
+  // Those with lead are buttons, the first of them the big one. What you need
+  // less often is in the menu.
   const actions = m || item ? [
-    links?.jellyfin && { label: 'Open in Jellyfin', icon: 'play', words: 'watch play', href: links.jellyfin },
-    review && { label: pending.length > 1 ? 'Review requests' : 'Review request', icon: 'requests', words: 'approve decline', href: '#/requests?show=pending' },
-    canRequest && { label: requestLabel, icon: 'plus', run: request },
-    searchable && { label: 'Search now', icon: 'search', words: 'find missing', run: search },
-    m && manage && !m.monitored && { label: 'Monitor', icon: 'eye', run: monitor },
-    !m && manage && { label: 'Add to library', icon: 'library', hint: 'Without searching for it', words: 'track', run: addOnly },
-    m && manage && type === 'movie' && { label: 'Choose release', icon: 'list', words: 'manual search by hand', run: () => pick(0, 0) },
+    links?.jellyfin && { label: 'Open in Jellyfin', icon: 'play', words: 'watch play', lead: true, href: links.jellyfin },
+    review && { label: pending.length > 1 ? 'Review requests' : 'Review request', icon: 'requests', words: 'approve decline', lead: true, href: '#/requests?show=pending' },
+    canRequest && { label: requestLabel, icon: 'plus', lead: true, run: request },
+    m && manage && { label: `Turn ${m.monitored ? 'off' : 'on'} auto-download`, icon: 'activity', words: 'monitor unmonitor', lead: true, auto: true, run: monitor },
+    rich.trailer && { label: 'Trailer', icon: 'play', lead: true, calm: true, trailer: true },
+    m && manage && type === 'movie' && { label: 'Pick download', icon: 'list', words: 'choose release manual search by hand', lead: true, calm: true, run: () => pick(0, 0) },
+    !m && manage && { label: 'Add to library', icon: 'library', hint: 'Without searching for it', words: 'track', lead: true, calm: true, run: addOnly },
+    searchable && { label: 'Download now', icon: 'search', hint: 'Looks for it right away', words: 'search find missing', run: search },
     m && manage && { label: 'Quality', icon: 'settings', hint: m.resolutions?.length ? m.resolutions.join(', then ') : 'As in Settings', words: 'resolution', run: () => setSettingQuality(true) },
     m && canReport(m, episodes) && { label: 'Report a problem', icon: 'warn', words: 'audio subtitles video broken', run: () => setReporting(true) },
-    m && manage && m.monitored && { label: 'Stop monitoring', icon: 'x', words: 'unmonitor', run: monitor },
     ...(m && manage ? [] : own.map((r) => ({ label: `Withdraw request${own.length > 1 && requestPart(r) ? ` for ${requestPart(r)}` : ''}`, icon: 'x', danger: true, run: async () => { await withdraw(r); reloadAll(); } }))),
     m && manage && { label: 'Remove from seer', icon: 'trash', danger: true, words: 'delete', run: remove },
   ].filter(Boolean) : [];
-  const [main, ...others] = actions[0]?.danger || ['Quality', 'Choose release', 'Report a problem', 'Stop monitoring'].includes(actions[0]?.label) ? [null, ...actions] : actions;
+  const buttons = actions.filter((a) => a.lead);
+  const others = actions.filter((a) => !a.lead);
 
   useCommands([
-    ...actions.map((a) => ({ ...a, label: a.label === 'Open in Jellyfin' ? a.label : `${a.label}: ${title}`, run: a.run || (a.href.startsWith('#') ? () => { location.hash = a.href; } : newTab(a.href)) })),
+    ...actions.filter((a) => !a.trailer).map((a) => ({ ...a, label: a.label === 'Open in Jellyfin' ? a.label : `${a.label}: ${title}`, run: a.run || (a.href.startsWith('#') ? () => { location.hash = a.href; } : newTab(a.href)) })),
     canManageFiles && { label: 'Manage files', icon: 'trash', words: 'delete movie series season episode disk space', run: () => setManaging(true) },
     rich.trailer && { label: trailer ? 'Close the trailer' : 'Play the trailer', icon: 'play', run: () => setTrailer(!trailer) },
   ]);
@@ -302,10 +317,10 @@ export function Title({ from, ...at }) {
   if (loading) return <Skeleton kind="title" />;
 
   const states = episodes.map(epState);
-  // An unmonitored series keeps what its seasons were set to, but does nothing with it.
-  const paused = m && !m.monitored && episodes.some((e) => e.monitored && e.season > 0);
+  // A series that is off keeps what its seasons were set to, but does nothing with it.
+  const isOn = (e) => m.monitored && e.monitored;
   // Until you choose, the season with something going on is open.
-  const lively = [...seasons].reverse().find((sn) => episodes.some((e) => e.season === sn && ['downloading', 'missing'].includes(epState(e))));
+  const lively = [...seasons].reverse().find((sn) => episodes.some((e) => e.season === sn && ['downloading', 'searching'].includes(epState(e))));
   const openByDefault = lively ?? (seasons.length === 1 ? seasons[0] : null);
   const about = (
     <>
@@ -315,15 +330,27 @@ export function Title({ from, ...at }) {
     </>
   );
   const seasonActions = (sn, name, eps) => {
-    const monitored = eps.some((e) => e.monitored);
-    const gettable = sn > 0 && eps.some((e) => !e.hasFile && !e.monitored);
+    const monitored = eps.some(isOn);
+    const gettable = sn > 0 && eps.some((e) => !e.hasFile && !isOn(e));
     return [
-      // While the series is off, switching one season on would also wake the others.
-      !paused && (!monitored || gettable) && { label: monitored ? 'Monitor all episodes' : 'Monitor', icon: 'eye', run: () => monitorSeason(sn, name, true) },
-      { label: 'Choose release', icon: 'list', hint: 'See every release and choose one yourself', run: () => pick(sn, 0) },
-      !paused && monitored && { label: 'Stop monitoring', icon: 'x', run: () => monitorSeason(sn, name, false) },
+      // seer doesn't look for specials.
+      sn > 0 && (!monitored || gettable) && { label: monitored ? 'Auto-download all episodes' : 'Turn on auto-download', icon: 'activity', run: () => monitorSeason(sn, name, true) },
+      { label: 'Pick download', icon: 'list', hint: 'See what there is and pick one yourself', run: () => pick(sn, 0) },
+      monitored && { label: 'Turn off auto-download', icon: 'x', run: () => monitorSeason(sn, name, false) },
     ];
   };
+
+  // Of a season that is partly on it says for how many episodes.
+  const seasonState = (eps) => {
+    const on = eps.filter(isOn).length;
+    const part = on > 0 && eps.some((e) => !e.hasFile && !isOn(e));
+    return `, auto-download ${part ? `on for ${on}` : on ? 'on' : 'off'}`;
+  };
+  const episodeActions = (e) => [
+    e.season > 0 && !e.hasFile && !isOn(e) && { label: 'Turn on auto-download', icon: 'activity', hint: 'Only this episode', run: () => monitorEpisode(e, true) },
+    { label: 'Pick download', icon: 'list', hint: 'See what there is and pick one yourself', run: () => pick(e.season, e.episode) },
+    isOn(e) && { label: 'Turn off auto-download', icon: 'x', run: () => monitorEpisode(e, false) },
+  ];
 
   return (
     <TitlePage back={back} poster={m?.posterPath || item?.poster_path} backdrop={m?.backdropPath || item?.backdrop_path} title={title}
@@ -343,15 +370,16 @@ export function Title({ from, ...at }) {
         </>
       )}
       head={<>
-        {m && <p class="inline"><Badge status={m.status} />{isLeftAlone(m) && <span class="muted">Not monitored</span>}</p>}
+        {m && <p class="inline"><Badge status={m.status} />{isLeftAlone(m) && <span class="muted">Auto-download off</span>}</p>}
         {m ? <p class="lead">{summary(m, states, active, releases)}</p> : item.tagline && <p class="tagline">{item.tagline}</p>}
         <p class="overview">{item?.overview || m?.overview}</p>
         <div class="actions">
-          {main && (main.href
-            ? <a class="button primary" href={main.href} {...(main.href.startsWith('#') ? {} : { target: '_blank', rel: 'noreferrer' })}><Icon name={main.icon} size={16} />{main.label}</a>
-            : <button class="primary" disabled={busy} onClick={main.run}><Icon name={main.icon} size={16} />{main.label}</button>)}
+          {buttons.map((a, i) => (a.trailer
+            ? <button key={a.label} aria-expanded={trailer} onClick={() => setTrailer(!trailer)}><Icon name={trailer ? 'x' : 'play'} size={16} />Trailer</button>
+            : a.auto
+              ? <button key="auto" class="auto" role="switch" aria-checked={m.monitored} disabled={busy} onClick={a.run}>Auto-download<i aria-hidden="true" /></button>
+              : <Action key={a.label} a={a} primary={!i && !a.calm} busy={busy} />))}
           <Menu label={`More for ${title}`} items={others} />
-          {rich.trailer && <button aria-expanded={trailer} onClick={() => setTrailer(!trailer)}><Icon name={trailer ? 'x' : 'play'} size={16} />Trailer</button>}
         </div>
         {!m && !wide && <div>{about}</div>}
       </>}>
@@ -384,7 +412,7 @@ export function Title({ from, ...at }) {
       {seasons.length > 0 && (
         <>
           <h2>Seasons</h2>
-          <p class="legend small">{['have', 'downloading', 'missing', 'future', 'skipped'].map((s) => <span key={s}><i class={`cell ${s}`} />{epLabels[s]}</span>)}</p>
+          <p class="legend small">{['have', 'downloading', 'searching', 'future', 'skipped'].map((s) => <span key={s}><i class={`cell ${s}`} />{epLabels[s]}</span>)}</p>
         </>
       )}
       {seasons.map((sn) => {
@@ -393,7 +421,6 @@ export function Title({ from, ...at }) {
         const unaired = eps.filter((e) => !e.airDate || e.airDate > now).length;
         const isOpen = open[sn] ?? sn === openByDefault;
         const name = sn === 0 ? 'Specials' : `Season ${sn}`;
-        const monitored = eps.some((e) => e.monitored);
         // One that waits as a whole says so at the top.
         const waits = isWaiting(sn);
         return (
@@ -402,11 +429,11 @@ export function Title({ from, ...at }) {
               <button class="season-toggle" aria-expanded={isOpen} onClick={() => setOpen({ ...open, [sn]: !isOpen })}>
                 <Icon name={isOpen ? 'open' : 'right'} />
                 <span class="season-title"><strong>{name}</strong>
-                  <span class="muted small">{have} of {plural(eps.length, 'episode')}{unaired ? `, ${unaired} not out yet` : ''}{!monitored ? ', not monitored' : m.monitored ? ', monitored' : ', paused, series not monitored'}</span></span>
+                  <span class="muted small">{have} of {plural(eps.length, 'episode')}{unaired ? `, ${unaired} not out yet` : ''}{seasonState(eps)}</span></span>
                 <span class="strip" aria-hidden="true">{eps.map((e) => <i key={e.id} class={`cell ${epState(e)}`} />)}</span>
               </button>
               {waits && !pending.some(whole) && <span class="tag">Waiting for approval</span>}
-              {!waits && !manage && can('request') && sn > 0 && eps.some((e) => !e.hasFile && !e.monitored)
+              {!waits && !manage && can('request') && sn > 0 && eps.some((e) => !e.hasFile && !isOn(e))
                 && <button disabled={busy} aria-label={`Request ${name.toLowerCase()}`} onClick={() => requestNow([sn], name)}><Icon name="plus" size={16} />Request</button>}
               {manage && <Menu small label={`More for ${name.toLowerCase()}`} items={seasonActions(sn, name, eps)} />}
             </div>
@@ -419,7 +446,7 @@ export function Title({ from, ...at }) {
                       <b class="ep-num">{e.episode}</b>
                       <span class="ep-main"><strong>{e.title || `Episode ${e.episode}`}</strong><span class="muted small">{e.airDate ? day(e.airDate) : 'No air date'}</span></span>
                       <span class={`tag ${st}`}>{epLabels[st]}</span>
-                      {manage && <button class="icon plain" aria-label={`Choose a release for episode ${e.episode}`} title="Choose a release for this episode" onClick={() => pick(sn, e.episode)}><Icon name="search" size={16} /></button>}
+                      {manage && <Menu small label={`More for ${epCode(e.season, e.episode)}`} items={episodeActions(e)} />}
                     </div>
                   );
                 })}
@@ -533,7 +560,7 @@ function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
   const rejected = all.filter((r) => r.rejected.length).length;
   const label = episode ? `, ${epCode(season, episode)}` : season ? `, season ${season}` : '';
   return (
-    <Modal title="Choose release" about={`${title}${label}`} class="picker releases-picker" onClose={onClose}>
+    <Modal title="Pick download" about={`${title}${label}`} class="picker releases-picker" onClose={onClose}>
       <div class="picker-list">
       <form class="release-tools" onSubmit={(e) => { e.preventDefault(); setQ(text.trim()); }}>
         <input type="search" aria-label="Custom search text" placeholder="Custom search text (optional)" value={text} onInput={(e) => setText(e.currentTarget.value)} />
@@ -569,7 +596,7 @@ function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
           </div>
         ))}
         {data && !list.length && words.length > 0 && shown.length > 0 && <p class="muted">No results match “{filter.trim()}”.</p>}
-        {data && !list.length && !(words.length > 0 && shown.length > 0) && <p class="muted">No acceptable releases.{rejected > 0 && !showRejected ? ` ${rejected} were rejected; switch on “Show rejected” to see why.` : ''}</p>}
+        {data && !list.length && !(words.length > 0 && shown.length > 0) && <p class="muted">Nothing good enough found.{rejected > 0 && !showRejected ? ` ${rejected} were rejected; switch on “Show rejected” to see why.` : ''}</p>}
       </div>
       </div>
     </Modal>

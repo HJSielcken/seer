@@ -13,7 +13,7 @@ const permInfo = [
   ['request', 'Request', 'Ask for movies and series.'],
   ['auto_approve', 'Auto-approve', 'Their requests start downloading without review.'],
   ['manage_requests', 'Manage requests', 'See everyone\'s requests and approve, decline or withdraw them. No weekly limit.'],
-  ['manage_library', 'Manage library', 'Add titles, search, choose releases, monitor and remove.'],
+  ['manage_library', 'Manage library', 'Add and remove titles, pick downloads and turn auto-download on or off.'],
   ['manage_downloads', 'Manage downloads', 'See Activity and pause, resume or remove torrents.'],
   ['manage_settings', 'Manage settings', 'Change settings and see the System page.'],
   ['manage_users', 'Manage users', 'Give people permissions.'],

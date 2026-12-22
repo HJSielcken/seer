@@ -29,6 +29,7 @@ type CalendarEntry struct {
 type digitalCache struct {
 	mu sync.Mutex
 	m  map[int64]digitalEntry
+	at map[int64]time.Time // when knownHomeDate last asked for it
 }
 
 type digitalEntry struct {
@@ -39,6 +40,27 @@ type digitalEntry struct {
 // digitalDate returns the movie's first digital/physical release.
 func (s *Service) digitalDate(ctx context.Context, tmdbID int64) string {
 	return s.homeDates(ctx, tmdbID).HomeRelease()
+}
+
+// knownHomeDate is digitalDate without waiting for TMDB: what is known already,
+// also when that is a day old. Meanwhile it is looked up in the background, at
+// most once a minute.
+func (s *Service) knownHomeDate(tmdbID int64) string {
+	s.digital.mu.Lock()
+	defer s.digital.mu.Unlock()
+	e, ok := s.digital.m[tmdbID]
+	if (!ok || time.Since(e.at) >= 24*time.Hour) && time.Since(s.digital.at[tmdbID]) >= time.Minute {
+		if s.digital.at == nil {
+			s.digital.at = map[int64]time.Time{}
+		}
+		s.digital.at[tmdbID] = time.Now()
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			s.homeDates(ctx, tmdbID)
+		}()
+	}
+	return e.movie.HomeRelease()
 }
 
 // homeDates returns a movie with its digital and disc dates, cached for a

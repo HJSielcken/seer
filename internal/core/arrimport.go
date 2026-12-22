@@ -632,7 +632,7 @@ func (s *Service) importSeries(ctx context.Context, it arrSeries, quality []stri
 				(e.AirDate == "" || e.AirDate >= today) && (monitoredSeason[e.Season] || e.Season > lastSeason)
 		}
 		if monitor && !e.Monitored {
-			if err := s.Store.MonitorEpisode(ctx, e.ID); err != nil {
+			if err := s.Store.SetEpisodeMonitored(ctx, e.ID, true); err != nil {
 				return 0, err
 			}
 		}

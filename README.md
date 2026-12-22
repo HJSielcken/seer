@@ -43,8 +43,8 @@ Torznab feed from Jackett/Prowlarr in the meantime.
    blocked files (exe, archives, iso…) or no video are removed and
    blocklisted as soon as their file list is known; torrents stalled for 3
    checks (5 min apart) or that fail to import 3 times are replaced.
-6. Every few hours (configurable) everything monitored and missing is
-   searched again. In between, every 30 minutes, seer reads the newest releases
+6. Every few hours (configurable) everything with auto-download on that
+   is missing is searched again. In between, every 30 minutes, seer reads the newest releases
    of each indexer that has such a list (not LimeTorrents) in one request and
    takes what is missing. Jellyfin is read on start and every 6 hours to mark what
    you already have.
@@ -88,8 +88,8 @@ Settings → **Sonarr and Radarr** does a one-time import. Enter the URL and API
 key of either or both; seer only reads from them (v3 API) and does not store
 the keys. You first see what was found and confirm before anything is added:
 
-- **Monitored** series, seasons, episodes and movies. What is missing or not
-  out yet becomes a request, and seer starts searching for what is missing.
+- **Monitored** series, seasons, episodes and movies: seer calls this
+  auto-download. What is missing or not out yet becomes a request, and seer starts searching for what is missing.
   Stop Sonarr and Radarr first, or both download the same titles.
 - **Quality**: each profile becomes a list of resolutions, which you can change
   in the preview. It is stored per title and can be changed on the title's page.
@@ -114,7 +114,7 @@ Running it again adds nothing twice.
   of the same release. The old file is only replaced once the new one is
   imported. Turning it on also counts for what you already have, so it can
   download a lot over time.
-- **Choose release** asks what to do when there is a file already: replace it, or
+- **Pick download** on a title's page, a season or an episode asks what to do when there is a file already: replace it, or
   keep both. With several versions of a movie seer names them the way Jellyfin
   groups them, such as `Heat (1995) - WEBDL-1080p.mkv`, also the one that was
   there.
@@ -190,7 +190,7 @@ and asks before it deletes anything, because it can't be undone.
 
 - Subtitles named after a video go with it, and folders without videos are
   cleaned up.
-- Deleted episodes and movies are no longer monitored, so they are not
+- Auto-download is turned off for deleted episodes and movies, so they are not
   downloaded again.
 - A torrent that is still in qBittorrent holds the same data, so it is removed
   too, unless it also holds files you keep.

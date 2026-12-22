@@ -354,8 +354,8 @@ func (s *Service) System(ctx context.Context, dataDir string) SystemStatus {
 	if lib, err := s.Library(ctx); err == nil {
 		for _, m := range lib {
 			out.Counts[m.Type]++
-			// The same titles as Missing in the library.
-			if m.Status == StatusWanted || m.Status == StatusPartial {
+			// The same titles as Searching in the library.
+			if m.Status == StatusWanted || (m.Status == StatusPartial && m.Monitored) {
 				out.Counts["missing"]++
 			}
 		}
