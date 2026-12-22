@@ -55,6 +55,7 @@ type Service struct {
 
 	searchMu  sync.Mutex // one automatic search at a time keeps grabs consistent
 	filesMu   sync.Mutex // one deletion at a time
+	hiFiles   hiFiles
 	tracksMu  sync.Mutex
 	tracks    []*trackRead  // subtitle tracks read from videos, latest last
 	trackSlot chan struct{} // one is read at a time

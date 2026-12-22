@@ -37,6 +37,9 @@ func (t Track) MarkedHI() bool {
 	return t.HI || reHIName.MatchString(t.Name)
 }
 
+// Number tells the track apart from the others in its file.
+func (t Track) Number() int64 { return t.number }
+
 // Text reports whether the track holds text that can be read, and not
 // pictures or styled subtitles.
 func (t Track) Text() bool {

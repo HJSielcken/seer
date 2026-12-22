@@ -127,11 +127,11 @@ func TestChooseSubtitle(t *testing.T) {
 	}
 	// The language becomes part of a file name, so only real ones pass.
 	for _, bad := range []string{"qq", "../x", ""} {
-		if err := svc.ChooseSubtitle(ctx, f, bad, subs.Subtitle{Provider: "fake", ID: "7"}); err != ErrSubtitleLanguage {
+		if _, err := svc.ChooseSubtitle(ctx, f, bad, subs.Subtitle{Provider: "fake", ID: "7"}); err != ErrSubtitleLanguage {
 			t.Fatalf("%q: %v", bad, err)
 		}
 	}
-	if err := svc.ChooseSubtitle(ctx, f, "nl", subs.Subtitle{Provider: "fake", ID: "7"}); err != nil {
+	if _, err := svc.ChooseSubtitle(ctx, f, "nl", subs.Subtitle{Provider: "fake", ID: "7"}); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := svc.Store.File(ctx, f.ID)
@@ -142,7 +142,7 @@ func TestChooseSubtitle(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Any language can be added, and checking the wanted ones keeps it.
-	if err := svc.ChooseSubtitle(ctx, f, "pt-br", subs.Subtitle{Provider: "fake", ID: "7"}); err != nil {
+	if _, err := svc.ChooseSubtitle(ctx, f, "pt-br", subs.Subtitle{Provider: "fake", ID: "7"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.ProcessSubtitles(ctx, f); err != nil {
@@ -153,7 +153,7 @@ func TestChooseSubtitle(t *testing.T) {
 	}
 	fs.downloads = 1
 	// An existing subtitle is never replaced.
-	if err := svc.ChooseSubtitle(ctx, f, "nl", subs.Subtitle{Provider: "fake", ID: "7"}); err != ErrSubtitleExists || fs.downloads != 1 {
+	if _, err := svc.ChooseSubtitle(ctx, f, "nl", subs.Subtitle{Provider: "fake", ID: "7"}); err != ErrSubtitleExists || fs.downloads != 1 {
 		t.Fatalf("second choice: %v, %d downloads", err, fs.downloads)
 	}
 }

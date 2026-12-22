@@ -129,6 +129,7 @@ type Subtitle struct {
 	MachineMade   bool    `json:"machineMade"`
 	Uncertain     bool    `json:"uncertain"` // may be for another episode
 	Score         float64 `json:"score"`     // how well it matches the video, 0-100
+	Blocked       bool    `json:"blocked"`   // blacklisted by hand
 }
 
 type searchResp struct {

@@ -17,7 +17,6 @@ import (
 
 // Errors of looking at and cleaning a subtitle.
 var (
-	ErrNoSubtitle      = errors.New("there is no subtitle in this language")
 	ErrNothingToClean  = errors.New("this subtitle has no hearing-impaired tags")
 	ErrNotCleaned      = errors.New("this subtitle was not cleaned")
 	ErrSubtitleReading = errors.New("the subtitle is still being read from the video")
@@ -81,99 +80,92 @@ func pickTrack(tracks []subs.Track, lang string) (subs.Track, bool) {
 	return best, bestRank > 0
 }
 
-// sidecarHI reads a subtitle file to see whether it is for the
-// hearing-impaired.
-func sidecarHI(path string) bool {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return false
-	}
-	cues := subs.ParseSRT(data)
-	return subs.IsHI(subs.CountHI(cues), len(cues))
-}
-
 // trackHI tells whether a track inside the video is for the hearing-impaired.
 // Many are without saying so, so it looks at the text where that is quick.
-func (s *Service) trackHI(ctx context.Context, f store.File, lang string, t subs.Track) bool {
+func (s *Service) trackHI(ctx context.Context, f store.File, t subs.Track) bool {
 	var cues []subs.Cue
-	err := subs.ErrNotText
-	if t.Text() {
-		if t.Codec == "tx3g" {
-			cues, err = subs.MP4Text(ctx, f.Path, t)
-		} else {
-			cues, err = subs.MKVIndexedText(ctx, f.Path, t)
-		}
+	var err error
+	if t.Codec == "tx3g" {
+		cues, err = subs.MP4Text(ctx, f.Path, t)
+	} else {
+		cues, err = subs.MKVIndexedText(ctx, f.Path, t)
 	}
 	if err == nil && len(cues) > 0 {
 		return subs.IsHI(subs.CountHI(cues), len(cues))
 	}
 	// Opening the track can have shown it without a mark.
-	return t.MarkedHI() || f.Subtitles[lang] == SubEmbedded && f.SubtitlesHI[lang]
+	return t.MarkedHI() || f.SubtitlesHI[trackKey(t)]
 }
 
 // subtitleText is a subtitle before cleaning.
 type subtitleText struct {
 	store.SubtitleOriginal
 	name     string
+	lang     string
 	cues     []subs.Cue
 	cleaned  bool
 	progress float64 // of ErrSubtitleReading
+	sidecar  sidecar // when it is a file
 }
 
-// subtitleText finds the subtitle of a file that is in use.
-func (s *Service) subtitleText(ctx context.Context, f store.File, lang string) (subtitleText, error) {
+// subtitleText finds a subtitle of a file by its key.
+func (s *Service) subtitleText(ctx context.Context, f store.File, key string) (subtitleText, error) {
 	var t subtitleText
-	if !subs.ValidLanguage(lang) {
-		return t, ErrSubtitleLanguage // it ends up in a file name
+	if number, ok := strings.CutPrefix(key, "track:"); ok {
+		return s.trackText(ctx, f, number)
 	}
-	side := sidecarFor(f.Path, lang)
-	if side != "" {
-		o, err := s.Store.SubtitleOriginal(ctx, f.ID, lang)
-		if err == nil {
-			t.SubtitleOriginal, t.cleaned, t.name = o, true, filepath.Base(side)
-			t.cues = subs.ParseSRT(o.Data)
-			return t, nil
-		}
-		if !errors.Is(err, store.ErrNotFound) {
-			return t, err
-		}
+	c, ok := findSidecar(f, key)
+	if !ok {
+		return t, ErrNoSubtitle
 	}
-	tracks, terr := subtitleTracks(f.Path)
-	track, embedded := pickTrack(tracks, lang)
-	if side != "" && (!isForced(side) || !embedded) {
-		data, err := os.ReadFile(side)
+	t.name, t.lang, t.sidecar = key, c.Lang, c
+	o, err := s.Store.SubtitleOriginal(ctx, f.ID, originalKey(f, c.path, c.Lang))
+	if err == nil {
+		t.SubtitleOriginal, t.cleaned = o, true
+		t.cues = subs.ParseSRT(o.Data)
+		return t, nil
+	}
+	if !errors.Is(err, store.ErrNotFound) {
+		return t, err
+	}
+	if t.Data, err = os.ReadFile(c.path); err != nil {
+		return t, err
+	}
+	t.Source, t.Path = SubSidecar, c.path
+	if f.Subtitles[c.Lang] == SubDownloaded && c.path == subtitlePath(f, c.Lang) {
+		t.Source = SubDownloaded
+	}
+	t.cues = subs.ParseSRT(t.Data)
+	return t, nil
+}
+
+func (s *Service) trackText(ctx context.Context, f store.File, number string) (subtitleText, error) {
+	t := subtitleText{SubtitleOriginal: store.SubtitleOriginal{Source: SubEmbedded}}
+	tracks, err := subtitleTracks(f.Path)
+	i := slices.IndexFunc(tracks, func(x subs.Track) bool { return trackKey(x) == "track:"+number })
+	if i < 0 {
 		if err != nil {
 			return t, err
 		}
-		t.Source, t.Path, t.Data, t.name = SubSidecar, side, data, filepath.Base(side)
-		if f.Subtitles[lang] == SubDownloaded {
-			t.Source = SubDownloaded
-		}
-		t.cues = subs.ParseSRT(data)
-		return t, nil
-	}
-	if !embedded {
-		if terr != nil {
-			return t, terr
-		}
 		return t, ErrNoSubtitle
 	}
-	t.Source, t.name = SubEmbedded, "Track in the video"
+	track := tracks[i]
+	t.lang = s.trackLang(track)
+	t.name = "Track in the video"
 	if track.Name != "" {
 		t.name += ": " + track.Name
 	}
 	if !track.Text() {
 		return t, subs.ErrNotText
 	}
-	var err error
 	t.cues, t.progress, err = s.readTrack(ctx, f.Path, track)
 	t.Data = subs.FormatSRT(t.cues)
 	return t, err
 }
 
-// ViewSubtitle shows the subtitle of a file and what cleaning takes out.
-func (s *Service) ViewSubtitle(ctx context.Context, f store.File, lang string) (SubtitleView, error) {
-	t, err := s.subtitleText(ctx, f, lang)
+// ViewSubtitle shows a subtitle of a file and what cleaning takes out.
+func (s *Service) ViewSubtitle(ctx context.Context, f store.File, key string) (SubtitleView, error) {
+	t, err := s.subtitleText(ctx, f, key)
 	v := SubtitleView{Name: t.name, Cleaned: t.cleaned, Cues: []CueView{}}
 	if errors.Is(err, ErrSubtitleReading) {
 		v.Reading, v.Progress = true, t.progress
@@ -193,56 +185,71 @@ func (s *Service) ViewSubtitle(ctx context.Context, f store.File, lang string) (
 		v.Cues = append(v.Cues, cv)
 	}
 	v.HI = subs.IsHI(v.Tagged, len(t.cues))
-	if !t.cleaned && f.SubtitlesHI[lang] != v.HI {
-		f.SubtitlesHI[lang] = v.HI // now it is known for certain
+	if hi, known := f.SubtitlesHI[key]; t.Source == SubEmbedded && !t.cleaned && (!known || hi != v.HI) {
+		f.SubtitlesHI[key] = v.HI // now it is known for certain
 		_ = s.Store.SetFileSubtitlesHI(ctx, f.ID, f.SubtitlesHI)
 	}
 	return v, nil
 }
 
-// CleanSubtitle puts the cleaned version of a file's subtitle next to the
-// video. A subtitle file is replaced by it; a track stays in the video, but
-// players go for the file. The original is kept for RestoreSubtitle.
-func (s *Service) CleanSubtitle(ctx context.Context, f store.File, lang string) error {
+// CleanSubtitle switches to the cleaned version of a subtitle. A file is
+// replaced by it; for a track inside the video it is put next to the video,
+// where players go for it first. The original is kept for RestoreSubtitle.
+// It returns the key of the cleaned file.
+func (s *Service) CleanSubtitle(ctx context.Context, f store.File, key string) (string, error) {
 	s.filesMu.Lock()
 	defer s.filesMu.Unlock()
-	t, err := s.subtitleText(ctx, f, lang)
+	t, err := s.subtitleText(ctx, f, key)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if t.cleaned || subs.CountHI(t.cues) == 0 {
-		return ErrNothingToClean
+		return "", ErrNothingToClean
 	}
 	data := subs.Clean(t.Data, true)
 	if len(data) == 0 {
-		return errors.New("nothing is left of this subtitle without its tags")
+		return "", errors.New("nothing is left of this subtitle without its tags")
 	}
-	if err := s.Store.SaveSubtitleOriginal(ctx, f.ID, lang, t.SubtitleOriginal); err != nil {
-		return err
+	var dst string
+	if t.Source == SubEmbedded {
+		if !subs.ValidLanguage(t.lang) {
+			return "", ErrSubtitleLanguage
+		}
+		dst = subtitlePath(f, t.lang)
+		if _, err := os.Lstat(dst); !errors.Is(err, os.ErrNotExist) {
+			return "", ErrCleanedNameTaken
+		}
+	} else {
+		dst = cleanedPath(t.sidecar)
 	}
-	dst := subtitlePath(f, lang)
+	ok := originalKey(f, dst, t.lang)
+	if err := s.Store.SaveSubtitleOriginal(ctx, f.ID, ok, t.SubtitleOriginal); err != nil {
+		return "", err
+	}
 	if err := writeFileAtomic(dst, data); err != nil {
-		_ = s.Store.DeleteSubtitleOriginal(ctx, f.ID, lang)
-		return fmt.Errorf("write the cleaned subtitle: %w", err)
+		_ = s.Store.DeleteSubtitleOriginal(ctx, f.ID, ok)
+		return "", fmt.Errorf("write the cleaned subtitle: %w", err)
 	}
 	if t.Path != "" && t.Path != dst { // like "movie.en.sdh.srt"
 		if err := os.Remove(t.Path); err != nil {
 			s.Log.Warn("remove uncleaned subtitle", "file", t.Path, "err", err)
 		}
 	}
-	s.Log.Info("subtitle cleaned", "file", filepath.Base(f.Path), "lang", lang, "from", t.Source)
+	s.Log.Info("subtitle cleaned", "file", filepath.Base(dst), "from", t.Source)
 	go s.jellyfinChanged([]string{filepath.Dir(f.Path)})
-	return s.setSubtitle(ctx, f.ID, lang, SubCleaned)
+	return fileKey(f, dst), s.updateSubtitle(ctx, f.ID, t.lang, ownSource(f, dst, t.lang, SubCleaned))
 }
 
 // RestoreSubtitle goes back to the subtitle from before cleaning.
-func (s *Service) RestoreSubtitle(ctx context.Context, f store.File, lang string) error {
+func (s *Service) RestoreSubtitle(ctx context.Context, f store.File, key string) error {
 	s.filesMu.Lock()
 	defer s.filesMu.Unlock()
-	if !subs.ValidLanguage(lang) {
-		return ErrSubtitleLanguage
+	c, ok := findSidecar(f, key)
+	if !ok {
+		return ErrNoSubtitle
 	}
-	o, err := s.Store.SubtitleOriginal(ctx, f.ID, lang)
+	original := originalKey(f, c.path, c.Lang)
+	o, err := s.Store.SubtitleOriginal(ctx, f.ID, original)
 	if errors.Is(err, store.ErrNotFound) {
 		return ErrNotCleaned
 	}
@@ -254,22 +261,24 @@ func (s *Service) RestoreSubtitle(ctx context.Context, f store.File, lang string
 			return fmt.Errorf("write the original subtitle: %w", err)
 		}
 	}
-	if dst := subtitlePath(f, lang); dst != o.Path {
-		if err := os.Remove(dst); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if c.path != o.Path {
+		if err := os.Remove(c.path); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}
-	if err := s.Store.DeleteSubtitleOriginal(ctx, f.ID, lang); err != nil {
+	if err := s.Store.DeleteSubtitleOriginal(ctx, f.ID, original); err != nil {
 		return err
 	}
 	go s.jellyfinChanged([]string{filepath.Dir(f.Path)})
-	if o.Source == SubEmbedded {
-		f.SubtitlesHI[lang] = true
-		if err := s.Store.SetFileSubtitlesHI(ctx, f.ID, f.SubtitlesHI); err != nil {
-			return err
-		}
+	return s.updateSubtitle(ctx, f.ID, c.Lang, ownSource(f, o.Path, c.Lang, o.Source))
+}
+
+// ownSource is source for the file seer writes itself, and "" for others.
+func ownSource(f store.File, path, lang, source string) string {
+	if path == subtitlePath(f, lang) {
+		return source
 	}
-	return s.setSubtitle(ctx, f.ID, lang, o.Source)
+	return ""
 }
 
 // trackRead is a subtitle track being read, or read before.

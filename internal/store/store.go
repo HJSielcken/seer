@@ -231,6 +231,27 @@ var migrations = []string{
 		PRIMARY KEY (file_id, lang)
 	);
 	UPDATE files SET subs_checked_at = NULL WHERE subtitles NOT LIKE '%"missing"%';`,
+	// subtitles_hi is now about each track inside the video ("track:3")
+	// instead of each language; checking the files again fills it in.
+	`UPDATE files SET subs_checked_at = NULL, subtitles_hi = '{}' WHERE subtitles NOT LIKE '%"missing"%';`,
+	// Blacklisted subtitles, by their text: the same one can be on more than
+	// one site. subtitle_ids remembers which download had which text, so a
+	// blacklisted one isn't downloaded again to find out.
+	`CREATE TABLE subtitle_blocklist (
+		hash TEXT PRIMARY KEY,
+		media_id INTEGER NOT NULL,
+		season INTEGER,
+		episode INTEGER,
+		lang TEXT NOT NULL,
+		name TEXT NOT NULL
+	);
+	CREATE TABLE subtitle_ids (
+		provider TEXT NOT NULL,
+		sub_id TEXT NOT NULL,
+		hash TEXT NOT NULL,
+		release TEXT NOT NULL,
+		PRIMARY KEY (provider, sub_id)
+	);`,
 }
 
 func (s *Store) migrate() error {
@@ -1153,8 +1174,9 @@ type File struct {
 	// Subtitles maps a language to where it comes from: "embedded",
 	// "sidecar", "downloaded", "cleaned" or "missing".
 	Subtitles map[string]string `json:"subtitles"`
-	// SubtitlesHI tells which of those are for the hearing-impaired.
-	SubtitlesHI   map[string]bool `json:"subtitlesHI"`
+	// SubtitlesHI tells for each text track inside the video ("track:3")
+	// whether it is for the hearing-impaired.
+	SubtitlesHI   map[string]bool `json:"-"`
 	SubsCheckedAt *time.Time      `json:"subsCheckedAt"`
 }
 
@@ -1220,8 +1242,7 @@ func (s *Store) SetFileSubtitles(ctx context.Context, id int64, subs map[string]
 	return err
 }
 
-// SetFileSubtitlesHI records which languages have subtitles for the
-// hearing-impaired.
+// SetFileSubtitlesHI records which tracks are for the hearing-impaired.
 func (s *Store) SetFileSubtitlesHI(ctx context.Context, id int64, hi map[string]bool) error {
 	b, _ := json.Marshal(hi)
 	_, err := s.db.ExecContext(ctx, `UPDATE files SET subtitles_hi = ? WHERE id = ?`, string(b), id)
@@ -1235,25 +1256,109 @@ type SubtitleOriginal struct {
 	Data   []byte
 }
 
-func (s *Store) SaveSubtitleOriginal(ctx context.Context, fileID int64, lang string, o SubtitleOriginal) error {
+// SaveSubtitleID remembers which text (as a hash) a subtitle of a provider has.
+func (s *Store) SaveSubtitleID(ctx context.Context, provider, id, hash, release string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO subtitle_ids (provider, sub_id, hash, release) VALUES (?,?,?,?)`, provider, id, hash, release)
+	return err
+}
+
+// BlockedSubtitle is a blacklisted subtitle. It is blacklisted for every file;
+// the rest is only there to recognise it.
+type BlockedSubtitle struct {
+	Hash     string `json:"hash"`
+	Lang     string `json:"lang"`
+	Name     string `json:"name"`     // of the deleted file
+	Provider string `json:"provider"` // "" when that isn't known
+	Release  string `json:"release"`
+}
+
+// BlockSubtitle blacklists a subtitle that was deleted from file f.
+func (s *Store) BlockSubtitle(ctx context.Context, f File, b BlockedSubtitle) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO subtitle_blocklist (hash, media_id, season, episode, lang, name) VALUES (?,?,?,?,?,?)`,
+		b.Hash, f.MediaID, f.Season, f.Episode, b.Lang, b.Name)
+	return err
+}
+
+// BlockedSubtitles lists what was blacklisted for the movie or episode of f,
+// also when that had another file then.
+func (s *Store) BlockedSubtitles(ctx context.Context, f File) ([]BlockedSubtitle, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT b.hash, b.lang, b.name, COALESCE(MIN(i.provider), ''), COALESCE(i.release, '')
+		FROM subtitle_blocklist b LEFT JOIN subtitle_ids i ON i.hash = b.hash
+		WHERE b.media_id = ? AND b.season IS ? AND b.episode IS ? GROUP BY b.hash ORDER BY b.rowid`, f.MediaID, f.Season, f.Episode)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []BlockedSubtitle{}
+	for rows.Next() {
+		var b BlockedSubtitle
+		if err := rows.Scan(&b.Hash, &b.Lang, &b.Name, &b.Provider, &b.Release); err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) UnblockSubtitle(ctx context.Context, hash string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM subtitle_blocklist WHERE hash = ?`, hash)
+	return err
+}
+
+func (s *Store) SubtitleBlocked(ctx context.Context, hash string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM subtitle_blocklist WHERE hash = ?`, hash).Scan(&n)
+	return n > 0, err
+}
+
+// SubtitleIDBlocked reports whether a subtitle of a provider is known to be a
+// blacklisted one.
+func (s *Store) SubtitleIDBlocked(ctx context.Context, provider, id string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM subtitle_ids i JOIN subtitle_blocklist b ON b.hash = i.hash
+		WHERE i.provider = ? AND i.sub_id = ?`, provider, id).Scan(&n)
+	return n > 0, err
+}
+
+// SaveSubtitleOriginal keeps the original of a cleaned subtitle. key (the lang
+// column) is the language for "<video>.<lang>.srt", else the file name.
+func (s *Store) SaveSubtitleOriginal(ctx context.Context, fileID int64, key string, o SubtitleOriginal) error {
 	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO subtitle_originals (file_id, lang, source, path, data)
-		VALUES (?,?,?,?,?)`, fileID, lang, o.Source, o.Path, o.Data)
+		VALUES (?,?,?,?,?)`, fileID, key, o.Source, o.Path, o.Data)
 	return err
 }
 
 // SubtitleOriginal returns ErrNotFound for a subtitle that was not cleaned.
-func (s *Store) SubtitleOriginal(ctx context.Context, fileID int64, lang string) (SubtitleOriginal, error) {
+func (s *Store) SubtitleOriginal(ctx context.Context, fileID int64, key string) (SubtitleOriginal, error) {
 	var o SubtitleOriginal
 	err := s.db.QueryRowContext(ctx, `SELECT source, path, data FROM subtitle_originals WHERE file_id = ? AND lang = ?`,
-		fileID, lang).Scan(&o.Source, &o.Path, &o.Data)
+		fileID, key).Scan(&o.Source, &o.Path, &o.Data)
 	if errors.Is(err, sql.ErrNoRows) {
 		return o, ErrNotFound
 	}
 	return o, err
 }
 
-func (s *Store) DeleteSubtitleOriginal(ctx context.Context, fileID int64, lang string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM subtitle_originals WHERE file_id = ? AND lang = ?`, fileID, lang)
+// SubtitleOriginalKeys lists what is kept for a file.
+func (s *Store) SubtitleOriginalKeys(ctx context.Context, fileID int64) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT lang FROM subtitle_originals WHERE file_id = ?`, fileID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) DeleteSubtitleOriginal(ctx context.Context, fileID int64, key string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM subtitle_originals WHERE file_id = ? AND lang = ?`, fileID, key)
 	return err
 }
 

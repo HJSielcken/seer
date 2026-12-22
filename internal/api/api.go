@@ -73,12 +73,16 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/media/{id}/search", s.searchMedia)
 	mux.HandleFunc("GET /api/media/{id}/releases", s.releases)
 	mux.HandleFunc("POST /api/media/{id}/grab", s.grab)
+	mux.HandleFunc("GET /api/files/{id}/subtitles", s.listSubtitles)
 	mux.HandleFunc("POST /api/files/{id}/subtitles", s.fileSubtitles)
 	mux.HandleFunc("GET /api/files/{id}/subtitles/{lang}", s.findSubtitles)
 	mux.HandleFunc("POST /api/files/{id}/subtitles/{lang}", s.chooseSubtitle)
-	mux.HandleFunc("GET /api/files/{id}/subtitles/{lang}/content", s.viewSubtitle)
-	mux.HandleFunc("POST /api/files/{id}/subtitles/{lang}/clean", s.cleanSubtitle)
-	mux.HandleFunc("POST /api/files/{id}/subtitles/{lang}/restore", s.restoreSubtitle)
+	mux.HandleFunc("POST /api/files/{id}/subtitles/{lang}/upload", s.addSubtitle)
+	mux.HandleFunc("GET /api/files/{id}/subtitle", s.viewSubtitle)
+	mux.HandleFunc("DELETE /api/files/{id}/subtitle", s.deleteSubtitle)
+	mux.HandleFunc("DELETE /api/files/{id}/subtitle/block", s.unblockSubtitle)
+	mux.HandleFunc("POST /api/files/{id}/subtitle/clean", s.cleanSubtitle)
+	mux.HandleFunc("POST /api/files/{id}/subtitle/restore", s.restoreSubtitle)
 	mux.HandleFunc("GET /api/downloads", s.downloads)
 	mux.HandleFunc("DELETE /api/downloads/{id}", s.deleteDownload)
 	mux.HandleFunc("POST /api/downloads/{id}/{action}", s.downloadAction)
@@ -832,12 +836,28 @@ func (s *Server) chooseSubtitle(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("choose a subtitle"))
 		return
 	}
-	if err := s.Svc.ChooseSubtitle(r.Context(), f, r.PathValue("lang"), sub); err != nil {
+	key, err := s.Svc.ChooseSubtitle(r.Context(), f, r.PathValue("lang"), sub)
+	if err != nil {
 		subtitleFail(w, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	writeJSON(w, map[string]string{"key": key})
 }
+
+// listSubtitles lists all subtitles of a file, and the blacklisted ones.
+func (s *Server) listSubtitles(w http.ResponseWriter, r *http.Request) {
+	if f, ok := s.pathFile(w, r); ok {
+		blocked, err := s.Svc.Store.BlockedSubtitles(r.Context(), f)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, map[string]any{"items": s.Svc.FileSubtitles(r.Context(), f), "blocked": blocked})
+	}
+}
+
+// The next ones are about one subtitle, which ?key= names (see
+// core.SubtitleItem).
 
 // viewSubtitle shows what a subtitle says and what cleaning takes out.
 func (s *Server) viewSubtitle(w http.ResponseWriter, r *http.Request) {
@@ -845,7 +865,7 @@ func (s *Server) viewSubtitle(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	v, err := s.Svc.ViewSubtitle(r.Context(), f, r.PathValue("lang"))
+	v, err := s.Svc.ViewSubtitle(r.Context(), f, r.URL.Query().Get("key"))
 	if err != nil {
 		subtitleFail(w, err)
 		return
@@ -854,11 +874,34 @@ func (s *Server) viewSubtitle(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) cleanSubtitle(w http.ResponseWriter, r *http.Request) {
-	s.changeSubtitle(w, r, s.Svc.CleanSubtitle)
+	f, ok := s.pathFile(w, r)
+	if !ok {
+		return
+	}
+	key, err := s.Svc.CleanSubtitle(r.Context(), f, r.URL.Query().Get("key"))
+	if err != nil {
+		subtitleFail(w, err)
+		return
+	}
+	writeJSON(w, map[string]string{"key": key})
 }
 
 func (s *Server) restoreSubtitle(w http.ResponseWriter, r *http.Request) {
 	s.changeSubtitle(w, r, s.Svc.RestoreSubtitle)
+}
+
+// deleteSubtitle blacklists it too with ?block=1.
+func (s *Server) deleteSubtitle(w http.ResponseWriter, r *http.Request) {
+	s.changeSubtitle(w, r, func(ctx context.Context, f store.File, key string) error {
+		return s.Svc.DeleteSubtitle(ctx, f, key, r.URL.Query().Get("block") == "1")
+	})
+}
+
+// unblockSubtitle takes the one with hash ?key= off the blacklist.
+func (s *Server) unblockSubtitle(w http.ResponseWriter, r *http.Request) {
+	s.changeSubtitle(w, r, func(ctx context.Context, _ store.File, hash string) error {
+		return s.Svc.Store.UnblockSubtitle(ctx, hash)
+	})
 }
 
 func (s *Server) changeSubtitle(w http.ResponseWriter, r *http.Request, change func(context.Context, store.File, string) error) {
@@ -866,11 +909,32 @@ func (s *Server) changeSubtitle(w http.ResponseWriter, r *http.Request, change f
 	if !ok {
 		return
 	}
-	if err := change(r.Context(), f, r.PathValue("lang")); err != nil {
+	if err := change(r.Context(), f, r.URL.Query().Get("key")); err != nil {
 		subtitleFail(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// addSubtitle puts an uploaded subtitle next to the video.
+func (s *Server) addSubtitle(w http.ResponseWriter, r *http.Request) {
+	f, ok := s.pathFile(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Data []byte `json:"data"` // base64
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<20)).Decode(&in); err != nil {
+		writeErr(w, http.StatusBadRequest, errors.New("choose a subtitle file of at most 5 MB"))
+		return
+	}
+	key, err := s.Svc.AddSubtitle(r.Context(), f, r.PathValue("lang"), in.Data)
+	if err != nil {
+		subtitleFail(w, err)
+		return
+	}
+	writeJSON(w, map[string]string{"key": key})
 }
 
 func (s *Server) pathFile(w http.ResponseWriter, r *http.Request) (store.File, bool) {
@@ -895,9 +959,10 @@ func subtitleFail(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusPreconditionFailed, err)
 	case errors.Is(err, core.ErrNoSubtitle):
 		writeErr(w, http.StatusNotFound, err)
-	case errors.Is(err, subs.ErrNotText):
+	case errors.Is(err, subs.ErrNotText), errors.Is(err, core.ErrNotSRT):
 		writeErr(w, http.StatusUnprocessableEntity, err)
-	case errors.Is(err, core.ErrSubtitleExists), errors.Is(err, core.ErrNothingToClean), errors.Is(err, core.ErrNotCleaned), errors.Is(err, core.ErrSubtitleReading):
+	case errors.Is(err, core.ErrSubtitleExists), errors.Is(err, core.ErrNothingToClean), errors.Is(err, core.ErrNotCleaned), errors.Is(err, core.ErrSubtitleReading),
+		errors.Is(err, core.ErrSubtitleInVideo), errors.Is(err, core.ErrCleanedNameTaken):
 		writeErr(w, http.StatusConflict, err)
 	case errors.Is(err, subs.ErrQuota):
 		writeErr(w, http.StatusTooManyRequests, errors.New("you have used all of today's OpenSubtitles downloads; pick one from another site or try again tomorrow"))
