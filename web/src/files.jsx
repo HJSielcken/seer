@@ -1,7 +1,7 @@
 // Manage files: choose files of a title and delete them from disk.
 import { useState } from 'preact/hooks';
 import { api, bytes } from './api.js';
-import { useFetch } from './hooks.js';
+import { clearCache, useFetch } from './hooks.js';
 import { Error, Spinner } from './components.jsx';
 import { Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
@@ -50,7 +50,7 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
       if (r.problems.length) toast(r.problems.join(' '), true);
       if (r.deleted) toast(`${plural(r.deleted, 'file')} deleted${r.removed ? `, and ${media.title} is no longer in seer` : ''}.`);
       onClose();
-      if (r.removed) location.hash = '#/library';
+      if (r.removed) { clearCache(); location.hash = '#/library'; }
       else reload();
     } catch (e) { setErr(e); setBusy(false); }
   };

@@ -1,30 +1,38 @@
 // Title pages: Details (anything on TMDB) and Media (what is in the library).
 import { useState } from 'preact/hooks';
 import { api, img, bytes, can } from './api.js';
-import { clearCache, useFetch } from './hooks.js';
-import { Badge, Check, Drawer, Error, ExtLinks, HitCard, Poster, QualitySelect, Skeleton, Spinner } from './components.jsx';
+import { clearCache, useFetch, useWide } from './hooks.js';
+import { Badge, Check, Drawer, Error, ExtLinks, HitCard, Poster, QualitySelect, Skeleton, Spinner, typeName } from './components.jsx';
 import { useCommands } from './commands.js';
 import { ask, Modal, toast } from './dialog.jsx';
 import { DownloadList } from './activity.jsx';
 import { History } from './more.jsx';
 import { Icon } from './icons.jsx';
 import { ManageFiles } from './files.jsx';
-import { day, epCode, finish, finishAt, isLive, languageName, plural, today } from './format.js';
+import { ago, day, epCode, finish, finishAt, isLive, languageName, plural, today } from './format.js';
 
 const newTab = (href) => () => window.open(href, '_blank', 'noreferrer');
 
-function Hero({ poster, backdrop, title, year, children }) {
+// TitlePage is a movie or series: picture, poster and heading, then the rest.
+// With side, the facts stand in a column on the right that stays in view.
+function TitlePage({ poster, backdrop, title, year, head, side, children }) {
   return (
-    <>
+    <section class="full">
       {backdrop && <img class="backdrop" src={img(backdrop, 'w1280')} alt="" />}
-      <div class={`hero ${backdrop ? 'over' : ''}`}>
-        <Poster path={poster} title={title} />
-        <div class="hero-main">
-          <h1>{title} {year && <span class="year">{year}</span>}</h1>
+      <div class={side ? 'with-side' : ''}>
+        <div class="main-col">
+          <div class={`hero ${backdrop ? 'over' : ''}`}>
+            <Poster path={poster} title={title} />
+            <div class="hero-main">
+              <h1>{title} {year && <span class="year">{year}</span>}</h1>
+              {head}
+            </div>
+          </div>
           {children}
         </div>
+        {side && <aside class="side-col info" aria-label={`About ${title}`}>{side}</aside>}
       </div>
-    </>
+    </section>
   );
 }
 
@@ -101,6 +109,7 @@ export function Details({ type, id }) {
   const [reqMsg, setReqMsg] = useState('');
   const [seasons, setSeasons] = useState(null);
   const [trailer, setTrailer] = useState(false);
+  const wide = useWide();
 
   const item = data?.movie || data?.show;
   const r = item?.rich || {};
@@ -137,13 +146,15 @@ export function Details({ type, id }) {
     tmdb: `https://www.themoviedb.org/${type}/${id}`,
     imdb: imdb ? `https://www.imdb.com/title/${imdb}/` : null,
   };
+  const facts = <Facts item={item} type={type} />;
   const monitoredSeasons = new Set((lib?.episodes || []).filter((e) => e.monitored).map((e) => e.season));
 
   return (
-    <section>
-      <Hero poster={item.poster_path} backdrop={item.backdrop_path} title={title} year={(item.release_date || item.first_air_date || '').slice(0, 4)}>
+    <TitlePage poster={item.poster_path} backdrop={item.backdrop_path} title={title} year={(item.release_date || item.first_air_date || '').slice(0, 4)}
+      side={wide && <>{facts}<Providers p={r.providers} /><div class="actions"><ExtLinks links={links} /></div></>}
+      head={<>
         {item.tagline && <p class="tagline">{item.tagline}</p>}
-        <Facts item={item} type={type} />
+        {!wide && facts}
         {lib && <p class="inline"><Badge status={lib.media.status} /><a href={`#/media/${lib.media.id}`}>Open in library</a></p>}
         <p class="overview">{item.overview}</p>
         <div class="actions">
@@ -154,12 +165,12 @@ export function Details({ type, id }) {
           )}
           {!lib && can('manage_library') && <button disabled={busy} onClick={addOnly} title="Track it without searching or downloading">Add to library</button>}
           {r.trailer && <button aria-expanded={trailer} onClick={() => setTrailer(!trailer)}><Icon name={trailer ? 'x' : 'play'} size={16} />Trailer</button>}
-          <ExtLinks links={links} />
+          {!wide && <ExtLinks links={links} />}
         </div>
         <Error error={reqErr} />
         {reqMsg && <p class="notice" role="status">{reqMsg}</p>}
-        <Providers p={r.providers} />
-      </Hero>
+        {!wide && <Providers p={r.providers} />}
+      </>}>
       {trailer && r.trailer && (
         <div class="trailer"><iframe title={`Trailer of ${title}`} src={`https://www.youtube-nocookie.com/embed/${r.trailer}?autoplay=1`} allow="autoplay; encrypted-media" allowFullScreen /></div>
       )}
@@ -191,7 +202,7 @@ export function Details({ type, id }) {
       {[['Recommended', r.recommendations], ['Similar', r.similar]].map(([h, list]) => list?.length > 0 && (
         <div key={h}><h2>{h}</h2><div class="scroller">{list.map((x) => <HitCard key={x.tmdbId} r={{ ...x, type: x.type || type }} />)}</div></div>
       ))}
-    </section>
+    </TitlePage>
   );
 }
 
@@ -229,6 +240,7 @@ export function Media({ id }) {
   const [showPast, setShowPast] = useState(false);
   const [open, setOpen] = useState({});
   const m = data?.media;
+  const wide = useWide();
   const manage = can('manage_library');
 
   const search = async () => { try { await api.post(`/media/${id}/search`); toast('Searching in the background.'); setTimeout(reload, 5000); } catch (e) { toast(e.message, true); } };
@@ -295,7 +307,7 @@ export function Media({ id }) {
     manage && searchable && { label: `Search now for ${m.title}`, icon: 'search', words: 'find missing', run: search },
     manage && m.type === 'movie' && { label: 'Choose a release by hand', icon: 'list', words: 'manual search', run: () => pick(0, 0) },
     manage && { label: m.monitored ? 'Stop monitoring' : 'Monitor', icon: 'eye', words: 'unmonitor', run: monitor },
-    { label: 'Cast, trailer and more', words: 'details tmdb similar recommended', icon: 'info', run: () => { location.hash = `#/tmdb/${m.type}/${m.tmdbId}`; } },
+    { label: 'Cast, trailer and similar titles', words: 'more details tmdb similar recommended', icon: 'info', run: () => { location.hash = `#/tmdb/${m.type}/${m.tmdbId}`; } },
     canManageFiles && { label: 'Manage files', icon: 'trash', words: 'delete movie series season episode disk space', run: () => setManaging(true) },
     manage && { label: `Remove ${m.title} from seer`, icon: 'trash', words: 'delete', run: remove },
   ] : []);
@@ -307,17 +319,35 @@ export function Media({ id }) {
   const paused = !m.monitored && episodes.some((e) => e.monitored && e.season > 0);
   // Until you choose, the season with something going on is open.
   const lively = [...seasons].reverse().find((sn) => episodes.some((e) => e.season === sn && ['downloading', 'missing'].includes(epState(e))));
+  const quality = manage && <label class="title-quality"><span>Quality</span><QualitySelect value={m.resolutions} onChange={setQuality} /></label>;
+  const more = <a class="button" href={`#/tmdb/${m.type}/${m.tmdbId}`}><Icon name="info" size={16} />Cast, trailer and similar titles</a>;
   const openByDefault = lively ?? (seasons.length === 1 ? seasons[0] : null);
 
   return (
-    <section>
-      <Hero poster={m.posterPath} backdrop={m.backdropPath} title={m.title} year={m.year}>
+    <TitlePage poster={m.posterPath} backdrop={m.backdropPath} title={m.title} year={m.year}
+      side={wide && (
+        <>
+          <dl class="info-list">
+            <div><dt>Type</dt><dd>{typeName(m.type)}</dd></div>
+            {m.type === 'tv' && m.episodeCount > 0 && <div><dt>Episodes</dt><dd>{m.episodeFiles} of {m.episodeCount}</dd></div>}
+            {files.length > 0 && <div><dt>On disk</dt><dd>{bytes(files.reduce((n, f) => n + f.size, 0))} in {plural(files.length, 'file')}</dd></div>}
+            {files.some((f) => f.resolution) && <div><dt>Quality on disk</dt><dd>{[...new Set(files.map((f) => f.resolution).filter(Boolean))].join(', ')}</dd></div>}
+            {m.type === 'tv' && m.releaseDate && <div><dt>First aired</dt><dd>{day(m.releaseDate)}</dd></div>}
+            <div><dt>Added</dt><dd>{day(m.addedAt)}</dd></div>
+            {m.lastSearchAt && <div><dt>Last search</dt><dd>{ago(m.lastSearchAt)}</dd></div>}
+          </dl>
+          {releases && <><h3>Release dates</h3><ReleaseDates {...releases} /></>}
+          {quality}
+          <div class="actions"><ExtLinks links={m.links} />{more}</div>
+        </>
+      )}
+      head={<>
         <p class="inline"><Badge status={m.status} />{!m.monitored && <span class="muted">Not monitored</span>}</p>
         <p class="lead">{summary(m, states, active, releases)}</p>
-        {releases && <ReleaseDates {...releases} />}
+        {!wide && releases && <ReleaseDates {...releases} />}
         <p class="overview">{m.overview}</p>
         <div class="actions">
-          <ExtLinks links={m.links} />
+          {!wide && <ExtLinks links={m.links} />}
           {manage && (
             <>
               {searchable && <button class="solid" onClick={search}><Icon name="search" size={16} />Search now</button>}
@@ -328,11 +358,11 @@ export function Media({ id }) {
           {m.type === 'movie' && !manage && can('request') && !m.monitored && m.status !== 'available' && (isWaiting()
             ? <span class="tag">Waiting for approval</span>
             : <button class="solid" disabled={asking} onClick={() => get([], m.title)}><Icon name="plus" size={16} />{getLabel} this movie</button>)}
-          <a class="button" href={`#/tmdb/${m.type}/${m.tmdbId}`}>Cast, trailer and more</a>
+          {!wide && more}
           {manage && <button class="danger" onClick={remove}>Remove</button>}
         </div>
-        {manage && <label class="title-quality"><span>Quality</span><QualitySelect value={m.resolutions} onChange={setQuality} /></label>}
-      </Hero>
+        {!wide && quality}
+      </>}>
 
       {manual && !manual.season && !manual.episode && m.type === 'movie' && (
         <Releases mediaId={id} {...manual} onClose={() => setManual(null)} onGrab={() => { setManual(null); reload(); }} />
@@ -411,7 +441,7 @@ export function Media({ id }) {
       )}
       <h2>History</h2>
       <History mediaId={id} />
-    </section>
+    </TitlePage>
   );
 }
 

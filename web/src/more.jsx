@@ -1,7 +1,7 @@
 // Requests, calendar, history, system and sign-in pages.
 import { useState } from 'preact/hooks';
 import { api, bytes, can } from './api.js';
-import { useFetch } from './hooks.js';
+import { useFetch, useParam } from './hooks.js';
 import { Badge, Check, Error, Progress, Seg, Skeleton, Thumb } from './components.jsx';
 import { useCommands } from './commands.js';
 import { toast } from './dialog.jsx';
@@ -92,7 +92,9 @@ export function Requests() {
 const monday = () => { const d = new Date(); d.setHours(12); return addDays(d, -((d.getDay() + 6) % 7)); };
 
 export function Calendar() {
-  const [start, setStart] = useState(monday);
+  const [from, setFrom] = useParam('from', iso(monday()));
+  const start = /^\d{4}-\d\d-\d\d$/.test(from) ? new Date(`${from}T12:00`) : monday();
+  const setStart = (d) => setFrom(iso(d));
   const end = addDays(start, 27);
   const { data, error } = useFetch(`/calendar?from=${iso(start)}&to=${iso(end)}`, 60000, { keep: true });
   const byDay = {};
@@ -101,7 +103,7 @@ export function Calendar() {
   const days = Array.from({ length: 28 }, (_, i) => addDays(start, i));
   const label = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
   return (
-    <section>
+    <section class="full">
       <div class="page-head">
         <h1>Calendar</h1>
         <p class="lead">{label(start)} to {label(end)}</p>
@@ -138,13 +140,14 @@ export function Calendar() {
 
 // ---------------------------------------------------------------- history
 
-const kindLabels = {
+export const kindLabels = {
   requested: ['Requested', 'plus'], approved: ['Approved', 'check'], declined: ['Declined', 'x'], grabbed: ['Download started', 'activity'],
   imported: ['Ready', 'play'], failed: ['Failed', 'warn'], removed: ['Torrent gone', 'trash'], subtitle: ['Subtitle', 'subtitle'], deleted: ['Deleted', 'trash'],
 };
 
-export function History({ mediaId }) {
-  const [kind, setKind] = useState('');
+// History lists what happened, everywhere or to one title. onKind shows the
+// choice of kinds above the list.
+export function History({ mediaId, kind = '', onKind }) {
   const [limit, setLimit] = useState(100);
   const q = new URLSearchParams({ limit });
   if (kind) q.set('kind', kind);
@@ -152,8 +155,8 @@ export function History({ mediaId }) {
   const { data, error } = useFetch(`/history?${q}`, 15000, { keep: true });
   return (
     <div>
-      {!mediaId && (
-        <Seg label="Kind" value={kind} onChange={setKind} options={[['', 'All'], ...Object.entries(kindLabels).map(([k, [l]]) => [k, l])]} />
+      {onKind && (
+        <Seg label="Kind" value={kind} onChange={onKind} options={[['', 'All'], ...Object.entries(kindLabels).map(([k, [l]]) => [k, l])]} />
       )}
       <Error error={error} />
       {data && !data.length && <p class="muted">Nothing yet.</p>}
@@ -179,7 +182,9 @@ export function History({ mediaId }) {
 
 export function System() {
   const { data, error, reload } = useFetch('/system', 30000);
-  const [problems, setProblems] = useState(false);
+  const [level, setLevel] = useParam('logs');
+  const problems = level === 'problems';
+  const setProblems = (on) => setLevel(on ? 'problems' : '');
   const { data: logs } = useFetch(`/system/logs${problems ? '?level=problems' : ''}`, 10000, { keep: true });
   const [testing, setTesting] = useState(false);
   const test = async () => { setTesting(true); try { await api.post('/indexers/test'); } catch (_) { /* shown below */ } setTesting(false); reload(); };

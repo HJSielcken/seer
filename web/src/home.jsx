@@ -1,7 +1,7 @@
 // This week: what lands when, then what is popular to request.
 import { useState } from 'preact/hooks';
 import { api, can, img } from './api.js';
-import { useFetch, usePatience } from './hooks.js';
+import { useFetch, useParam, usePatience } from './hooks.js';
 import { Badge, Error, HitCard, Seg, Skeleton, Thumb } from './components.jsx';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
@@ -112,11 +112,18 @@ function Ranked({ row, reload }) {
 }
 
 export function Home() {
-  const [type, setType] = useState(localStorage.getItem('discoverType') || 'movie');
-  const pick = (t) => { setType(t); localStorage.setItem('discoverType', t); };
+  // Without a type in the address it is what you looked at last.
+  const [last] = useState(localStorage.getItem('discoverType') || 'movie');
+  const [given, setType] = useParam('type', null);
+  const type = given ?? last;
+  const pick = (t) => {
+    if (!given) history.replaceState(history.state, '', `#/?type=${type}`); // for Back
+    setType(t);
+    localStorage.setItem('discoverType', t);
+  };
   const { data, error, reload } = useFetch(`/discover/home?type=${type}`, 300000, { keep: true });
   return (
-    <section>
+    <section class="full">
       <Week>
         <div class="section-head">
           <h2>Popular to request</h2>
