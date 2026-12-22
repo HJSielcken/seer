@@ -504,10 +504,20 @@ function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
   const [showRejected, setShowRejected] = useState(false);
   const [err, setErr] = useState(null);
   const grab = async (r) => {
-    if (r.rejected.length && !await ask({ title: 'Download this rejected release?', text: `${r.title} was rejected: ${r.rejected.join(', ')}.`, options: [{ label: 'Download anyway', value: true, kind: 'primary' }] })) return;
+    const current = data.current;
+    const rejection = r.rejected.length ? `This release was rejected: ${r.rejected.join(', ')}.` : '';
+    let replace = false;
+    if (current) {
+      replace = await ask({
+        title: current > 1 ? `You already have ${current} files` : 'You already have a file',
+        text: `${rejection} Replacing removes ${current > 1 ? 'them' : 'it'} once the new download is in the library. With both, you choose a version in Jellyfin.`.trim(),
+        options: [{ label: `Replace the current ${current > 1 ? 'files' : 'file'}`, value: true, kind: 'primary' }, { label: 'Keep both', value: false }],
+      });
+      if (replace === null) return;
+    } else if (rejection && !await ask({ title: 'Download this rejected release?', text: rejection, options: [{ label: 'Download anyway', value: true, kind: 'primary' }] })) return;
     setErr(null);
     try {
-      await api.post(`/media/${mediaId}/grab`, { release: r, season, episode });
+      await api.post(`/media/${mediaId}/grab`, { release: r, season, episode, replace });
       toast('Sent to qBittorrent.');
       onGrab();
     } catch (e) { setErr(e); }
@@ -563,7 +573,7 @@ function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
               </div>
               {r.rejected.length > 0 && <div class="small bad">{r.rejected.join(' · ')}</div>}
             </div>
-            <button onClick={() => grab(r)}>Grab</button>
+            <button onClick={() => grab(r)}>Download</button>
           </div>
         ))}
         {data && !list.length && words.length > 0 && shown.length > 0 && <p class="muted">No results match “{filter.trim()}”.</p>}

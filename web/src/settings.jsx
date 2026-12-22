@@ -180,7 +180,7 @@ function Events({ path }) {
 const eventKinds = [
   ['requested', 'Requested'], ['approved', 'Approved'], ['declined', 'Declined'], ['withdrawn', 'Withdrawn'], ['grabbed', 'Download started'],
   ['imported', 'Ready to watch'], ['failed', 'Failed'], ['removed', 'Torrent gone'], ['subtitle', 'Subtitle added'], ['deleted', 'Removed from library'],
-  ['upgraded', 'Better version'], ['broken', 'Something breaks, and works again'],
+  ['upgraded', 'New version'], ['broken', 'Something breaks, and works again'],
   ['problem', 'Problem reported'], ['answered', 'Problem answered'],
 ];
 
@@ -326,7 +326,7 @@ function Import() {
         <Field path="paths.jellyfinMap.to" label="…is here for Jellyfin" placeholder="/media" />
       </Group>
       <Group title="After a download">
-        <Toggle path="import.renameFiles" label="Rename files" hint="Off keeps the release file name" />
+        <Toggle path="import.renameFiles" label="Rename files" hint="Off keeps the release's file name. With several versions of a movie, its title always comes first, so Jellyfin shows them as one." />
         <Toggle path="import.removeAfterImport" label="Remove torrent and its data after import" />
         <Field path="import.strikeLimit" label="Replace a stalled or unimportable download after" type="number" unit="strikes" hint="Checked every 5 minutes" />
         <Field path="import.minFreeGB" label="Keep free on the disk" type="number" unit="GB" hint="A download that would go below this waits until there is space. 0 = no limit." />

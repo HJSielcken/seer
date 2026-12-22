@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 )
 
@@ -151,6 +152,28 @@ func (s *Store) SubtitleScoresDue(ctx context.Context, addedAfter, checkedBefore
 		out = append(out, sc)
 	}
 	return out, rows.Err()
+}
+
+// RenameFile records that a file and what is named after it moved: from and to
+// of each, the video first.
+func (s *Store) RenameFile(ctx context.Context, id int64, moves [][2]string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE files SET path = ? WHERE id = ?`, moves[0][1], id); err != nil {
+		return err
+	}
+	for _, m := range moves[1:] {
+		// An original is kept under a language, or under the file's name.
+		if _, err := tx.ExecContext(ctx, `UPDATE subtitle_originals SET lang = CASE lang WHEN ? THEN ? ELSE lang END,
+			path = CASE path WHEN ? THEN ? ELSE path END WHERE file_id = ?`,
+			filepath.Base(m[0]), filepath.Base(m[1]), m[0], m[1], id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // ---- outages ----

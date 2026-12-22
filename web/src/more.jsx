@@ -226,7 +226,7 @@ export function Calendar() {
 export const kindLabels = {
   requested: ['Requested', 'plus'], approved: ['Approved', 'check'], declined: ['Declined', 'x'], withdrawn: ['Withdrawn', 'x'], grabbed: ['Download started', 'activity'],
   imported: ['Ready', 'play'], failed: ['Failed', 'warn'], removed: ['Torrent gone', 'trash'], subtitle: ['Subtitle', 'subtitle'], deleted: ['Deleted', 'trash'],
-  upgraded: ['Better version', 'up'], waiting: ['Waiting for disk space', 'warn'], broken: ['Something broke', 'warn'], solved: ['Works again', 'check'],
+  upgraded: ['New version', 'up'], waiting: ['Waiting for disk space', 'warn'], broken: ['Something broke', 'warn'], solved: ['Works again', 'check'],
   problem: ['Problem reported', 'warn'], answered: ['Problem answered', 'check'],
 };
 

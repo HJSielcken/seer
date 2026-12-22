@@ -27,7 +27,7 @@ const notifyInfo = [
   ['imported', 'Ready to watch', 'It\'s in the library.'],
   ['failed', 'Failed', 'A download failed and seer is looking for another.'],
   ['subtitle', 'Subtitle added', 'A missing subtitle was downloaded.'],
-  ['upgraded', 'Better version', 'A file was replaced by a better release.'],
+  ['upgraded', 'New version', 'A file was replaced by another release.'],
   ['broken', 'Something breaks', 'An indexer, qBittorrent, Jellyfin or the disk needs a look, and when it works again (only if you can manage settings).'],
   ['problem', 'Problem reported', 'Something is wrong with a title (only if you can manage the library).'],
   ['answered', 'Problem answered', 'Someone answered or solved a problem you reported.'],

@@ -52,7 +52,7 @@ var eventTitles = map[string]string{
 	EventRemoved:   "Download removed",
 	EventSubtitle:  "Subtitle added",
 	EventDeleted:   "Removed from library",
-	EventUpgraded:  "Better version added",
+	EventUpgraded:  "New version added",
 	EventBroken:    "Something broke",
 	EventSolved:    "Works again",
 	EventWaiting:   "Waiting for disk space",

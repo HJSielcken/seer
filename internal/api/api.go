@@ -566,7 +566,17 @@ func (s *Server) releases(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, map[string]any{"releases": rs, "errors": errs})
+	m, err := s.Svc.Store.Media(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	files, err := s.Svc.CurrentFiles(r.Context(), m, queryInt(r, "season"), queryInt(r, "episode"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"releases": rs, "errors": errs, "current": len(files)})
 }
 
 func (s *Server) grab(w http.ResponseWriter, r *http.Request) {
@@ -579,12 +589,13 @@ func (s *Server) grab(w http.ResponseWriter, r *http.Request) {
 		Release release.Release `json:"release"`
 		Season  int             `json:"season"`
 		Episode int             `json:"episode"`
+		Replace bool            `json:"replace"` // the files there are now
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	d, err := s.Svc.GrabRelease(r.Context(), id, body.Release, body.Season, body.Episode)
+	d, err := s.Svc.GrabRelease(r.Context(), id, body.Release, body.Season, body.Episode, body.Replace)
 	if err != nil {
 		fail(w, err)
 		return

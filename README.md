@@ -114,6 +114,10 @@ Running it again adds nothing twice.
   of the same release. The old file is only replaced once the new one is
   imported. Turning it on also counts for what you already have, so it can
   download a lot over time.
+- **Choose release** asks what to do when there is a file already: replace it, or
+  keep both. With several versions of a movie seer names them the way Jellyfin
+  groups them, such as `Heat (1995) - WEBDL-1080p.mkv`, also the one that was
+  there.
 - **Keep free on the disk** (Settings → Library and import, 10 GB): a download
   that would go below it waits, and starts once there is space. System and the
   history say so.
