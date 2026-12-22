@@ -9,7 +9,7 @@ import { DownloadList } from './activity.jsx';
 import { History } from './more.jsx';
 import { Icon } from './icons.jsx';
 import { ManageFiles } from './files.jsx';
-import { LanguageSelect, ManageSubtitles, subtitleURL, SubtitleView } from './subtitle.jsx';
+import { Subtitles } from './subtitle.jsx';
 import { MonitorSeries, regularSeasons, RequestSeries, SeasonList, searchesFor } from './monitor.jsx';
 import { useMyRequests, WithdrawButtons } from './withdraw.jsx';
 import { ago, day, epCode, finish, finishAt, isLive, languageName, plural, today } from './format.js';
@@ -448,11 +448,9 @@ export function Media({ id }) {
 }
 
 // FileRow shows a file and which of your languages it has subtitles in. All
-// its subtitles are in the Manage subtitles dialog.
+// its subtitles are in the dialog behind it.
 function FileRow({ f, wanted, canFind, reload }) {
-  const [lang, setLang] = useState(null);
-  const [managing, setManaging] = useState(false);
-  const [viewing, setViewing] = useState(null);
+  const [open, setOpen] = useState(null); // {find: language to search in}
   const manage = can('manage_library');
   const checked = wanted.some((l) => f.subtitles?.[l]);
   return (
@@ -465,76 +463,14 @@ function FileRow({ f, wanted, canFind, reload }) {
           const text = `${l.toUpperCase()}${there ? '' : ' missing'}`;
           const cls = `tag ${there ? 'have' : 'missing'}`;
           const title = there ? `Has ${languageName(l)} subtitles` : `Find ${languageName(l)} subtitles`;
-          return manage ? <button key={l} class={cls} title={title} onClick={() => (there ? setManaging(true) : setLang(l))}>{text}<Icon name="right" size={14} /></button>
+          return manage ? <button key={l} class={cls} title={title} onClick={() => setOpen(there ? {} : { find: l })}>{text}<Icon name="right" size={14} /></button>
             : <span key={l} class={cls}>{text}</span>;
         })}
-        {wanted.length > 0 && manage && (
-          <button class="tag" onClick={() => setLang(wanted.find((l) => !f.subtitles?.[l] || f.subtitles[l] === 'missing') || wanted[0])}><Icon name="search" size={14} />Find subtitles</button>
-        )}
-        {manage && <button class="tag" onClick={() => setManaging(true)}><Icon name="subtitle" size={14} />Manage subtitles</button>}
+        {manage && <button class="tag" onClick={() => setOpen({})}><Icon name="subtitle" size={14} />Subtitles</button>}
         {!checked && wanted.length > 0 && <span class="muted small">Subtitles not checked yet</span>}
       </div>
-      {managing && <ManageSubtitles f={f} wanted={wanted} onClose={() => setManaging(false)} reload={reload} />}
-      {lang && <SubtitlePicker f={f} first={lang} wanted={wanted} canFind={canFind} onClose={() => setLang(null)} onDone={(open) => { setLang(null); if (open) setViewing(open); reload(); }} />}
-      {viewing && <SubtitleView f={f} item={viewing} onClose={() => setViewing(null)} />}
+      {open && <Subtitles f={f} find={open.find} wanted={wanted} canFind={canFind} onClose={() => setOpen(null)} reload={reload} />}
     </div>
-  );
-}
-
-// SubtitlePicker lists what the subtitle sites have for a file, best match first.
-function SubtitlePicker({ f, first, wanted, canFind, onClose, onDone }) {
-  const [lang, setLang] = useState(first);
-  const there = ['sidecar', 'downloaded', 'cleaned'].includes(f.subtitles?.[lang]);
-  const name = languageName(lang);
-  const { data, error, loading } = useFetch(canFind ? `/files/${f.id}/subtitles/${lang}` : null, 0, { fresh: true });
-  const [busy, setBusy] = useState(null);
-  const [err, setErr] = useState(null);
-  const choose = async (s) => {
-    setBusy(s); setErr(null);
-    let key;
-    try { ({ key } = await api.post(`/files/${f.id}/subtitles/${lang}`, s)); toast(`${name} subtitles added.`); } catch (e) { setErr(e); setBusy(null); return; }
-    // With hearing-impaired tags, show them right away.
-    const v = await api.get(subtitleURL(f, key)).catch(() => null);
-    onDone(v && (v.hi || v.cleaned) ? { key, lang } : null);
-  };
-  return (
-    <Modal label={`${name} subtitles`} class="picker" onClose={onClose}>
-      <div class="picker-head">
-        <div><h2>{name} subtitles</h2><span class="muted small wrap">{f.path.split('/').pop()}</span></div>
-        <button class="icon plain" aria-label="Close" onClick={onClose}><Icon name="x" /></button>
-      </div>
-      {canFind && <div class="picker-bar"><LanguageSelect value={lang} wanted={wanted} onChange={(l) => { setErr(null); setLang(l); }} /></div>}
-      <Error error={error || err} />
-      <div class="picker-list">
-        {canFind && there && <p>This file already has {name} subtitles next to it. seer doesn't replace those. Delete them first under Manage subtitles.</p>}
-        {!canFind && (
-          <p>No subtitle site is turned on. {can('manage_settings')
-            ? <a href="#/settings/subtitles" onClick={onClose}>Turn one on in Settings</a> : 'Ask your administrator to turn one on.'}</p>
-        )}
-        {canFind && loading && <Spinner />}
-        {data && !data.length && <p class="muted">No {name} subtitles found for this file.</p>}
-        {data?.map((s) => (
-          <div class="release" key={`${s.provider} ${s.id}`}>
-            <div>
-              <strong class="wrap">{s.release || 'Unknown release'}</strong>
-              <div class="stats muted small">
-                <span>{s.provider}</span>
-                <span>{Math.floor(s.score)}% match</span>
-                {s.rating > 0 && <span>{`★ ${s.rating.toFixed(1)}${s.votes ? ` (${plural(s.votes, 'vote')})` : ''}`}</span>}
-                {s.downloads > 0 && <span>{plural(s.downloads, 'download')}</span>}
-                {s.hashMatch && <span class="good">Made for this file</span>}
-                {s.trusted && <span>Trusted uploader</span>}
-                {s.hearingImpaired && <span class="tag" title="For the hearing-impaired. You can take the tags out after downloading.">HI</span>}
-                {s.blocked && <span class="bad" title="seer doesn't download it by itself. Choosing it takes it off the blacklist.">Blacklisted</span>}
-                {s.uncertain && <span class="bad">Maybe another episode</span>}
-                {s.machineMade && <span class="bad">Machine translated</span>}
-              </div>
-            </div>
-            <button disabled={busy != null || there} onClick={() => choose(s)}>{busy === s ? 'Adding…' : 'Choose'}</button>
-          </div>
-        ))}
-      </div>
-    </Modal>
   );
 }
 

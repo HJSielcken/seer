@@ -165,7 +165,7 @@ func (s *Service) downloadSubtitle(ctx context.Context, m store.Media, f store.F
 			continue
 		}
 		hash := subtitleHash(subs.Clean(data, false))
-		if serr := s.Store.SaveSubtitleID(ctx, sub.Provider, sub.ID, hash); serr != nil {
+		if serr := s.Store.SaveSubtitleID(ctx, sub.Provider, sub.ID, hash, sub.Release); serr != nil {
 			return false, serr
 		}
 		if blocked, berr := s.Store.SubtitleBlocked(ctx, hash); berr != nil {
@@ -292,7 +292,7 @@ func (s *Service) ChooseSubtitle(ctx context.Context, f store.File, lang string,
 		return "", err
 	}
 	hash := subtitleHash(subs.Clean(data, false))
-	if err := errors.Join(s.Store.SaveSubtitleID(ctx, sub.Provider, sub.ID, hash), s.Store.UnblockSubtitle(ctx, hash)); err != nil {
+	if err := errors.Join(s.Store.SaveSubtitleID(ctx, sub.Provider, sub.ID, hash, sub.Release), s.Store.UnblockSubtitle(ctx, hash)); err != nil {
 		return "", err
 	}
 	if err := s.writeSubtitle(ctx, f, lang, data, sub); err != nil {

@@ -200,6 +200,13 @@ func TestBlacklistSubtitle(t *testing.T) {
 			t.Fatalf("%+v", s)
 		}
 	}
+	list, err := svc.Store.BlockedSubtitles(ctx, f)
+	if err != nil || len(list) != 1 || list[0].Lang != "en" || list[0].Provider != "a" || list[0].Release != name || list[0].Name != name+".en.srt" {
+		t.Fatalf("%+v %v", list, err)
+	}
+	if other, _ := svc.Store.BlockedSubtitles(ctx, store.File{MediaID: f.MediaID, Season: new(int), Episode: new(int)}); len(other) != 0 {
+		t.Fatalf("of another episode: %+v", other)
+	}
 	// Choosing it by hand takes it off the blacklist.
 	del(false)
 	if _, err := svc.ChooseSubtitle(ctx, f, "en", web.list[0]); err != nil {

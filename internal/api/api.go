@@ -80,6 +80,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/files/{id}/subtitles/{lang}/upload", s.addSubtitle)
 	mux.HandleFunc("GET /api/files/{id}/subtitle", s.viewSubtitle)
 	mux.HandleFunc("DELETE /api/files/{id}/subtitle", s.deleteSubtitle)
+	mux.HandleFunc("DELETE /api/files/{id}/subtitle/block", s.unblockSubtitle)
 	mux.HandleFunc("POST /api/files/{id}/subtitle/clean", s.cleanSubtitle)
 	mux.HandleFunc("POST /api/files/{id}/subtitle/restore", s.restoreSubtitle)
 	mux.HandleFunc("GET /api/downloads", s.downloads)
@@ -843,10 +844,15 @@ func (s *Server) chooseSubtitle(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"key": key})
 }
 
-// listSubtitles lists all subtitles of a file.
+// listSubtitles lists all subtitles of a file, and the blacklisted ones.
 func (s *Server) listSubtitles(w http.ResponseWriter, r *http.Request) {
 	if f, ok := s.pathFile(w, r); ok {
-		writeJSON(w, s.Svc.FileSubtitles(r.Context(), f))
+		blocked, err := s.Svc.Store.BlockedSubtitles(r.Context(), f)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		writeJSON(w, map[string]any{"items": s.Svc.FileSubtitles(r.Context(), f), "blocked": blocked})
 	}
 }
 
@@ -888,6 +894,13 @@ func (s *Server) restoreSubtitle(w http.ResponseWriter, r *http.Request) {
 func (s *Server) deleteSubtitle(w http.ResponseWriter, r *http.Request) {
 	s.changeSubtitle(w, r, func(ctx context.Context, f store.File, key string) error {
 		return s.Svc.DeleteSubtitle(ctx, f, key, r.URL.Query().Get("block") == "1")
+	})
+}
+
+// unblockSubtitle takes the one with hash ?key= off the blacklist.
+func (s *Server) unblockSubtitle(w http.ResponseWriter, r *http.Request) {
+	s.changeSubtitle(w, r, func(ctx context.Context, _ store.File, hash string) error {
+		return s.Svc.Store.UnblockSubtitle(ctx, hash)
 	})
 }
 

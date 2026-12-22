@@ -116,16 +116,10 @@ and asks before it deletes anything, because it can't be undone.
 
 **Remove** only takes a title out of seer and leaves its files alone.
 
-### Finding subtitles by hand
-
-**Find subtitles** under a title's Files searches in any language, not only the
-ones in Settings, and adds the one you choose next to the video. A subtitle file
-that is already there in that language is never replaced.
-
 ### Managing subtitles
 
 Under a title's Files, each file shows which of your languages it has subtitles
-in. **Manage subtitles** lists all of them, in any language: the tracks inside
+in. The **Subtitles** button lists all of them, in any language: the tracks inside
 the video and every `.srt` that belongs to it, whether named after the video
 (`<video>.en.srt`, `<video>.2_English.srt`, `<video>.srt`) or left in a `Subs`
 folder. There you can open one, take out the hearing-impaired tags, delete a
@@ -134,14 +128,21 @@ separate file, or add your own `.srt`.
 - Adding never replaces a file; a second one gets a number in its name.
 - Once the last subtitle in one of your languages is deleted, seer looks for
   another within a day. **Delete and blacklist** keeps it from downloading the
-  same one again, for any file and from any site. Choosing it yourself under
-  Find subtitles takes it off the blacklist.
+  same one again, for any file and from any site. **Manage** lists what is
+  blacklisted for a movie or episode, to take it off again; choosing it yourself
+  under Search does that too.
 - When a download is imported, English and your languages come along from its
   `Subs` folder, for season packs too.
 
+### Finding subtitles by hand
+
+**Search** in that dialog searches in any language, not only the
+ones in Settings, and adds the one you choose next to the video. A subtitle file
+that is already there in that language is never replaced.
+
 ### Hearing-impaired subtitles
 
-A subtitle for the hearing-impaired says **HI** under Manage subtitles. seer
+A subtitle for the hearing-impaired says **HI** under Manage. seer
 looks at the text for this, so it also works for tracks that aren't marked.
 **Remove HI tags** shows the sounds, names of speakers and song lyrics in it
 struck out, with what is left. **Use cleaned version** puts that in place of the

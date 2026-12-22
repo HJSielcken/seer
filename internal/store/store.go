@@ -237,11 +237,19 @@ var migrations = []string{
 	// Blacklisted subtitles, by their text: the same one can be on more than
 	// one site. subtitle_ids remembers which download had which text, so a
 	// blacklisted one isn't downloaded again to find out.
-	`CREATE TABLE subtitle_blocklist (hash TEXT PRIMARY KEY, name TEXT NOT NULL, blocked_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP);
+	`CREATE TABLE subtitle_blocklist (
+		hash TEXT PRIMARY KEY,
+		media_id INTEGER NOT NULL,
+		season INTEGER,
+		episode INTEGER,
+		lang TEXT NOT NULL,
+		name TEXT NOT NULL
+	);
 	CREATE TABLE subtitle_ids (
 		provider TEXT NOT NULL,
 		sub_id TEXT NOT NULL,
 		hash TEXT NOT NULL,
+		release TEXT NOT NULL,
 		PRIMARY KEY (provider, sub_id)
 	);`,
 }
@@ -1249,15 +1257,47 @@ type SubtitleOriginal struct {
 }
 
 // SaveSubtitleID remembers which text (as a hash) a subtitle of a provider has.
-func (s *Store) SaveSubtitleID(ctx context.Context, provider, id, hash string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO subtitle_ids (provider, sub_id, hash) VALUES (?,?,?)`, provider, id, hash)
+func (s *Store) SaveSubtitleID(ctx context.Context, provider, id, hash, release string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO subtitle_ids (provider, sub_id, hash, release) VALUES (?,?,?,?)`, provider, id, hash, release)
 	return err
 }
 
-// BlockSubtitle blacklists a subtitle; name is only there to recognise it.
-func (s *Store) BlockSubtitle(ctx context.Context, hash, name string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO subtitle_blocklist (hash, name) VALUES (?,?)`, hash, name)
+// BlockedSubtitle is a blacklisted subtitle. It is blacklisted for every file;
+// the rest is only there to recognise it.
+type BlockedSubtitle struct {
+	Hash     string `json:"hash"`
+	Lang     string `json:"lang"`
+	Name     string `json:"name"`     // of the deleted file
+	Provider string `json:"provider"` // "" when that isn't known
+	Release  string `json:"release"`
+}
+
+// BlockSubtitle blacklists a subtitle that was deleted from file f.
+func (s *Store) BlockSubtitle(ctx context.Context, f File, b BlockedSubtitle) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO subtitle_blocklist (hash, media_id, season, episode, lang, name) VALUES (?,?,?,?,?,?)`,
+		b.Hash, f.MediaID, f.Season, f.Episode, b.Lang, b.Name)
 	return err
+}
+
+// BlockedSubtitles lists what was blacklisted for the movie or episode of f,
+// also when that had another file then.
+func (s *Store) BlockedSubtitles(ctx context.Context, f File) ([]BlockedSubtitle, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT b.hash, b.lang, b.name, COALESCE(MIN(i.provider), ''), COALESCE(i.release, '')
+		FROM subtitle_blocklist b LEFT JOIN subtitle_ids i ON i.hash = b.hash
+		WHERE b.media_id = ? AND b.season IS ? AND b.episode IS ? GROUP BY b.hash ORDER BY b.rowid`, f.MediaID, f.Season, f.Episode)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []BlockedSubtitle{}
+	for rows.Next() {
+		var b BlockedSubtitle
+		if err := rows.Scan(&b.Hash, &b.Lang, &b.Name, &b.Provider, &b.Release); err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) UnblockSubtitle(ctx context.Context, hash string) error {

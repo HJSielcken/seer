@@ -262,7 +262,7 @@ func (s *Service) DeleteSubtitle(ctx context.Context, f store.File, key string, 
 		if err != nil {
 			return err
 		}
-		if err := s.Store.BlockSubtitle(ctx, subtitleHash(t.Data), key); err != nil {
+		if err := s.Store.BlockSubtitle(ctx, f, store.BlockedSubtitle{Hash: subtitleHash(t.Data), Lang: c.Lang, Name: key}); err != nil {
 			return err
 		}
 	}
