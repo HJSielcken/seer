@@ -314,7 +314,7 @@ func (s *Service) DeleteFiles(ctx context.Context, mediaID int64, req DeleteFile
 		if err := s.cancelDownloads(ctx, mediaID); err != nil {
 			res.Problems = append(res.Problems, m.Title+" stays in seer, because its download could not be cancelled: "+err.Error())
 		} else {
-			if err := s.Store.DeleteMedia(ctx, mediaID); err != nil {
+			if err := s.Store.DeleteMedia(ctx, mediaID, by); err != nil {
 				return res, err
 			}
 			res.Removed = true
@@ -455,6 +455,11 @@ func (s *Service) cancelDownloads(ctx context.Context, mediaID int64) error {
 	if err != nil {
 		return err
 	}
+	return s.cancel(ctx, dls)
+}
+
+// cancel removes downloads and their data from qBittorrent.
+func (s *Service) cancel(ctx context.Context, dls []store.Download) error {
 	for _, d := range dls {
 		if err := s.Torrent().Delete(ctx, true, d.QbitID()); err != nil {
 			return err

@@ -11,7 +11,7 @@ const permInfo = [
   ['admin', 'Admin', 'Everything, including making others admin.'],
   ['request', 'Request', 'Ask for movies and series.'],
   ['auto_approve', 'Auto-approve', 'Their requests start downloading without review.'],
-  ['manage_requests', 'Manage requests', 'See everyone\'s requests and approve or decline them. No weekly limit.'],
+  ['manage_requests', 'Manage requests', 'See everyone\'s requests and approve, decline or withdraw them. No weekly limit.'],
   ['manage_library', 'Manage library', 'Add, search, grab releases, monitor and remove items.'],
   ['manage_downloads', 'Manage downloads', 'See Activity and pause, resume or remove torrents.'],
   ['manage_settings', 'Manage settings', 'Change settings and see the System page.'],

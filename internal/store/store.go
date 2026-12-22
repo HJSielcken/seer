@@ -192,6 +192,29 @@ var migrations = []string{
 		reason TEXT NOT NULL DEFAULT '',
 		created_at TIMESTAMP NOT NULL
 	);`,
+	// Requests outlive their title: media_id becomes 0 and the other columns
+	// remember what it was (see DeleteMedia). SQLite can't drop a foreign key,
+	// so the table is made again.
+	`CREATE TABLE requests_new (
+		id INTEGER PRIMARY KEY,
+		media_id INTEGER NOT NULL DEFAULT 0,
+		seasons TEXT NOT NULL DEFAULT '[]',
+		requested_by TEXT NOT NULL DEFAULT '',
+		created_at TIMESTAMP NOT NULL,
+		status TEXT NOT NULL DEFAULT 'approved',
+		user_id TEXT NOT NULL DEFAULT '',
+		decided_by TEXT NOT NULL DEFAULT '',
+		type TEXT NOT NULL DEFAULT '',
+		tmdb_id INTEGER NOT NULL DEFAULT 0,
+		title TEXT NOT NULL DEFAULT '',
+		year INTEGER NOT NULL DEFAULT 0,
+		poster_path TEXT NOT NULL DEFAULT ''
+	);
+	INSERT INTO requests_new (id, media_id, seasons, requested_by, created_at, status, user_id, decided_by)
+		SELECT id, media_id, seasons, requested_by, created_at, status, user_id, decided_by FROM requests;
+	DROP TABLE requests;
+	ALTER TABLE requests_new RENAME TO requests;
+	CREATE INDEX requests_media ON requests(media_id);`,
 }
 
 func (s *Store) migrate() error {
@@ -383,9 +406,27 @@ func (s *Store) TouchSearched(ctx context.Context, id int64) error {
 	return err
 }
 
-func (s *Store) DeleteMedia(ctx context.Context, id int64) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM media WHERE id = ?`, id)
-	return err
+// DeleteMedia removes a title. Its requests stay, and the open ones are
+// withdrawn by whoever removed it.
+func (s *Store) DeleteMedia(ctx context.Context, id int64, by string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `UPDATE requests SET status = 'withdrawn', decided_by = ?
+		WHERE media_id = ? AND status IN ('pending','approved')`, by, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE requests SET media_id = 0, type = m.type, tmdb_id = m.tmdb_id,
+		title = m.title, year = m.year, poster_path = m.poster_path
+		FROM media m WHERE m.id = requests.media_id AND m.id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM media WHERE id = ?`, id); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // ---- episodes ----
@@ -465,9 +506,10 @@ func (s *Store) SetEpisodeFile(ctx context.Context, mediaID int64, season, episo
 // ---- requests ----
 
 const (
-	RequestPending  = "pending"
-	RequestApproved = "approved"
-	RequestDeclined = "declined"
+	RequestPending   = "pending"
+	RequestApproved  = "approved"
+	RequestDeclined  = "declined"
+	RequestWithdrawn = "withdrawn"
 )
 
 type Request struct {
@@ -479,6 +521,10 @@ type Request struct {
 	Status      string    `json:"status"`
 	DecidedBy   string    `json:"decidedBy"`
 	CreatedAt   time.Time `json:"createdAt"`
+
+	// Removed is what the request was for once that left the library.
+	// MediaID is 0 then.
+	Removed *Media `json:"-"`
 }
 
 func (s *Store) AddRequest(ctx context.Context, r *Request) error {
@@ -497,13 +543,19 @@ func (s *Store) AddRequest(ctx context.Context, r *Request) error {
 		r.MediaID, string(b), r.RequestedBy, r.UserID, r.Status, r.DecidedBy, r.CreatedAt).Scan(&r.ID)
 }
 
-const requestCols = `id, media_id, seasons, requested_by, user_id, status, decided_by, created_at`
+const requestCols = `id, media_id, seasons, requested_by, user_id, status, decided_by, created_at,
+	type, tmdb_id, title, year, poster_path`
 
 func scanRequest(sc scanner) (Request, error) {
 	var r Request
 	var seasons string
-	if err := sc.Scan(&r.ID, &r.MediaID, &seasons, &r.RequestedBy, &r.UserID, &r.Status, &r.DecidedBy, &r.CreatedAt); err != nil {
+	var m Media
+	if err := sc.Scan(&r.ID, &r.MediaID, &seasons, &r.RequestedBy, &r.UserID, &r.Status, &r.DecidedBy, &r.CreatedAt,
+		&m.Type, &m.TMDBID, &m.Title, &m.Year, &m.PosterPath); err != nil {
 		return r, err
+	}
+	if r.MediaID == 0 {
+		r.Removed = &m
 	}
 	_ = json.Unmarshal([]byte(seasons), &r.Seasons)
 	if r.Seasons == nil {
@@ -537,6 +589,15 @@ func (s *Store) Requests(ctx context.Context, userID, status string, limit int) 
 	}
 	q += ` ORDER BY created_at DESC, id DESC LIMIT ?`
 	args = append(args, limit)
+	return s.requests(ctx, q, args...)
+}
+
+// MediaRequests lists the requests for one title with a status.
+func (s *Store) MediaRequests(ctx context.Context, mediaID int64, status string) ([]Request, error) {
+	return s.requests(ctx, `SELECT `+requestCols+` FROM requests WHERE media_id = ? AND status = ? ORDER BY id`, mediaID, status)
+}
+
+func (s *Store) requests(ctx context.Context, q string, args ...any) ([]Request, error) {
 	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
@@ -554,10 +615,10 @@ func (s *Store) Requests(ctx context.Context, userID, status string, limit int) 
 }
 
 // HasRequest reports whether a user has a request for a title that was not
-// declined. For season > 0 the request has to include that season, or name none.
+// declined or withdrawn. For season > 0 the request has to include that season, or name none.
 func (s *Store) HasRequest(ctx context.Context, mediaID int64, userID string, season int) (bool, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM requests WHERE media_id = ? AND user_id = ? AND status != 'declined'
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM requests WHERE media_id = ? AND user_id = ? AND status NOT IN ('declined','withdrawn')
 		AND (? = 0 OR seasons = '[]' OR EXISTS (SELECT 1 FROM json_each(seasons) WHERE value = ?))`,
 		mediaID, userID, season, season).Scan(&n)
 	return n > 0, err
@@ -568,10 +629,11 @@ func (s *Store) SetRequestStatus(ctx context.Context, id int64, status, by strin
 	return err
 }
 
-// CountRequestsSince counts a user's requests since t (for limits).
+// CountRequestsSince counts a user's requests since t (for limits). What was
+// withdrawn doesn't count.
 func (s *Store) CountRequestsSince(ctx context.Context, userID string, t time.Time) (int, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM requests WHERE user_id = ? AND created_at >= ?`, userID, t).Scan(&n)
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM requests WHERE user_id = ? AND created_at >= ? AND status != 'withdrawn'`, userID, t).Scan(&n)
 	return n, err
 }
 
@@ -759,9 +821,9 @@ func (s *Store) SetUserPrefs(ctx context.Context, id string, p UserPrefs) error 
 	return err
 }
 
-// Requesters returns the users who requested a media item (not declined).
+// Requesters returns the users who requested a media item (not declined or withdrawn).
 func (s *Store) Requesters(ctx context.Context, mediaID int64) (map[string]bool, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT user_id FROM requests WHERE media_id = ? AND status != 'declined'`, mediaID)
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT user_id FROM requests WHERE media_id = ? AND status NOT IN ('declined','withdrawn')`, mediaID)
 	if err != nil {
 		return nil, err
 	}
@@ -778,10 +840,10 @@ func (s *Store) Requesters(ctx context.Context, mediaID int64) (map[string]bool,
 }
 
 // RequesterEmails returns the email addresses of users who requested a
-// media item (and weren't declined).
+// media item (and weren't declined or withdrawn).
 func (s *Store) RequesterEmails(ctx context.Context, mediaID int64) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT u.email FROM requests r JOIN users u ON u.id = r.user_id
-		WHERE r.media_id = ? AND r.status != 'declined' AND u.email != ''`, mediaID)
+		WHERE r.media_id = ? AND r.status NOT IN ('declined','withdrawn') AND u.email != ''`, mediaID)
 	if err != nil {
 		return nil, err
 	}

@@ -136,7 +136,7 @@ function Events({ path }) {
 }
 
 const eventKinds = [
-  ['requested', 'Requested'], ['approved', 'Approved'], ['declined', 'Declined'], ['grabbed', 'Download started'],
+  ['requested', 'Requested'], ['approved', 'Approved'], ['declined', 'Declined'], ['withdrawn', 'Withdrawn'], ['grabbed', 'Download started'],
   ['imported', 'Ready to watch'], ['failed', 'Failed'], ['removed', 'Torrent gone'], ['subtitle', 'Subtitle added'], ['deleted', 'Removed from library'],
 ];
 

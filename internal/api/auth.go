@@ -48,6 +48,8 @@ func permFor(method, path string) string {
 		return ""
 	case path == "/api/requests" && method == http.MethodPost:
 		return store.PermRequest
+	case strings.HasPrefix(path, "/api/requests/") && strings.HasSuffix(path, "/withdraw"):
+		return "" // the handler lets people take back their own
 	case strings.HasPrefix(path, "/api/requests/"):
 		return store.PermManageRequests
 	case strings.HasPrefix(path, "/api/users"):
