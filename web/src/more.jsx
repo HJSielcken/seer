@@ -1,13 +1,14 @@
 // Requests, calendar, history, system and sign-in pages.
 import { useEffect, useState } from 'preact/hooks';
 import { api, bytes, can } from './api.js';
-import { useFetch, useList, useParam } from './hooks.js';
+import { useFetch, useList, useParam, usePhone } from './hooks.js';
 import { Badge, Check, Error, Filters, Progress, Seg, Skeleton, Thumb } from './components.jsx';
 import { useCommands } from './commands.js';
 import { ask, toast } from './dialog.jsx';
 import { entryLabel } from './home.jsx';
 import { canWithdraw, requestPart, withdraw } from './withdraw.jsx';
 import { Icon } from './icons.jsx';
+import { Menu } from './menu.jsx';
 import { addDays, ago, iso, plural } from './format.js';
 
 // ---------------------------------------------------------------- sign in
@@ -98,52 +99,65 @@ export function Requests() {
     return ok;
   };
   useDecision(approver, decide);
+  const phone = usePhone();
+  const shows = reqFilters.map(([k, l]) => [k, l, n(k)]);
+  const askers = approver && (people.length > 1 || who) ? [['', 'Everyone', n(filter)],
+    ...people.map((p) => [p, p, all.filter((r) => by(r) === p && (filter === 'all' || r.status === filter)).length])] : null;
+  // What waits for you comes first, apart from the rest.
+  const mine = approver && filter !== 'pending' ? shown.filter((r) => r.status === 'pending') : [];
+  const rest = mine.length ? shown.filter((r) => r.status !== 'pending') : shown;
+
+  const row = (r) => {
+    const m = r.media || {};
+    return (
+      <article class="row-item request" key={r.id}>
+        <Thumb path={m.posterPath} />
+        <div class="grow">
+          <div><a href={r.mediaId ? `#/media/${r.mediaId}` : `#/tmdb/${m.type}/${m.tmdbId}`}><strong>{m.title || 'Removed item'}</strong></a> <span class="muted">{m.year || ''}</span></div>
+          <div class="muted small">
+            Requested by <strong class="who">{by(r)}</strong>
+            {requestPart(r) && ` · ${requestPart(r)}`} · {ago(r.createdAt)}
+            {r.decidedBy && r.status !== 'pending' ? ` · ${r.status} by ${r.decidedBy}` : ''}
+          </div>
+          <div class="inline">
+            {r.status === 'approved' && r.media ? <Badge status={r.media.status} /> : <span class={`tag req-${r.status}`}>{reqLabels[r.status] || r.status}</span>}
+            {!r.mediaId && <span class="muted small">No longer in the library</span>}
+          </div>
+        </div>
+        {approver && r.status === 'pending' ? (
+          <div class="actions">
+            <button class="primary" onClick={() => decide(r, 'approve')}><Icon name="check" size={16} />Approve</button>
+            <button class="danger" onClick={() => decide(r, 'decline')}>Decline</button>
+          </div>
+        ) : canWithdraw(r) && (
+          <Menu small label={`More for the request for ${m.title}`} items={[{ label: 'Withdraw request', icon: 'x', danger: true, run: async () => { await withdraw(r); reload(); } }]} />
+        )}
+      </article>
+    );
+  };
+  const choice = (label, value, onChange, options) => (
+    <select aria-label={label} value={value} onChange={(e) => onChange(e.currentTarget.value)}>
+      {options.map(([v, l, c]) => <option key={v} value={v}>{l}{c != null ? ` (${c})` : ''}</option>)}
+    </select>
+  );
   return (
     <section class="with-side">
       <div class="page-head"><h1>{approver ? 'Requests' : 'My requests'}</h1></div>
       <aside class="side-col" aria-label="Summary and filters">
-        <Filters label="Show" value={filter} onChange={setFilter} options={reqFilters.map(([k, l]) => [k, l, n(k)])} />
-        {approver && (people.length > 1 || who) && (
-          <Filters label="Requested by" value={who} onChange={setWho} options={[['', 'Everyone', n(filter)],
-            ...people.map((p) => [p, p, all.filter((r) => by(r) === p && (filter === 'all' || r.status === filter)).length])]} />
-        )}
+        {phone
+          ? <div class="request-filters">{choice('Show', filter, setFilter, shows)}{askers && choice('Requested by', who, setWho, askers)}</div>
+          : <>
+            <Filters label="Show" value={filter} onChange={setFilter} options={shows} />
+            {askers && <Filters label="Requested by" value={who} onChange={setWho} options={askers} />}
+          </>}
       </aside>
       <div class="main-col" key={data ? 'list' : 'wait'}>
       <input class="search" type="search" aria-label="Search requests" placeholder={approver ? 'Search by title or person' : 'Search by title'} value={q} onInput={(e) => setQ(e.currentTarget.value)} />
       <Error error={error} />
       {!data && !error && <Skeleton kind="rows" />}
       {data && !shown.length && <p class="muted">{words ? `Nothing here matches “${q.trim()}”.` : who ? `Nothing here from ${who}.` : filter === 'pending' ? 'No requests are waiting.' : filter === 'all' ? 'No requests yet.' : `No ${filter} requests.`} <a href="#/search">Find something to request.</a></p>}
-      <div class="rows" hidden={!shown.length}>
-        {shown.map((r) => {
-          const m = r.media || {};
-          return (
-            <article class="row-item" key={r.id}>
-              <Thumb path={m.posterPath} />
-              <div class="grow">
-                <div><a href={r.mediaId ? `#/media/${r.mediaId}` : `#/tmdb/${m.type}/${m.tmdbId}`}><strong>{m.title || 'Removed item'}</strong></a> <span class="muted">{m.year || ''}</span></div>
-                <div class="muted small">
-                  Requested by <strong class="who">{by(r)}</strong>
-                  {requestPart(r) && ` · ${requestPart(r)}`} · {ago(r.createdAt)}
-                  {r.decidedBy && r.status !== 'pending' ? ` · ${r.status} by ${r.decidedBy}` : ''}
-                </div>
-                <div class="inline">
-                  <span class={`tag req-${r.status}`}>{reqLabels[r.status] || r.status}</span>
-                  {!r.mediaId && <span class="muted small">No longer in the library</span>}
-                  {r.status === 'approved' && r.media && <Badge status={r.media.status} />}
-                </div>
-              </div>
-              {(canWithdraw(r) || (approver && r.status === 'pending')) && (
-                <div class="actions">
-                  {!(approver && r.status === 'pending') ? <button class="danger" onClick={async () => { await withdraw(r); reload(); }}>Withdraw</button> : <>
-                  <button class="primary" onClick={() => decide(r, 'approve')}><Icon name="check" size={16} />Approve</button>
-                  <button class="danger" onClick={() => decide(r, 'decline')}>Decline</button>
-                  </>}
-                </div>
-              )}
-            </article>
-          );
-        })}
-      </div>
+      {mine.length > 0 && <><h2 class="group-head">Waiting for you</h2><div class="rows">{mine.map(row)}</div></>}
+      {rest.length > 0 && <>{mine.length > 0 && <h2 class="group-head">Earlier requests</h2>}<div class="rows">{rest.map(row)}</div></>}
       </div>
     </section>
   );
@@ -262,7 +276,7 @@ export function System() {
       <div class="page-head">
         <h1>{data.problems ? <>{plural(data.problems, 'problem')}<br />to look at</> : <>Everything<br />works</>}</h1>
         <p class="lead">
-          {plural(c.movie || 0, 'movie')}, {c.tv || 0} series, {c.wanted || 0} wanted.<br />
+          {plural(c.movie || 0, 'movie')}, {c.tv || 0} series, {c.missing || 0} missing.<br />
           {plural(c.pendingRequests || 0, 'request')} waiting.
         </p>
       </div>

@@ -2,13 +2,14 @@
 import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
 import { api, bytes, eta } from './api.js';
-import { useFetch, useParam, usePatience, useWide } from './hooks.js';
+import { useFetch, useList, useParam, usePatience, useWide } from './hooks.js';
 import { Drawer, Error, Filters, Progress, Skeleton, Spinner, Thumb } from './components.jsx';
 import { allDownloads } from './commands.js';
 import { ask, toast } from './dialog.jsx';
 import { History, kindLabels as historyKinds } from './more.jsx';
 import { Icon } from './icons.jsx';
-import { clock, dlEpisodes, finish, finishAt, finishLabel, isLive, plural } from './format.js';
+import { Menu } from './menu.jsx';
+import { clock, dlEpisodes, finish, finishAt, finishText, inTrouble, isLive, isPaused, isRunning, plural } from './format.js';
 
 const speed = (b) => (b ? `${bytes(b)}/s` : '0 B/s');
 const stateLabels = {
@@ -19,8 +20,6 @@ const stateLabels = {
 };
 const statusLabels = { queued: 'Queued', downloading: 'Downloading', completed: 'Downloaded', imported: 'Imported', failed: 'Failed', removed: 'Removed' };
 const kindLabels = { video: 'video', sample: 'sample, skipped', subtitle: 'subtitle', blocked: 'blocked', other: 'not imported' };
-const isPaused = (d) => /^(paused|stopped)DL/.test(d.live?.state || '');
-const inTrouble = (d) => isLive(d) && !!(d.strikes > 0 || d.error || ['error', 'missingFiles', 'stalledDL'].includes(d.live?.state));
 const when = (t) => (t ? new Date(t).toLocaleString('en-GB') : undefined);
 
 function TorrentDetails({ d }) {
@@ -72,18 +71,22 @@ function TorrentDetails({ d }) {
 }
 
 // Track draws a download on the time axis: filled to its progress, ending
-// where it finishes. Without an axis (span 0) it takes the whole width.
+// where it finishes. Without an axis (span 0) it takes the whole width. The
+// label stands beside a bar that is too short for it.
 function Track({ d, span }) {
   const t = finish(d);
-  const width = span && t ? Math.max(30, Math.min(100, ((t - Date.now()) / span) * 100)) : 100;
+  const width = span && t && !isPaused(d) ? Math.max(0.5, Math.min(100, ((t - Date.now()) / span) * 100)) : 100;
+  const short = width < 30;
   const pct = Math.floor(d.progress * 100);
-  const label = d.status === 'completed' ? 'Importing' : isPaused(d) ? 'Paused' : t ? finishLabel(t) : 'No finish time yet';
+  const label = finishText(d);
+  const text = <><span class="pct">{pct}%</span><b>{label}</b></>;
   return (
-    <div class="track">
+    <div class={`track ${short ? 'short' : ''}`}>
       <div class={`bar ${t && !isPaused(d) ? '' : 'waiting'}`} style={{ width: `${width}%` }} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${d.mediaTitle || d.title}, ${label}`}>
         <div class="fill" style={{ width: `${pct}%` }} />
-        <span class="pct">{pct}%</span><b>{label}</b>
+        {!short && text}
       </div>
+      {short && text}
     </div>
   );
 }
@@ -148,14 +151,19 @@ export function DownloadList({ items, reload, compact, span = 0 }) {
               {open[d.id] && <TorrentDetails d={d} />}
               <div class="controls">
                 {active && (isPaused(d) ? btn('resume', 'play', 'Resume') : btn('pause', 'pause', 'Pause'))}
-                {active && (t?.force_start ? btn('unforce', 'fast', 'Unforce') : btn('force', 'fast', 'Force start', "Ignore qBittorrent's queue limits"))}
-                {active && btn('top', 'top', 'Top of queue')}
-                {active && btn('reannounce', 'refresh', 'Reannounce', 'Ask trackers for more peers')}
-                {live && btn('recheck', 'check', 'Recheck')}
                 {d.status === 'completed' && btn('import', 'down', 'Import now')}
                 {live
                   ? <button class="danger" disabled={busy === d.id} onClick={() => remove(d)}><Icon name="trash" size={16} />Remove</button>
                   : <button title="Remove this entry from the list" onClick={() => del(d, 'forget=1')}><Icon name="x" size={16} />Remove entry</button>}
+                {live && (
+                  <Menu small label={`More for ${d.mediaTitle || d.title}`} items={[
+                    active && (t?.force_start ? { label: 'Stop forcing', icon: 'fast', run: () => act(d, 'unforce') }
+                      : { label: 'Force start', icon: 'fast', hint: "Ignores qBittorrent's queue limits", run: () => act(d, 'force') }),
+                    active && { label: 'Top of queue', icon: 'top', run: () => act(d, 'top') },
+                    active && { label: 'Reannounce', icon: 'refresh', hint: 'Asks trackers for more peers', run: () => act(d, 'reannounce') },
+                    { label: 'Recheck', icon: 'check', hint: 'Checks the data on disk', run: () => act(d, 'recheck') },
+                  ]} />
+                )}
               </div>
             </div>
           </article>
@@ -192,9 +200,9 @@ export function Activity() {
   const done = (data || []).filter((d) => !isLive(d));
   const times = active.filter((d) => !isPaused(d)).map(finish).filter(Boolean);
   // The axis ends just after the last download that finishes within a day.
+  const narrow = useList(); // no room for the axis
   const near = times.filter((t) => t - Date.now() < 864e5);
-  const span = near.length ? Math.max(15 * 60000, (near.at(-1) - Date.now()) * 1.08) : 0;
-  const running = active.filter((d) => d.live?.dlspeed > 0).length;
+  const span = near.length && !narrow ? Math.max(15 * 60000, (near.at(-1) - Date.now()) * 1.08) : 0;
   const wide = useWide();
   const [show, setShow] = useParam('show');
   // History starts closed. Open, its kind is in the address, so Back from a
@@ -205,7 +213,7 @@ export function Activity() {
   const historyKind = kind === allKinds ? '' : kind;
   const pickKind = (k) => setKind(k || allKinds);
   const views = {
-    '': () => true, running: (d) => !isPaused(d) && !inTrouble(d), paused: isPaused, trouble: inTrouble,
+    '': () => true, running: isRunning, paused: isPaused, trouble: inTrouble,
   };
   const n = (k) => (views[k] ? active.filter(views[k]).length : 0);
   // A view that emptied itself goes back to all.
@@ -221,7 +229,7 @@ export function Activity() {
           {!tr && !trError && <>&nbsp;<br />&nbsp;<br />&nbsp;</>}
           {tr?.connection_status && (
             <>
-              <strong>↓ {speed(tr.dl_info_speed)}</strong>{tr.dl_rate_limit ? ` (limit ${speed(tr.dl_rate_limit)})` : ''} across {plural(running, 'download')}<br />
+              <strong>↓ {speed(tr.dl_info_speed)}</strong>{tr.dl_rate_limit ? ` (limit ${speed(tr.dl_rate_limit)})` : ''} across {plural(n('running'), 'download')}<br />
               <strong>↑ {speed(tr.up_info_speed)}</strong>{tr.up_rate_limit ? ` (limit ${speed(tr.up_rate_limit)})` : ''}, qBittorrent is {tr.connection_status}
               {near.length > 1 && <><br />The last one is ready <strong>{finishAt(times.at(-1))}</strong></>}
             </>
@@ -229,8 +237,9 @@ export function Activity() {
         </div>
         {active.some((d) => d.status !== 'completed') && (
           <div class="actions">
-            <button onClick={() => allDownloads('pause').then(reload, (e) => toast(e.message, true))}><Icon name="pause" size={16} />Pause all</button>
-            <button onClick={() => allDownloads('resume').then(reload, (e) => toast(e.message, true))}><Icon name="play" size={16} />Resume all</button>
+            {active.some((d) => d.status !== 'completed' && !isPaused(d))
+              ? <button onClick={() => allDownloads('pause').then(reload, (e) => toast(e.message, true))}><Icon name="pause" size={16} />Pause all</button>
+              : <button onClick={() => allDownloads('resume').then(reload, (e) => toast(e.message, true))}><Icon name="play" size={16} />Resume all</button>}
           </div>
         )}
         {active.length > 1 && (

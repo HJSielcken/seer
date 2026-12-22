@@ -347,11 +347,12 @@ func (s *Service) System(ctx context.Context, dataDir string) SystemStatus {
 		}
 		out.Disks = append(out.Disks, d)
 	}
-	if lib, err := s.Store.ListMedia(ctx); err == nil {
+	if lib, err := s.Library(ctx); err == nil {
 		for _, m := range lib {
 			out.Counts[m.Type]++
-			if m.Monitored && !m.HasFile {
-				out.Counts["wanted"]++
+			// The same titles as Missing in the library.
+			if m.Status == StatusWanted || m.Status == StatusPartial {
+				out.Counts["missing"]++
 			}
 		}
 	}
