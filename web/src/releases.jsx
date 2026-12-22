@@ -5,7 +5,7 @@ import { useRef, useState } from 'preact/hooks';
 import { api, bytes } from './api.js';
 import { Error, Seg } from './components.jsx';
 import { ask, Modal, toast } from './dialog.jsx';
-import { epCode, plural } from './format.js';
+import { epCode, plural, qualityName, releaseKind } from './format.js';
 import { useFetch } from './hooks.js';
 import { Icon } from './icons.jsx';
 
@@ -15,9 +15,8 @@ const sorters = {
   size: (a, b) => b.size - a.size,
 };
 
-const quality = (r) => (r.info.resolution === '2160p' ? '4K' : r.info.resolution);
-const sources = { bluray: 'Blu-ray', webdl: 'WEB-DL', webrip: 'WEBRip', remux: 'Remux', hdtv: 'HDTV', dvd: 'DVD' };
-const kind = (r) => [sources[r.info.source] || r.info.source, r.info.codec === 'av1' ? 'AV1' : r.info.codec].filter(Boolean).join(', ') || 'Unknown kind';
+const quality = (r) => qualityName(r.info);
+const kind = (r) => releaseKind(r.info) || 'Unknown kind';
 const size = (r) => [bytes(r.size), plural(r.seeders, 'seed')].filter(Boolean).join(' · ');
 const keyOf = (r) => `${r.infoHash} ${r.indexer} ${r.title}`;
 

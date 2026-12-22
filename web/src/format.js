@@ -77,6 +77,12 @@ export const finishText = (d) => {
   return inTrouble(d) ? 'Stuck' : 'Waiting';
 };
 
+// What a release is, as the server reads it from its name: "4K" and "WEB-DL, x265".
+export const qualityName = (r) => (r.resolution === '2160p' ? '4K' : r.resolution);
+const sources = { bluray: 'Blu-ray', webdl: 'WEB-DL', webrip: 'WEBRip', remux: 'Remux', hdtv: 'HDTV', dvd: 'DVD' };
+export const sourceName = (r) => sources[r.source] || r.source;
+export const releaseKind = (r) => [sourceName(r), r.codec === 'av1' ? 'AV1' : r.codec].filter(Boolean).join(', ');
+
 export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
 const names = new Intl.DisplayNames('en', { type: 'language' });

@@ -1531,6 +1531,8 @@ type Event struct {
 	MediaID int64     `json:"mediaId"`
 	Title   string    `json:"title"`
 	Detail  string    `json:"detail"`
+	// PosterPath is that of the title now; only filled in by Events.
+	PosterPath string `json:"posterPath,omitempty"`
 }
 
 func (s *Store) AddEvent(ctx context.Context, e *Event) error {
@@ -1544,14 +1546,15 @@ func (s *Store) AddEvent(ctx context.Context, e *Event) error {
 // Events lists history newest first. mediaID 0 means all media; kinds
 // filters when given.
 func (s *Store) Events(ctx context.Context, mediaID int64, limit, offset int, kinds ...string) ([]Event, error) {
-	q := `SELECT id, at, kind, media_id, title, detail FROM events WHERE 1=1`
+	q := `SELECT e.id, e.at, e.kind, e.media_id, e.title, e.detail, COALESCE(m.poster_path, '')
+		FROM events e LEFT JOIN media m ON m.id = e.media_id WHERE 1=1`
 	var args []any
 	if mediaID != 0 {
-		q += ` AND media_id = ?`
+		q += ` AND e.media_id = ?`
 		args = append(args, mediaID)
 	}
 	if len(kinds) > 0 {
-		q += ` AND kind IN (?` + strings.Repeat(`, ?`, len(kinds)-1) + `)`
+		q += ` AND e.kind IN (?` + strings.Repeat(`, ?`, len(kinds)-1) + `)`
 		for _, k := range kinds {
 			args = append(args, k)
 		}
@@ -1559,7 +1562,7 @@ func (s *Store) Events(ctx context.Context, mediaID int64, limit, offset int, ki
 	if limit <= 0 {
 		limit = 100
 	}
-	q += ` ORDER BY at DESC, id DESC LIMIT ? OFFSET ?`
+	q += ` ORDER BY e.at DESC, e.id DESC LIMIT ? OFFSET ?`
 	args = append(args, limit, offset)
 	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {
@@ -1569,7 +1572,7 @@ func (s *Store) Events(ctx context.Context, mediaID int64, limit, offset int, ki
 	out := []Event{}
 	for rows.Next() {
 		var e Event
-		if err := rows.Scan(&e.ID, &e.At, &e.Kind, &e.MediaID, &e.Title, &e.Detail); err != nil {
+		if err := rows.Scan(&e.ID, &e.At, &e.Kind, &e.MediaID, &e.Title, &e.Detail, &e.PosterPath); err != nil {
 			return nil, err
 		}
 		out = append(out, e)

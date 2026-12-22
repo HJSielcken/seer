@@ -7,7 +7,7 @@ import { Badge, Drawer, Error, ExtLinks, HitCard, isLeftAlone, Poster, QualitySe
 import { pages, useCommands } from './commands.js';
 import { ask, Modal, toast } from './dialog.jsx';
 import { DownloadList } from './activity.jsx';
-import { History } from './more.jsx';
+import { History } from './history.jsx';
 import { Icon } from './icons.jsx';
 import { ManageFiles } from './files.jsx';
 import { Menu } from './menu.jsx';
