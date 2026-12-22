@@ -1,4 +1,5 @@
-// Manage files: choose files of a title and delete them from disk.
+// Manage files: choose files of a title, and move them to another or delete
+// them from disk.
 import { useState } from 'preact/hooks';
 import { api, bytes } from './api.js';
 import { clearCache, useFetch } from './hooks.js';
@@ -6,6 +7,7 @@ import { Error, Spinner } from './components.jsx';
 import { Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { epCode, plural } from './format.js';
+import { MoveTo } from './move.jsx';
 
 const fileName = (path) => path.split('/').pop();
 const total = (files) => files.reduce((n, f) => n + f.size + f.extras.reduce((x, e) => x + e.size, 0), 0);
@@ -17,6 +19,7 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
   const [picked, setPicked] = useState(null); // ids; null until something is chosen
   const [open, setOpen] = useState({});
   const [confirming, setConfirming] = useState(false);
+  const [moving, setMoving] = useState(false);
   const [stop, setStop] = useState([]); // seasons to turn auto-download off for
   const [removeTitle, setRemoveTitle] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -64,6 +67,13 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
     </label>
   );
 
+  if (moving) {
+    const lose = chosen.flatMap((f) => f.episodes.map((e) => `${e.season}/${e.episode}`));
+    // Another version of the same movie or episodes stays.
+    const kept = new Set(files.filter((f) => !has(f)).flatMap((f) => f.episodes.map((e) => `${e.season}/${e.episode}`)));
+    return <MoveTo from={media} files={chosen} keeps={isMovie && chosen.length < files.length} lose={[...new Set(lose)].filter((k) => !kept.has(k))}
+      post={`/media/${media.id}/files/move`} onClose={onClose} onDone={() => { onClose(); reload(); }} />;
+  }
   return (
     <Modal title={confirming ? `Delete ${plural(chosen.length, 'file')}?` : 'Manage files'} class="picker" busy={busy} onClose={onClose}
       about={confirming ? `${media.title}. This can't be undone.` : media.title}>
@@ -132,7 +142,8 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
           <div class="actions">
             {confirming
               ? <><button disabled={busy} onClick={() => { setConfirming(false); setErr(null); }}>Back</button><button class="delete" disabled={busy} onClick={remove}>{busy ? 'Deleting…' : `Delete ${plural(chosen.length, 'file')}`}</button></>
-              : <button class="danger" disabled={!chosen.length} onClick={() => setConfirming(true)}><Icon name="trash" size={16} />Delete…</button>}
+              : <><button class="danger" disabled={!chosen.length} onClick={() => setConfirming(true)}><Icon name="trash" size={16} />Delete…</button>
+                <button disabled={!chosen.length || chosen.some((f) => f.missing)} onClick={() => setMoving(true)}><Icon name="out" size={16} />Move…</button></>}
           </div>
         </div>
       )}

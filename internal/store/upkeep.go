@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -23,14 +24,17 @@ type BlockedRelease struct {
 	MediaTitle string    `json:"mediaTitle"`
 	MediaYear  int       `json:"mediaYear"`
 	PosterPath string    `json:"posterPath"`
+	// Only means other titles can still get it.
+	Only bool `json:"only"`
 }
 
 // BlockedReleases lists what is blocked, newest first.
 func (s *Store) BlockedReleases(ctx context.Context) ([]BlockedRelease, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT b.hash, b.name, b.title, b.reason, b.created_at,
-			COALESCE(m.id, 0), COALESCE(m.title, ''), COALESCE(m.year, 0), COALESCE(m.poster_path, '')
-		FROM (SELECT info_hash AS hash, '' AS name, media_id, title, reason, created_at FROM blocklist
-			UNION ALL SELECT '', name, media_id, title, reason, created_at FROM blocked_names) b
+			COALESCE(m.id, 0), COALESCE(m.title, ''), COALESCE(m.year, 0), COALESCE(m.poster_path, ''), b.only_this
+		FROM (SELECT info_hash AS hash, '' AS name, media_id, title, reason, created_at, 0 AS only_this FROM blocklist
+			UNION ALL SELECT '', name, media_id, title, reason, created_at, 0 FROM blocked_names
+			UNION ALL SELECT info_hash, '', media_id, title, reason, created_at, 1 FROM wrong_releases) b
 		LEFT JOIN media m ON m.id = b.media_id ORDER BY b.created_at DESC, b.title`)
 	if err != nil {
 		return nil, err
@@ -39,7 +43,7 @@ func (s *Store) BlockedReleases(ctx context.Context) ([]BlockedRelease, error) {
 	out := []BlockedRelease{}
 	for rows.Next() {
 		var b BlockedRelease
-		if err := rows.Scan(&b.Hash, &b.Name, &b.Title, &b.Reason, &b.CreatedAt, &b.MediaID, &b.MediaTitle, &b.MediaYear, &b.PosterPath); err != nil {
+		if err := rows.Scan(&b.Hash, &b.Name, &b.Title, &b.Reason, &b.CreatedAt, &b.MediaID, &b.MediaTitle, &b.MediaYear, &b.PosterPath, &b.Only); err != nil {
 			return nil, err
 		}
 		out = append(out, b)
@@ -70,7 +74,7 @@ func (s *Store) UnblockMedia(ctx context.Context, mediaID int64) error {
 	if mediaID == 0 {
 		where, args = `media_id IS NULL OR media_id NOT IN (SELECT id FROM media)`, nil
 	}
-	for _, table := range []string{"blocklist", "blocked_names"} {
+	for _, table := range []string{"blocklist", "blocked_names", "wrong_releases"} {
 		if _, err := s.db.ExecContext(ctx, `DELETE FROM `+table+` WHERE `+where, args...); err != nil {
 			return err
 		}
@@ -165,7 +169,36 @@ func (s *Store) RenameFile(ctx context.Context, id int64, moves [][2]string) err
 	if _, err := tx.ExecContext(ctx, `UPDATE files SET path = ? WHERE id = ?`, moves[0][1], id); err != nil {
 		return err
 	}
-	for _, m := range moves[1:] {
+	if err := renameOriginals(ctx, tx, id, moves[1:]); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// MoveFile gives a file to another movie or episode. moves are the video and
+// then its subtitles, from and to; subs are those that came along.
+func (s *Store) MoveFile(ctx context.Context, f File, mediaID int64, season, episode *int, moves [][2]string, subs map[string]string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	b, _ := json.Marshal(subs)
+	if _, err := tx.ExecContext(ctx, `UPDATE files SET media_id = ?, season = ?, episode = ?, path = ?, subtitles = ?, subs_checked_at = NULL
+		WHERE id = ?`, mediaID, season, episode, moves[0][1], string(b), f.ID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM subtitle_scores WHERE file_id = ?`, f.ID); err != nil {
+		return err
+	}
+	if err := renameOriginals(ctx, tx, f.ID, moves[1:]); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func renameOriginals(ctx context.Context, tx *sql.Tx, id int64, moves [][2]string) error {
+	for _, m := range moves {
 		// An original is kept under a language, or under the file's name.
 		if _, err := tx.ExecContext(ctx, `UPDATE subtitle_originals SET lang = CASE lang WHEN ? THEN ? ELSE lang END,
 			path = CASE path WHEN ? THEN ? ELSE path END WHERE file_id = ?`,
@@ -173,7 +206,7 @@ func (s *Store) RenameFile(ctx context.Context, id int64, moves [][2]string) err
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 // ---- outages ----

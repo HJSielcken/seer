@@ -34,6 +34,7 @@ const (
 	EventSolved    = "solved"    // and works again
 	EventWaiting   = "waiting"   // only in history
 	EventCancelled = "cancelled" // only in history
+	EventMoved     = "moved"     // only in history: a file went to another title
 	EventProblem   = "problem"   // someone reported a problem with a title
 	EventAnswered  = "answered"  // and got an answer
 )

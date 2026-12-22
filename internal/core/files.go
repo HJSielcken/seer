@@ -32,6 +32,7 @@ type ExtraFile struct {
 type ManagedFile struct {
 	ID       int64        `json:"id"`
 	Path     string       `json:"path"`
+	Release  string       `json:"release"`
 	Size     int64        `json:"size"`
 	Episodes []EpisodeKey `json:"episodes"` // more than one for a double episode
 	Extras   []ExtraFile  `json:"extras"`
@@ -165,7 +166,7 @@ func (s *Service) ManagedFiles(ctx context.Context, mediaID int64) (ManagedFiles
 	}
 	covered := map[EpisodeKey]bool{}
 	for _, f := range files {
-		mf := ManagedFile{ID: f.ID, Path: f.Path, Size: f.Size, Episodes: fileEpisodes(f, known), Extras: extrasOf(f.Path)}
+		mf := ManagedFile{ID: f.ID, Path: f.Path, Release: f.Release, Size: f.Size, Episodes: fileEpisodes(f, known), Extras: extrasOf(f.Path)}
 		if fi, err := os.Stat(f.Path); err == nil {
 			mf.info, mf.Size = fi, fi.Size()
 		} else {

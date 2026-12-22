@@ -55,12 +55,12 @@ export function Blocked() {
                 <Drawer small title={plural(t.items.length, 'download')} open={shown} onToggle={() => setOpen({ ...open, [t.id]: !shown })}>
                   <ul class="blocked-list">
                     {t.items.map((b) => (
-                      <li key={b.hash || b.name}>
+                      <li key={`${b.only ? b.mediaId : ""}${b.hash || b.name}`}>
                         <div class="grow">
                           <div class="wrap">{b.title || b.name || b.hash}</div>
                           <div class="muted small wrap">{[b.reason, b.name && 'every download with this name', ago(b.createdAt)].filter(Boolean).join(' · ')}</div>
                         </div>
-                        <button aria-label={`Unblock ${b.title || b.name}`} onClick={() => unblock(b.hash ? { hash: b.hash } : { name: b.name }, 'Download unblocked.')}>Unblock</button>
+                        <button aria-label={`Unblock ${b.title || b.name}`} onClick={() => unblock(b.only ? { hash: b.hash, media: b.mediaId } : b.hash ? { hash: b.hash } : { name: b.name }, 'Download unblocked.')}>Unblock</button>
                       </li>
                     ))}
                   </ul>

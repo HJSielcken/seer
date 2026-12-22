@@ -117,6 +117,22 @@ func QualityFull(in release.Info) string {
 	return q
 }
 
+// episodeName is "{Series} - S01E01 - {Episode} {Quality}".
+func episodeName(m store.Media, season int, episodes []int, title, quality string) string {
+	part := fmt.Sprintf("S%02dE%02d", season, episodes[0])
+	if len(episodes) > 1 {
+		part += fmt.Sprintf("-E%02d", episodes[len(episodes)-1])
+	}
+	return CleanName(strings.TrimSpace(fmt.Sprintf("%s - %s - %s %s", m.Title, part, title, quality)))
+}
+
+// fileOf finds a video in what someone chose for a download, or -1. name is
+// from qBittorrent, or from the folder of the download.
+func fileOf(files []store.DownloadFile, name string) int {
+	name = filepath.ToSlash(name)
+	return slices.IndexFunc(files, func(f store.DownloadFile) bool { return f.Name == name || strings.HasSuffix(f.Name, "/"+name) })
+}
+
 // linkOrCopy hardlinks src to dst (replacing an older file), falling back to
 // a copy when they are on different filesystems.
 func linkOrCopy(src, dst string) error {
@@ -224,8 +240,16 @@ func (s *Service) ImportDownload(ctx context.Context, d store.Download) ([]strin
 	showDir := filepath.Join(st.Paths.TVLibrary, CleanName(m.Title))
 	for _, v := range videos {
 		in := release.Parse(filepath.Base(v.path))
-		season := 0
-		if len(in.Seasons) > 0 {
+		season, chosen := 0, false
+		if len(d.Files) > 0 {
+			i := fileOf(d.Files, v.rel)
+			if i < 0 {
+				continue // someone said it isn't used
+			}
+			f := d.Files[i]
+			chosen = !slices.Equal(in.Seasons, []int{f.Season}) || !slices.Equal(in.Episodes, f.Episodes)
+			season, in.Episodes = f.Season, f.Episodes
+		} else if len(in.Seasons) > 0 {
 			season = in.Seasons[0]
 		} else if d.Season != nil {
 			season = *d.Season
@@ -246,23 +270,19 @@ func (s *Service) ImportDownload(ctx context.Context, d store.Download) ([]strin
 		}
 		dir := filepath.Join(showDir, SeasonFolder(season))
 		dst := filepath.Join(dir, filepath.Base(v.path))
-		if st.Import.RenameFiles {
+		// A file whose name has other numbers would be another episode in Jellyfin.
+		if st.Import.RenameFiles || chosen {
 			q := QualityFull(in)
 			if q == "" {
 				q = QualityFull(relInfo)
 			}
-			epPart := fmt.Sprintf("S%02dE%02d", season, in.Episodes[0])
-			if len(in.Episodes) > 1 {
-				epPart += fmt.Sprintf("-E%02d", in.Episodes[len(in.Episodes)-1])
-			}
-			dst = freePath(dir, CleanName(strings.TrimSpace(fmt.Sprintf("%s - %s - %s %s", m.Title, epPart, first.Title, q))),
-				strings.ToLower(filepath.Ext(dst)), relInfo, d, others)
+			dst = freePath(dir, episodeName(m, season, in.Episodes, first.Title, q), strings.ToLower(filepath.Ext(dst)), relInfo, d, others)
 		}
 		if err := linkOrCopy(v.path, dst); err != nil {
 			return imported, err
 		}
 		imported = append(imported, dst)
-		s.importSubs(subs, v, dst, st.Import.RenameFiles, len(videos) == 1)
+		s.importSubs(subs, v, dst, st.Import.RenameFiles || chosen, len(videos) == 1)
 		for _, ep := range in.Episodes {
 			if _, ok := known[[2]int{season, ep}]; !ok {
 				continue

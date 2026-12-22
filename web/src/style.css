@@ -689,8 +689,9 @@ html:has(dialog[open]) { overflow: hidden; }
   .hero-main > * { grid-column: 1 / -1; margin: 0; }
   .hero-main > h1 { grid-column: 2; align-self: end; font-size: var(--h2); }
   .hero .actions, .hero .lead { margin: 0; }
-  .hero .actions > :not(.menu) { flex: 1 1 auto; padding: 0 8px; }
+  .hero .actions > :not(.menu) { flex: 1 1 26%; padding: 0 6px; }
   .hero .actions > .primary { flex-basis: 100%; }
+  @media (min-width: 360px) { .hero .actions > .auto { gap: 6px; white-space: nowrap; } }
   .strip { display: none; }
   .season-title { flex: 1; min-width: 0; }
   .release { flex-direction: column; align-items: stretch; gap: 10px; }
@@ -943,3 +944,14 @@ tr.picking { cursor: pointer; }
 @media (min-width: 761px) {
   .best > button, .offer-more > button { align-self: flex-start; }
 }
+
+/* ---- moving files to another title ---- */
+.picker.move { height: 700px; }
+.move .picker-list { flex: 1; min-height: 0; }
+.move .picker-bar { flex: none; }
+.move .picker-bar > * { flex: 1; }
+.move-row { width: 100%; min-height: 64px; justify-content: flex-start; gap: 14px; padding: 10px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; text-align: left; }
+.move-row strong, .move-row .small { display: block; }
+.move-row .small { margin-top: 2px; font-weight: 400; }
+.move .manage-file .ep-num { min-width: 24px; }
+.ask.move .switch { padding: 14px 0 0; border-top: 1px solid var(--line); }

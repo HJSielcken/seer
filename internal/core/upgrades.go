@@ -131,7 +131,7 @@ func (s *Service) upgradeMedia(ctx context.Context, m store.Media, found []relea
 		if found == nil && release.GoodEnough(have, t, p) {
 			return false, nil
 		}
-		if best := s.bestUpgrade(ctx, releases(0), t, nil, have); best != nil {
+		if best := s.bestUpgrade(ctx, releases(0), m.ID, t, nil, have); best != nil {
 			_, err = s.grab(ctx, m, best.Release, best.Score, best.Info.Resolution, nil, nil, true)
 		}
 		return asked, ignoreFull(err)
@@ -161,7 +161,7 @@ func (s *Service) upgradeMedia(ctx context.Context, m store.Media, found []relea
 			for _, u := range items {
 				have, all = append(have, u.have), append(all, u.episodes...)
 			}
-			if best := s.bestUpgrade(ctx, rs, pack, nil, have...); best != nil {
+			if best := s.bestUpgrade(ctx, rs, m.ID, pack, nil, have...); best != nil {
 				if _, err := s.grab(ctx, m, best.Release, best.Score, best.Info.Resolution, &season, all, true); err != nil {
 					return asked, ignoreFull(err)
 				}
@@ -172,7 +172,7 @@ func (s *Service) upgradeMedia(ctx context.Context, m store.Media, found []relea
 			}
 		}
 		for _, u := range items {
-			best := s.bestUpgrade(ctx, rs, s.target(m, sn, u.episodes[0]), u.episodes, u.have)
+			best := s.bestUpgrade(ctx, rs, m.ID, s.target(m, sn, u.episodes[0]), u.episodes, u.have)
 			if best == nil {
 				continue
 			}
@@ -247,10 +247,10 @@ func (s *Service) upgradableEpisodes(files []store.File, eps []store.Episode, ac
 // bestUpgrade picks the best accepted release that is clearly better than
 // every one of these files, or nil. One that was downloaded before isn't tried
 // again. With episodes it has to have exactly those.
-func (s *Service) bestUpgrade(ctx context.Context, rs []release.Release, t release.Target, episodes []int, have ...release.Info) *release.Scored {
+func (s *Service) bestUpgrade(ctx context.Context, rs []release.Release, mediaID int64, t release.Target, episodes []int, have ...release.Info) *release.Scored {
 	p := s.Settings().Profile
 	var best *release.Scored
-	for _, sc := range s.evaluate(ctx, rs, t) {
+	for _, sc := range s.evaluate(ctx, rs, mediaID, t) {
 		if !sc.Accepted() {
 			break
 		}

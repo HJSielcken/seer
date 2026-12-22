@@ -346,6 +346,17 @@ var migrations = []string{
 	WHERE d.status IN ('failed', 'imported', 'removed') AND NOT EXISTS (
 		SELECT 1 FROM events e WHERE e.media_id = d.media_id AND instr(e.detail, d.title) > 0 AND (
 			e.kind = d.status OR d.status = 'imported' AND e.kind = 'upgraded'));`,
+	// Downloads that were moved to another title: the releases that title
+	// doesn't want, which others may, and which file is which episode.
+	`CREATE TABLE wrong_releases (
+		info_hash TEXT NOT NULL,
+		media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+		title TEXT NOT NULL,
+		reason TEXT NOT NULL,
+		created_at TIMESTAMP NOT NULL,
+		PRIMARY KEY (info_hash, media_id)
+	);
+	ALTER TABLE downloads ADD COLUMN file_map TEXT NOT NULL DEFAULT '[]';`,
 }
 
 // perHour turns a size limit in the settings into one per hour.
@@ -1150,6 +1161,16 @@ type Download struct {
 	ClientHash string `json:"clientHash,omitempty"`
 	// Upgrade means it replaces files that are already in the library.
 	Upgrade bool `json:"upgrade"`
+	// Files says which episodes the files hold, when someone chose that. Files
+	// that are not in it are not used. Without it their names tell.
+	Files []DownloadFile `json:"-"`
+}
+
+// DownloadFile is a video of a download with its episodes.
+type DownloadFile struct {
+	Name     string `json:"name"` // as qBittorrent has it
+	Season   int    `json:"season"`
+	Episodes []int  `json:"episodes"`
 }
 
 // QbitID is the hash to use in qBittorrent API calls.
@@ -1162,16 +1183,16 @@ func (d Download) QbitID() string {
 
 const downloadCols = `id, media_id, season, episodes, title, indexer, info_hash, size, resolution, score, status,
 	progress, eta, save_path, content_path, error, added_at, updated_at, files_checked, strikes, strike_progress,
-	strike_checked_at, client_hash, upgrade`
+	strike_checked_at, client_hash, upgrade, file_map`
 
 func scanDownload(r scanner) (Download, error) {
 	var d Download
 	var season sql.NullInt64
-	var eps string
+	var eps, files string
 	var checked sql.NullTime
 	err := r.Scan(&d.ID, &d.MediaID, &season, &eps, &d.Title, &d.Indexer, &d.InfoHash, &d.Size, &d.Resolution,
 		&d.Score, &d.Status, &d.Progress, &d.ETA, &d.SavePath, &d.ContentPath, &d.Error, &d.AddedAt, &d.UpdatedAt,
-		&d.FilesChecked, &d.Strikes, &d.StrikeProgress, &checked, &d.ClientHash, &d.Upgrade)
+		&d.FilesChecked, &d.Strikes, &d.StrikeProgress, &checked, &d.ClientHash, &d.Upgrade, &files)
 	if checked.Valid {
 		d.StrikeCheckedAt = &checked.Time
 	}
@@ -1179,6 +1200,7 @@ func scanDownload(r scanner) (Download, error) {
 		v := int(season.Int64)
 		d.Season = &v
 	}
+	_ = json.Unmarshal([]byte(files), &d.Files)
 	_ = json.Unmarshal([]byte(eps), &d.Episodes)
 	if d.Episodes == nil {
 		d.Episodes = []int{}
@@ -1206,6 +1228,22 @@ func (s *Store) UpdateDownload(ctx context.Context, d *Download) error {
 		strike_checked_at = ?, client_hash = ? WHERE id = ?`,
 		d.Status, d.Progress, d.ETA, d.SavePath, d.ContentPath, d.Error, d.UpdatedAt, d.FilesChecked, d.Strikes,
 		d.StrikeProgress, d.StrikeCheckedAt, d.ClientHash, d.ID)
+	return err
+}
+
+// MoveDownload stores what a download is for, with a clean slate for its
+// import.
+func (s *Store) MoveDownload(ctx context.Context, d *Download) error {
+	d.Error, d.Strikes, d.StrikeCheckedAt = "", 0, nil
+	d.UpdatedAt = time.Now().UTC()
+	if d.Episodes == nil {
+		d.Episodes = []int{}
+	}
+	eps, _ := json.Marshal(d.Episodes)
+	files, _ := json.Marshal(d.Files)
+	_, err := s.db.ExecContext(ctx, `UPDATE downloads SET media_id = ?, season = ?, episodes = ?, upgrade = ?, file_map = ?,
+		error = '', strikes = 0, strike_checked_at = NULL, updated_at = ? WHERE id = ?`,
+		d.MediaID, d.Season, string(eps), d.Upgrade, string(files), d.UpdatedAt, d.ID)
 	return err
 }
 
@@ -1292,6 +1330,26 @@ func (s *Store) Blocked(ctx context.Context, infoHash string) (bool, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM blocklist WHERE info_hash = ?`, infoHash).Scan(&n)
 	return n > 0, err
+}
+
+// BlockFor blocks a release for one title only. Another can still get it.
+func (s *Store) BlockFor(ctx context.Context, infoHash string, mediaID int64, title, reason string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO wrong_releases (info_hash, media_id, title, reason, created_at)
+		VALUES (?,?,?,?,?)`, infoHash, mediaID, title, reason, time.Now().UTC())
+	return err
+}
+
+// BlockedFor reports whether a release is blocked for one title.
+func (s *Store) BlockedFor(ctx context.Context, infoHash string, mediaID int64) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM wrong_releases WHERE info_hash = ? AND media_id = ?`, infoHash, mediaID).Scan(&n)
+	return n > 0, err
+}
+
+// UnblockFor takes back BlockFor.
+func (s *Store) UnblockFor(ctx context.Context, infoHash string, mediaID int64) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM wrong_releases WHERE info_hash = ? AND media_id = ?`, infoHash, mediaID)
+	return err
 }
 
 // BlockName blocks every release with this name. name is the normalised

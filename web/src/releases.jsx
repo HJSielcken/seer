@@ -39,6 +39,7 @@ const reasons = {
   'no info hash': "can't be tracked",
   blocklisted: 'blocked',
   'blocklisted by name': 'blocked',
+  'moved to another title before': 'the wrong file, moved to another title',
 };
 const inWords = (reason) => {
   const resolution = reason.match(/^resolution (\S+) not allowed$/)?.[1];
