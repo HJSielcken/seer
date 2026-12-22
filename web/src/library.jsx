@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { bytes, can } from './api.js';
 import { useFetch, useParam, useParams } from './hooks.js';
-import { Badge, Card, Check, Counts, Error, Rating, Seg, Skeleton, Thumb, typeName } from './components.jsx';
+import { Badge, Card, Check, Counts, Error, isLeftAlone, Rating, Seg, Skeleton, Thumb, typeName } from './components.jsx';
 import { Modal } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { BulkBar } from './library-bulk.jsx';
@@ -158,7 +158,7 @@ export function Library() {
                   <td class="cell-rating nowrap"><Rating value={m.rating} /></td>
                   <td class="cell-size nowrap">{bytes(m.size)}</td>
                   <td class="cell-added nowrap">{day(m.addedAt)}</td>
-                  <td class="cell-status nowrap"><Badge status={m.status} />{!m.monitored && m.status !== 'unmonitored' && <span class="muted small"> Not monitored</span>}</td>
+                  <td class="cell-status nowrap"><Badge status={m.status} />{isLeftAlone(m) && <span class="muted small"> Not monitored</span>}</td>
                   <td class="cell-links">
                     {m.links?.jellyfin && <a href={m.links.jellyfin} target="_blank" rel="noreferrer">Jellyfin</a>}
                     {m.links?.tmdb && <a href={m.links.tmdb} target="_blank" rel="noreferrer">TMDB</a>}

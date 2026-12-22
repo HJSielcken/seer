@@ -78,6 +78,30 @@ type Item struct {
 	IndexNumber       int               `json:"IndexNumber"`
 	IndexNumberEnd    int               `json:"IndexNumberEnd"`
 	LocationType      string            `json:"LocationType"`
+	DateCreated       Time              `json:"DateCreated"` // when Jellyfin first saw it
+	UserData          UserData          `json:"UserData"`    // only from Watched
+}
+
+// UserData is what one user did with an item.
+type UserData struct {
+	Played         bool `json:"Played"`
+	LastPlayedDate Time `json:"LastPlayedDate"` // zero when it was only ticked as watched
+}
+
+// Time is a date from Jellyfin. Not all of them say their time zone, which is
+// UTC then. One that can't be read is zero, rather than losing the whole list.
+type Time struct{ time.Time }
+
+func (t *Time) UnmarshalJSON(b []byte) error {
+	s := strings.Trim(string(b), `"`)
+	for _, layout := range []string{time.RFC3339, "2006-01-02T15:04:05"} {
+		if v, err := time.Parse(layout, s); err == nil {
+			t.Time = v.UTC()
+			return nil
+		}
+	}
+	t.Time = time.Time{}
+	return nil
 }
 
 // Provider returns a provider id case-insensitively (Tmdb, Imdb, Tvdb).
@@ -92,21 +116,39 @@ func (i Item) Provider(name string) string {
 
 // Items lists all items of the given type ("Movie", "Series", "Episode").
 func (c *Client) Items(ctx context.Context, itemType string) ([]Item, error) {
+	return c.items(ctx, url.Values{"IncludeItemTypes": {itemType}, "Fields": {"ProviderIds,DateCreated"}, "IsMissing": {"false"}})
+}
+
+// Watched lists the movies and episodes a user finished or stopped halfway.
+func (c *Client) Watched(ctx context.Context, userID string) ([]Item, error) {
+	var out []Item
+	for _, filter := range []string{"IsPlayed", "IsResumable"} {
+		items, err := c.items(ctx, url.Values{"userId": {userID}, "IncludeItemTypes": {"Movie,Episode"}, "Filters": {filter}, "enableUserData": {"true"}})
+		if err != nil {
+			return nil, err
+		}
+		for _, it := range items {
+			// Something finished before and started again is in both lists.
+			if filter == "IsResumable" {
+				it.UserData.Played = false
+			}
+			out = append(out, it)
+		}
+	}
+	return out, nil
+}
+
+func (c *Client) items(ctx context.Context, q url.Values) ([]Item, error) {
 	var out []Item
 	const pageSize = 1000
+	q.Set("Recursive", "true")
+	q.Set("Limit", fmt.Sprint(pageSize))
 	for start := 0; ; start += pageSize {
 		var resp struct {
 			Items            []Item `json:"Items"`
 			TotalRecordCount int    `json:"TotalRecordCount"`
 		}
-		q := url.Values{
-			"IncludeItemTypes": {itemType},
-			"Recursive":        {"true"},
-			"Fields":           {"ProviderIds"},
-			"IsMissing":        {"false"},
-			"StartIndex":       {fmt.Sprint(start)},
-			"Limit":            {fmt.Sprint(pageSize)},
-		}
+		q.Set("StartIndex", fmt.Sprint(start))
 		if err := c.req(ctx, http.MethodGet, "/Items", q, &resp); err != nil {
 			return nil, err
 		}

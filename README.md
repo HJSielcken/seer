@@ -12,9 +12,9 @@ Jellyfin. Torrents only.
 | 2 | Discover/search, request movies or seasons, library, Jellyfin import | done |
 | 3 | Indexers (YTS, EZTV, The Pirate Bay via apibay, Torznab), release scoring, qBittorrent | done |
 | 4 | Hardlink into `/data/Movies/Title (Year)` and `/data/Series/Title/Season N` (renaming optional, off), Jellyfin path refresh, remove after import, content blocking, 3-strike stall/import handling | done |
-| 5 | RSS polling, retries, smarter backfill | partly (periodic search, blocklist on failure) |
+| 5 | Newest releases of the indexers, retries, blocked releases, free disk space | done |
 | 6 | Subtitles (embedded English first, then OpenSubtitles, SubVault for series and YIFY Subtitles for movies) | done |
-| 7 | Notifications, upgrades | todo |
+| 7 | Notifications (also when something breaks), better versions, release languages, backup and restore | done |
 
 Not planned: FlareSolverr. Cloudflare-protected sites (1337x, ExtraTorrent,
 LimeTorrents, RuTracker) are not supported natively yet; add them through a
@@ -29,7 +29,7 @@ Torznab feed from Jackett/Prowlarr in the meantime.
    the site supports it). Each release is parsed (resolution, source, codec,
    season/episode) and checked against the quality profile: resolutions in
    order of preference (default 2160p then 1080p for movies, 1080p then 720p for TV), size limits, minimum seeders, blocked
-   and preferred words. Cams are always rejected. A title can have its own
+   and preferred words, and the languages you accept. Cams are always rejected. A title can have its own
    resolutions instead.
 3. For a finished season with nothing on disk seer prefers a **season pack**,
    otherwise it grabs single episodes. Unaired episodes are skipped.
@@ -44,7 +44,9 @@ Torznab feed from Jackett/Prowlarr in the meantime.
    blocklisted as soon as their file list is known; torrents stalled for 3
    checks (5 min apart) or that fail to import 3 times are replaced.
 6. Every few hours (configurable) everything monitored and missing is
-   searched again. Jellyfin is read on start and every 6 hours to mark what
+   searched again. In between, every 30 minutes, seer reads the newest releases
+   of each indexer that has such a list (not LimeTorrents) in one request and
+   takes what is missing. Jellyfin is read on start and every 6 hours to mark what
    you already have.
 
 Manual search on an item shows every release with its score and why it was
@@ -67,7 +69,7 @@ Settings and fill in TMDB, qBittorrent and Jellyfin.
 
 | In the container | What |
 |---|---|
-| `/config` | seer's database and settings, no media |
+| `/config` | seer's database, settings and the key for notifications (`vapid.pem`), no media |
 | `/data/torrents/Movies`, `/data/torrents/Series` | Downloads, written by qBittorrent |
 | `/data/Movies`, `/data/Series` | Your library, read by Jellyfin |
 
@@ -99,6 +101,82 @@ the keys. You first see what was found and confirm before anything is added:
   find still count as present, so nothing is downloaded again.
 
 Running it again adds nothing twice.
+
+### Languages, better versions and disk space
+
+- **Accepted languages** (Settings → Quality): the original language of a title,
+  English and multi by default. A release that says it is dubbed in another
+  language is rejected, with the reason in the manual search. Most releases name
+  no language, and those are accepted.
+- **Better versions** (Settings → Quality, off by default): replaces a file when
+  a better release appears, until it has the quality you choose. Better means a
+  higher resolution on your list, then a better source, then a proper or repack
+  of the same release. The old file is only replaced once the new one is
+  imported. Turning it on also counts for what you already have, so it can
+  download a lot over time.
+- **Keep free on the disk** (Settings → Library and import, 10 GB): a download
+  that would go below it waits, and starts once there is space. System and the
+  history say so.
+- **Subtitles** that seer picked itself are replaced when a clearly better match
+  appears in the first two weeks. Files you added, chose or changed, and tracks
+  inside the video, are left alone.
+
+### Blocked releases
+
+Activity → **Blocked releases** lists what failed or was turned down, by title and
+with the reason. seer skips these until you unblock them, one at a time or all of
+a title.
+
+### When something breaks
+
+seer can send a message when an indexer, qBittorrent or Jellyfin has not worked
+for a while or the disk is nearly full, and another when it works again. People
+who manage settings turn on **Something breaks** for their emails under their own
+account; for a webhook, tick it under Settings → Webhooks. A webhook without any
+event ticked gets everything, so this too.
+
+### Backup and restore
+
+Settings → General → **Download a backup** (administrators only) gives a zip with a consistent copy of
+seer's database: settings, library, requests, users and history. It holds your
+passwords and API keys as plain text, so keep it somewhere safe. **Restore a
+backup** checks the file, replaces everything and restarts seer; everyone signs in
+again. What was there before stays in the data folder as
+`seer.db.before-restore`. Media files are not part of it.
+### Problems, requests and collections
+
+- **Report a problem** on a title's page tells the people who manage the library
+  about wrong audio, bad subtitles or a broken video, for one episode or the
+  whole title. They answer or solve it under **Problems**. The person who
+  reported it sees the answer there, and gets a message if they left that ticked.
+- **Declining a request** can come with a reason. The person who asked sees it
+  under Requests and in the message about it.
+- A movie shows the **collection** it belongs to, with what you have. **Request
+  missing** asks for the rest, under the usual limits and approval. People who
+  manage the library can **follow** a collection: films that aren't out yet, and
+  new ones as they are announced, are then added by themselves (checked every 12
+  hours).
+
+### Clean up
+
+**Clean up** lists titles that everyone who started them has watched, at least 30
+days ago, and titles that nobody watched in a year, with their size. It goes by
+what Jellyfin knows of each person. It only suggests: **Manage files** is where
+you delete, and **Keep** takes a title off the list.
+
+### seer as an app, with notifications
+
+Install seer from the browser's menu (on an iPhone or iPad: Share → Add to Home
+Screen). Each person can then turn on notifications for that device on their
+profile page; it gets the same events they chose there for messages.
+
+- Browsers only allow this over https, and on an iPhone or iPad only for the
+  installed app.
+- seer sends them through the push service of the browser's maker, encrypted so
+  that only the device can read them. It needs to reach the internet for that,
+  on port 443.
+- The key for this is made on the first start and kept as `vapid.pem` next to the
+  database. Without that file every device has to turn notifications on again.
 
 ### Deleting files
 
@@ -202,4 +280,4 @@ go test ./...
 Layout: `cmd/seer` (main), `internal/core` (requests, search, grab, poll),
 `internal/release` (name parsing + scoring), `internal/indexer`,
 `internal/qbit`, `internal/arr` (reads Sonarr and Radarr), `internal/tmdb`, `internal/jellyfin`, `internal/store`
-(SQLite), `internal/api` (HTTP), `web/` (Preact UI, embedded in the binary).
+(SQLite), `internal/webpush` (notifications to browsers), `internal/api` (HTTP), `web/` (Preact UI, embedded in the binary).

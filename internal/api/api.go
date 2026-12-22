@@ -23,11 +23,13 @@ import (
 )
 
 type Server struct {
-	Svc  *core.Service
-	Env  config.Env
-	Log  *slog.Logger
-	Web  fs.FS // built frontend (index.html at the root)
-	Base context.Context
+	// Restart ends seer and starts it again, after a backup was restored.
+	Restart func()
+	Svc     *core.Service
+	Env     config.Env
+	Log     *slog.Logger
+	Web     fs.FS // built frontend (index.html at the root)
+	Base    context.Context
 
 	limiter loginLimiter
 }
@@ -88,6 +90,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/downloads/{id}/{action}", s.downloadAction)
 	mux.HandleFunc("GET /api/downloads/{id}/files", s.downloadFiles)
 	mux.HandleFunc("GET /api/transfer", s.transfer)
+	mux.HandleFunc("GET /api/blocked", s.blocked)
+	mux.HandleFunc("DELETE /api/blocked", s.unblock)
+	mux.HandleFunc("GET /api/backup", s.backup)
+	mux.HandleFunc("POST /api/backup/restore", s.restore)
 	mux.HandleFunc("GET /api/settings", s.getSettings)
 	mux.HandleFunc("PUT /api/settings", s.putSettings)
 	mux.HandleFunc("POST /api/settings/test/{service}", s.testService)
@@ -96,6 +102,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/arr/preview", s.arrPreview)
 	mux.HandleFunc("GET /api/arr/import", s.arrStatus)
 	mux.HandleFunc("POST /api/arr/import", s.arrStart)
+	s.peopleRoutes(mux)
 	mux.Handle("/", s.static())
 	return s.logging(s.auth(mux))
 }
@@ -134,8 +141,17 @@ func (s *Server) static() http.Handler {
 		path := strings.TrimPrefix(r.URL.Path, "/")
 		if path != "" {
 			if _, err := fs.Stat(s.Web, path); err == nil {
-				if strings.HasPrefix(path, "assets/") {
+				switch {
+				case strings.HasPrefix(path, "assets/"):
 					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				case path == "sw.js", path == "manifest.webmanifest":
+					// An old service worker could keep an old seer on the screen.
+					w.Header().Set("Cache-Control", "no-cache")
+				default:
+					w.Header().Set("Cache-Control", "public, max-age=86400")
+				}
+				if path == "manifest.webmanifest" {
+					w.Header().Set("Content-Type", "application/manifest+json")
 				}
 				files.ServeHTTP(w, r)
 				return
@@ -167,7 +183,10 @@ func writeErr(w http.ResponseWriter, code int, err error) {
 }
 
 func fail(w http.ResponseWriter, err error) {
+	var bad core.ErrBadInput
 	switch {
+	case errors.As(err, &bad):
+		writeErr(w, http.StatusBadRequest, err)
 	case errors.Is(err, store.ErrNotFound):
 		writeErr(w, http.StatusNotFound, err)
 	case errors.Is(err, tmdb.ErrNoKey):

@@ -2,7 +2,6 @@ package core
 
 import (
 	"context"
-	"slices"
 
 	"github.com/HJSielcken/seer/internal/store"
 )
@@ -34,30 +33,47 @@ func (s *Service) ImportJellyfinUsers(ctx context.Context) (int, error) {
 	return len(all), err
 }
 
-// recipients picks users who want mail about an event: requesters of the
-// item for events about their own requests, and users with notifyAll who
-// manage requests (or are admins) for everything.
-func (s *Service) recipients(ctx context.Context, kind string, mediaID int64) []store.User {
+// recipients picks the users who want to hear about an event: requesters of
+// the item for events about their own requests, and users with notifyAll who
+// manage requests (or are admins) for everything. What is broken goes to
+// people who manage the settings. Who has no email address or device is in
+// there too.
+func (s *Service) recipients(ctx context.Context, kind string, mediaID int64, t telling) []store.User {
 	users, err := s.Store.Users(ctx)
 	if err != nil {
 		return nil
 	}
-	var requesters map[string]bool
-	if mediaID != 0 {
-		requesters, _ = s.Store.Requesters(ctx, mediaID)
+	mine := map[string]bool{}
+	switch {
+	case t.only != "":
+		mine[t.only] = true
+	case mediaID != 0 && kind != EventProblem:
+		mine, _ = s.Store.Requesters(ctx, mediaID)
 	}
 	var out []store.User
 	for _, u := range users {
-		if u.Email == "" || u.Disabled || u.Gone || !slices.Contains(u.NotifyEvents, kind) {
+		if u.Disabled || u.Gone || u.ID == t.except {
 			continue
 		}
-		mine := requesters[u.ID]
-		everything := u.NotifyAll && (u.Can(store.PermManageRequests) || u.Can(store.PermManageDownloads))
-		// Pending requests go to whoever can approve them.
-		if kind == EventRequested && u.Can(store.PermManageRequests) {
-			everything = true
+		wants := wantsKind(u.NotifyEvents, kind)
+		// What is broken concerns whoever can fix it, and nobody else.
+		if kind == EventBroken || kind == EventSolved {
+			if wants && u.Can(store.PermManageSettings) {
+				out = append(out, u)
+			}
+			continue
 		}
-		if mine || everything {
+		if !wants && !(t.asked && u.ID == t.only) {
+			continue
+		}
+		everything := u.NotifyAll && (u.Can(store.PermManageRequests) || u.Can(store.PermManageDownloads))
+		switch {
+		case kind == EventRequested && u.Can(store.PermManageRequests):
+			everything = true // pending requests go to whoever can approve them
+		case kind == EventProblem:
+			everything = u.Can(store.PermManageLibrary) // and problems to whoever can solve them
+		}
+		if mine[u.ID] || everything {
 			out = append(out, u)
 		}
 	}

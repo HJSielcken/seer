@@ -9,7 +9,6 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/HJSielcken/seer/internal/indexer"
@@ -221,6 +220,9 @@ type Disk struct {
 	Free  uint64 `json:"free"`
 	Total uint64 `json:"total"`
 	Error string `json:"error,omitempty"`
+	// Low means downloads wait, because less than MinFree is free.
+	Low     bool   `json:"low"`
+	MinFree uint64 `json:"minFree"`
 }
 
 // SystemStatus is everything the system page shows.
@@ -338,20 +340,23 @@ func (s *Service) System(ctx context.Context, dataDir string) SystemStatus {
 			continue
 		}
 		seen[p] = true
-		d := Disk{Path: p}
-		var fs syscall.Statfs_t
-		if err := syscall.Statfs(p, &fs); err != nil {
+		d := Disk{Path: p, MinFree: s.minFree()}
+		if free, total, err := s.DiskSpace(p); err != nil {
 			d.Error = err.Error()
 		} else {
-			d.Free, d.Total = fs.Bavail*uint64(fs.Bsize), fs.Blocks*uint64(fs.Bsize)
+			d.Free, d.Total, d.Low = free, total, free < d.MinFree
+		}
+		if d.Low {
+			out.Problems++
 		}
 		out.Disks = append(out.Disks, d)
 	}
-	if lib, err := s.Store.ListMedia(ctx); err == nil {
+	if lib, err := s.Library(ctx); err == nil {
 		for _, m := range lib {
 			out.Counts[m.Type]++
-			if m.Monitored && !m.HasFile {
-				out.Counts["wanted"]++
+			// The same titles as Missing in the library.
+			if m.Status == StatusWanted || m.Status == StatusPartial {
+				out.Counts["missing"]++
 			}
 		}
 	}

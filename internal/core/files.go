@@ -294,6 +294,9 @@ func (s *Service) DeleteFiles(ctx context.Context, mediaID int64, req DeleteFile
 		s.cleanFolder(d)
 	}
 	s.deleteTorrents(ctx, mediaID, plan.Torrents, gone, &res)
+	if res.Deleted > 0 {
+		s.cancelUpgrades(ctx, mediaID, &res)
+	}
 	for _, sn := range req.StopSeasons {
 		if err := s.Store.SetSeasonMonitored(ctx, mediaID, sn, false); err != nil && !errors.Is(err, store.ErrNotFound) {
 			return res, err
@@ -446,6 +449,17 @@ func (s *Service) deleteTorrents(ctx context.Context, mediaID int64, ts []Manage
 				_ = s.Store.UpdateDownload(ctx, &d)
 			}
 		}
+	}
+}
+
+// cancelUpgrades stops downloads that would bring back what was just deleted.
+func (s *Service) cancelUpgrades(ctx context.Context, mediaID int64, res *DeletedFiles) {
+	dls, err := s.Store.Downloads(ctx, mediaID, activeStatuses...)
+	if err != nil {
+		return
+	}
+	if err := s.cancel(ctx, slices.DeleteFunc(dls, func(d store.Download) bool { return !d.Upgrade })); err != nil {
+		res.Problems = append(res.Problems, "The download of a better version was not cancelled: "+err.Error())
 	}
 }
 

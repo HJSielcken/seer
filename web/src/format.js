@@ -47,6 +47,21 @@ export const finishAt = (t) => {
 };
 
 export const isLive = (d) => d.status === 'downloading' || d.status === 'queued' || d.status === 'completed';
+// Where a download stands, the same on every page.
+export const isPaused = (d) => /^(paused|stopped)DL/.test(d.live?.state || '');
+export const inTrouble = (d) => isLive(d) && !!(d.strikes > 0 || d.error || ['error', 'missingFiles', 'stalledDL'].includes(d.live?.state));
+export const isRunning = (d) => (d.status === 'downloading' || d.status === 'queued') && !isPaused(d) && !inTrouble(d);
+
+// finishText is when a download is ready, or why nobody knows.
+export const finishText = (d) => {
+  if (d.status === 'completed') return 'Importing';
+  if (isPaused(d)) return 'Paused';
+  const t = finish(d);
+  if (t) return finishLabel(t);
+  if (d.live?.state === 'stalledDL') return 'Stalled';
+  return inTrouble(d) ? 'Stuck' : 'Waiting';
+};
+
 export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
 const names = new Intl.DisplayNames('en', { type: 'language' });

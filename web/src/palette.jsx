@@ -120,7 +120,7 @@ function Palette({ mode, setMode, close, ...ctx }) {
       <div class="palette-field">
         <Icon name={search ? 'search' : 'terminal'} size={26} width={2.4} />
         <input autofocus role="combobox" aria-expanded="true" aria-controls="palette-list" aria-activedescendant={items[at] ? `pal-${at}` : undefined}
-          aria-label={search ? 'Search movies and series' : 'Find a command'} placeholder={search ? 'Search movies and series' : 'What do you want to do?'}
+          aria-label={search ? 'Search movies and series' : 'Find a command'} placeholder={search ? 'Search movies and series' : 'Find a command'}
           value={text} onInput={onInput} onKeyDown={onKey} autocomplete="off" spellcheck={false} />
         <button class="icon plain" aria-label="Close" onClick={close}><Icon name="x" /></button>
       </div>

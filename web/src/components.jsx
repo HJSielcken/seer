@@ -3,13 +3,17 @@ import { Icon } from './icons.jsx';
 
 const labels = {
   available: 'Ready', partial: 'Not complete', downloading: 'Downloading',
-  wanted: 'Requested', unmonitored: 'In library',
+  wanted: 'Requested', unmonitored: 'Not monitored', pending: 'Waiting for approval', declined: 'Declined',
 };
 
 export function Badge({ status }) {
   if (!status) return null;
   return <span class={`tag ${status}`}>{labels[status] || status}</span>;
 }
+
+// isLeftAlone tells that seer has something of a title but looks for nothing
+// more. Of a title it has nothing of, the badge says so already.
+export const isLeftAlone = (m) => !m.monitored && !['unmonitored', 'pending', 'declined'].includes(m.status);
 
 export function Poster({ path, title, size, decorative }) {
   const src = img(path, size);
@@ -48,14 +52,13 @@ export function HitCard({ r, showType }) {
 // recommendedTitle heads what search shows before anything is typed.
 export const recommendedTitle = (d) => (d.personal ? 'Recommended for you' : 'Popular this week');
 
+// ExtLinks are the pages of a title on other sites.
 export function ExtLinks({ links }) {
-  if (!links) return null;
   return (
-    <>
-      {links.jellyfin && <a class="button primary" href={links.jellyfin} target="_blank" rel="noreferrer"><Icon name="play" size={16} />Open in Jellyfin</a>}
-      {links.tmdb && <a class="button" href={links.tmdb} target="_blank" rel="noreferrer">TMDB<Icon name="link" size={14} /></a>}
-      {links.imdb && <a class="button" href={links.imdb} target="_blank" rel="noreferrer">IMDb<Icon name="link" size={14} /></a>}
-    </>
+    <p class="ext-links">
+      {links?.tmdb && <a href={links.tmdb} target="_blank" rel="noreferrer">TMDB<Icon name="link" size={14} /></a>}
+      {links?.imdb && <a href={links.imdb} target="_blank" rel="noreferrer">IMDb<Icon name="link" size={14} /></a>}
+    </p>
   );
 }
 

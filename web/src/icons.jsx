@@ -12,6 +12,7 @@ const paths = {
   play: <path d="M7 4l13 8-13 8z" fill="currentColor" />,
   pause: <path d="M8 5v14M16 5v14" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  minus: <path d="M6 12h12" />,
   check: <path d="M5 13l5 5L20 7" />,
   more: <path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5" />,
   warn: <path d="M12 4 2.5 20h19zM12 10v5M12 17.5v.01" />,

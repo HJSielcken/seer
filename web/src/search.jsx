@@ -119,8 +119,7 @@ export function Search({ route, initial }) {
                 <Badge status={cur.status} />
                 <p>{cur.overview || 'No description yet.'}</p>
                 <div class="actions">
-                  <a class="button primary" href={`#/tmdb/${cur.type}/${cur.tmdbId}`} onClick={() => remember(term)}>{cur.status ? 'Details' : 'Details and request'}</a>
-                  {cur.mediaId && <a class="button" href={`#/media/${cur.mediaId}`}>Open in library</a>}
+                  <a class="button primary" href={`#/tmdb/${cur.type}/${cur.tmdbId}`} onClick={() => remember(term)}>{cur.status && cur.status !== 'declined' ? 'Details' : 'Details and request'}</a>
                 </div>
               </div>
             </aside>

@@ -1,15 +1,19 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { clearCache, useFetch, useRefresh, useRoute } from './hooks.js';
+import { clearCache, isTitle, useFetch, useRefresh, useRoute } from './hooks.js';
 import { api, session, can } from './api.js';
 import { Home } from './home.jsx';
 import { Search } from './search.jsx';
-import { Details, Media } from './title.jsx';
+import { Title } from './title.jsx';
 import { Library } from './library.jsx';
 import { Activity } from './activity.jsx';
+import { Blocked } from './blocked.jsx';
 import { Requests, Calendar, System, Login } from './more.jsx';
 import { Profile, Users, UserEdit } from './users.jsx';
 import { Settings } from './settings.jsx';
+import { Problems } from './problems.jsx';
+import { Cleanup } from './cleanup.jsx';
+import { Offline, startApp, turnOff } from './push.jsx';
 import { Spinner } from './components.jsx';
 import { Overlays, Modal } from './dialog.jsx';
 import { Icon } from './icons.jsx';
@@ -21,6 +25,7 @@ import './fonts.css';
 import './style.css';
 
 initTheme();
+startApp();
 
 function ThemeSwitch() {
   const { choice } = useTheme();
@@ -33,8 +38,7 @@ function ThemeSwitch() {
   );
 }
 
-const isActive = (route, p) => (p === '/' ? /^\/(\?|$|discover)/.test(route)
-  : route.startsWith(p) || (p === '/library' && route.startsWith('/media')) || (p === '/search' && route.startsWith('/tmdb')));
+const isActive = (route, p) => (p === '/' ? /^\/(\?|$|discover)/.test(route) : route.startsWith(p));
 
 // NavLink's count is [number, what it counts, quiet].
 function NavLink({ page, route, count: [n, what, quiet] = [], onClick }) {
@@ -59,11 +63,14 @@ function Shell({ route, auth, logout, children }) {
   const closeMore = () => { setMore('leaving'); setTimeout(() => setMore((m) => (m === 'leaving' ? '' : m)), 200); };
   const { data: waiting } = useFetch(can('manage_requests') ? '/requests?status=pending' : null, 60000);
   const { data: dls } = useFetch(can('manage_downloads') ? '/downloads?status=downloading,queued' : null, 5000);
+  const { data: problems } = useFetch(can('manage_library') ? '/problems?status=open' : null, 60000);
   const downloads = (dls || []).filter(isLive);
   const count = (p) => (p.path === '/requests' ? [waiting?.length || 0, 'waiting for approval']
+    : p.path === '/problems' ? [problems?.length || 0, 'open']
     : p.path === '/activity' ? [downloads.length, 'downloading', true] : undefined);
   const pages = visiblePages();
-  const tabs = ['/', '/search', '/library', can('manage_downloads') ? '/activity' : '/requests'].map((p) => pages.find((x) => x.path === p));
+  // Requests get a place of their own while some wait for you.
+  const tabs = ['/', '/search', '/library', waiting?.length > 0 && '/requests', can('manage_downloads') ? '/activity' : !waiting?.length && '/requests'].filter(Boolean).map((p) => pages.find((x) => x.path === p));
   const rest = pages.filter((p) => !tabs.includes(p));
   const inMore = rest.reduce((n, p) => n + (count(p)?.[0] || 0), 0);
   const account = auth.loginRequired && (
@@ -108,11 +115,11 @@ function Shell({ route, auth, logout, children }) {
 }
 
 function App() {
-  const route = useRoute();
+  const { route, from, root } = useRoute();
   const [auth, setAuth] = useState(null); // {user, loginRequired, jellyfin} or {needLogin}
   const load = () => api.get('/auth/me').then(
     (a) => { session.user = a.user; setAuth(a.user ? a : { ...a, needLogin: true }); },
-    () => { session.user = null; setAuth({ needLogin: true }); },
+    (e) => { session.user = null; setAuth({ needLogin: true, offline: e instanceof TypeError }); }, // fetch throws one without a connection
   );
   useEffect(() => { session.onUnauthorized = () => { session.user = null; clearCache(); setAuth({ needLogin: true }); }; load(); }, []);
   // Permissions can change while seer is open.
@@ -125,28 +132,34 @@ function App() {
     }, () => {});
   });
   if (!auth) return <div class="boot"><Spinner /></div>;
+  if (auth.offline) return <Offline onRetry={load} />;
   if (auth.needLogin) return <Login jellyfin={auth.jellyfin !== false} onDone={() => load()} />;
   const me = auth.user;
   const setMe = (u) => { session.user = u; setAuth({ ...auth, user: u }); };
-  const logout = async () => { await api.post('/auth/logout'); session.user = null; clearCache(); setAuth({ needLogin: true }); };
+  const logout = async () => { await turnOff(); await api.post('/auth/logout'); session.user = null; clearCache(); setAuth({ needLogin: true }); };
 
   let page, m;
-  if ((m = route.match(/^\/tmdb\/(movie|tv)\/(\d+)/))) page = <Details key={route} type={m[1]} id={m[2]} />;
-  else if ((m = route.match(/^\/media\/(\d+)/))) page = <Media key={route} id={m[1]} />;
+  if ((m = route.match(/^\/tmdb\/(movie|tv)\/(\d+)/))) page = <Title key={route} type={m[1]} tmdbId={Number(m[2])} from={from} />;
+  else if ((m = route.match(/^\/media\/(\d+)/))) page = <Title key={route} mediaId={Number(m[1])} from={from} />;
   else if (route.startsWith('/search')) page = <Search route={route} initial={new URLSearchParams(route.split('?')[1]).get('q')} />;
   else if (route.startsWith('/library')) page = <Library />;
   else if (route.startsWith('/requests')) page = <Requests />;
+  else if (route.startsWith('/problems')) page = <Problems />;
+  else if (route.startsWith('/cleanup') && can('manage_library')) page = <Cleanup />;
   else if (route.startsWith('/calendar')) page = <Calendar />;
   else if (route.startsWith('/profile')) page = <Profile me={me} onMe={setMe} />;
   else if ((m = route.match(/^\/users\/(.+)/)) && can('manage_users')) page = <UserEdit key={route} id={decodeURIComponent(m[1])} />;
   else if (route.startsWith('/users') && can('manage_users')) page = <Users />;
+  else if (route.startsWith('/activity/blocked') && can('manage_downloads')) page = <Blocked />;
   else if (route.startsWith('/activity') && can('manage_downloads')) page = <Activity />;
   else if (route.startsWith('/system') && can('manage_settings')) page = <System />;
   else if (route.startsWith('/settings') && can('manage_settings')) page = <Settings section={route.split('/')[2] || ''} />;
   else page = <Home />;
+  // A title belongs to the page you found it on.
+  const nav = isTitle(route) ? root || (route.startsWith('/media') ? '/library' : '/search') : route;
   return (
     <>
-      <Shell route={route} auth={auth} logout={logout}>{page}</Shell>
+      <Shell route={nav} auth={auth} logout={logout}>{page}</Shell>
       <PaletteHost me={me} loginRequired={auth.loginRequired} logout={logout} />
       <Overlays />
     </>

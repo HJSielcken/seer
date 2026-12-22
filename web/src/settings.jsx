@@ -3,13 +3,14 @@
 // They edit one draft, saved from one bar.
 import { createContext } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
-import { api } from './api.js';
+import { api, can } from './api.js';
 import { useFetch, useRefresh } from './hooks.js';
 import { Check, Error, Skeleton } from './components.jsx';
 import { useCommands } from './commands.js';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { ArrImport } from './arr.jsx';
+import { Backup } from './backup.jsx';
 import { SECTIONS } from './settings-sections.js';
 import { allLanguages } from './subtitle.jsx';
 import { languageName } from './format.js';
@@ -113,18 +114,19 @@ function Tags({ path, label, hint, placeholder = 'Add' }) {
 }
 
 // Languages picks languages by name; the settings keep their codes.
-function Languages({ path, label, hint }) {
+function Languages({ path, label, hint, special = {} }) {
   const { value, onChange, changed } = useSetting(path);
   const list = value || [];
-  const rest = allLanguages.filter((l) => !list.includes(l)).sort((a, b) => languageName(a).localeCompare(languageName(b)));
+  const name = (l) => special[l] || languageName(l);
+  const rest = [...Object.keys(special), ...[...allLanguages].sort((a, b) => name(a).localeCompare(name(b)))].filter((l) => !list.includes(l));
   return (
     <div class="field wide">
       <Label changed={changed}>{label}</Label>
       <div class="tags">
-        {list.map((l) => <button key={l} type="button" aria-label={`Remove ${languageName(l)}`} title={`Remove ${languageName(l)}`} onClick={() => onChange(list.filter((x) => x !== l))}>{languageName(l)}<Icon name="x" size={14} /></button>)}
+        {list.map((l) => <button key={l} type="button" aria-label={`Remove ${name(l)}`} title={`Remove ${name(l)}`} onClick={() => onChange(list.filter((x) => x !== l))}>{name(l)}<Icon name="x" size={14} /></button>)}
         <select aria-label={`Add to ${label}`} value="" onChange={(e) => e.currentTarget.value && onChange([...list, e.currentTarget.value])}>
           <option value="">Add a language</option>
-          {rest.map((l) => <option key={l} value={l}>{languageName(l)}</option>)}
+          {rest.map((l) => <option key={l} value={l}>{name(l)}</option>)}
         </select>
       </div>
       {hint && <small class="muted">{hint}</small>}
@@ -178,6 +180,8 @@ function Events({ path }) {
 const eventKinds = [
   ['requested', 'Requested'], ['approved', 'Approved'], ['declined', 'Declined'], ['withdrawn', 'Withdrawn'], ['grabbed', 'Download started'],
   ['imported', 'Ready to watch'], ['failed', 'Failed'], ['removed', 'Torrent gone'], ['subtitle', 'Subtitle added'], ['deleted', 'Removed from library'],
+  ['upgraded', 'Better version'], ['broken', 'Something breaks, and works again'],
+  ['problem', 'Problem reported'], ['answered', 'Problem answered'],
 ];
 
 // RunTest saves first, because the server tests what is saved, then lists
@@ -228,6 +232,13 @@ function Quality() {
         <SizeField path="profile.episodeMinMB" label="Episode, at least" />
         <SizeField path="profile.episodeMaxMB" label="Episode, at most" hint="0 is no limit" />
       </Group>
+      <Group title="Language">
+        <Languages path="profile.languages" label="Accepted languages" special={{ original: 'Original language', multi: 'Several audio tracks' }} hint="Dubs in other languages are rejected. Releases that name no language are always accepted; empty accepts everything." />
+      </Group>
+      <Group title="Better versions">
+        <Toggle path="profile.upgrades" label="Replace files when a better release appears" hint="For everything monitored that is below the quality you choose here, also what you have now. Two downloads at a time; the old file stays until the new one is in." />
+        {p.upgrades && <Select path="profile.upgradeUntil" label="Until a file is" options={[['webdl', 'Your first resolution, from WEB-DL or better'], ['any', 'Your first resolution, from any source'], ['bluray', 'Your first resolution, from Blu-ray'], ['remux', 'Your first resolution, as a remux']]} />}
+      </Group>
       <Group title="Taste">
         <Field path="profile.minSeeders" label="Minimum seeders" type="number" />
         <Toggle path="profile.preferX265" label="Prefer x265/HEVC" hint="Smaller files" />
@@ -238,6 +249,7 @@ function Quality() {
         <Toggle path="profile.waitForDigital" label="Wait for the digital release before searching movies" />
         <Field path="profile.digitalFallbackDays" label="Without a known digital date, wait after the cinema release" type="number" unit="days" />
         <Field path="searchIntervalMinutes" label="Search for missing titles every" type="number" unit="minutes" />
+        <Field path="feedIntervalMinutes" label="Look at the indexers' newest releases every" type="number" unit="minutes" hint="Finds new episodes sooner, with one request per indexer. 0 = off, otherwise at least 10." />
       </Group>
     </>
   );
@@ -317,6 +329,7 @@ function Import() {
         <Toggle path="import.renameFiles" label="Rename files" hint="Off keeps the release file name" />
         <Toggle path="import.removeAfterImport" label="Remove torrent and its data after import" />
         <Field path="import.strikeLimit" label="Replace a stalled or unimportable download after" type="number" unit="strikes" hint="Checked every 5 minutes" />
+        <Field path="import.minFreeGB" label="Keep free on the disk" type="number" unit="GB" hint="A download that would go below this waits until there is space. 0 = no limit." />
         <Tags path="import.blockedExtensions" label="Blocked file extensions" placeholder=".exe" hint="A torrent containing any of these is removed and blocklisted." />
       </Group>
       <Test service="library" label="Test folders" />
@@ -326,9 +339,12 @@ function Import() {
 
 function General() {
   return (
-    <Group title="Address">
-      <Field path="notify.seerUrl" label="Public URL" placeholder="https://seer.example.com" hint="How people reach seer. Emails and webhooks link here; empty leaves the links out." />
-    </Group>
+    <>
+      <Group title="Address">
+        <Field path="notify.seerUrl" label="Public URL" placeholder="https://seer.example.com" hint="How people reach seer. Emails and webhooks link here; empty leaves the links out." />
+      </Group>
+      {can('admin') && <Group title="Backup"><Backup /></Group>}
+    </>
   );
 }
 
@@ -351,6 +367,7 @@ function Subtitles() {
       <Group title="What you want">
         <Toggle path="subtitles.enabled" label="Find subtitles after import" hint="Only close matches are added by themselves: 90% for episodes, 80% for movies" />
         <Toggle path="subtitles.preferNonHI" label="Prefer subtitles without hearing-impaired cues" hint="And strip them from downloads" />
+        <Toggle path="subtitles.upgrade" label="Replace subtitles when a better match appears" hint="Only subtitles seer picked itself, in the first two weeks" />
         <Languages path="subtitles.languages" label="Languages" hint="A subtitle track inside the video counts; the sites below are only the fallback." />
       </Group>
       <Group title="Sites without an account">
@@ -575,13 +592,14 @@ function stateOf(key, s, system) {
   const checked = c ? [c.ok ? 'ok' : 'bad', c.problem || c.detail] : ['off', 'Checking…'];
   const failing = failingOf(system);
   const disk = system?.disks?.find((d) => d.error);
+  const full = system?.disks?.find((d) => d.low);
   const hooks = (s.notify?.webhooks || []).length;
   switch (key) {
     case 'general': return s.notify?.seerUrl ? ['on', s.notify.seerUrl] : ['off', 'Not set, so emails have no links'];
     case 'quality': return ['on', `Movies in ${s.profile.resolutions?.[0] || 'nothing'}, series in ${s.profile.tvResolutions?.[0] || 'the same'}`];
     case 'indexers': return !system ? ['off', 'Checking…'] : failing.length ? ['bad', failing.map((x) => `${x.name}: ${trouble(x.lastError)}`).join(' ')]
       : system.indexers.length ? [system.indexers.every((x) => x.status === 'ok') ? 'ok' : 'on', `${system.indexers.length} in use`] : ['bad', 'None, so seer finds nothing'];
-    case 'import': return !system ? ['off', 'Checking…'] : disk ? ['bad', `${disk.path}: ${disk.error}`]
+    case 'import': return !system ? ['off', 'Checking…'] : disk ? ['bad', `${disk.path}: ${disk.error}`] : full ? ['bad', `${full.path} is nearly full, so downloads wait`]
       : system.disks?.length ? ['ok', `${s.paths.moviesLibrary || 'No movies folder'}, ${s.paths.tvLibrary || 'no series folder'}`] : ['bad', 'No folders yet'];
     case 'subtitles': return s.subtitles.enabled ? checked : ['off', 'Off'];
     case 'users': return ['on', s.users?.weeklyLimit ? `${count(s.users.weeklyLimit, 'request')} a week` : 'No weekly limit'];
