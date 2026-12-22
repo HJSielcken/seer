@@ -152,9 +152,19 @@ func TestChooseSubtitle(t *testing.T) {
 		t.Fatalf("after checking: %v", got.Subtitles)
 	}
 	fs.downloads = 1
-	// An existing subtitle is never replaced.
-	if _, err := svc.ChooseSubtitle(ctx, f, "nl", subs.Subtitle{Provider: "fake", ID: "7"}); err != ErrSubtitleExists || fs.downloads != 1 {
-		t.Fatalf("second choice: %v, %d downloads", err, fs.downloads)
+	// A second one goes next to the first, with the name of the site.
+	key, err := svc.ChooseSubtitle(ctx, f, "nl", subs.Subtitle{Provider: "../YIFY Subtitles", ID: "8"})
+	if err != nil || key != "Dune.YIFY Subtitles.nl.srt" || fs.downloads != 2 {
+		t.Fatalf("second choice: %q %v, %d downloads", key, err, fs.downloads)
+	}
+	n := 0
+	for _, i := range svc.FileSubtitles(ctx, f) {
+		if i.Lang == "nl" && i.Downloaded {
+			n++
+		}
+	}
+	if n != 2 {
+		t.Fatalf("%d downloaded: %+v", n, svc.FileSubtitles(ctx, f))
 	}
 }
 

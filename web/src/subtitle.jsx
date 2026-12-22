@@ -194,9 +194,8 @@ function ManageTab({ f, wanted, list: { data, error, loading }, changed, onView 
 }
 
 // SearchTab lists what the subtitle sites have for a file, best match first.
-function SearchTab({ f, first, wanted, canFind, there: has, onClose, onDone }) {
+function SearchTab({ f, first, wanted, canFind, onClose, onDone }) {
   const [lang, setLang] = useState(first);
-  const there = has(lang);
   const name = languageName(lang);
   const { data, error, loading } = useFetch(canFind ? `/files/${f.id}/subtitles/${lang}` : null, 0, { fresh: true });
   const [busy, setBusy] = useState(null);
@@ -214,7 +213,6 @@ function SearchTab({ f, first, wanted, canFind, there: has, onClose, onDone }) {
       {canFind && <div class="picker-bar"><LanguageSelect value={lang} wanted={wanted} onChange={(l) => { setErr(null); setLang(l); }} /></div>}
       <Error error={error || err} />
       <div class="picker-list">
-        {canFind && there && <p>This file already has {name} subtitles next to it. seer doesn't replace those. Delete them first under Manage.</p>}
         {!canFind && (
           <p>No subtitle site is turned on. {can('manage_settings')
             ? <a href="#/settings/subtitles" onClick={onClose}>Turn one on in Settings</a> : 'Ask your administrator to turn one on.'}</p>
@@ -238,7 +236,7 @@ function SearchTab({ f, first, wanted, canFind, there: has, onClose, onDone }) {
                 {s.machineMade && <span class="bad">Machine translated</span>}
               </div>
             </div>
-            <button disabled={busy != null || there} onClick={() => choose(s)}>{busy === s ? 'Adding…' : 'Choose'}</button>
+            <button disabled={busy != null} onClick={() => choose(s)}>{busy === s ? 'Adding…' : 'Choose'}</button>
           </div>
         ))}
       </div>
@@ -254,7 +252,6 @@ export function Subtitles({ f, find, wanted, canFind, onClose, reload }) {
   const [viewing, setViewing] = useState(null);
   const changed = () => { list.reload(); reload(); };
   const missing = wanted.find((l) => !f.subtitles?.[l] || f.subtitles[l] === 'missing');
-  const there = (lang) => !!list.data?.items.some((s) => s.source !== 'embedded' && !s.loose && s.lang === lang);
   return (
     <Modal label="Subtitles" class="picker" onClose={onClose}>
       <div class="picker-head">
@@ -268,7 +265,7 @@ export function Subtitles({ f, find, wanted, canFind, onClose, reload }) {
         </div>
       </div>
       {tab === 'manage' ? <ManageTab f={f} wanted={wanted} list={list} changed={changed} onView={setViewing} />
-        : <SearchTab f={f} first={find || missing || wanted[0] || 'en'} wanted={wanted} canFind={canFind} there={there} onClose={onClose}
+        : <SearchTab f={f} first={find || missing || wanted[0] || 'en'} wanted={wanted} canFind={canFind} onClose={onClose}
           onDone={(open) => { setTab('manage'); setViewing(open); changed(); }} />}
       {viewing && <SubtitleView f={f} item={viewing} onClose={() => { setViewing(null); changed(); }} />}
     </Modal>

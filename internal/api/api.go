@@ -961,8 +961,8 @@ func subtitleFail(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusNotFound, err)
 	case errors.Is(err, subs.ErrNotText), errors.Is(err, core.ErrNotSRT):
 		writeErr(w, http.StatusUnprocessableEntity, err)
-	case errors.Is(err, core.ErrSubtitleExists), errors.Is(err, core.ErrNothingToClean), errors.Is(err, core.ErrNotCleaned), errors.Is(err, core.ErrSubtitleReading),
-		errors.Is(err, core.ErrSubtitleInVideo), errors.Is(err, core.ErrCleanedNameTaken):
+	case errors.Is(err, core.ErrNothingToClean), errors.Is(err, core.ErrNotCleaned), errors.Is(err, core.ErrSubtitleReading),
+		errors.Is(err, core.ErrSubtitleInVideo), errors.Is(err, core.ErrAlreadyCleaned):
 		writeErr(w, http.StatusConflict, err)
 	case errors.Is(err, subs.ErrQuota):
 		writeErr(w, http.StatusTooManyRequests, errors.New("you have used all of today's OpenSubtitles downloads; pick one from another site or try again tomorrow"))

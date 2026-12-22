@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -215,10 +216,17 @@ func (s *Service) CleanSubtitle(ctx context.Context, f store.File, key string) (
 		if !subs.ValidLanguage(t.lang) {
 			return "", ErrSubtitleLanguage
 		}
-		dst = subtitlePath(f, t.lang)
-		if _, err := os.Lstat(dst); !errors.Is(err, os.ErrNotExist) {
-			return "", ErrCleanedNameTaken
+		s.forgetOriginals(ctx, f)
+		keys, err := s.Store.SubtitleOriginalKeys(ctx, f.ID)
+		if err != nil {
+			return "", err
 		}
+		for _, k := range keys {
+			if o, err := s.Store.SubtitleOriginal(ctx, f.ID, k); err == nil && o.Source == SubEmbedded && bytes.Equal(o.Data, t.Data) {
+				return "", ErrAlreadyCleaned
+			}
+		}
+		dst = freeSubtitlePath(f, "Cleaned", t.lang)
 	} else {
 		dst = cleanedPath(t.sidecar)
 	}

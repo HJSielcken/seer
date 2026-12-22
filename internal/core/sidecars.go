@@ -21,10 +21,10 @@ import (
 
 // Errors of managing the subtitles of a video.
 var (
-	ErrNoSubtitle       = errors.New("this subtitle is not there any more")
-	ErrSubtitleInVideo  = errors.New("this subtitle is inside the video, so it can't be deleted on its own")
-	ErrNotSRT           = errors.New("this is not an SRT subtitle")
-	ErrCleanedNameTaken = errors.New("there is already a subtitle file in this language next to the video. Delete that one first")
+	ErrNoSubtitle      = errors.New("this subtitle is not there any more")
+	ErrSubtitleInVideo = errors.New("this subtitle is inside the video, so it can't be deleted on its own")
+	ErrNotSRT          = errors.New("this is not an SRT subtitle")
+	ErrAlreadyCleaned  = errors.New("there is already a cleaned version of this subtitle next to the video")
 )
 
 // SubtitleItem is one subtitle of a video.
@@ -170,11 +170,12 @@ func (s *Service) trackLang(t subs.Track) string {
 func (s *Service) FileSubtitles(ctx context.Context, f store.File) []SubtitleItem {
 	out := []SubtitleItem{}
 	for _, c := range append(sidecars(f.Path), looseSubtitles(f.Path)...) {
+		read := s.hiFiles.read(c.path)
 		it := SubtitleItem{Key: c.key, Lang: c.Lang, Source: SubSidecar, Name: c.key,
-			HI: s.hiFiles.is(c.path), Forced: c.Forced, Text: true, Loose: c.loose}
+			HI: read.hi, Forced: c.Forced, Text: true, Loose: c.loose}
 		if o, err := s.Store.SubtitleOriginal(ctx, f.ID, originalKey(f, c.path, c.Lang)); err == nil {
-			it.Source, it.Downloaded = SubCleaned, o.Source == SubDownloaded
-		} else if f.Subtitles[c.Lang] == SubDownloaded && c.path == subtitlePath(f, c.Lang) {
+			it.Source, it.Downloaded = SubCleaned, o.Source == SubDownloaded || s.Store.SubtitleDownloaded(ctx, subtitleHash(o.Data))
+		} else if f.Subtitles[c.Lang] == SubDownloaded && c.path == subtitlePath(f, c.Lang) || s.Store.SubtitleDownloaded(ctx, read.hash) {
 			it.Source, it.Downloaded = SubDownloaded, true
 		}
 		out = append(out, it)
@@ -191,8 +192,8 @@ func (s *Service) FileSubtitles(ctx context.Context, f store.File) []SubtitleIte
 	return out
 }
 
-// hiFiles remembers which subtitle files are for the hearing-impaired, as
-// long as they don't change.
+// hiFiles remembers what is known from the text of subtitle files, such as
+// whether they are for the hearing-impaired, as long as they don't change.
 type hiFiles struct {
 	mu   sync.Mutex
 	seen map[string]hiFile
@@ -202,29 +203,30 @@ type hiFile struct {
 	size int64
 	at   time.Time
 	hi   bool
+	hash string // see subtitleHash
 }
 
-func (h *hiFiles) is(path string) bool {
+func (h *hiFiles) read(path string) hiFile {
 	fi, err := os.Stat(path)
 	if err != nil {
-		return false
+		return hiFile{}
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if x, ok := h.seen[path]; ok && x.size == fi.Size() && x.at.Equal(fi.ModTime()) {
-		return x.hi
+		return x
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return false
+		return hiFile{}
 	}
 	cues := subs.ParseSRT(data)
-	x := hiFile{fi.Size(), fi.ModTime(), subs.IsHI(subs.CountHI(cues), len(cues))}
+	x := hiFile{fi.Size(), fi.ModTime(), subs.IsHI(subs.CountHI(cues), len(cues)), subtitleHash(data)}
 	if h.seen == nil || len(h.seen) > 20_000 {
 		h.seen = map[string]hiFile{}
 	}
 	h.seen[path] = x
-	return x.hi
+	return x
 }
 
 // findSidecar finds a file of a video by its key. Only names that are really
@@ -278,7 +280,7 @@ func (s *Service) DeleteSubtitle(ctx context.Context, f store.File, key string, 
 }
 
 // AddSubtitle puts someone's own subtitle next to a video. It never replaces
-// one that is there: the name gets a number then.
+// one that is there: it is called "Added" then.
 func (s *Service) AddSubtitle(ctx context.Context, f store.File, lang string, data []byte) (string, error) {
 	s.filesMu.Lock()
 	defer s.filesMu.Unlock()
@@ -291,7 +293,7 @@ func (s *Service) AddSubtitle(ctx context.Context, f store.File, lang string, da
 	if _, err := os.Stat(f.Path); err != nil {
 		return "", err
 	}
-	dst := freeSubtitlePath(trimExt(f.Path), lang)
+	dst := freeSubtitlePath(f, "Added", lang)
 	if err := writeFileAtomic(dst, subs.Clean(data, false)); err != nil {
 		return "", fmt.Errorf("write the subtitle: %w", err)
 	}
@@ -299,17 +301,25 @@ func (s *Service) AddSubtitle(ctx context.Context, f store.File, lang string, da
 	_ = s.Store.DeleteSubtitleOriginal(ctx, f.ID, originalKey(f, dst, lang))
 	s.Log.Info("subtitle added by hand", "file", dst)
 	go s.jellyfinChanged([]string{filepath.Dir(f.Path)})
-	return filepath.Base(dst), s.updateSubtitle(ctx, f.ID, lang, SubSidecar)
+	return filepath.Base(dst), s.updateSubtitle(ctx, f.ID, lang, ownSource(f, dst, lang, SubSidecar))
 }
 
-// freeSubtitlePath is "<base>.en.srt", or "<base>.2.en.srt" when that is taken.
-func freeSubtitlePath(base, lang string) string {
-	dst := base + "." + lang + ".srt"
-	for n := 2; ; n++ {
+var reNotLabel = regexp.MustCompile(`[^A-Za-z0-9 -]+`)
+
+// freeSubtitlePath is "<video>.en.srt", or "<video>.<label>.en.srt" when there
+// is one already. Jellyfin shows the label, so it tells them apart.
+func freeSubtitlePath(f store.File, label, lang string) string {
+	dst := subtitlePath(f, lang)
+	label = reNotLabel.ReplaceAllString(label, "")
+	for n := 1; ; n++ {
 		if _, err := os.Lstat(dst); errors.Is(err, os.ErrNotExist) {
 			return dst
 		}
-		dst = fmt.Sprintf("%s.%d.%s.srt", base, n, lang)
+		name := label
+		if n > 1 {
+			name = fmt.Sprintf("%s %d", label, n)
+		}
+		dst = fmt.Sprintf("%s.%s.%s.srt", trimExt(f.Path), name, lang)
 	}
 }
 

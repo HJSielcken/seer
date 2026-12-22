@@ -125,7 +125,10 @@ the video and every `.srt` that belongs to it, whether named after the video
 folder. There you can open one, take out the hearing-impaired tags, delete a
 separate file, or add your own `.srt`.
 
-- Adding never replaces a file; a second one gets a number in its name.
+- A language can have several files. The first is `<video>.en.srt`; the next
+  says where it is from, like `<video>.Cleaned.en.srt`,
+  `<video>.SubVault.en.srt` or `<video>.Added.en.srt`, and Jellyfin shows that
+  word.
 - Once the last subtitle in one of your languages is deleted, seer looks for
   another within a day. **Delete and blacklist** keeps it from downloading the
   same one again, for any file and from any site. **Manage** lists what is
@@ -137,8 +140,8 @@ separate file, or add your own `.srt`.
 ### Finding subtitles by hand
 
 **Search** in that dialog searches in any language, not only the
-ones in Settings, and adds the one you choose next to the video. A subtitle file
-that is already there in that language is never replaced.
+ones in Settings, and adds the one you choose next to the video. A file that
+is already there is never replaced.
 
 ### Hearing-impaired subtitles
 
@@ -146,7 +149,7 @@ A subtitle for the hearing-impaired says **HI** under Manage. seer
 looks at the text for this, so it also works for tracks that aren't marked.
 **Remove HI tags** shows the sounds, names of speakers and song lyrics in it
 struck out, with what is left. **Use cleaned version** puts that in place of the
-file, or next to the video as `<video>.<language>.srt` for a track inside it;
+file, or in a file next to the video for a track inside it;
 **Restore original** goes back.
 
 - For a track inside the video, the video itself is not changed. Players such as

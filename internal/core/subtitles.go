@@ -174,7 +174,7 @@ func (s *Service) downloadSubtitle(ctx context.Context, m store.Media, f store.F
 			delete(tried, sub.Provider)
 			continue
 		}
-		return true, s.writeSubtitle(ctx, f, lang, data, sub)
+		return true, s.writeSubtitle(ctx, f, lang, subtitlePath(f, lang), data, sub)
 	}
 	return false, err
 }
@@ -204,17 +204,17 @@ func subtitleVideo(f store.File) subs.Video {
 
 // writeSubtitle puts a downloaded subtitle next to the video, without what is
 // for the hearing-impaired if the settings say so. The original is kept then.
-func (s *Service) writeSubtitle(ctx context.Context, f store.File, lang string, data []byte, sub subs.Subtitle) error {
-	dst := subtitlePath(f, lang)
+func (s *Service) writeSubtitle(ctx context.Context, f store.File, lang, dst string, data []byte, sub subs.Subtitle) error {
+	key := originalKey(f, dst, lang)
 	original := subs.Clean(data, false)
 	data = original
-	_ = s.Store.DeleteSubtitleOriginal(ctx, f.ID, lang)
+	_ = s.Store.DeleteSubtitleOriginal(ctx, f.ID, key)
 	if s.Settings().Subtitles.PreferNonHI && sub.HearingImpair {
 		if data = subs.Clean(original, true); len(data) == 0 {
 			data = original
 		} else if !bytes.Equal(data, original) {
 			o := store.SubtitleOriginal{Source: SubDownloaded, Path: dst, Data: original}
-			if err := s.Store.SaveSubtitleOriginal(ctx, f.ID, lang, o); err != nil {
+			if err := s.Store.SaveSubtitleOriginal(ctx, f.ID, key, o); err != nil {
 				return err
 			}
 		}
@@ -232,7 +232,6 @@ func (s *Service) writeSubtitle(ctx context.Context, f store.File, lang string, 
 var (
 	ErrSubtitleLanguage = errors.New("seer doesn't know this language")
 	ErrNoProvider       = errors.New("turn on a subtitle provider in Settings first")
-	ErrSubtitleExists   = errors.New("this file already has a subtitle in this language next to it")
 )
 
 // subtitleChoice checks that a subtitle in lang can be picked for a file. The
@@ -283,10 +282,6 @@ func (s *Service) ChooseSubtitle(ctx context.Context, f store.File, lang string,
 	if err != nil {
 		return "", err
 	}
-	if sidecarFor(f.Path, lang) != "" {
-		_ = s.updateSubtitle(ctx, f.ID, lang, "")
-		return "", ErrSubtitleExists
-	}
 	data, err := os.Download(ctx, sub)
 	if err != nil {
 		return "", err
@@ -295,10 +290,14 @@ func (s *Service) ChooseSubtitle(ctx context.Context, f store.File, lang string,
 	if err := errors.Join(s.Store.SaveSubtitleID(ctx, sub.Provider, sub.ID, hash, sub.Release), s.Store.UnblockSubtitle(ctx, hash)); err != nil {
 		return "", err
 	}
-	if err := s.writeSubtitle(ctx, f, lang, data, sub); err != nil {
+	s.filesMu.Lock()
+	defer s.filesMu.Unlock()
+	dst := freeSubtitlePath(f, sub.Provider, lang)
+	if err := s.writeSubtitle(ctx, f, lang, dst, data, sub); err != nil {
 		return "", err
 	}
-	return filepath.Base(subtitlePath(f, lang)), s.updateSubtitle(ctx, f.ID, lang, SubDownloaded)
+	go s.jellyfinChanged([]string{filepath.Dir(f.Path)})
+	return filepath.Base(dst), s.updateSubtitle(ctx, f.ID, lang, ownSource(f, dst, lang, SubDownloaded))
 }
 
 func writeFileAtomic(path string, data []byte) error {

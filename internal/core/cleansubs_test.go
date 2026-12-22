@@ -146,7 +146,7 @@ func TestCleanEmbedded(t *testing.T) {
 func TestDownloadedKeepsOriginal(t *testing.T) {
 	svc, f, dir := cleanSetup(t, "Dune.mp4", make([]byte, 200<<10), nil)
 	ctx := context.Background()
-	if err := svc.writeSubtitle(ctx, f, "en", []byte(hiSRT), subs.Subtitle{HearingImpair: true}); err != nil {
+	if err := svc.writeSubtitle(ctx, f, "en", subtitlePath(f, "en"), []byte(hiSRT), subs.Subtitle{HearingImpair: true}); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.updateSubtitle(ctx, f.ID, "en", SubDownloaded); err != nil {
