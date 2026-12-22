@@ -53,10 +53,13 @@ export function Requests() {
   const { data: all, error: allError } = useFetch('/requests', 15000);
   const data = all || allError ? found : null;
   const [who, setWho] = useParam('by');
+  const [q, setQ] = useParam('q', '', { replace: true });
+  const words = q.trim().toLowerCase();
   const by = (r) => r.requestedBy || 'someone unknown';
   const n = (k) => all?.filter((r) => k === 'all' || r.status === k).length;
   const people = [...new Set((all || []).map(by))].sort((a, b) => a.localeCompare(b));
-  const shown = (data || []).filter((r) => !who || by(r) === who);
+  const shown = (data || []).filter((r) => (!who || by(r) === who)
+    && (!words || `${r.media?.title || ''}\n${by(r)}`.toLowerCase().includes(words)));
   const decide = async (r, d) => { try { await api.post(`/requests/${r.id}/${d}`); } catch (e) { toast(e.message, true); } reload(); };
   // Once everything is there, there is nothing left to stop, except for new episodes.
   const withdrawable = (r) => (r.status === 'pending' ? approver || r.userId === session.user?.id
@@ -94,9 +97,10 @@ export function Requests() {
         )}
       </aside>
       <div class="main-col" key={data ? 'list' : 'wait'}>
+      <input class="search" type="search" aria-label="Search requests" placeholder={approver ? 'Search by title or person' : 'Search by title'} value={q} onInput={(e) => setQ(e.currentTarget.value)} />
       <Error error={error} />
       {!data && !error && <Skeleton kind="rows" />}
-      {data && !shown.length && <p class="muted">{who ? `Nothing here from ${who}.` : filter === 'pending' ? 'No requests are waiting.' : filter === 'all' ? 'No requests yet.' : `No ${filter} requests.`} <a href="#/search">Find something to request.</a></p>}
+      {data && !shown.length && <p class="muted">{words ? `Nothing here matches “${q.trim()}”.` : who ? `Nothing here from ${who}.` : filter === 'pending' ? 'No requests are waiting.' : filter === 'all' ? 'No requests yet.' : `No ${filter} requests.`} <a href="#/search">Find something to request.</a></p>}
       <div class="rows" hidden={!shown.length}>
         {shown.map((r) => {
           const m = r.media || {};
