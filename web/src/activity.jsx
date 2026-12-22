@@ -179,7 +179,7 @@ function Download({ d, reload, cancel, compact, inGroup, span = 0 }) {
           {active && !isPaused(d) && finish(d) && <span>{eta(d.eta)} left</span>}
           {active && t?.dlspeed > 0 && <span>↓ {speed(t.dlspeed)}</span>}
           <span>{bytes(d.size)}</span>
-          {active && inTrouble(d) && t && <span>{plural(t.num_seeds, 'seed')}</span>}
+          {active && t && <span>{plural(t.num_seeds, 'seed')}</span>}
           {d.strikes ? <span class="bad">{plural(d.strikes, 'strike')}</span> : null}
         </div>
         {d.error && <div class="download-error small bad"><Icon name="warn" size={16} /><span class="wrap">{d.error}</span></div>}
