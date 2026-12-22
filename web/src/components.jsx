@@ -1,5 +1,6 @@
 import { img } from './api.js';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
+import { Modal } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 
 const labels = {
@@ -165,15 +166,53 @@ export function Check({ label, checked, onChange, disabled }) {
 
 const qualities = [['2160p'], ['2160p', '1080p'], ['1080p'], ['1080p', '720p'], ['720p'], ['720p', '480p']];
 
+export const qualityName = (list) => list.join(', then ');
+// asInSettings names the choice to follow Settings, with what that is now.
+export const asInSettings = (list) => `As in Settings${list?.length ? ` (${qualityName(list)})` : ''}`;
+
+// qualitiesWith lists the choices, with cur among them when it is one of its own.
+const qualitiesWith = (cur) => (!cur.length || qualities.some((l) => qualityName(l) === qualityName(cur)) ? qualities : [cur, ...qualities]);
+
+// QualityDialog asks which resolutions to get. inSettings says what the choice
+// to follow Settings comes down to now. A tap saves it, unless confirm is set.
+export function QualityDialog({ about, value, inSettings, confirm, onSave, onClose }) {
+  const [chosen, setChosen] = useState(value || []);
+  const [busy, setBusy] = useState(false);
+  const save = async (l) => { setBusy(true); await onSave(l); setBusy(false); };
+  const option = (l, label, hint) => {
+    const on = qualityName(chosen) === qualityName(l);
+    return (
+      <button key={label} type="button" aria-pressed={on} disabled={busy} onClick={() => { setChosen(l); if (!confirm) save(l); }}>
+        <span class="grow"><strong>{label}</strong>{hint && <span class="muted small">{hint}</span>}</span>{on && <Icon name="check" size={20} />}
+      </button>
+    );
+  };
+  return (
+    <Modal title="Quality" about={about} class="ask" busy={busy} onClose={onClose}>
+      <div class="choices" role="group" aria-label="Quality">
+        {option([], 'As in Settings', inSettings)}
+        {qualitiesWith(value || []).map((l) => (l.length === 1 ? option(l, `Only ${l[0]}`, `Waits when there is no ${l[0]}.`)
+          : option(l, qualityName(l), `${l.slice(1).join(' or ')} when there is no ${l[0]}.`)))}
+      </div>
+      {confirm && (
+        <div class="actions">
+          <button class="plain" disabled={busy} onClick={onClose}>Cancel</button>
+          <button class="primary" disabled={busy} onClick={() => save(chosen)}>Save</button>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 // QualitySelect picks the resolutions of one title or profile, best first. An
 // empty list follows the quality settings, shown when defaults is given.
 export function QualitySelect({ value, onChange, defaults, disabled }) {
   const cur = value || [];
-  const key = (l) => l.join(', then ');
-  const list = !cur.length || qualities.some((l) => key(l) === key(cur)) ? qualities : [cur, ...qualities];
+  const key = qualityName;
+  const list = qualitiesWith(cur);
   return (
     <select value={key(cur)} disabled={disabled} onChange={(e) => onChange(list.find((l) => key(l) === e.currentTarget.value) || [])}>
-      <option value="">As in Settings{defaults?.length ? ` (${key(defaults)})` : ''}</option>
+      <option value="">{asInSettings(defaults)}</option>
       {list.map((l) => <option key={key(l)} value={key(l)}>{l.length === 1 ? `Only ${l[0]}` : key(l)}</option>)}
     </select>
   );

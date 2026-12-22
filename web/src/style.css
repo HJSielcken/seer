@@ -722,6 +722,10 @@ legend + .steps { clear: both; }
 .doomed li > :first-child { min-width: 0; overflow-wrap: anywhere; }
 .manage-option { display: flex; gap: 14px; align-items: flex-start; padding: 10px 0; cursor: pointer; }
 .manage-option strong, .manage-option .small { display: block; }
+.choices > button { width: calc(100% + 20px); margin: 0 -10px; justify-content: flex-start; gap: 14px; min-height: 58px; padding: 8px 10px; border: 0; border-top: 1px solid var(--line); border-radius: 0; text-align: left; opacity: 1; }
+.choices > button:first-child { border-top: 0; }
+.choices > button .small { display: block; margin-top: 2px; font-weight: 400; }
+.choices > button .ic { color: var(--link); }
 .ask { max-height: calc(100dvh - 32px); overflow-y: auto; }
 button.delete { background: var(--bad); border-color: var(--bad); color: var(--ground); }
 button.delete:hover { background: var(--bad); filter: brightness(1.1); }

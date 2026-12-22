@@ -350,6 +350,12 @@ func (s *Service) finishPreview(ctx context.Context, c *arr.Client, app ArrApp, 
 	return nil
 }
 
+// DefaultResolutions is the quality in Settings for movies or series, which a
+// title without one of its own follows.
+func (s *Service) DefaultResolutions(typ string) []string {
+	return defaultResolutions(s.Settings().Profile, typ)
+}
+
 func defaultResolutions(p config.Profile, typ string) []string {
 	if typ == "tv" && len(p.TVResolutions) > 0 {
 		return p.TVResolutions
