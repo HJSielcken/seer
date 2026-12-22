@@ -314,7 +314,7 @@ func (s *Service) DeleteFiles(ctx context.Context, mediaID int64, req DeleteFile
 		if err := s.cancelDownloads(ctx, mediaID); err != nil {
 			res.Problems = append(res.Problems, m.Title+" stays in seer, because its download could not be cancelled: "+err.Error())
 		} else {
-			if err := s.Store.DeleteMedia(ctx, mediaID); err != nil {
+			if err := s.Store.DeleteMedia(ctx, mediaID, by); err != nil {
 				return res, err
 			}
 			res.Removed = true

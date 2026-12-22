@@ -32,6 +32,10 @@ func (s *Server) listRequests(w http.ResponseWriter, r *http.Request) {
 	cache := map[int64]*core.Summary{}
 	out := make([]requestView, 0, len(reqs))
 	for _, q := range reqs {
+		if q.Removed != nil {
+			out = append(out, requestView{Request: q, Media: &core.Summary{Media: *q.Removed}})
+			continue
+		}
 		sum, ok := cache[q.MediaID]
 		if !ok {
 			if m, err := s.Svc.Store.Media(r.Context(), q.MediaID); err == nil {

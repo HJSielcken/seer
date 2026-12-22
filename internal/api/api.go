@@ -472,7 +472,7 @@ func (s *Server) deleteMedia(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if err := s.Svc.Store.DeleteMedia(r.Context(), id); err != nil {
+	if err := s.Svc.Store.DeleteMedia(r.Context(), id, currentUser(r).Name); err != nil {
 		fail(w, err)
 		return
 	}

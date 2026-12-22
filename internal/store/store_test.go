@@ -33,7 +33,7 @@ func TestHistoryStaysWithItsTitle(t *testing.T) {
 	addMedia(t, s, 1, "Dexter", 2025)
 	matrix := addMedia(t, s, 603, "The Matrix", 1999)
 	addEvent(t, s, matrix.ID, "The Matrix (1999)")
-	if err := s.DeleteMedia(ctx, matrix.ID); err != nil {
+	if err := s.DeleteMedia(ctx, matrix.ID, "harmen"); err != nil {
 		t.Fatal(err)
 	}
 	betty := addMedia(t, s, 4626, "Ugly Betty", 2006)
@@ -78,5 +78,64 @@ func TestMigrationDetachesHistoryOfReusedIDs(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].Title != "Ugly Betty (2006)" {
 		t.Fatalf("Ugly Betty's history = %+v, want only its own row", got)
+	}
+}
+
+func TestRequestsOutliveTheirTitle(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "seer.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, other := addMedia(t, s, 4626, "Ugly Betty", 2006), addMedia(t, s, 603, "The Matrix", 1999)
+	add := func(media int64, status string) {
+		t.Helper()
+		if err := s.AddRequest(ctx, &Request{MediaID: media, Seasons: []int{1}, RequestedBy: "ann", UserID: "u1", Status: status}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, status := range []string{RequestApproved, RequestPending, RequestDeclined} {
+		add(m.ID, status)
+	}
+	add(other.ID, RequestApproved)
+	// Back to the table that lost requests with their title, to see that the
+	// migration keeps every row.
+	if _, err := s.db.Exec(`CREATE TABLE old (id INTEGER PRIMARY KEY, media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+			seasons TEXT NOT NULL DEFAULT '[]', requested_by TEXT NOT NULL DEFAULT '', created_at TIMESTAMP NOT NULL,
+			status TEXT NOT NULL DEFAULT 'approved', user_id TEXT NOT NULL DEFAULT '', decided_by TEXT NOT NULL DEFAULT '');
+		INSERT INTO old SELECT id, media_id, seasons, requested_by, created_at, status, user_id, decided_by FROM requests;
+		DROP TABLE requests; ALTER TABLE old RENAME TO requests; UPDATE schema_version SET version = 10`); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if s, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.DeleteMedia(ctx, m.ID, "harmen"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Requests(ctx, "", "", 0)
+	if err != nil || len(got) != 4 {
+		t.Fatalf("%d requests, %v", len(got), err)
+	}
+	for i, want := range []string{RequestApproved, RequestDeclined, RequestWithdrawn, RequestWithdrawn} {
+		r := got[i] // newest first
+		if r.Status != want || len(r.Seasons) != 1 || r.UserID != "u1" {
+			t.Errorf("request %d = %+v, want %s", i, r, want)
+		}
+		if i == 0 {
+			if r.MediaID != other.ID || r.Removed != nil {
+				t.Errorf("request for another title = %+v", r)
+			}
+			continue
+		}
+		if r.MediaID != 0 || r.Removed == nil || r.Removed.Title != "Ugly Betty" || r.Removed.TMDBID != 4626 || r.Removed.Year != 2006 {
+			t.Errorf("request %d = %+v for %+v", i, r, r.Removed)
+		}
+		if by := map[string]string{RequestWithdrawn: "harmen"}[want]; r.DecidedBy != by {
+			t.Errorf("request %d decided by %q, want %q", i, r.DecidedBy, by)
+		}
 	}
 }

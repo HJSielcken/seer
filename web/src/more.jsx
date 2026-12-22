@@ -89,7 +89,7 @@ export function Requests({ show }) {
             <article class="row-item" key={r.id}>
               <Thumb path={m.posterPath} />
               <div class="grow">
-                <div><a href={`#/media/${r.mediaId}`}><strong>{m.title || 'Removed item'}</strong></a> <span class="muted">{m.year || ''}</span></div>
+                <div><a href={r.mediaId ? `#/media/${r.mediaId}` : `#/tmdb/${m.type}/${m.tmdbId}`}><strong>{m.title || 'Removed item'}</strong></a> <span class="muted">{m.year || ''}</span></div>
                 <div class="muted small">
                   Requested by <strong class="who">{r.requestedBy || 'someone unknown'}</strong>
                   {r.seasons?.length ? ` · ${seasonNames(r.seasons)}` : ''} · {ago(r.createdAt)}
@@ -97,6 +97,7 @@ export function Requests({ show }) {
                 </div>
                 <div class="inline">
                   <span class={`tag req-${r.status}`}>{reqLabels[r.status] || r.status}</span>
+                  {!r.mediaId && <span class="muted small">No longer in the library</span>}
                   {r.status === 'approved' && r.media && <Badge status={r.media.status} />}
                 </div>
               </div>
