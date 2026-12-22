@@ -5,7 +5,7 @@ import { Fragment } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { api } from './api.js';
 import { allCommands } from './commands.js';
-import { Badge, Thumb, typeName } from './components.jsx';
+import { Badge, Thumb, recommendedTitle, typeName } from './components.jsx';
 import { Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 
@@ -53,6 +53,7 @@ function Palette({ mode, setMode, close, ...ctx }) {
   const [text, setText] = useState('');
   const [sel, setSel] = useState(0);
   const [library, setLibrary] = useState([]);
+  const [recommended, setRecommended] = useState(null);
   const [hits, setHits] = useState({ q: '', list: [], error: null });
   const listRef = useRef();
   const q = text.trim().toLowerCase();
@@ -60,6 +61,7 @@ function Palette({ mode, setMode, close, ...ctx }) {
   const commands = useMemo(() => allCommands(ctx), []);
 
   useEffect(() => { api.get('/library').then((l) => setLibrary(l || []), () => {}); }, []);
+  useEffect(() => { if (search && !recommended) api.get('/discover/recommended').then(setRecommended, () => {}); }, [search]);
   useEffect(() => {
     if (!search || !q) return;
     let live = true;
@@ -77,6 +79,8 @@ function Palette({ mode, setMode, close, ...ctx }) {
       .sort((a, b) => b[0] - a[0]).slice(0, 6).map(([, m]) => m) : [];
     const known = new Set(mine.map((m) => m.type + m.tmdbId));
     items = [
+      ...(q ? [] : recommended?.results || []).slice(0, 6)
+        .map((r) => ({ group: recommendedTitle(recommended), key: 'r' + r.type + r.tmdbId, title: r, run: go(`#/tmdb/${r.type}/${r.tmdbId}`) })),
       ...mine.map((m) => ({ group: 'In your library', key: 'm' + m.id, title: m, run: go(`#/media/${m.id}`) })),
       ...(q ? hits.list : []).filter((r) => !known.has(r.type + r.tmdbId)).slice(0, 8)
         .map((r) => ({ group: 'Everything else', key: r.type + r.tmdbId, title: r, run: go(`#/tmdb/${r.type}/${r.tmdbId}`) })),
