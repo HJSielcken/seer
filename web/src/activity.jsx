@@ -165,7 +165,8 @@ const one = (d) => (d.season == null ? { items: [d], title: `Cancel ${d.mediaTit
   : { items: [d], title: `Cancel ${isPack(d) ? seasonName(d.season).toLowerCase() : epName(d)}?`, about: `${d.mediaTitle}${isPack(d) ? ', 1 season pack' : `, ${seasonName(d.season).toLowerCase()}`}` });
 
 // groups puts the downloads of a series together, at the place of the first.
-// A movie, or a series with only one download, stays by itself.
+// A movie, or a series with only one download, stays by itself, but a running
+// season pack opens to its episodes like the rest.
 function groups(items) {
   const byTitle = new Map();
   items.forEach((d) => {
@@ -183,11 +184,38 @@ const phase = (d) => {
   return finish(d) || /^(downloading|forcedDL)$/.test(d.live?.state || '') ? 'downloading' : 'waiting';
 };
 const phases = ['downloading', 'importing', 'waiting', 'paused', 'stalled', 'in trouble', 'ready', 'failed', 'removed'];
+const Phase = ({ of, n }) => <span class={['stalled', 'in trouble', 'failed'].includes(of) ? 'bad' : ''}>{n} {of}</span>;
 // Phases counts them: "2 downloading, 3 waiting, 1 stalled".
 function Phases({ items }) {
   return phases.map((p) => [p, items.filter((d) => phase(d) === p).length]).filter(([, n]) => n).map(([p, n], i) => (
-    <Fragment key={p}>{i > 0 && ', '}<span class={['stalled', 'in trouble', 'failed'].includes(p) ? 'bad' : ''}>{n} {p}</span></Fragment>
+    <Fragment key={p}>{i > 0 && ', '}<Phase of={p} n={n} /></Fragment>
   ));
+}
+
+// PackEpisodes is how far each episode of a season pack is. They are files of
+// one download, so there is nothing to do to one alone.
+function PackEpisodes({ d }) {
+  const { data, error } = useFetch(`/downloads/${d.id}/files`, 3000);
+  const files = (data || []).filter((f) => f.episodes?.length).sort((a, b) => a.episodes[0] - b.episodes[0]);
+  if (!files.length) {
+    return <p class="muted small">{error ? `Episodes unavailable: ${error.message}` : !data ? 'Loading the episodes.' : data.length ? "The file names don't say which episode is which." : 'The episodes show once qBittorrent has the file list.'}</p>;
+  }
+  const found = new Set(files.flatMap((f) => f.episodes));
+  const without = (d.episodes || []).filter((e) => !found.has(e));
+  return (
+    <>
+      {files.map((f) => {
+        const label = f.progress >= 1 ? 'Downloaded' : f.priority === 0 ? 'Skipped' : isPaused(d) ? 'Paused' : f.progress > 0 ? 'Downloading' : 'Waiting';
+        return (
+          <div class="group-row pack-row" key={f.name} title={f.name}>
+            <span class="ep-num">{epNumbers(f)}</span>
+            <Track low pct={Math.floor(f.progress * 100)} end={label === 'Downloaded' || label === 'Downloading'} label={label} name={`${d.season ? '' : 'Special, '}${epName(f)}`} span={0} />
+          </div>
+        );
+      })}
+      {without.length > 0 && <p class="muted small">No file found for {epName({ episodes: without })}.</p>}
+    </>
+  );
 }
 
 // Row is a download in an open season. Tapped, it shows the rest.
@@ -207,6 +235,7 @@ function Row({ d, reload, cancel }) {
           : <button class="icon plain" title="Clear" aria-label={`Clear ${epName(d)}`} onClick={() => forget([d], reload)}><Icon name="x" /></button>}
       </div>
       {open && <Download d={d} reload={reload} inGroup />}
+      {open && live && isPack(d) && <PackEpisodes d={d} />}
     </div>
   );
 }
@@ -224,14 +253,21 @@ function Season({ sn, items, only, reload, cancel }) {
         <button class="group-open" aria-expanded={open} onClick={() => setOpen(!open)}>
           <Icon name={open ? 'open' : 'right'} size={16} />
           <span><strong>{name}</strong>
-            <span class="small muted">{pack ? <>Season pack{pack.episodes?.length ? `: ${plural(pack.episodes.length, 'episode')} in one download` : ''}, {end ? `ready ${finishAt(end)}` : phase(pack)}</> : <Phases items={items} />}</span>
+            <span class="small muted">{pack ? <>Season pack{pack.episodes?.length ? `: ${plural(pack.episodes.length, 'episode')} in one download` : ''}, {end ? `ready ${finishAt(end)}` : <Phase of={phase(pack)} />}</> : <Phases items={items} />}</span>
           </span>
         </button>
         {only ? null : live
           ? <button class="plain small danger" aria-label={`Cancel ${name.toLowerCase()}`} onClick={() => cancel({ items, title: `Cancel ${name.toLowerCase()}?`, about: `${items[0].mediaTitle}, ${counted(items)}` })}><Icon name="x" size={16} />Cancel</button>
           : <button class="plain small" aria-label={`Clear ${name.toLowerCase()}`} onClick={() => forget(items, reload)}><Icon name="x" size={16} />Clear</button>}
       </div>
-      {open && <div class="group-rows">{sorted.map((d) => <Row key={d.id} d={d} reload={reload} cancel={cancel} />)}</div>}
+      {!open && pack?.error && <div class="download-error small bad"><Icon name="warn" size={16} /><span class="wrap">{pack.error}</span></div>}
+      {open && (
+        <div class="group-rows">
+          {pack && live
+            ? <><Download d={pack} reload={reload} inGroup /><PackEpisodes d={pack} /></>
+            : sorted.map((d) => <Row key={d.id} d={d} reload={reload} cancel={cancel} />)}
+        </div>
+      )}
     </div>
   );
 }
@@ -265,7 +301,7 @@ function Series({ items, reload, cancel, span }) {
         <Thumb path={posterPath} />
         <div class="grow">
           <a href={`#/media/${mediaId}`}><strong>{mediaTitle}</strong></a>
-          <div class="small muted">{seasonText}, {plural(items.length, 'download')}{live && size ? `, ${bytes(size)}` : ''}</div>
+          <div class="small muted">{seasonText}{items.length > 1 ? `, ${plural(items.length, 'download')}` : ''}{live && size ? `, ${bytes(size)}` : ''}</div>
           {!live && seasons.length > 1 && <div class="small muted"><Phases items={items} /></div>}
         </div>
         <div class="group-actions">
@@ -273,7 +309,7 @@ function Series({ items, reload, cancel, span }) {
             <button class="icon plain" disabled={busy} title={running.length ? 'Pause all' : 'Resume all'} aria-label={`${running.length ? 'Pause' : 'Resume'} all of ${mediaTitle}`} onClick={pause}><Icon name={running.length ? 'pause' : 'play'} /></button>
           )}
           {live
-            ? <button class="icon plain danger" title="Cancel all" aria-label={`Cancel all of ${mediaTitle}`} onClick={() => cancel({ items, title: `Cancel all of ${mediaTitle}?`, about: `${seasonText}, ${plural(items.length, 'download')}` })}><Icon name="x" /></button>
+            ? <button class="icon plain danger" title="Cancel all" aria-label={`Cancel all of ${mediaTitle}`} onClick={() => cancel(items.length === 1 ? one(items[0]) : { items, title: `Cancel all of ${mediaTitle}?`, about: `${seasonText}, ${plural(items.length, 'download')}` })}><Icon name="x" /></button>
             : <button class="plain small" aria-label={`Clear ${mediaTitle}`} onClick={() => forget(items, reload)}><Icon name="x" size={16} />Clear</button>}
         </div>
       </div>
@@ -290,7 +326,7 @@ export function DownloadList({ items, reload, compact, span = 0 }) {
   const [cancel, dialog] = useCancel(reload);
   return (
     <div class="downloads">
-      {(compact ? items.map((d) => [d]) : groups(items)).map((g) => (g.length > 1
+      {(compact ? items.map((d) => [d]) : groups(items)).map((g) => (g.length > 1 || (!compact && isLive(g[0]) && isPack(g[0]))
         ? <Series key={`m${g[0].mediaId}`} items={g} reload={reload} cancel={cancel} span={span} />
         : <Download key={g[0].id} d={g[0]} reload={reload} cancel={cancel} compact={compact} span={span} />))}
       {dialog}
