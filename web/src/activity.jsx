@@ -2,11 +2,11 @@
 import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
 import { api, bytes, eta } from './api.js';
-import { useFetch, usePatience } from './hooks.js';
-import { Drawer, Error, Progress, Skeleton, Spinner, Thumb } from './components.jsx';
+import { useFetch, useParam, usePatience, useWide } from './hooks.js';
+import { Drawer, Error, Filters, Progress, Skeleton, Spinner, Thumb } from './components.jsx';
 import { allDownloads } from './commands.js';
 import { ask, toast } from './dialog.jsx';
-import { History } from './more.jsx';
+import { History, kindLabels as historyKinds } from './more.jsx';
 import { Icon } from './icons.jsx';
 import { clock, dlEpisodes, finish, finishAt, finishLabel, isLive, plural } from './format.js';
 
@@ -20,6 +20,7 @@ const stateLabels = {
 const statusLabels = { queued: 'Queued', downloading: 'Downloading', completed: 'Downloaded', imported: 'Imported', failed: 'Failed', removed: 'Removed' };
 const kindLabels = { video: 'video', sample: 'sample, skipped', subtitle: 'subtitle', blocked: 'blocked', other: 'not imported' };
 const isPaused = (d) => /^(paused|stopped)DL/.test(d.live?.state || '');
+const inTrouble = (d) => isLive(d) && !!(d.strikes > 0 || d.error || ['error', 'missingFiles', 'stalledDL'].includes(d.live?.state));
 const when = (t) => (t ? new Date(t).toLocaleString('en-GB') : undefined);
 
 function TorrentDetails({ d }) {
@@ -113,7 +114,7 @@ export function DownloadList({ items, reload, compact, span = 0 }) {
         const t = d.live;
         const active = d.status === 'downloading' || d.status === 'queued';
         const live = isLive(d);
-        const trouble = live && (d.strikes > 0 || d.error || ['error', 'missingFiles', 'stalledDL'].includes(t?.state));
+        const trouble = inTrouble(d);
         const btn = (action, icon, label, title) => <button disabled={busy === d.id} title={title} onClick={() => act(d, action)}><Icon name={icon} size={16} />{label}</button>;
         return (
           <article class={`download ${compact ? 'compact' : ''} ${trouble ? 'trouble' : ''} ${live ? '' : 'past'}`} key={d.id}>
@@ -194,10 +195,22 @@ export function Activity() {
   const near = times.filter((t) => t - Date.now() < 864e5);
   const span = near.length ? Math.max(15 * 60000, (near.at(-1) - Date.now()) * 1.08) : 0;
   const running = active.filter((d) => d.live?.dlspeed > 0).length;
+  const wide = useWide();
+  const [show, setShow] = useParam('show');
+  const [kind, setKind] = useParam('history');
+  const views = {
+    '': () => true, running: (d) => !isPaused(d) && !inTrouble(d), paused: isPaused, trouble: inTrouble,
+  };
+  const n = (k) => (views[k] ? active.filter(views[k]).length : 0);
+  // A view that emptied itself goes back to all.
+  const view = n(show) ? show : '';
+  const list = active.filter(views[view]);
   return (
-    <section>
+    <section class="with-side">
       <div class="page-head">
         <h1>{!data ? <>Activity<br />&nbsp;</> : times.length ? <>Next up<br />{finishAt(times[0])}</> : active.length ? <>Nothing<br />finishing yet</> : <>All<br />quiet</>}</h1>
+      </div>
+      <aside class="side-col" aria-label="Summary and filters">
         <div class="lead">
           {!tr && !trError && <>&nbsp;<br />&nbsp;<br />&nbsp;</>}
           {tr?.connection_status && (
@@ -214,19 +227,26 @@ export function Activity() {
             <button onClick={() => allDownloads('resume').then(reload, (e) => toast(e.message, true))}><Icon name="play" size={16} />Resume all</button>
           </div>
         )}
-      </div>
+        {active.length > 1 && (
+          <Filters label="Downloads" value={view} onChange={setShow} options={[
+            ['', 'All', n('')], ['running', 'Running', n('running')], ['paused', 'Paused', n('paused')], ['trouble', 'Needs attention', n('trouble')]]} />
+        )}
+        {wide && <Filters label="History" value={kind} onChange={setKind} options={[['', 'All'], ...Object.entries(historyKinds).map(([k, [l]]) => [k, l])]} />}
+      </aside>
+      <div class="main-col" key={data ? 'list' : 'wait'}>
       <Error error={error} />
       {!data && !error && <Skeleton kind="rows tall" n={5} />}
       <h2 class="sr">Downloading</h2>
       {data && !active.length && <p class="muted">Nothing is downloading.</p>}
       {span > 0 && <Axis span={span} />}
-      <DownloadList items={active} reload={reload} span={span} />
+      <DownloadList items={list} reload={reload} span={span} />
       {done.length > 0 && (
         <Drawer title={`Finished, failed and removed downloads (${done.length})`} open={showDone} onToggle={() => setShowDone(!showDone)}>
           <DownloadList items={done.slice(0, 100)} reload={reload} />
         </Drawer>
       )}
-      {(data || error) && <><h2>History</h2><History /></>}
+      {(data || error) && <><h2>History</h2><History kind={kind} onKind={wide ? null : setKind} /></>}
+      </div>
     </section>
   );
 }

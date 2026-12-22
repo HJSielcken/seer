@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { img } from './api.js';
-import { useFetch } from './hooks.js';
+import { useFetch, useParam } from './hooks.js';
 import { Badge, Error, Seg, Spinner, Thumb, typeName } from './components.jsx';
 import { Icon } from './icons.jsx';
 
@@ -10,8 +10,9 @@ const remember = (q) => localStorage.setItem('recentSearches', JSON.stringify([q
 export function Search({ initial }) {
   const [q, setQ] = useState(initial ?? sessionStorage.getItem('q') ?? '');
   const [term, setTerm] = useState(q.trim());
-  const [type, setType] = useState('');
+  const [type, setType] = useParam('type', '', { replace: true });
   const [sel, setSel] = useState(0);
+  const [, setParam] = useParam('q', '', { replace: true });
   const field = useRef();
   const list = useRef();
   useEffect(() => {
@@ -21,7 +22,7 @@ export function Search({ initial }) {
       setSel(0);
       sessionStorage.setItem('q', q);
       // Keep the address in step, so Back and a reload return to these results.
-      history.replaceState(history.state, '', v ? `#/search?q=${encodeURIComponent(v)}` : '#/search');
+      setParam(v);
     }, 350);
     return () => clearTimeout(t);
   }, [q]);
@@ -42,7 +43,7 @@ export function Search({ initial }) {
   };
 
   return (
-    <section class="search-page">
+    <section class="search-page full">
       <h1 class="sr">Search</h1>
       <div class="bigfield">
         <Icon name="search" size={36} width={2.4} />

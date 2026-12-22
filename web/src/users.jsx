@@ -1,8 +1,8 @@
 // Users, one user's permissions, and your own settings.
 import { useState } from 'preact/hooks';
 import { api, can, session } from './api.js';
-import { clearCache, useFetch } from './hooks.js';
-import { Check, Error, Skeleton } from './components.jsx';
+import { clearCache, useFetch, useParam } from './hooks.js';
+import { Check, Error, Filters, Skeleton } from './components.jsx';
 import { ask, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { ago } from './format.js';
@@ -105,21 +105,34 @@ export function Users() {
     try { const r = await api.post('/users/import'); toast(`${r.users} users imported.`); reload(); } catch (e) { toast(e.message, true); }
     setBusy(false);
   };
+  const [chosen, setShow] = useParam('show');
+  const kinds = {
+    '': () => true, admin: (u) => u.admin, member: (u) => !u.admin && !u.gone && !u.disabled,
+    never: (u) => !u.lastSeen, off: (u) => u.gone || u.disabled,
+  };
+  const show = kinds[chosen] ? chosen : '';
+  const n = (k) => data?.filter(kinds[k]).length;
+  const list = (data || []).filter(kinds[show]);
   const label = (u) => u.admin ? 'Admin' : permInfo.filter(([k]) => (u.permissions || []).includes(k)).map(([, l]) => l).join(', ') || 'No access';
   return (
-    <section>
-      <div class="page-head">
-        <h1>Users</h1>
-        <p class="lead">Everyone signs in with their Jellyfin account. Import them to set permissions before they first sign in.</p>
+    <section class="with-side">
+      <div class="page-head"><h1>Users</h1></div>
+      <aside class="side-col" aria-label="Summary and filters">
+        <Filters label="Show" value={show} onChange={setShow} options={[
+          ['', 'Everyone', n('')], ['admin', 'Admins', n('admin')], ['member', 'Members', n('member')],
+          ['never', 'Never signed in', n('never')], ['off', 'Disabled or removed', n('off')]]} />
+        <p class="muted">Everyone signs in with their Jellyfin account. Import them to set permissions before they first sign in.</p>
         <div class="actions">
           <button disabled={busy} onClick={importAll}><Icon name="refresh" size={16} />{busy ? 'Importing…' : 'Import from Jellyfin'}</button>
           <a class="button" href="#/settings/users">Settings for new users</a>
         </div>
-      </div>
+      </aside>
+      <div class="main-col">
       <Error error={error} />
       {!data && !error && <Skeleton kind="rows" />}
-      <div class="rows" hidden={!data}>
-        {(data || []).map((u) => (
+      {data && !list.length && <p class="muted">Nobody.</p>}
+      <div class="rows" hidden={!list.length}>
+        {list.map((u) => (
           <a key={u.id} class="row-item" href={`#/users/${encodeURIComponent(u.id)}`}>
             <b class="initial" aria-hidden="true">{(u.name || '?').slice(0, 1).toUpperCase()}</b>
             <span class="grow">
@@ -130,6 +143,7 @@ export function Users() {
             <Icon name="right" />
           </a>
         ))}
+      </div>
       </div>
     </section>
   );

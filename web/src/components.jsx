@@ -105,6 +105,22 @@ export function Counts({ value, options, onChange, label }) {
   );
 }
 
+// Filters is a list of views that says how much is in each. It stands in the
+// column on the right, or in a row above the list where there is no room.
+// options: [value, label, n?][]
+export function Filters({ value, options, onChange, label }) {
+  return (
+    <div class="filters">
+      <h3>{label}</h3>
+      <div role="group" aria-label={label}>
+        {options.map(([v, l, n]) => (
+          <button key={v} aria-pressed={value === v} onClick={() => onChange(v)}><span>{l}</span>{n != null && <b>{n}</b>}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function Check({ label, checked, onChange, disabled }) {
   return (
     <label class="check"><input type="checkbox" checked={!!checked} disabled={disabled} onChange={() => onChange(!checked)} /><span>{label}</span></label>

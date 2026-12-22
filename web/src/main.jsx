@@ -33,7 +33,7 @@ function ThemeSwitch() {
   );
 }
 
-const isActive = (route, p) => (p === '/' ? route === '/' || route.startsWith('/discover')
+const isActive = (route, p) => (p === '/' ? /^\/(\?|$|discover)/.test(route)
   : route.startsWith(p) || (p === '/library' && route.startsWith('/media')) || (p === '/search' && route.startsWith('/tmdb')));
 
 // NavLink's count is [number, what it counts, quiet].

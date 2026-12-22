@@ -77,11 +77,45 @@ export function useFetch(path, every = 0, { keep = false, fresh = false } = {}) 
   return { ...state, reload: load };
 }
 
+// useWide is true where a page has room for a column on the right. Keep the
+// width the same as in style.css.
+const wide = matchMedia('(min-width: 1680px)');
+export function useWide() {
+  const [is, set] = useState(wide.matches);
+  useEffect(() => {
+    const on = () => set(wide.matches);
+    on();
+    wide.addEventListener('change', on);
+    return () => wide.removeEventListener('change', on);
+  }, []);
+  return is;
+}
+
 // usePatience turns true after ms: long enough waited for a page to be complete.
 export function usePatience(ms = 1200) {
   const [over, setOver] = useState(false);
   useEffect(() => { const t = setTimeout(() => setOver(true), ms); return () => clearTimeout(t); }, []);
   return over;
+}
+
+const pathOf = (route) => route.split('?')[0];
+
+// useParam keeps a filter in the address, so Back, a reload and a shared link
+// return to it. Each choice is a step for Back; with replace (for typing) it
+// is not.
+export function useParam(name, fallback = '', { replace = false } = {}) {
+  const [, redraw] = useState(0);
+  const [path, query] = location.hash.split('?');
+  const params = new URLSearchParams(query);
+  const value = params.get(name) ?? fallback;
+  const set = (v) => {
+    const now = new URLSearchParams(location.hash.split('?')[1]);
+    if (v === fallback) now.delete(name); else now.set(name, v);
+    const hash = `${path || '#/'}${now.size ? `?${now}` : ''}`;
+    if (hash === location.hash) return;
+    if (replace) { history.replaceState(history.state, '', hash); redraw((n) => n + 1); } else location.hash = hash;
+  };
+  return [value, set];
 }
 
 // useRoute follows the address. A new page starts at the top; Back and Forward
@@ -100,7 +134,9 @@ export function useRoute() {
       scrolls.set(key, scrollY);
       const back = history.state?.key;
       key = back || mark();
-      setAt({ route: get(), top: (back && scrolls.get(back)) || 0 });
+      const route = get();
+      // Another filter of the same page leaves you where you are.
+      setAt((old) => ({ route, top: back ? scrolls.get(back) || 0 : pathOf(route) === pathOf(old.route) ? null : 0 }));
     };
     addEventListener('hashchange', on);
     return () => removeEventListener('hashchange', on);
