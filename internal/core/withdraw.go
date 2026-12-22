@@ -147,7 +147,7 @@ func (s *Service) WithdrawRequest(ctx context.Context, id int64, deleteDownloads
 	}
 	if deleteDownloads {
 		if err := s.cancel(ctx, w.downloads, by); err != nil {
-			return w, fmt.Errorf("seer stopped looking, but could not remove the download: %w", err)
+			return w, fmt.Errorf("seer stopped searching, but could not cancel the download: %w", err)
 		}
 	}
 	for _, id := range append(w.same, req.ID) {
@@ -156,12 +156,16 @@ func (s *Service) WithdrawRequest(ctx context.Context, id int64, deleteDownloads
 		}
 	}
 	detail := "requested by " + req.RequestedBy + " · withdrawn by " + by
+	text := "Requested by " + req.RequestedBy + ", withdrawn by " + by + "."
+	if part := requestPart(req.Seasons, req.Monitor); part != "" {
+		text = requestText(req.RequestedBy, part) + " Withdrawn by " + by + "."
+	}
 	if len(req.Seasons) > 0 {
 		detail = seasonList(req.Seasons) + " · " + detail
 	} else if req.Monitor != "" {
 		detail = monitorNames[req.Monitor] + " · " + detail
 	}
-	s.event(ctx, EventWithdrawn, m, detail)
+	s.event(ctx, EventWithdrawn, m, detail, text)
 	return w, nil
 }
 

@@ -17,7 +17,7 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
   const [picked, setPicked] = useState(null); // ids; null until something is chosen
   const [open, setOpen] = useState({});
   const [confirming, setConfirming] = useState(false);
-  const [stop, setStop] = useState([]); // seasons to stop looking for
+  const [stop, setStop] = useState([]); // seasons to turn auto-download off for
   const [removeTitle, setRemoveTitle] = useState(true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
@@ -38,7 +38,7 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
   // Torrents hold the same data. The server decides by the same rule.
   const touched = (data?.torrents || []).filter((t) => t.fileIds.some((id) => ids.includes(id)));
   const goes = (t) => !t.shared && t.fileIds.every((id) => ids.includes(id));
-  // Seasons that lose all their files, while seer still looks for other episodes.
+  // Seasons that lose all their files, while auto-download is on for other episodes.
   const rest = isMovie ? [] : seasons.filter((sn) => files.filter((f) => seasonOf(f) === sn).every(has))
     .map((sn) => ({ sn, n: episodes.filter((e) => e.season === sn && e.monitored && !e.hasFile).length })).filter((x) => x.n);
   const dropping = everything && removeTitle;
@@ -66,11 +66,11 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
 
   return (
     <Modal title={confirming ? `Delete ${plural(chosen.length, 'file')}?` : 'Manage files'} class="picker" busy={busy} onClose={onClose}
-      about={confirming ? `${media.title}. This can't be undone.` : `${media.title}. Choose what to delete from disk.`}>
+      about={confirming ? `${media.title}. This can't be undone.` : media.title}>
       <Error error={error || err} />
       <div class="picker-list" key={confirming ? 'confirm' : 'choose'}>
         {!data && !error && <Spinner />}
-        {data && !files.length && <p>seer doesn't know where the files of this title are, so it can't delete them.</p>}
+        {data && !files.length && <p>seer can't find the files of {media.title}. Delete them in Jellyfin.</p>}
 
         {!confirming && isMovie && files.map(row)}
         {!confirming && !isMovie && files.length > 0 && (
@@ -97,15 +97,15 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
           );
         })}
         {!confirming && files.length > 0 && data.unknown.length > 0 && (
-          <p class="muted small">seer doesn't know where the files of {plural(data.unknown.length, 'more episode')} are, so you can't delete them here: {data.unknown.slice(0, 6).map((e) => epCode(e.season, e.episode)).join(', ')}{data.unknown.length > 6 ? ' and more' : ''}.</p>
+          <p class="muted small">Delete these in Jellyfin, seer can't find their files: {data.unknown.slice(0, 6).map((e) => epCode(e.season, e.episode)).join(', ')}{data.unknown.length > 6 ? ` and ${data.unknown.length - 6} more` : ''}.</p>
         )}
 
         {confirming && (
           <>
-            {!dropping && <p>seer won't download {isMovie ? 'this movie' : 'these episodes'} again, unless you turn on auto-download for {isMovie ? 'it' : 'them'}.</p>}
-            {touched.filter(goes).map((t) => <p key={t.name}>The torrent <span class="wrap">{t.name}</span> is removed from qBittorrent too, because it holds the same data.</p>)}
-            {touched.filter((t) => !goes(t)).map((t) => <p key={t.name} class="warn"><Icon name="warn" size={18} /><span>The torrent <span class="wrap">{t.name}</span> stays in qBittorrent, because it {t.shared ? 'may hold' : 'holds'} other files too. The disk space is only freed when you remove that torrent.</span></p>)}
-            {data.torrentError && <p class="warn"><Icon name="warn" size={18} /><span>qBittorrent can't be reached. Torrents with these files stay there and keep using the disk space.</span></p>}
+            {!dropping && <p>Auto-download is turned off for {isMovie ? 'this movie' : 'these episodes'}.</p>}
+            {touched.filter(goes).map((t) => <p key={t.name}>Also deletes the torrent <span class="wrap">{t.name}</span>.</p>)}
+            {touched.filter((t) => !goes(t)).map((t) => <p key={t.name} class="warn"><Icon name="warn" size={18} /><span>The torrent <span class="wrap">{t.name}</span> {t.shared ? 'may have' : 'has'} other files too, so it stays. No disk space is freed until you delete it.</span></p>)}
+            {data.torrentError && <p class="warn"><Icon name="warn" size={18} /><span>Can't reach qBittorrent. Torrents with these files stay and keep using disk space.</span></p>}
             {everything && (
               <label class="manage-option">
                 <input type="checkbox" checked={removeTitle} onChange={() => setRemoveTitle(!removeTitle)} />
@@ -115,7 +115,7 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
             {!dropping && rest.map(({ sn, n }) => (
               <label class="manage-option" key={sn}>
                 <input type="checkbox" checked={stop.includes(sn)} onChange={() => setStop(stop.includes(sn) ? stop.filter((x) => x !== sn) : [...stop, sn])} />
-                <span>Also stop looking for the other {plural(n, 'episode')} of {seasonName(sn).toLowerCase()}</span>
+                <span>Also turn off auto-download for the rest of {seasonName(sn).toLowerCase()} ({plural(n, 'episode')})</span>
               </label>
             ))}
             <ul class="doomed">

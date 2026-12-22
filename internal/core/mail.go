@@ -200,8 +200,8 @@ func mailHTML(m Mail) (string, error) {
 		Lines        []string
 		Open         MailAction
 	}{Mail: m, Open: MailAction{Label: "Open in seer", URL: m.Link}, Status: eventTitles[m.Kind], Tone: mailTones[m.Kind]}
-	if d.Title == "" {
-		d.Title = m.Subject
+	if d.Title == "" { // the subject says it all, so there is no label either
+		d.Title, d.Status = m.Subject, ""
 	}
 	if d.Tone == "" {
 		d.Tone = "plain"

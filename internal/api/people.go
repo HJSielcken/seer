@@ -178,7 +178,7 @@ func (s *Server) addPush(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.Svc.Push == nil {
-		writeErr(w, http.StatusServiceUnavailable, errors.New("push notifications are off, the log says why"))
+		writeErr(w, http.StatusServiceUnavailable, errors.New("push notifications are off. The log says why"))
 		return
 	}
 	if err := webpush.Check(webpush.Subscription{Endpoint: b.Endpoint, P256dh: b.Keys.P256dh, Auth: b.Keys.Auth}); err != nil {
@@ -227,7 +227,7 @@ func (s *Server) testPush(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.Svc.SendPush(r.Context(), list[i], "Test from seer", "If you can read this, notifications work.", "profile"); err != nil {
 		if errors.Is(err, webpush.ErrGone) {
-			err = errors.New("this device no longer takes messages, switch notifications on again")
+			err = errors.New("this device no longer takes messages. Switch notifications on again")
 		}
 		writeErr(w, http.StatusBadGateway, err)
 		return

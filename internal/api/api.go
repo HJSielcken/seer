@@ -182,7 +182,7 @@ func writeJSON(w http.ResponseWriter, v any) {
 func writeErr(w http.ResponseWriter, code int, err error) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": core.Sentence(err.Error())})
 }
 
 func fail(w http.ResponseWriter, err error) {
@@ -1060,7 +1060,7 @@ func subtitleFail(w http.ResponseWriter, err error) {
 		errors.Is(err, core.ErrSubtitleInVideo), errors.Is(err, core.ErrAlreadyCleaned):
 		writeErr(w, http.StatusConflict, err)
 	case errors.Is(err, subs.ErrQuota):
-		writeErr(w, http.StatusTooManyRequests, errors.New("you have used all of today's OpenSubtitles downloads; pick one from another site or try again tomorrow"))
+		writeErr(w, http.StatusTooManyRequests, errors.New("you have used all of today's OpenSubtitles downloads. Pick one from another site, or try again tomorrow"))
 	case errors.Is(err, subs.ErrBusy):
 		writeErr(w, http.StatusTooManyRequests, err)
 	case errors.Is(err, subs.ErrUnknown):
@@ -1083,7 +1083,7 @@ func (s *Server) downloadAction(w http.ResponseWriter, r *http.Request) {
 	}
 	qc, ok := s.Svc.Torrent().(qbitControls)
 	if !ok {
-		writeErr(w, http.StatusNotImplemented, errors.New("torrent client has no controls"))
+		writeErr(w, http.StatusNotImplemented, errors.New("this torrent client can't do that"))
 		return
 	}
 	h := d.QbitID()
@@ -1105,7 +1105,7 @@ func (s *Server) downloadAction(w http.ResponseWriter, r *http.Request) {
 	case "import":
 		// Retry importing a finished download right away.
 		if d.Status != store.DownloadCompleted {
-			writeErr(w, http.StatusConflict, errors.New("download is not finished"))
+			writeErr(w, http.StatusConflict, errors.New("this download is not finished"))
 			return
 		}
 		d.StrikeCheckedAt = nil

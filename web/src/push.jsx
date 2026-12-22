@@ -59,7 +59,7 @@ const installed = () => matchMedia('(display-mode: standalone)').matches || navi
 function obstacle() {
   if (!isSecureContext) return 'Notifications only work when you open seer over https.';
   if ('PushManager' in window && 'Notification' in window && 'serviceWorker' in navigator) return '';
-  return ios && !installed() ? 'On an iPhone or iPad, first add seer to your Home Screen: tap Share, then Add to Home Screen. Open it from there and come back to this page.'
+  return ios && !installed() ? 'First add seer to your Home Screen: tap Share, then Add to Home Screen. Open it from there.'
     : 'This browser can\'t get notifications.';
 }
 
@@ -125,7 +125,7 @@ export function PushPanel() {
       {why ? <p class="muted">{why}</p> : !data.key ? <p class="muted">Push notifications are off on this server. Its log says why.</p> : (
         <>
           <label class="switch">
-            <span><span class="field-label">Send notifications here</span><small class="muted">About what you ticked above. No email address needed.</small></span>
+            <span class="field-label">Send notifications here</span>
             <input type="checkbox" role="switch" checked={on} disabled={busy || here === undefined} onChange={() => run(on ? turnOff : () => turnOn(data.key))} />
           </label>
           {on && <div class="actions"><button disabled={busy} onClick={() => run(async () => { await api.post('/push/test', { endpoint: here }); toast('Test sent. It should show up in a moment.'); })}>Send a test</button></div>}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/HJSielcken/seer/internal/store"
@@ -70,7 +71,7 @@ func (s *Service) probes(ctx context.Context) []probe {
 		if path == "" || limit == 0 {
 			continue
 		}
-		p := probe{key: "disk:" + path, name: "Disk space on " + path, after: problemAfter}
+		p := probe{key: "disk:" + path, name: diskName + path, after: problemAfter}
 		if free, _, err := s.DiskSpace(path); err != nil {
 			p.problem = unknownState
 		} else if free < limit {
@@ -102,7 +103,11 @@ func (s *Service) checkOutages(ctx context.Context, probes []probe) {
 			_ = s.Store.DeleteOutage(ctx, p.key)
 			if was.Told {
 				s.Log.Info("works again", "what", p.name)
-				s.event(ctx, EventSolved, store.Media{Title: p.name}, "Broken since "+was.Since.Format("2 January 15:04")+" UTC.")
+				text := "It was down for " + howLong(now.Sub(was.Since)) + "."
+				if strings.HasPrefix(p.name, diskName) {
+					text = "Downloads go on."
+				}
+				s.event(ctx, EventSolved, store.Media{Title: p.name}, "Broken since "+was.Since.Format("2 January 15:04")+" UTC.", text)
 			}
 		case p.problem != "" && !broken:
 			_ = s.Store.SaveOutage(ctx, store.Outage{Key: p.key, Name: p.name, Detail: p.problem, Since: now})
@@ -112,7 +117,8 @@ func (s *Service) checkOutages(ctx context.Context, probes []probe) {
 				continue // rather later than every five minutes
 			}
 			s.Log.Warn("still broken", "what", p.name, "since", was.Since, "err", p.problem)
-			s.event(ctx, EventBroken, store.Media{Title: p.name}, p.problem)
+			// The reason in words, then what it really said.
+			s.event(ctx, EventBroken, store.Media{Title: p.name}, p.problem, strings.TrimSpace(trouble(p.problem)+"\n"+p.problem))
 		}
 	}
 	// No longer set up, so it can't be broken either.

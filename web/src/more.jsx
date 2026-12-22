@@ -188,7 +188,7 @@ export function Calendar() {
           <button onClick={() => setStart(addDays(start, step))} aria-label={`Next ${stepName.toLowerCase()}`}>{stepName}<Icon name="right" size={16} /></button>
         </div>
       </div>
-      <p class="legend small">Episodes of series in your library and release dates of movies.
+      <p class="legend small">
         <span><i class="cell have" />Ready</span><span><i class="cell want" />Searching or not out yet</span><span><i class="cell skipped" />Auto-download off</span></p>
       <Error error={error} />
       <div class="calendar" aria-busy={!data && !error}>

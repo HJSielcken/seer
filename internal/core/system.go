@@ -119,6 +119,7 @@ type IndexerHealth struct {
 	LastOK       *time.Time `json:"lastOk"`
 	LastError    string     `json:"lastError"`
 	LastErrorAt  *time.Time `json:"lastErrorAt"`
+	Trouble      string     `json:"trouble"` // the last error in words
 	LastResults  int        `json:"lastResults"`
 	LastDuration string     `json:"lastDuration"`
 	Failures     int        `json:"failures"` // in a row
@@ -147,6 +148,9 @@ func (h *healthBook) record(name string, n int, dur time.Duration, err error, no
 	if err != nil {
 		e.Failures++
 		e.LastError = err.Error()
+		if e.Trouble = trouble(e.LastError); e.Trouble == "" {
+			e.Trouble = "The last search failed."
+		}
 		e.LastErrorAt = &now
 		return
 	}
@@ -299,7 +303,7 @@ func (s *Service) System(ctx context.Context, dataDir string) SystemStatus {
 		add(c)
 	}()
 	wg.Wait()
-	sub := Check{Name: "Subtitles", OK: true, Detail: "no provider: only subtitles already in the file or next to it count, nothing is downloaded"}
+	sub := Check{Name: "Subtitles", OK: true, Detail: "No subtitle site is on"}
 	var from []string
 	if st.Subtitles.OpenSubtitlesAPIKey != "" {
 		from = append(from, subs.NameOpenSubtitles)
@@ -311,10 +315,10 @@ func (s *Service) System(ctx context.Context, dataDir string) SystemStatus {
 		from = append(from, subs.NameYIFY)
 	}
 	if len(from) > 0 {
-		sub.Detail = "missing languages come from " + strings.Join(from, ", ")
+		sub.Detail = strings.Join(from, ", ")
 	}
 	if !st.Subtitles.Enabled {
-		sub.Detail = "subtitles off"
+		sub.Detail = "off"
 	}
 	out.Checks = append(out.Checks, sub)
 	order := map[string]int{"qBittorrent": 0, "Jellyfin": 1, "TMDB": 2, "Subtitles": 3}

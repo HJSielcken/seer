@@ -57,7 +57,7 @@ function TorrentFile({ f }) {
       {(kindLabels[f.kind] || f.priority === 0 || (f.availability >= 0 && f.availability < 1 && f.progress < 1)) && (
         <div class="muted small stats">
           {kindLabels[f.kind] && <span class={`kind ${f.kind}`}>{kindLabels[f.kind]}</span>}
-          {f.priority === 0 ? <span>not downloading</span> : f.availability >= 0 && f.availability < 1 && f.progress < 1 && <span>availability {f.availability.toFixed(2)}</span>}
+          {f.priority === 0 ? <span>not downloading</span> : f.availability >= 0 && f.availability < 1 && f.progress < 1 && <span>{Math.floor(f.availability * 100)}% available</span>}
         </div>
       )}
       {f.priority !== 0 && f.progress < 1 && <Progress value={f.progress} />}
@@ -70,7 +70,7 @@ function TorrentFiles({ d, rest }) {
   const { data, error } = useFetch(`/downloads/${d.id}/files`, 3000);
   const [showMore, setShowMore] = useState(false);
   if (!data) return error ? <p class="muted small">Files unavailable: {error.message}</p> : <Spinner />;
-  if (!data.length) return <p class="muted small">No file list yet (fetching metadata).</p>;
+  if (!data.length) return <p class="muted small">Waiting for the file list.</p>;
   const { main, more } = sortFiles(d, data);
   const others = more.flatMap(([, files]) => files);
   const shown = rest ? main.filter((f) => !f.episodes?.length) : main;
@@ -99,7 +99,7 @@ function TorrentDetails({ d, rest }) {
   const info = [
     ['Indexer', d.indexer],
     ['Score', d.score],
-    t && ['Seeds and peers', `${t.num_seeds} and ${t.num_leechs}`],
+    t && ['Seeders and peers', `${t.num_seeds} and ${t.num_leechs}`],
     t && ['Ratio', t.ratio?.toFixed(2)],
     t && ['Downloaded', `${bytes(t.downloaded) || '0 B'} of ${bytes(t.size)}`],
     t && ['Upload', speed(t.upspeed)],
@@ -172,8 +172,7 @@ function Download({ d, reload, cancel, compact, inGroup, span = 0 }) {
           {active && !isPaused(d) && finish(d) && <span>{eta(d.eta)} left</span>}
           {active && t?.dlspeed > 0 && <span>↓ {speed(t.dlspeed)}</span>}
           <span>{bytes(d.size)}</span>
-          {active && t && <span>{plural(t.num_seeds, 'seed')}</span>}
-          {d.strikes ? <span class="bad">{plural(d.strikes, 'strike')}</span> : null}
+          {active && t && <span>{plural(t.num_seeds, 'seeder')}</span>}
         </div>
         {d.error && <div class="download-error small bad"><Icon name="warn" size={16} /><span class="wrap">{d.error}</span></div>}
         <button class="release-toggle" title={d.title} aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -186,10 +185,10 @@ function Download({ d, reload, cancel, compact, inGroup, span = 0 }) {
           {!inGroup && <button class="danger" onClick={() => cancel(one(d))}><Icon name="x" size={16} />Cancel</button>}
           <Menu small label={`More for ${d.mediaTitle || d.title}`} items={[
             active && (t?.force_start ? { label: 'Stop forcing', icon: 'fast', run: () => act('unforce') }
-              : { label: 'Force start', icon: 'fast', hint: "Ignores qBittorrent's queue limits", run: () => act('force') }),
+              : { label: 'Force start', icon: 'fast', hint: 'Skips the queue', run: () => act('force') }),
             active && { label: 'Top of queue', icon: 'top', run: () => act('top') },
-            active && { label: 'Reannounce', icon: 'refresh', hint: 'Asks trackers for more peers', run: () => act('reannounce') },
-            { label: 'Recheck', icon: 'check', hint: 'Checks the data on disk', run: () => act('recheck') },
+            active && { label: 'Find more peers', icon: 'refresh', run: () => act('reannounce') },
+            { label: 'Check downloaded data', icon: 'check', run: () => act('recheck') },
           ]} />
         </div>
       </div>
@@ -236,7 +235,7 @@ function PackEpisodes({ d }) {
   const { data, error } = useFetch(`/downloads/${d.id}/files`, 3000);
   const files = (data || []).filter((f) => f.episodes?.length).sort((a, b) => a.episodes[0] - b.episodes[0]);
   if (!files.length) {
-    return <p class="muted small">{error ? `Episodes unavailable: ${error.message}` : !data ? 'Loading the episodes.' : data.length ? "The file names don't say which episode is which." : 'The episodes show once qBittorrent has the file list.'}</p>;
+    return <p class="muted small">{error ? `Episodes unavailable: ${error.message}` : !data ? 'Loading the episodes.' : data.length ? "The file names don't say which episode is which." : 'Waiting for the file list.'}</p>;
   }
   const found = new Set(files.flatMap((f) => f.episodes));
   const without = (d.episodes || []).filter((e) => !found.has(e));
@@ -409,8 +408,8 @@ export function Activity() {
     <section class="with-side">
       <div class="page-head">
         <h1>Activity</h1>
-        <p class="lead">{!data ? <>&nbsp;</> : times.length ? <>The next download is ready <strong>{finishAt(times[0])}</strong>.</> : active.length ? 'Nothing is about to finish.' : 'Nothing is downloading.'}</p>
-        <a class="button" href="#/activity/blocked">Blocked releases</a>
+        {data && !active.length && <p class="lead">Nothing is downloading.</p>}
+        <a class="button" href="#/activity/blocked">Blocked downloads</a>
       </div>
       <aside class="side-col" aria-label="Summary and filters">
         <div class="lead">
@@ -418,7 +417,8 @@ export function Activity() {
           {tr?.connection_status && (
             <>
               <strong>↓ {speed(tr.dl_info_speed)}</strong>{tr.dl_rate_limit ? ` (limit ${speed(tr.dl_rate_limit)})` : ''} across {plural(n('running'), 'download')}<br />
-              <strong>↑ {speed(tr.up_info_speed)}</strong>{tr.up_rate_limit ? ` (limit ${speed(tr.up_rate_limit)})` : ''}, qBittorrent is {tr.connection_status}
+              <strong>↑ {speed(tr.up_info_speed)}</strong>{tr.up_rate_limit ? ` (limit ${speed(tr.up_rate_limit)})` : ''}
+              {tr.connection_status === 'disconnected' && <><br /><span class="bad">qBittorrent has no connection.</span></>}
               {near.length > 1 && <><br />The last one is ready <strong>{finishAt(times.at(-1))}</strong></>}
             </>
           )}

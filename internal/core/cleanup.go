@@ -175,7 +175,7 @@ func judge(m store.Media, have [][2]int, w *watching, now time.Time) (Suggestion
 func (s *Service) watching(ctx context.Context, refresh bool) (*watching, error) {
 	j := s.Jellyfin()
 	if !j.Configured() {
-		return nil, errors.New("connect Jellyfin first: it knows who watched what")
+		return nil, errors.New("connect Jellyfin first. It knows who watched what")
 	}
 	s.watched.mu.Lock()
 	defer s.watched.mu.Unlock()

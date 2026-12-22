@@ -1,4 +1,4 @@
-// Blocked releases (#/activity/blocked): what seer won't download by itself,
+// Blocked downloads (#/activity/blocked): what seer won't download by itself,
 // and why, by title.
 import { useState } from 'preact/hooks';
 import { api } from './api.js';
@@ -30,17 +30,16 @@ export function Blocked() {
   const all = async (t) => {
     const n = data.filter((b) => b.mediaId === t.id).length;
     const of = t.id ? `of ${t.title}` : 'of titles that are no longer in the library';
-    if (await ask({ title: `Unblock ${plural(n, 'release')}?`, text: `seer may download the blocked releases ${of} again.`, options: [{ label: 'Unblock all', value: true, kind: 'primary' }] })) {
-      unblock({ media: t.id }, `${plural(n, 'release')} unblocked.`);
+    if (await ask({ title: `Unblock all ${plural(n, 'download')} ${of}?`, options: [{ label: 'Unblock all', value: true, kind: 'primary' }] })) {
+      unblock({ media: t.id }, `${plural(n, 'download')} unblocked.`);
     }
   };
   return (
     <section class="narrow">
       <div class="page-head">
-        <h1>Blocked releases</h1>
-        <p class="lead">Releases that failed or that you turned down. seer skips them until you unblock them.</p>
+        <h1>Blocked downloads</h1>
         <div class="actions"><a class="button" href="#/activity"><Icon name="left" size={16} />Activity</a></div>
-        {data?.length > 0 && <SearchField label="Search blocked releases" placeholder="Search by title, release or reason" value={q} onChange={setQ} />}
+        {data?.length > 0 && <SearchField label="Search blocked downloads" placeholder="Search by title, name or reason" value={q} onChange={setQ} />}
       </div>
       <Error error={error} />
       {!data && !error && <Skeleton kind="rows" />}
@@ -53,15 +52,15 @@ export function Blocked() {
               <Thumb path={t.poster} />
               <div class="grow">
                 <div>{t.id ? <a href={`#/media/${t.id}`}><strong>{t.title}</strong></a> : <strong>{t.title}</strong>} <span class="muted">{t.year || ''}</span></div>
-                <Drawer small title={plural(t.items.length, 'release')} open={shown} onToggle={() => setOpen({ ...open, [t.id]: !shown })}>
+                <Drawer small title={plural(t.items.length, 'download')} open={shown} onToggle={() => setOpen({ ...open, [t.id]: !shown })}>
                   <ul class="blocked-list">
                     {t.items.map((b) => (
                       <li key={b.hash || b.name}>
                         <div class="grow">
                           <div class="wrap">{b.title || b.name || b.hash}</div>
-                          <div class="muted small wrap">{[b.reason, b.name && 'every release with this name', ago(b.createdAt)].filter(Boolean).join(' · ')}</div>
+                          <div class="muted small wrap">{[b.reason, b.name && 'every download with this name', ago(b.createdAt)].filter(Boolean).join(' · ')}</div>
                         </div>
-                        <button aria-label={`Unblock ${b.title || b.name}`} onClick={() => unblock(b.hash ? { hash: b.hash } : { name: b.name }, 'Release unblocked.')}>Unblock</button>
+                        <button aria-label={`Unblock ${b.title || b.name}`} onClick={() => unblock(b.hash ? { hash: b.hash } : { name: b.name }, 'Download unblocked.')}>Unblock</button>
                       </li>
                     ))}
                   </ul>

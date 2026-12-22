@@ -151,7 +151,6 @@ export function SaveBar({ busy, onUndo, onSave }) {
   }, []);
   return (
     <div class="savebar" role="region" aria-label="Unsaved changes">
-      <span class="grow">You have unsaved changes.</span>
       <button type="button" disabled={busy} onClick={onUndo}>Undo</button>
       <button type="button" class="primary" disabled={busy} onClick={onSave}>{busy ? 'Saving…' : 'Save'}</button>
     </div>

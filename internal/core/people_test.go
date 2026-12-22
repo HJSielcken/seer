@@ -122,7 +122,7 @@ func TestProblems(t *testing.T) {
 	if err != nil || p.Text != "It's in German" || p.Status != store.ProblemOpen {
 		t.Fatalf("%+v, %v", p, err)
 	}
-	if msg := next(t, got); !strings.Contains(msg, "S01E02 · Wrong audio · reported by Ann") || !strings.Contains(msg, "German") {
+	if msg := next(t, got); !strings.Contains(msg, "Season 1, episode 2: wrong audio. Reported by Ann.") || !strings.Contains(msg, "German") {
 		t.Errorf("webhook: %s", msg)
 	}
 	// What people write is for who solves it, not for everyone's history.
@@ -153,13 +153,13 @@ func TestProblems(t *testing.T) {
 	if p, err = svc.AnswerProblem(ctx, p.ID, "Looking for another one", false, boss); err != nil || p.Status != store.ProblemOpen {
 		t.Fatalf("%+v, %v", p, err)
 	}
-	if msg := next(t, got); !strings.Contains(msg, "answered by Boss") || !strings.Contains(msg, "Looking for another one") {
+	if msg := next(t, got); !strings.Contains(msg, "Answered by Boss.") || !strings.Contains(msg, "Looking for another one") {
 		t.Errorf("webhook: %s", msg)
 	}
 	if p, err = svc.AnswerProblem(ctx, p.ID, "Replaced", true, boss); err != nil || p.Status != store.ProblemSolved {
 		t.Fatalf("%+v, %v", p, err)
 	}
-	if msg := next(t, got); !strings.Contains(msg, "solved by Boss") {
+	if msg := next(t, got); !strings.Contains(msg, "Solved by Boss.") {
 		t.Errorf("webhook: %s", msg)
 	}
 	if _, err := svc.AnswerProblem(ctx, p.ID, "Replaced", false, boss); err != nil { // open again: nothing to tell
@@ -251,8 +251,8 @@ func TestPush(t *testing.T) {
 	if err := st.AddRequest(ctx, &store.Request{MediaID: m.ID, UserID: "ann"}); err != nil {
 		t.Fatal(err)
 	}
-	svc.event(ctx, EventGrabbed, m, "") // not chosen
-	svc.event(ctx, EventImported, m, strings.Repeat("ü", 3000))
+	svc.event(ctx, EventGrabbed, m, "", "") // not chosen
+	svc.event(ctx, EventImported, m, "", strings.Repeat("ü", 3000))
 	if a, b := next(t, got), next(t, got); a != "/phone" || b != "/gone" {
 		t.Errorf("sent to %s and %s", a, b)
 	}

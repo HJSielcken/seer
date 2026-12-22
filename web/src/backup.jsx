@@ -21,7 +21,7 @@ export function Backup() {
   const restore = async (file) => {
     const ok = file && await ask({
       title: 'Restore this backup?',
-      text: `Everything in seer now is replaced by what is in ${file.name} (${bytes(file.size)}): settings, library, requests, users and history. Your media files are not touched. seer restarts, and everyone has to sign in again.`,
+      text: `Replaces everything in seer with ${file.name} (${bytes(file.size)}). Media files stay. Everyone has to sign in again.`,
       options: [{ label: 'Replace everything', value: true, kind: 'delete' }],
     });
     if (!ok) return;
@@ -36,7 +36,7 @@ export function Backup() {
   };
   return (
     <div class="wide">
-      <p>A backup has everything seer knows: settings, library, requests, users and history, but no media files. It also holds your passwords and API keys, readable for anyone who has the file, so keep it somewhere safe.</p>
+      <p>Has everything except your media files. Keep it safe: it holds your passwords and API keys.</p>
       <div class="actions">
         <a class="button" href="/api/backup" download><Icon name="activity" size={16} />Download a backup</a>
         <button type="button" disabled={!!busy} onClick={() => input.current.click()}><Icon name="refresh" size={16} />{busy || 'Restore a backup'}</button>

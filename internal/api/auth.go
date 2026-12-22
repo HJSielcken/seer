@@ -108,7 +108,7 @@ func (s *Server) auth(next http.Handler) http.Handler {
 	})
 }
 
-var errTooManyAttempts = errors.New("too many attempts, try again in a few minutes")
+var errTooManyAttempts = errors.New("too many attempts. Try again in a few minutes")
 
 // sessionUser resolves the session cookie, or HTTP basic auth with the
 // fallback password (handy for scripts). Wrong basic auth passwords count as
@@ -253,7 +253,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 				// Jellyfin can't tell, but the local password was wrong.
 				s.loginFailed(body.Username, ip, "sign-in page")
 			}
-			writeErr(w, http.StatusBadGateway, errors.New("cannot reach Jellyfin: "+err.Error()))
+			writeErr(w, http.StatusBadGateway, errors.New("can't reach Jellyfin: "+err.Error()))
 			return
 		}
 		st := s.Svc.Settings().Users

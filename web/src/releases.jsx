@@ -1,4 +1,4 @@
-// Pick download: what the sites have for a movie, season or episode. The best
+// Pick download: what the indexers have for a movie, season or episode. The best
 // one is on top, the others are short rows that open. Searching with other
 // words and what doesn't fit your settings stay folded away.
 import { useRef, useState } from 'preact/hooks';
@@ -17,7 +17,7 @@ const sorters = {
 
 const quality = (r) => qualityName(r.info);
 const kind = (r) => releaseKind(r.info) || 'Unknown kind';
-const size = (r) => [bytes(r.size), r.mbPerHour > 0 && `${(r.mbPerHour / 1000).toFixed(1)} GB per hour`, plural(r.seeders, 'seed')].filter(Boolean).join(' · ');
+const size = (r) => [bytes(r.size), r.mbPerHour > 0 && `${(r.mbPerHour / 1000).toFixed(1)} GB per hour`, plural(r.seeders, 'seeder')].filter(Boolean).join(' · ');
 const keyOf = (r) => `${r.infoHash} ${r.indexer} ${r.title}`;
 
 // The server's reasons (internal/release and internal/core) as people say
@@ -27,7 +27,7 @@ const reasons = {
   'title does not match': 'a different title',
   'wrong year': 'from another year',
   'movie collection': 'a collection of movies',
-  'no season or episode in name': "doesn't say which episode it is",
+  'no season or episode in name': 'no episode number in the name',
   'wrong season': 'another season',
   'contains other seasons': 'has other seasons too',
   'single episode, wanted season pack': 'only one episode',
@@ -35,10 +35,10 @@ const reasons = {
   'looks like an episode': 'an episode of a series',
   'cam/telesync': 'filmed in a cinema',
   'unknown resolution': 'unknown quality',
-  'not enough seeders': 'too few seeds',
-  'no info hash': "can't be recognised later",
-  blocklisted: 'blocked before',
-  'blocklisted by name': 'blocked before',
+  'not enough seeders': 'too few seeders',
+  'no info hash': "can't be tracked",
+  blocklisted: 'blocked',
+  'blocklisted by name': 'blocked',
 };
 const inWords = (reason) => {
   const resolution = reason.match(/^resolution (\S+) not allowed$/)?.[1];
@@ -96,9 +96,9 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
     let replace = false;
     if (current) {
       replace = await ask({
-        title: current > 1 ? `You already have ${current} files` : 'You already have a file',
-        text: `${unfit} Replacing removes ${current > 1 ? 'them' : 'it'} once the new download is in the library. With both, you choose a version in Jellyfin.`.trim(),
-        options: [{ label: `Replace the current ${current > 1 ? 'files' : 'file'}`, value: true, kind: 'primary' }, { label: 'Keep both', value: false }],
+        title: `Replace the ${current > 1 ? `${current} files` : 'file'} you have?`,
+        text: unfit,
+        options: [{ label: 'Replace', value: true, kind: 'primary' }, { label: 'Keep both', value: false }],
       });
       if (replace === null) return;
     } else if (unfit && !await ask({ title: 'Download this anyway?', text: unfit, options: [{ label: 'Download anyway', value: true, kind: 'primary' }] })) return;
@@ -106,7 +106,7 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
     setBusy(true);
     try {
       await api.post(`/media/${mediaId}/grab`, { release: r, season, episode, replace });
-      toast('Sent to qBittorrent.');
+      toast('Download started.');
       onGrab();
     } catch (e) { setErr(e); setBusy(false); }
   };
@@ -141,9 +141,9 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
       )}
       <div class="picker-list">
         <Error error={error || err} />
-        {loading && <div class="release-wait" role="status"><div class="spinner" /><p class="muted">{q ? `Searching for ${q}…` : 'Looking for downloads…'}</p></div>}
+        {loading && <div class="release-wait" role="status"><div class="spinner" /><p class="muted">{q ? `Searching for ${q}…` : 'Searching…'}</p></div>}
         {failed.length > 0 && (
-          <div class="warn small"><Icon name="warn" size={16} /><div>{failed.join(' and ')} didn't answer, so some downloads may be missing.
+          <div class="warn small"><Icon name="warn" size={16} /><div>No answer from {failed.join(' and ')}.
             <details class="muted"><summary>What went wrong</summary>{data.errors.map((e) => <div class="wrap" key={e}>{e}</div>)}</details></div></div>
         )}
         {best && (
@@ -159,7 +159,7 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
             <div class="offers-head"><span class="muted small">{others.length} more that {others.length === 1 ? 'fits' : 'fit'}</span>
               <select aria-label="Sort" value={sort} onChange={(e) => setSort(e.currentTarget.value)}>
                 <option value="score">Best first</option>
-                <option value="seeders">Most seeds</option>
+                <option value="seeders">Most seeders</option>
                 <option value="size">Largest</option>
               </select>
             </div>
@@ -168,9 +168,8 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
         )}
         {data && !fit.length && (
           <div class="best">
-            <h3>{unfit.length ? 'Nothing fits your settings' : 'Nothing found'}</h3>
-            <span class="muted">{unfit.length ? `seer found ${plural(unfit.length, 'download')}, but ${unfit.length === 1 ? "it doesn't" : 'none of them'} fit. You can still pick one below, or search with other words.`
-              : q ? `No downloads for ${q}. Try fewer words, such as only the title.` : 'None of your sites has a download for this yet.'}</span>
+            <h3 class="wrap">{unfit.length ? 'Nothing fits your settings' : q ? `Nothing for ${q}` : 'No indexer has this yet'}</h3>
+            {!unfit.length && q && <span class="muted">Try fewer words.</span>}
             {!unfit.length && !searching && <button type="button" onClick={() => setSearching(true)}><Icon name="search" size={16} />Search with other words</button>}
           </div>
         )}

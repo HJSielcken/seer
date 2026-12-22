@@ -109,20 +109,15 @@ export function Search({ route, initial }) {
       </div>
       <div class="toolbar">
         <Filters bare label="Type" value={type} onChange={(t) => { setParam(q.trim()); setType(t); setSel(0); }} options={[['', 'Everything'], ['movie', 'Movies'], ['tv', 'Series']]} />
-        <span class="muted small keys-hint">Arrow keys move, Enter opens</span>
       </div>
       <Error error={error} />
-      {!term && (
+      {!term && searches.length > 0 && (
         <div class="recent">
-          {searches.length > 0 ? (
-            <>
-              <div class="section-head">
-                <h2>Recent searches</h2>
-                <button class="plain" aria-label="Clear recent searches" onClick={clearRecent}>Clear</button>
-              </div>
-              {searches.map((r) => <button key={r} class="line" onClick={() => setQ(r)}>{r}<Icon name="up" /></button>)}
-            </>
-          ) : <p class="muted">Type a title to find something to request, or something you already have.</p>}
+          <div class="section-head">
+            <h2>Recent searches</h2>
+            <button class="plain" aria-label="Clear recent searches" onClick={clearRecent}>Clear</button>
+          </div>
+          {searches.map((r) => <button key={r} class="line" onClick={() => setQ(r)}>{r}<Icon name="up" /></button>)}
         </div>
       )}
       {!term && <Recommended type={type} />}
@@ -137,7 +132,7 @@ export function Search({ route, initial }) {
                 <Thumb path={r.posterPath} />
                 <span class="grow"><strong>{r.title}</strong>
                   <span class="muted small">{[typeName(r.type), r.year, r.voteAverage ? `★ ${r.voteAverage.toFixed(1)}` : null].filter(Boolean).join(' · ')}</span></span>
-                {r.status ? <Badge status={r.status} /> : <span class="muted small">Not requested</span>}
+                <Badge status={r.status} />
               </a>
             ))}
           </div>

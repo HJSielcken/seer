@@ -165,7 +165,7 @@ func TestRequestMail(t *testing.T) {
 		}
 	}
 
-	svc.requestEvent(ctx, EventRequested, m, "by ann", req.ID)
+	svc.tell(ctx, EventRequested, m, "by ann", telling{text: "Requested by ann.", pending: req.ID})
 	for range 2 {
 		msg := receive()
 		if boss, buttons := strings.Contains(msg, "To: boss@example.com"), strings.Contains(msg, "requests?approve="); boss != buttons {

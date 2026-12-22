@@ -30,7 +30,7 @@ const (
 
 var (
 	// ErrBusy is returned when a provider asks to come back later.
-	ErrBusy = errors.New("the subtitle site is busy, try again in a few minutes")
+	ErrBusy = errors.New("the subtitle site is busy. Try again in a few minutes")
 	// ErrNotSubtitle is returned when a download holds no usable subtitle.
 	ErrNotSubtitle = errors.New("the download is not an .srt subtitle")
 	// ErrUnknown is returned for a subtitle that no enabled provider offers.

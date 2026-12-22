@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 
@@ -17,14 +18,17 @@ type SpaceError struct {
 }
 
 func (e *SpaceError) Error() string {
+	usable := e.Free - min(e.Free, e.Limit) // the rest has to stay free
 	if e.Size == 0 {
-		return fmt.Sprintf("not enough disk space: %s has %s free, and %s has to stay free", e.Path, gigabytes(e.Free), gigabytes(e.Limit))
+		return fmt.Sprintf("Not enough disk space on %s. Only %s can be used.", e.Path, gigabytes(usable))
 	}
-	return fmt.Sprintf("not enough disk space: %s has %s free, this takes %s, and %s has to stay free",
-		e.Path, gigabytes(e.Free), gigabytes(e.Size), gigabytes(e.Limit))
+	return fmt.Sprintf("Not enough disk space on %s. This needs %s, and %s can be used.", e.Path, gigabytes(e.Size), gigabytes(usable))
 }
 
-func gigabytes(n uint64) string { return fmt.Sprintf("%.1f GB", float64(n)/(1<<30)) }
+// gigabytes is "12 GB" or "3.5 GB".
+func gigabytes(n uint64) string {
+	return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(n)/(1<<30)), ".0") + " GB"
+}
 
 func diskSpace(path string) (free, total uint64, err error) {
 	var fs syscall.Statfs_t

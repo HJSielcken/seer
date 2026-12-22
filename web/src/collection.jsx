@@ -6,6 +6,7 @@ import { useFetch } from './hooks.js';
 import { Error, HitCard, Thumb } from './components.jsx';
 import { ask, Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
+import { requested } from './monitor.jsx';
 import { day, plural, today } from './format.js';
 
 const isOut = (p) => !!p.releaseDate && p.releaseDate <= today();
@@ -26,7 +27,7 @@ function RequestMissing({ parts, name, onClose, reload }) {
         await api.post('/requests', { type: 'movie', tmdbId: left[0].tmdbId, seasons: [] });
         left.shift();
       }
-      toast(`${plural(n, 'movie')} requested. ${can('auto_approve') ? 'seer is searching.' : 'An admin will approve it soon.'}`);
+      toast(requested());
       onClose();
     } catch (e) {
       const done = n - left.length;
@@ -65,11 +66,11 @@ export function Collection({ movieId }) {
   const follow = async () => {
     try {
       if (c.followedBy) {
-        if (!await ask({ title: `Stop following ${c.name}?`, text: 'New movies are no longer added. What is in your library stays.', options: [{ label: 'Stop following', value: true, kind: 'primary' }] })) return;
+        if (!await ask({ title: `Stop following ${c.name}?`, options: [{ label: 'Stop following', value: true, kind: 'primary' }] })) return;
         await api.del(`/collections/${c.id}/follow`);
         toast(`You no longer follow ${c.name}.`);
       } else {
-        if (!await ask({ title: `Follow ${c.name}?`, text: 'seer adds the movies that aren\'t out yet, and new ones when they are announced. You request the others yourself.', options: [{ label: 'Follow', value: true, kind: 'primary' }] })) return;
+        if (!await ask({ title: `Follow ${c.name}?`, text: 'New movies in this collection are requested for you. Movies that are already out aren\'t.', options: [{ label: 'Follow', value: true, kind: 'primary' }] })) return;
         const r = await api.put(`/collections/${c.id}/follow`, {});
         toast(r.added ? `Following. ${plural(r.added, 'movie')} added.` : 'Following. New movies are added when they are announced.');
       }
@@ -79,7 +80,7 @@ export function Collection({ movieId }) {
   return (
     <div class="collection">
       <div class="section-head">
-        <div><h2>{c.name}</h2><p class="muted">You have {have} of {plural(c.parts.length, 'movie')}.{c.followedBy ? ` Followed by ${c.followedBy}: new ones are added.` : ''}</p></div>
+        <div><h2>{c.name}</h2><p class="muted">You have {have} of {plural(c.parts.length, 'movie')}.{c.followedBy ? ` Followed by ${c.followedBy}.` : ''}</p></div>
         <div class="actions">
           {can('request') && missing.length > 0 && <button class="solid" onClick={() => setRequesting(true)}><Icon name="plus" size={16} />Request missing</button>}
           {can('manage_library') && <button aria-pressed={!!c.followedBy} onClick={follow}>{c.followedBy ? 'Stop following' : 'Follow'}</button>}

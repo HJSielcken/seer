@@ -21,15 +21,10 @@ export async function withdraw(r) {
   try {
     const plan = await api.get(`/requests/${r.id}/withdraw`);
     const title = r.media?.title || 'this title';
-    const what = plan.seasons.length ? `${seasonNames(plan.seasons)} of ${title}` : title;
-    const text = [
-      r.status === 'approved' && plan.stops && `seer stops looking for ${what}.${plan.seasons.length ? ' Episodes you already have stay.' : ''}`,
-      plan.others.length > 0 && `${plan.others.join(' and ')} also requested ${plan.stops ? 'part of this' : 'this'}, so seer keeps looking for ${plan.stops ? 'that part' : 'it'}.`,
-      plan.downloads > 0 && `${plural(plan.downloads, 'download is', 'downloads are')} still running for it.`,
-    ].filter(Boolean).join(' ');
     const v = await ask({
-      title: `Withdraw the request for ${title}?`, text,
-      options: plan.downloads ? [{ label: 'Withdraw and remove the download', value: 'delete', kind: 'delete' }, { label: 'Withdraw, keep downloading', value: 'keep' }]
+      title: `Withdraw the request for ${r.seasons?.length ? `${seasonNames(r.seasons)} of ` : ''}${title}?`,
+      text: plan.others.length > 0 && `Searching goes on for what ${plan.others.join(' and ')} requested too.`,
+      options: plan.downloads ? [{ label: `Withdraw and cancel ${plural(plan.downloads, 'download')}`, value: 'delete', kind: 'delete' }, { label: 'Only withdraw', value: 'keep' }]
         : [{ label: 'Withdraw', value: 'keep', kind: 'delete' }],
     });
     if (!v) return;
