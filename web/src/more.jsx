@@ -1,7 +1,7 @@
 // Requests, calendar, history, system and sign-in pages.
 import { useState } from 'preact/hooks';
 import { api, bytes, can } from './api.js';
-import { useFetch, useParam } from './hooks.js';
+import { useFetch, useList, useParam } from './hooks.js';
 import { Badge, Check, Error, Filters, Progress, Seg, Skeleton, Thumb } from './components.jsx';
 import { useCommands } from './commands.js';
 import { toast } from './dialog.jsx';
@@ -120,6 +120,9 @@ export function Calendar() {
   const start = /^\d{4}-\d\d-\d\d$/.test(from) ? new Date(`${from}T12:00`) : monday();
   const setStart = (d) => setFrom(iso(d));
   const end = addDays(start, 27);
+  // The grid moves by all four weeks it shows, so no day is skipped. The list
+  // on a phone moves by one.
+  const [step, stepName] = useList() ? [7, 'Week'] : [28, 'Month'];
   const { data, error } = useFetch(`/calendar?from=${iso(start)}&to=${iso(end)}`, 60000, { keep: true });
   const byDay = {};
   (data?.entries || []).forEach((e) => (byDay[e.date] ||= []).push(e));
@@ -132,9 +135,9 @@ export function Calendar() {
         <h1>Calendar</h1>
         <p class="lead">{label(start)} to {label(end)}</p>
         <div class="actions">
-          <button onClick={() => setStart(addDays(start, -7))}><Icon name="left" size={16} />Week</button>
+          <button onClick={() => setStart(addDays(start, -step))} aria-label={`Previous ${stepName.toLowerCase()}`}><Icon name="left" size={16} />{stepName}</button>
           <button onClick={() => setStart(monday())}>Today</button>
-          <button onClick={() => setStart(addDays(start, 7))}>Week<Icon name="right" size={16} /></button>
+          <button onClick={() => setStart(addDays(start, step))} aria-label={`Next ${stepName.toLowerCase()}`}>{stepName}<Icon name="right" size={16} /></button>
         </div>
       </div>
       <p class="legend small">Episodes of series in your library and release dates of movies.
