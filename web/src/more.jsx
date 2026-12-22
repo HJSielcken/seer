@@ -6,6 +6,7 @@ import { Badge, Check, Error, Filters, Progress, Seg, Skeleton, Thumb } from './
 import { useCommands } from './commands.js';
 import { ask, toast } from './dialog.jsx';
 import { entryLabel } from './home.jsx';
+import { monitorName } from './monitor.jsx';
 import { Icon } from './icons.jsx';
 import { addDays, ago, iso, plural } from './format.js';
 
@@ -57,9 +58,10 @@ export function Requests() {
   const people = [...new Set((all || []).map(by))].sort((a, b) => a.localeCompare(b));
   const shown = (data || []).filter((r) => !who || by(r) === who);
   const decide = async (r, d) => { try { await api.post(`/requests/${r.id}/${d}`); } catch (e) { toast(e.message, true); } reload(); };
-  // Once everything is there, there is nothing left to stop.
+  // Once everything is there, there is nothing left to stop, except for new episodes.
   const withdrawable = (r) => (r.status === 'pending' ? approver || r.userId === session.user?.id
-    : approver && r.status === 'approved' && r.media && r.media.status !== 'available');
+    : approver && r.status === 'approved' && r.media
+      && (r.media.status !== 'available' || (r.media.monitored && r.monitor && r.monitor !== 'first')));
   const withdraw = async (r) => {
     try {
       const plan = await api.get(`/requests/${r.id}/withdraw`);
@@ -105,7 +107,7 @@ export function Requests() {
                 <div><a href={r.mediaId ? `#/media/${r.mediaId}` : `#/tmdb/${m.type}/${m.tmdbId}`}><strong>{m.title || 'Removed item'}</strong></a> <span class="muted">{m.year || ''}</span></div>
                 <div class="muted small">
                   Requested by <strong class="who">{by(r)}</strong>
-                  {r.seasons?.length ? ` · ${seasonNames(r.seasons)}` : ''} · {ago(r.createdAt)}
+                  {r.seasons?.length ? ` · ${seasonNames(r.seasons)}` : r.monitor ? ` · ${monitorName(r.monitor)}` : ''} · {ago(r.createdAt)}
                   {r.decidedBy && r.status !== 'pending' ? ` · ${r.status} by ${r.decidedBy}` : ''}
                 </div>
                 <div class="inline">

@@ -196,13 +196,14 @@ type Requester struct {
 
 // RequestMovie adds a movie to the library and starts searching for it.
 func (s *Service) RequestMovie(ctx context.Context, tmdbID int64, user string) (store.Media, error) {
-	return s.Request(ctx, "movie", tmdbID, nil, Requester{ID: user, Name: user, Approved: true})
+	return s.Request(ctx, "movie", tmdbID, nil, "", Requester{ID: user, Name: user, Approved: true})
 }
 
 // Request records a request. An approved request monitors the item and
 // starts searching; a pending one only adds it to the library until an
-// admin approves it.
-func (s *Service) Request(ctx context.Context, typ string, tmdbID int64, seasons []int, who Requester) (store.Media, error) {
+// admin approves it. A series is asked for by seasons, or by one of the
+// Monitor choices.
+func (s *Service) Request(ctx context.Context, typ string, tmdbID int64, seasons []int, choice string, who Requester) (store.Media, error) {
 	var (
 		media store.Media
 		err   error
@@ -211,7 +212,7 @@ func (s *Service) Request(ctx context.Context, typ string, tmdbID int64, seasons
 	case !who.Approved:
 		media, err = s.AddToLibrary(ctx, typ, tmdbID)
 	case typ == "tv":
-		media, seasons, err = s.monitorShow(ctx, tmdbID, seasons)
+		media, seasons, err = s.monitorShow(ctx, tmdbID, seasons, choice)
 	default:
 		media, err = s.monitorMovie(ctx, tmdbID)
 	}
@@ -222,7 +223,7 @@ func (s *Service) Request(ctx context.Context, typ string, tmdbID int64, seasons
 	if !who.Approved {
 		status = store.RequestPending
 	}
-	req := store.Request{MediaID: media.ID, Seasons: seasons, RequestedBy: who.Name, UserID: who.ID, Status: status}
+	req := store.Request{MediaID: media.ID, Seasons: seasons, Monitor: choice, RequestedBy: who.Name, UserID: who.ID, Status: status}
 	if err := s.Store.AddRequest(ctx, &req); err != nil {
 		return media, err
 	}
@@ -230,6 +231,8 @@ func (s *Service) Request(ctx context.Context, typ string, tmdbID int64, seasons
 	detail := "by " + who.Name
 	if len(seasons) > 0 {
 		detail = seasonList(seasons) + " · " + detail
+	} else if choice != "" {
+		detail = monitorNames[choice] + " · " + detail
 	}
 	if status == store.RequestPending {
 		detail += " · waiting for approval"
@@ -257,7 +260,7 @@ func (s *Service) DecideRequest(ctx context.Context, id int64, approve bool, by 
 		return req, s.Store.SetRequestStatus(ctx, id, req.Status, by)
 	}
 	if m.Type == "tv" {
-		_, _, err = s.monitorShow(ctx, m.TMDBID, req.Seasons)
+		_, _, err = s.monitorShow(ctx, m.TMDBID, req.Seasons, req.Monitor)
 	} else {
 		_, err = s.monitorMovie(ctx, m.TMDBID)
 	}
@@ -274,7 +277,8 @@ func (s *Service) DecideRequest(ctx context.Context, id int64, approve bool, by 
 }
 
 // MonitorMedia switches monitoring of a title on and searches for it right
-// away. A movie that is still missing is recorded as a request of who, so
+// away. Of a series, that is what was monitored before; MonitorSeries takes
+// a choice. A movie that is still missing is recorded as a request of who, so
 // they hear about it when it's ready.
 func (s *Service) MonitorMedia(ctx context.Context, mediaID int64, who Requester) error {
 	m, err := s.Store.Media(ctx, mediaID)
@@ -395,13 +399,29 @@ func (s *Service) AddToLibrary(ctx context.Context, typ string, tmdbID int64) (s
 // RequestShow adds a show (and the given seasons, or all regular seasons
 // when none are given) and starts searching.
 func (s *Service) RequestShow(ctx context.Context, tmdbID int64, seasons []int, user string) (store.Media, error) {
-	return s.Request(ctx, "tv", tmdbID, seasons, Requester{ID: user, Name: user, Approved: true})
+	return s.Request(ctx, "tv", tmdbID, seasons, "", Requester{ID: user, Name: user, Approved: true})
 }
 
-func (s *Service) monitorShow(ctx context.Context, tmdbID int64, seasons []int) (store.Media, []int, error) {
+// monitorShow adds seasons, or a Monitor choice, to what is monitored of a
+// show. When the show was off, what it was set to before is forgotten: only
+// what is asked for now should be downloaded.
+func (s *Service) monitorShow(ctx context.Context, tmdbID int64, seasons []int, choice string) (store.Media, []int, error) {
 	media, show, err := s.refreshShow(ctx, tmdbID)
 	if err != nil {
 		return media, seasons, err
+	}
+	current, err := s.Store.Media(ctx, media.ID)
+	if err != nil {
+		return media, seasons, err
+	}
+	if choice != "" {
+		_, err := s.applyChoice(ctx, media.ID, choice, !current.Monitored)
+		return media, seasons, err
+	}
+	if !current.Monitored {
+		if err := s.Store.MonitorEpisodes(ctx, media.ID, nil, store.NewSeasons, true); err != nil {
+			return media, seasons, err
+		}
 	}
 	if len(seasons) == 0 {
 		for _, sn := range show.Seasons {
@@ -430,7 +450,7 @@ func (s *Service) refreshShow(ctx context.Context, tmdbID int64) (store.Media, t
 		return media, show, err
 	}
 	// Episodes that appear later (new episodes, new seasons) of a monitored
-	// show are monitored when their season is, or when the season is new.
+	// show are monitored when their season is, or as monitorsNew decides.
 	prev, _ := s.Store.Episodes(ctx, media.ID)
 	known := map[[2]int]bool{}
 	monSeason := map[int]bool{}
@@ -450,8 +470,8 @@ func (s *Service) refreshShow(ctx context.Context, tmdbID int64) (store.Media, t
 		}
 		for _, ep := range season.Episodes {
 			e := store.Episode{MediaID: media.ID, Season: ep.SeasonNumber, Episode: ep.EpisodeNumber, Title: ep.Name, AirDate: ep.AirDate}
-			if len(prev) > 0 && current.Monitored && !known[[2]int{e.Season, e.Episode}] && e.Season > 0 {
-				e.Monitored = monSeason[e.Season] || e.Season > maxSeason
+			if len(prev) > 0 && current.Monitored && !known[[2]int{e.Season, e.Episode}] {
+				e.Monitored = s.monitorsNew(current, e, monSeason[e.Season], maxSeason)
 			}
 			if err := s.Store.UpsertEpisode(ctx, &e); err != nil {
 				return media, show, err
