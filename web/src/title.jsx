@@ -359,6 +359,7 @@ export function Media({ id }) {
             ? <span class="tag">Waiting for approval</span>
             : <button class="solid" disabled={asking} onClick={() => get([], m.title)}><Icon name="plus" size={16} />{getLabel} this movie</button>)}
           {!wide && more}
+          {canManageFiles && <button onClick={() => setManaging(true)}><Icon name="trash" size={16} />Manage files</button>}
           {manage && <button class="danger" onClick={remove}>Remove</button>}
         </div>
         {!wide && quality}
