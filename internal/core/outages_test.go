@@ -9,7 +9,7 @@ import (
 	"github.com/HJSielcken/seer/internal/store"
 )
 
-func TestProblems(t *testing.T) {
+func TestOutages(t *testing.T) {
 	svc, _ := newService(t, nil)
 	ctx := context.Background()
 	now := svc.Now()
@@ -24,7 +24,7 @@ func TestProblems(t *testing.T) {
 	check := func(problem string, wait time.Duration, want int) {
 		t.Helper()
 		now = now.Add(wait)
-		svc.checkProblems(ctx, []probe{{"q", "qBittorrent", problem, problemAfter}})
+		svc.checkOutages(ctx, []probe{{"q", "qBittorrent", problem, problemAfter}})
 		if got := kinds(); len(got) != want {
 			t.Fatalf("%v, want %d", got, want)
 		}
@@ -39,13 +39,13 @@ func TestProblems(t *testing.T) {
 	check(unknownState, 5*time.Minute, 1) // says nothing
 	check("", 5*time.Minute, 2)           // over
 	check("", 5*time.Minute, 2)
-	if got := kinds(); got[0] != "problem qBittorrent" || got[1] != "solved qBittorrent" {
+	if got := kinds(); got[0] != "broken qBittorrent" || got[1] != "solved qBittorrent" {
 		t.Fatal(got)
 	}
 	// Something that isn't set up any more is forgotten.
 	check("refused", 0, 2)
-	svc.checkProblems(ctx, nil)
-	if ps, _ := svc.Store.Problems(ctx); len(ps) != 0 {
+	svc.checkOutages(ctx, nil)
+	if ps, _ := svc.Store.Outages(ctx); len(ps) != 0 {
 		t.Fatal(ps)
 	}
 }
@@ -78,16 +78,16 @@ func TestIndexerProbe(t *testing.T) {
 	}
 }
 
-func TestProblemRecipients(t *testing.T) {
+func TestOutageRecipients(t *testing.T) {
 	svc, _ := newService(t, nil)
 	ctx := context.Background()
 	for _, u := range []struct {
 		name, perm string
 		events     []string
 	}{
-		{"boss", store.PermManageSettings, []string{EventProblem}},
+		{"boss", store.PermManageSettings, []string{EventBroken}},
 		{"quiet", store.PermManageSettings, []string{EventImported}},
-		{"kid", store.PermRequest, []string{EventProblem}},
+		{"kid", store.PermRequest, []string{EventBroken}},
 	} {
 		if _, err := svc.Store.UpsertUser(ctx, store.User{ID: u.name, Name: u.name, Permissions: []string{u.perm}}, true); err != nil {
 			t.Fatal(err)
@@ -96,7 +96,7 @@ func TestProblemRecipients(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, kind := range []string{EventProblem, EventSolved} {
+	for _, kind := range []string{EventBroken, EventSolved} {
 		if got := svc.recipients(ctx, kind, 0); len(got) != 1 || got[0].Name != "boss" {
 			t.Errorf("%s: %+v", kind, got)
 		}

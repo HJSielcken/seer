@@ -52,7 +52,7 @@ func (s *Service) recipients(ctx context.Context, kind string, mediaID int64) []
 			continue
 		}
 		// What is broken concerns whoever can fix it, and nobody else.
-		if kind == EventProblem || kind == EventSolved {
+		if kind == EventBroken || kind == EventSolved {
 			if u.Can(store.PermManageSettings) {
 				out = append(out, u)
 			}

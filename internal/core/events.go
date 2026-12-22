@@ -30,14 +30,14 @@ const (
 	EventSubtitle  = "subtitle"
 	EventDeleted   = "deleted"
 	EventUpgraded  = "upgraded"
-	EventProblem   = "problem"
+	EventBroken    = "broken"
 	EventSolved    = "solved"
 	EventWaiting   = "waiting" // only in history
 )
 
 // EventKinds lists every kind, for the settings UI.
 var EventKinds = []string{EventRequested, EventApproved, EventDeclined, EventWithdrawn, EventGrabbed, EventImported, EventFailed, EventRemoved, EventSubtitle, EventDeleted,
-	EventUpgraded, EventProblem, EventSolved}
+	EventUpgraded, EventBroken, EventSolved}
 
 var eventTitles = map[string]string{
 	EventRequested: "Requested",
@@ -51,7 +51,7 @@ var eventTitles = map[string]string{
 	EventSubtitle:  "Subtitle added",
 	EventDeleted:   "Removed from library",
 	EventUpgraded:  "Better version added",
-	EventProblem:   "Problem",
+	EventBroken:    "Something broke",
 	EventSolved:    "Works again",
 	EventWaiting:   "Waiting for disk space",
 }
@@ -80,7 +80,7 @@ func (s *Service) requestEvent(ctx context.Context, kind string, m store.Media, 
 	link := ""
 	if e.MediaID != 0 {
 		link = SeerLink(n.SeerURL, "media/"+strconv.FormatInt(e.MediaID, 10))
-	} else if kind == EventProblem || kind == EventSolved {
+	} else if kind == EventBroken || kind == EventSolved {
 		link = SeerLink(n.SeerURL, "system")
 	}
 	if n.Email.Enabled {
@@ -120,7 +120,7 @@ func (s *Service) note(ctx context.Context, kind string, m store.Media, detail s
 // wantsKind reports whether a list of chosen kinds has this one. Who hears
 // about a problem also hears that it is over.
 func wantsKind(kinds []string, kind string) bool {
-	return slices.Contains(kinds, kind) || kind == EventSolved && slices.Contains(kinds, EventProblem)
+	return slices.Contains(kinds, kind) || kind == EventSolved && slices.Contains(kinds, EventBroken)
 }
 
 // CleanURL tidies the public URL: no spaces or slashes at the end, and
@@ -180,7 +180,7 @@ func SendWebhook(ctx context.Context, h config.Webhook, e store.Event, poster, l
 		body, ct = []byte(text), "text/plain; charset=utf-8"
 		headers["Title"] = head
 		headers["Click"] = link
-		headers["Tags"] = map[string]string{EventImported: "tv", EventFailed: "warning", EventProblem: "warning", EventGrabbed: "arrow_down"}[e.Kind]
+		headers["Tags"] = map[string]string{EventImported: "tv", EventFailed: "warning", EventBroken: "warning", EventGrabbed: "arrow_down"}[e.Kind]
 		if poster != "" {
 			headers["Attach"] = poster
 		}

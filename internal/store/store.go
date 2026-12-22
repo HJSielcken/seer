@@ -254,7 +254,7 @@ var migrations = []string{
 	);`,
 	// What a title was made in, when seer last looked for a better version of
 	// it, and which downloads replace a file. subtitle_scores remembers how
-	// well a subtitle matched that seer picked by itself, problems what is
+	// well a subtitle matched that seer picked by itself, outages what is
 	// broken and whether people were told.
 	`ALTER TABLE media ADD COLUMN original_language TEXT NOT NULL DEFAULT '';
 	ALTER TABLE media ADD COLUMN upgrade_checked_at TIMESTAMP;
@@ -268,7 +268,7 @@ var migrations = []string{
 		checked_at TIMESTAMP NOT NULL,
 		PRIMARY KEY (file_id, lang)
 	);
-	CREATE TABLE problems (
+	CREATE TABLE outages (
 		key TEXT PRIMARY KEY,
 		name TEXT NOT NULL,
 		detail TEXT NOT NULL,

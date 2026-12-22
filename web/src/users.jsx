@@ -27,7 +27,7 @@ const notifyInfo = [
   ['failed', 'Failed', 'A download failed and seer is looking for another.'],
   ['subtitle', 'Subtitle added', 'A missing subtitle was downloaded.'],
   ['upgraded', 'Better version', 'A file was replaced by a better release.'],
-  ['problem', 'Something breaks', 'An indexer, qBittorrent, Jellyfin or the disk needs a look, and when it works again (only if you can manage settings).'],
+  ['broken', 'Something breaks', 'An indexer, qBittorrent, Jellyfin or the disk needs a look, and when it works again (only if you can manage settings).'],
 ];
 
 const flip = (list, k) => (list.includes(k) ? list.filter((x) => x !== k) : [...list, k]);

@@ -1314,7 +1314,7 @@ func (s *Service) Run(ctx context.Context) {
 	nextSubs := s.Now().Add(2 * time.Minute)
 	nextRefresh := s.Now().Add(5 * time.Minute)
 	nextFeed := s.Now().Add(3 * time.Minute)
-	go s.watchProblems(ctx)
+	go s.watchOutages(ctx)
 	tick := time.NewTicker(30 * time.Second)
 	defer tick.Stop()
 	for {

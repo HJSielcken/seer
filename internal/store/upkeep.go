@@ -153,10 +153,10 @@ func (s *Store) SubtitleScoresDue(ctx context.Context, addedAfter, checkedBefore
 	return out, rows.Err()
 }
 
-// ---- problems ----
+// ---- outages ----
 
-// Problem is something that doesn't work at the moment.
-type Problem struct {
+// Outage is something that doesn't work at the moment.
+type Outage struct {
 	Key    string
 	Name   string // what is broken, such as "qBittorrent"
 	Detail string
@@ -164,15 +164,15 @@ type Problem struct {
 	Told   bool // people got a message about it
 }
 
-func (s *Store) Problems(ctx context.Context) (map[string]Problem, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT key, name, detail, since, told FROM problems`)
+func (s *Store) Outages(ctx context.Context) (map[string]Outage, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT key, name, detail, since, told FROM outages`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[string]Problem{}
+	out := map[string]Outage{}
 	for rows.Next() {
-		var p Problem
+		var p Outage
 		if err := rows.Scan(&p.Key, &p.Name, &p.Detail, &p.Since, &p.Told); err != nil {
 			return nil, err
 		}
@@ -181,14 +181,14 @@ func (s *Store) Problems(ctx context.Context) (map[string]Problem, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) SaveProblem(ctx context.Context, p Problem) error {
-	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO problems (key, name, detail, since, told) VALUES (?,?,?,?,?)`,
+func (s *Store) SaveOutage(ctx context.Context, p Outage) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO outages (key, name, detail, since, told) VALUES (?,?,?,?,?)`,
 		p.Key, p.Name, p.Detail, p.Since.UTC(), p.Told)
 	return err
 }
 
-func (s *Store) DeleteProblem(ctx context.Context, key string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM problems WHERE key = ?`, key)
+func (s *Store) DeleteOutage(ctx context.Context, key string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM outages WHERE key = ?`, key)
 	return err
 }
 

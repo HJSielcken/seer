@@ -63,7 +63,7 @@ func TestMigrationDetachesHistoryOfReusedIDs(t *testing.T) {
 	addEvent(t, s, betty.ID, "The Matrix (1999)")
 	addEvent(t, s, betty.ID, "Ugly Betty (2006)")
 	// Back to the schema before the fix.
-	if _, err := s.db.Exec(`DROP TABLE subtitle_originals; DROP TABLE subtitle_blocklist; DROP TABLE subtitle_ids; DROP TABLE subtitle_scores; DROP TABLE problems; ALTER TABLE media DROP COLUMN original_language; ALTER TABLE media DROP COLUMN upgrade_checked_at; ALTER TABLE downloads DROP COLUMN upgrade; ALTER TABLE files DROP COLUMN subtitles_hi; DROP TABLE blocked_names; ALTER TABLE media DROP COLUMN new_episodes; ALTER TABLE media DROP COLUMN resolutions;
+	if _, err := s.db.Exec(`DROP TABLE subtitle_originals; DROP TABLE subtitle_blocklist; DROP TABLE subtitle_ids; DROP TABLE subtitle_scores; DROP TABLE outages; ALTER TABLE media DROP COLUMN original_language; ALTER TABLE media DROP COLUMN upgrade_checked_at; ALTER TABLE downloads DROP COLUMN upgrade; ALTER TABLE files DROP COLUMN subtitles_hi; DROP TABLE blocked_names; ALTER TABLE media DROP COLUMN new_episodes; ALTER TABLE media DROP COLUMN resolutions;
 		DROP TRIGGER media_deleted; DROP TABLE media_ids; UPDATE schema_version SET version = 8`); err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestRequestsOutliveTheirTitle(t *testing.T) {
 			seasons TEXT NOT NULL DEFAULT '[]', requested_by TEXT NOT NULL DEFAULT '', created_at TIMESTAMP NOT NULL,
 			status TEXT NOT NULL DEFAULT 'approved', user_id TEXT NOT NULL DEFAULT '', decided_by TEXT NOT NULL DEFAULT '');
 		INSERT INTO old SELECT id, media_id, seasons, requested_by, created_at, status, user_id, decided_by FROM requests;
-		DROP TABLE requests; ALTER TABLE old RENAME TO requests; DROP TABLE subtitle_originals; DROP TABLE subtitle_blocklist; DROP TABLE subtitle_ids; DROP TABLE subtitle_scores; DROP TABLE problems; ALTER TABLE media DROP COLUMN original_language; ALTER TABLE media DROP COLUMN upgrade_checked_at; ALTER TABLE downloads DROP COLUMN upgrade; ALTER TABLE files DROP COLUMN subtitles_hi; ALTER TABLE media DROP COLUMN new_episodes; UPDATE schema_version SET version = 10`); err != nil {
+		DROP TABLE requests; ALTER TABLE old RENAME TO requests; DROP TABLE subtitle_originals; DROP TABLE subtitle_blocklist; DROP TABLE subtitle_ids; DROP TABLE subtitle_scores; DROP TABLE outages; ALTER TABLE media DROP COLUMN original_language; ALTER TABLE media DROP COLUMN upgrade_checked_at; ALTER TABLE downloads DROP COLUMN upgrade; ALTER TABLE files DROP COLUMN subtitles_hi; ALTER TABLE media DROP COLUMN new_episodes; UPDATE schema_version SET version = 10`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()

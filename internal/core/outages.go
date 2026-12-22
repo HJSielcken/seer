@@ -25,7 +25,7 @@ type probe struct {
 	after     time.Duration
 }
 
-func (s *Service) watchProblems(ctx context.Context) {
+func (s *Service) watchOutages(ctx context.Context) {
 	tick := time.NewTicker(problemsEvery)
 	defer tick.Stop()
 	for {
@@ -33,7 +33,7 @@ func (s *Service) watchProblems(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-			s.checkProblems(ctx, s.probes(ctx))
+			s.checkOutages(ctx, s.probes(ctx))
 		}
 	}
 }
@@ -84,10 +84,10 @@ func (s *Service) probes(ctx context.Context) []probe {
 // unknownState stands for something that can't be told now: it changes nothing.
 const unknownState = "?"
 
-// checkProblems tells people once about what stays broken, and once when that
+// checkOutages tells people once about what stays broken, and once when that
 // works again. It is kept in the database, so a restart doesn't tell it twice.
-func (s *Service) checkProblems(ctx context.Context, probes []probe) {
-	known, err := s.Store.Problems(ctx)
+func (s *Service) checkOutages(ctx context.Context, probes []probe) {
+	known, err := s.Store.Outages(ctx)
 	if err != nil {
 		s.Log.Warn("problems", "err", err)
 		return
@@ -99,24 +99,24 @@ func (s *Service) checkProblems(ctx context.Context, probes []probe) {
 		switch {
 		case p.problem == unknownState:
 		case p.problem == "" && broken:
-			_ = s.Store.DeleteProblem(ctx, p.key)
+			_ = s.Store.DeleteOutage(ctx, p.key)
 			if was.Told {
 				s.Log.Info("works again", "what", p.name)
 				s.event(ctx, EventSolved, store.Media{Title: p.name}, "Broken since "+was.Since.Format("2 January 15:04")+" UTC.")
 			}
 		case p.problem != "" && !broken:
-			_ = s.Store.SaveProblem(ctx, store.Problem{Key: p.key, Name: p.name, Detail: p.problem, Since: now})
+			_ = s.Store.SaveOutage(ctx, store.Outage{Key: p.key, Name: p.name, Detail: p.problem, Since: now})
 		case p.problem != "" && !was.Told && now.Sub(was.Since) >= p.after:
 			was.Told, was.Detail = true, p.problem
-			if err := s.Store.SaveProblem(ctx, was); err != nil {
+			if err := s.Store.SaveOutage(ctx, was); err != nil {
 				continue // rather later than every five minutes
 			}
 			s.Log.Warn("still broken", "what", p.name, "since", was.Since, "err", p.problem)
-			s.event(ctx, EventProblem, store.Media{Title: p.name}, p.problem)
+			s.event(ctx, EventBroken, store.Media{Title: p.name}, p.problem)
 		}
 	}
 	// No longer set up, so it can't be broken either.
 	for key := range known {
-		_ = s.Store.DeleteProblem(ctx, key)
+		_ = s.Store.DeleteOutage(ctx, key)
 	}
 }

@@ -222,7 +222,7 @@ export function Calendar() {
 export const kindLabels = {
   requested: ['Requested', 'plus'], approved: ['Approved', 'check'], declined: ['Declined', 'x'], withdrawn: ['Withdrawn', 'x'], grabbed: ['Download started', 'activity'],
   imported: ['Ready', 'play'], failed: ['Failed', 'warn'], removed: ['Torrent gone', 'trash'], subtitle: ['Subtitle', 'subtitle'], deleted: ['Deleted', 'trash'],
-  upgraded: ['Better version', 'up'], waiting: ['Waiting for disk space', 'warn'], problem: ['Problem', 'warn'], solved: ['Works again', 'check'],
+  upgraded: ['Better version', 'up'], waiting: ['Waiting for disk space', 'warn'], broken: ['Something broke', 'warn'], solved: ['Works again', 'check'],
 };
 
 // History lists what happened, everywhere or to one title. onKind shows the
