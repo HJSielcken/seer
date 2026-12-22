@@ -714,6 +714,12 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
+	public, err := core.CleanURL(st.Notify.SeerURL)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	st.Notify.SeerURL = public
 	st.TMDB.APIKey = unmask(st.TMDB.APIKey, old.TMDB.APIKey)
 	st.QBittorrent.Password = unmask(st.QBittorrent.Password, old.QBittorrent.Password)
 	st.Jellyfin.APIKey = unmask(st.Jellyfin.APIKey, old.Jellyfin.APIKey)

@@ -66,6 +66,10 @@ func (s *Server) decideRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req, err := s.Svc.DecideRequest(r.Context(), id, approve, currentUser(r).Name)
+	if errors.Is(err, core.ErrDecided) {
+		writeErr(w, http.StatusConflict, err)
+		return
+	}
 	if err != nil {
 		fail(w, err)
 		return
@@ -206,13 +210,13 @@ func (s *Server) testNotify(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusBadRequest, errors.New("add a recipient address first"))
 			return
 		}
-		err = core.SendMail(ctx, n.Email, core.Mail{To: to, Subject: "Test from seer", Text: ev.Detail})
+		err = core.SendMail(ctx, n.Email, core.Mail{To: to, Subject: "Test from seer", Text: ev.Detail, Link: core.SeerLink(n.SeerURL, "")})
 	case "webhook":
 		if body.Index < 0 || body.Index >= len(n.Webhooks) {
 			writeErr(w, http.StatusBadRequest, errors.New("no such webhook"))
 			return
 		}
-		err = core.SendWebhook(ctx, n.Webhooks[body.Index], ev, "")
+		err = core.SendWebhook(ctx, n.Webhooks[body.Index], ev, "", core.SeerLink(n.SeerURL, ""))
 	default:
 		writeErr(w, http.StatusBadRequest, errors.New("kind must be email or webhook"))
 		return

@@ -1,6 +1,8 @@
 // Sections of "Every setting". terms are the names of the settings inside,
 // for the find field there and for the command palette.
 export const SECTIONS = [
+  { key: 'general', label: 'General', about: 'Where people reach seer',
+    terms: ['Public URL', 'Address for links in emails and webhooks'] },
   { key: 'quality', label: 'Quality', about: 'Which releases seer picks',
     terms: ['Movie resolutions', 'Series resolutions', 'Minimum seeders', 'Movie size', 'Episode size', 'Preferred words', 'Blocked words', 'x265 HEVC', 'Wait for the digital release', 'Days after the cinema release', 'Search for missing items'] },
   { key: 'indexers', label: 'Indexers', about: 'Where seer looks',
@@ -22,5 +24,5 @@ export const SECTIONS = [
   { key: 'email', label: 'Email', about: 'Your mail server',
     terms: ['Enable email notifications', 'SMTP host', 'Port', 'Username', 'Password', 'SMTPS', 'TLS', 'Certificate errors', 'From address', 'Test email'] },
   { key: 'webhooks', label: 'Webhooks', about: 'Discord, ntfy, Gotify, JSON',
-    terms: ['seer address for links', 'Discord', 'ntfy', 'Gotify', 'JSON', 'Token', 'Events'] },
+    terms: ['Discord', 'ntfy', 'Gotify', 'JSON', 'Token', 'Events'] },
 ];

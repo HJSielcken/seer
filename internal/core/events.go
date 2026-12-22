@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -54,6 +56,12 @@ func (s *Service) Removed(ctx context.Context, m store.Media, by string) {
 
 // event records history and notifies webhooks in the background.
 func (s *Service) event(ctx context.Context, kind string, m store.Media, detail string) {
+	s.requestEvent(ctx, kind, m, detail, 0)
+}
+
+// requestEvent is event for a request that waits for approval: who can decide
+// gets the choice in their email. Without one, pending is 0.
+func (s *Service) requestEvent(ctx context.Context, kind string, m store.Media, detail string, pending int64) {
 	title := m.Title
 	if m.Year > 0 {
 		title = fmt.Sprintf("%s (%d)", m.Title, m.Year)
@@ -67,8 +75,12 @@ func (s *Service) event(ctx context.Context, kind string, m store.Media, detail 
 	if m.PosterPath != "" {
 		poster = "https://image.tmdb.org/t/p/w342" + m.PosterPath
 	}
+	link := ""
+	if e.MediaID != 0 {
+		link = SeerLink(n.SeerURL, "media/"+strconv.FormatInt(e.MediaID, 10))
+	}
 	if n.Email.Enabled {
-		s.mailEvent(ctx, n, e, poster)
+		s.mailEvent(ctx, n, e, poster, link, pending)
 	}
 	hooks := n.Webhooks
 	if len(hooks) == 0 {
@@ -80,7 +92,7 @@ func (s *Service) event(ctx context.Context, kind string, m store.Media, detail 
 				continue
 			}
 			cctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			if err := SendWebhook(cctx, h, e, poster); err != nil {
+			if err := SendWebhook(cctx, h, e, poster, link); err != nil {
 				s.Log.Warn("webhook", "name", h.Name, "err", err)
 			}
 			cancel()
@@ -88,8 +100,36 @@ func (s *Service) event(ctx context.Context, kind string, m store.Media, detail 
 	}()
 }
 
-// SendWebhook posts one event in the webhook's format.
-func SendWebhook(ctx context.Context, h config.Webhook, e store.Event, poster string) error {
+// CleanURL tidies the public URL: no spaces or slashes at the end, and
+// https when no scheme was typed. Empty stays empty.
+func CleanURL(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", nil
+	}
+	if !strings.Contains(raw, "://") {
+		raw = "https://" + raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
+		return "", errors.New("the public URL should look like https://seer.example.com")
+	}
+	return strings.TrimRight(raw, "/"), nil
+}
+
+// SeerLink is the address of a page of seer, such as "media/12", or empty
+// without a public URL.
+func SeerLink(base, page string) string {
+	base, err := CleanURL(base)
+	if err != nil || base == "" {
+		return ""
+	}
+	return base + "/#/" + page
+}
+
+// SendWebhook posts one event in the webhook's format, with an optional link
+// to its page in seer.
+func SendWebhook(ctx context.Context, h config.Webhook, e store.Event, poster, link string) error {
 	head := eventTitles[e.Kind]
 	if head == "" {
 		head = e.Kind
@@ -109,10 +149,14 @@ func SendWebhook(ctx context.Context, h config.Webhook, e store.Event, poster st
 		if poster != "" {
 			embed["thumbnail"] = map[string]string{"url": poster}
 		}
+		if link != "" {
+			embed["url"] = link
+		}
 		body, _ = json.Marshal(map[string]any{"username": "seer", "embeds": []any{embed}})
 	case "ntfy":
 		body, ct = []byte(text), "text/plain; charset=utf-8"
 		headers["Title"] = head
+		headers["Click"] = link
 		headers["Tags"] = map[string]string{EventImported: "tv", EventFailed: "warning", EventGrabbed: "arrow_down"}[e.Kind]
 		if poster != "" {
 			headers["Attach"] = poster
@@ -121,13 +165,17 @@ func SendWebhook(ctx context.Context, h config.Webhook, e store.Event, poster st
 			headers["Authorization"] = "Bearer " + h.Token
 		}
 	case "gotify":
-		body, _ = json.Marshal(map[string]any{"title": head, "message": text, "priority": 5})
+		msg := map[string]any{"title": head, "message": text, "priority": 5}
+		if link != "" {
+			msg["extras"] = map[string]any{"client::notification": map[string]any{"click": map[string]string{"url": link}}}
+		}
+		body, _ = json.Marshal(msg)
 		if h.Token != "" {
 			headers["X-Gotify-Key"] = h.Token
 		}
 	default:
 		body, _ = json.Marshal(map[string]any{"event": e.Kind, "title": head, "media": e.Title, "mediaId": e.MediaID,
-			"detail": e.Detail, "at": e.At, "poster": poster})
+			"detail": e.Detail, "at": e.At, "poster": poster, "link": link})
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, h.URL, bytes.NewReader(body))
 	if err != nil {
@@ -151,39 +199,57 @@ func SendWebhook(ctx context.Context, h config.Webhook, e store.Event, poster st
 	return nil
 }
 
-func (s *Service) mailEvent(ctx context.Context, n config.Notify, e store.Event, poster string) {
+func (s *Service) mailEvent(ctx context.Context, n config.Notify, e store.Event, poster, link string, pending int64) {
 	seen := map[string]bool{}
-	var to []string
-	add := func(a string) {
+	var deciders, others []string
+	add := func(a string, decides bool) {
 		a = strings.TrimSpace(a)
 		if a != "" && !seen[strings.ToLower(a)] {
 			seen[strings.ToLower(a)] = true
-			to = append(to, a)
+			if decides && pending != 0 {
+				deciders = append(deciders, a)
+			} else {
+				others = append(others, a)
+			}
 		}
 	}
 	// Addresses in the email settings get everything they're set up for.
 	if len(n.Email.To) > 0 && (len(n.Email.Events) == 0 || slices.Contains(n.Email.Events, e.Kind)) {
 		for _, a := range n.Email.To {
-			add(a)
+			add(a, true)
 		}
 	}
-	for _, a := range s.recipients(ctx, e.Kind, e.MediaID) {
-		add(a)
-	}
-	if len(to) == 0 {
-		return
+	for _, u := range s.recipients(ctx, e.Kind, e.MediaID) {
+		add(u.Email, u.Can(store.PermManageRequests))
 	}
 	head := eventTitles[e.Kind]
-	link := ""
-	if n.SeerURL != "" && e.MediaID != 0 {
-		link = strings.TrimRight(n.SeerURL, "/") + "/#/media/" + strconv.FormatInt(e.MediaID, 10)
-	}
-	msg := Mail{To: to, Subject: head + ": " + e.Title, Text: e.Detail, Poster: poster, Link: link}
-	go func() {
-		cctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-		defer cancel()
-		if err := SendMail(cctx, n.Email, msg); err != nil {
-			s.Log.Warn("email", "err", err)
+	msg := Mail{Subject: head + ": " + e.Title, Kind: e.Kind, Title: e.Title, Text: e.Detail, Poster: poster, Link: link}
+	send := func(to []string, actions []MailAction) {
+		if len(to) == 0 {
+			return
 		}
-	}()
+		msg := msg
+		msg.To, msg.Actions = to, actions
+		go func() {
+			cctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+			defer cancel()
+			if err := SendMail(cctx, n.Email, msg); err != nil {
+				s.Log.Warn("email", "err", err)
+			}
+		}()
+	}
+	send(others, nil)
+	send(deciders, decideActions(n.SeerURL, pending))
+}
+
+// decideActions are the buttons to approve or decline a request. They open
+// seer, which asks to confirm: mail programs and scanners follow links by
+// themselves, so a link must not decide anything.
+func decideActions(base string, id int64) []MailAction {
+	q := "requests?%s=" + strconv.FormatInt(id, 10)
+	approve := SeerLink(base, fmt.Sprintf(q, "approve"))
+	if approve == "" {
+		return nil
+	}
+	return []MailAction{{Label: "Approve", URL: approve}, {Label: "Decline", URL: SeerLink(base, fmt.Sprintf(q, "decline")), Danger: true}}
 }

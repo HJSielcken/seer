@@ -237,18 +237,29 @@ func (s *Service) Request(ctx context.Context, typ string, tmdbID int64, seasons
 	if status == store.RequestPending {
 		detail += " · waiting for approval"
 	}
-	s.event(ctx, EventRequested, media, detail)
+	pending := int64(0)
+	if status == store.RequestPending {
+		pending = req.ID
+	}
+	s.requestEvent(ctx, EventRequested, media, detail, pending)
 	if who.Approved {
 		s.Enqueue(media.ID)
 	}
 	return s.Store.Media(ctx, media.ID)
 }
 
+// ErrDecided is returned for a request that no longer waits for approval.
+var ErrDecided = errors.New("this request is no longer waiting for approval")
+
 // DecideRequest approves or declines a pending request.
 func (s *Service) DecideRequest(ctx context.Context, id int64, approve bool, by string) (store.Request, error) {
 	req, err := s.Store.Request(ctx, id)
 	if err != nil {
 		return req, err
+	}
+	// Somebody can have decided since the page or the email was made.
+	if req.Status != store.RequestPending {
+		return req, ErrDecided
 	}
 	m, err := s.Store.Media(ctx, req.MediaID)
 	if err != nil {
