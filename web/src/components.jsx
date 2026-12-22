@@ -1,9 +1,10 @@
 import { img } from './api.js';
+import { useEffect } from 'preact/hooks';
 import { Icon } from './icons.jsx';
 
 const labels = {
   available: 'Ready', partial: 'Not complete', downloading: 'Downloading',
-  wanted: 'Requested', unmonitored: 'Not monitored', pending: 'Waiting for approval', declined: 'Declined',
+  wanted: 'Missing', unmonitored: 'Not monitored', pending: 'Waiting for approval', declined: 'Declined',
 };
 
 export function Badge({ status }) {
@@ -89,7 +90,8 @@ export function Progress({ value }) {
   return <div class="progress"><div style={{ width: `${Math.round(value * 100)}%` }} /></div>;
 }
 
-// Seg is a switch between a few views. options: [value, label, icon?][]
+// Seg is a switch between a few views of the same page. What narrows a list is
+// a Filters. options: [value, label, icon?][]
 export function Seg({ value, options, onChange, label }) {
   return (
     <div class="seg" role="group" aria-label={label}>
@@ -100,29 +102,57 @@ export function Seg({ value, options, onChange, label }) {
   );
 }
 
-// Counts are the big numbers that filter a list. options: [value, label, n][]
-export function Counts({ value, options, onChange, label }) {
+// Filters narrows a list and says how much is in each choice. Up to five
+// choices are buttons: in the column on the right, or in a row above the list
+// where there is no room. More than that is a menu. bare leaves out the heading.
+// options: [value, label, n?][]
+export function Filters({ value, options, onChange, label, bare }) {
   return (
-    <div class="counts" role="group" aria-label={label}>
-      {options.map(([v, l, n]) => (
-        <button key={v} aria-pressed={value === v} onClick={() => onChange(v)}><b>{n ?? '–'}</b><span>{l}</span></button>
-      ))}
+    <div class={`filters ${bare ? 'bare' : ''}`}>
+      <h3 aria-hidden="true">{label}</h3>
+      {options.length > 5 ? (
+        <select aria-label={label} value={value} onChange={(e) => onChange(e.currentTarget.value)}>
+          {options.map(([v, l, n]) => <option key={v} value={v}>{l}{n != null ? ` (${n})` : ''}</option>)}
+        </select>
+      ) : (
+        <div role="group" aria-label={label}>
+          {options.map(([v, l, n]) => (
+            <button key={v} aria-pressed={value === v} onClick={() => onChange(v)}><span>{l}</span>{n != null && <b>{n}</b>}</button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-// Filters is a list of views that says how much is in each. It stands in the
-// column on the right, or in a row above the list where there is no room.
-// options: [value, label, n?][]
-export function Filters({ value, options, onChange, label }) {
+// SearchField narrows a list by what you type. It stands under the page title.
+export function SearchField({ label, placeholder, value, onChange }) {
+  return <input class="search" type="search" aria-label={label} placeholder={placeholder} value={value} onInput={(e) => onChange(e.currentTarget.value)} />;
+}
+
+// Switch turns something on or off. Check picks things from a list.
+export function Switch({ label, hint, checked, onChange, disabled }) {
   return (
-    <div class="filters">
-      <h3>{label}</h3>
-      <div role="group" aria-label={label}>
-        {options.map(([v, l, n]) => (
-          <button key={v} aria-pressed={value === v} onClick={() => onChange(v)}><span>{l}</span>{n != null && <b>{n}</b>}</button>
-        ))}
-      </div>
+    <label class="switch">
+      <span>{label}{hint && <small class="muted">{hint}</small>}</span>
+      <input type="checkbox" role="switch" checked={!!checked} disabled={disabled} onChange={() => onChange(!checked)} />
+    </label>
+  );
+}
+
+// SaveBar shows up at the bottom while there is something to save.
+export function SaveBar({ busy, onUndo, onSave }) {
+  // Closing the tab with unsaved changes asks first.
+  useEffect(() => {
+    const on = (e) => e.preventDefault();
+    addEventListener('beforeunload', on);
+    return () => removeEventListener('beforeunload', on);
+  }, []);
+  return (
+    <div class="savebar" role="region" aria-label="Unsaved changes">
+      <span class="grow">You have unsaved changes.</span>
+      <button type="button" disabled={busy} onClick={onUndo}>Undo</button>
+      <button type="button" class="primary" disabled={busy} onClick={onSave}>{busy ? 'Saving…' : 'Save'}</button>
     </div>
   );
 }

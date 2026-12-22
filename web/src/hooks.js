@@ -161,3 +161,17 @@ export function useRoute() {
   useLayoutEffect(() => { if (at.top != null) window.scrollTo(0, at.top); }, [at]);
   return { route: at.route, from, root };
 }
+
+// useParams is useParam for a page that changes several at once: one step for
+// Back. An empty value leaves the address.
+export function useParams() {
+  const [path, query] = location.hash.split('?');
+  const params = new URLSearchParams(query);
+  const change = (values) => {
+    const now = new URLSearchParams(location.hash.split('?')[1]);
+    Object.entries(values).forEach(([k, v]) => (v ? now.set(k, v) : now.delete(k)));
+    const hash = `${path || '#/'}${now.size ? `?${now}` : ''}`;
+    if (hash !== location.hash) location.hash = hash;
+  };
+  return [(name) => params.get(name) || '', change];
+}

@@ -20,7 +20,7 @@ export const canWithdraw = (r) => (can('manage_requests') || r.userId === sessio
 export async function withdraw(r) {
   try {
     const plan = await api.get(`/requests/${r.id}/withdraw`);
-    const title = r.media?.title || 'this item';
+    const title = r.media?.title || 'this title';
     const what = plan.seasons.length ? `${seasonNames(plan.seasons)} of ${title}` : title;
     const text = [
       r.status === 'approved' && plan.stops && `seer stops looking for ${what}.${plan.seasons.length ? ' Episodes you already have stay.' : ''}`,
@@ -29,8 +29,8 @@ export async function withdraw(r) {
     ].filter(Boolean).join(' ');
     const v = await ask({
       title: `Withdraw the request for ${title}?`, text,
-      options: plan.downloads ? [{ label: 'Withdraw and remove the download', value: 'delete', kind: 'danger' }, { label: 'Withdraw, keep downloading', value: 'keep' }]
-        : [{ label: 'Withdraw', value: 'keep', kind: 'danger' }],
+      options: plan.downloads ? [{ label: 'Withdraw and remove the download', value: 'delete', kind: 'delete' }, { label: 'Withdraw, keep downloading', value: 'keep' }]
+        : [{ label: 'Withdraw', value: 'keep', kind: 'delete' }],
     });
     if (!v) return;
     await api.post(`/requests/${r.id}/withdraw${v === 'delete' ? '?deleteDownloads=1' : ''}`);

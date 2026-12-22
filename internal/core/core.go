@@ -762,8 +762,9 @@ func (s *Service) grab(ctx context.Context, m store.Media, r release.Release, sc
 	return d, nil
 }
 
-// GrabRelease is the manual grab entry point used by the API.
-func (s *Service) GrabRelease(ctx context.Context, mediaID int64, r release.Release, season, episode int) (store.Download, error) {
+// GrabRelease is the manual grab entry point used by the API. With replace the
+// files there are now go once the new ones are in; otherwise both stay.
+func (s *Service) GrabRelease(ctx context.Context, mediaID int64, r release.Release, season, episode int, replace bool) (store.Download, error) {
 	m, err := s.Store.Media(ctx, mediaID)
 	if err != nil {
 		return store.Download{}, err
@@ -783,7 +784,33 @@ func (s *Service) GrabRelease(ctx context.Context, mediaID int64, r release.Rele
 			eps = missing
 		}
 	}
-	return s.Grab(ctx, m, r, sc.Score, sc.Info.Resolution, sn, eps)
+	if replace {
+		files, err := s.CurrentFiles(ctx, m, season, episode)
+		if err != nil {
+			return store.Download{}, err
+		}
+		replace = len(files) > 0
+		if replace && m.Type == "tv" && episode == 0 {
+			if eps, err = s.airedEpisodes(ctx, m.ID, season); err != nil {
+				return store.Download{}, err
+			}
+		}
+	}
+	return s.grab(ctx, m, r, sc.Score, sc.Info.Resolution, sn, eps, replace)
+}
+
+func (s *Service) airedEpisodes(ctx context.Context, mediaID int64, season int) ([]int, error) {
+	eps, err := s.Store.Episodes(ctx, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	out, today := []int{}, s.Now().UTC().Format("2006-01-02")
+	for _, e := range eps {
+		if e.Season == season && e.AirDate != "" && e.AirDate <= today {
+			out = append(out, e.Episode)
+		}
+	}
+	return out, nil
 }
 
 var activeStatuses = []string{store.DownloadQueued, store.DownloadDownloading, store.DownloadCompleted}
@@ -1146,6 +1173,10 @@ func (s *Service) PollDownloads(ctx context.Context) error {
 // strike and gives up after the strike limit.
 func (s *Service) importOrStrike(ctx context.Context, d *store.Download, now time.Time) {
 	d.StrikeCheckedAt = &now
+	kind := EventImported
+	if d.Upgrade && !s.bringsNew(ctx, *d) {
+		kind = EventUpgraded
+	}
 	paths, err := s.ImportDownload(ctx, *d)
 	if err != nil {
 		d.Strikes++
@@ -1158,13 +1189,21 @@ func (s *Service) importOrStrike(ctx context.Context, d *store.Download, now tim
 	}
 	d.Status, d.Error, d.Strikes = store.DownloadImported, "", 0
 	s.Log.Info("imported", "release", d.Title, "files", len(paths))
-	kind := EventImported
-	if d.Upgrade {
-		kind = EventUpgraded
-	}
 	s.mediaEvent(ctx, kind, d.MediaID, epLabel(d.Season, d.Episodes)+d.Title)
 	s.afterImport(ctx, *d, paths)
 	s.kickSubtitles()
+}
+
+// bringsNew reports whether a download that replaces files also has episodes
+// that weren't there yet.
+func (s *Service) bringsNew(ctx context.Context, d store.Download) bool {
+	if d.Season == nil {
+		return false
+	}
+	eps, _ := s.Store.Episodes(ctx, d.MediaID)
+	return slices.ContainsFunc(eps, func(e store.Episode) bool {
+		return e.Season == *d.Season && !e.HasFile && slices.Contains(d.Episodes, e.Episode)
+	})
 }
 
 // afterImport refreshes Jellyfin and removes the torrent if configured.
@@ -1354,6 +1393,7 @@ func (s *Service) Run(ctx context.Context) {
 			}
 		case <-tick.C:
 			now := s.Now()
+			s.FillInfo(ctx)
 			if now.After(nextSearch) {
 				s.SearchWanted(ctx)
 				s.SearchUpgrades(ctx)

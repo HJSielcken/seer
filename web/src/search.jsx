@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { img } from './api.js';
 import { useFetch, useParam } from './hooks.js';
-import { Badge, Error, HitCard, Seg, Skeleton, Spinner, Thumb, recommendedTitle, typeName } from './components.jsx';
+import { Badge, Error, Filters, HitCard, Skeleton, Spinner, Thumb, recommendedTitle, typeName } from './components.jsx';
 import { Icon } from './icons.jsx';
+import { inLibrary } from './format.js';
 
 const recent = () => { try { return JSON.parse(localStorage.getItem('recentSearches')) || []; } catch { return []; } };
 const remember = (q) => localStorage.setItem('recentSearches', JSON.stringify([q, ...recent().filter((x) => x !== q)].slice(0, 8)));
@@ -19,6 +20,27 @@ function Recommended({ type }) {
       {data && <div class="grid">{data.results.map((r) => <HitCard key={r.type + r.tmdbId} r={r} showType={!type} />)}</div>}
     </div>
   );
+}
+
+// Every link to this page puts the cursor in its field, also when you are on
+// the page already. What was there is selected, so typing replaces it.
+let tapped = false;
+addEventListener('click', (e) => {
+  if (!e.target.closest?.('a[href="#/search"]')) return;
+  tapped = true;
+  dispatchEvent(new Event('search-tapped'));
+});
+
+// libraryFirst puts what you have above the rest of the results. Titles from
+// the library don't wait for TMDB.
+function libraryFirst(library, term, found) {
+  const key = (r) => r.type + r.tmdbId;
+  const status = new Map(library.map((m) => [key(m), m.status]));
+  const mine = inLibrary(library, term.toLowerCase()).slice(0, 10).map((m) => ({ ...m, voteAverage: m.rating }));
+  const shown = new Set(mine.map(key));
+  const rest = found.filter((r) => !shown.has(key(r)));
+  // TMDB also knows other names of what you have.
+  return [...mine, ...rest.filter((r) => status.has(key(r))), ...rest.filter((r) => !status.has(key(r)))];
 }
 
 export function Search({ route, initial }) {
@@ -49,10 +71,19 @@ export function Search({ route, initial }) {
     setTerm(initial);
     setSel(0);
   }, [route]);
-  useEffect(() => { if (matchMedia('(pointer: fine)').matches) field.current?.focus(); }, []);
+  // On a phone only when you tapped Search: coming back to results, the
+  // keyboard would cover them.
+  useEffect(() => {
+    if (tapped || matchMedia('(pointer: fine)').matches) { field.current.focus(); field.current.select(); }
+    tapped = false;
+    const on = () => { field.current.focus(); field.current.select(); tapped = false; };
+    addEventListener('search-tapped', on);
+    return () => removeEventListener('search-tapped', on);
+  }, []);
 
   const { data, error, loading } = useFetch(term ? `/discover/search?type=${type}&q=${encodeURIComponent(term)}` : null, 0, { keep: true });
-  const results = data?.results || [];
+  const { data: library } = useFetch('/library', 60000);
+  const results = libraryFirst((library || []).filter((m) => !type || m.type === type), term, data?.results || []);
   const cur = results[Math.min(sel, results.length - 1)];
   const open = (r) => { remember(term); location.hash = `#/tmdb/${r.type}/${r.tmdbId}`; };
   const onKey = (e) => {
@@ -69,7 +100,7 @@ export function Search({ route, initial }) {
   const clearRecent = () => { localStorage.removeItem('recentSearches'); setClears((n) => n + 1); field.current.focus(); };
   return (
     <section class="search-page full">
-      <h1 class="sr">Search</h1>
+      <h1>Search</h1>
       <div class="bigfield">
         <Icon name="search" size={36} width={2.4} />
         <input ref={field} type="search" aria-label="Search movies and series" placeholder="Movie or series" value={q}
@@ -77,7 +108,7 @@ export function Search({ route, initial }) {
         {q && <button class="icon plain" aria-label="Clear search" onClick={() => { setQ(''); field.current.focus(); }}><Icon name="x" size={24} /></button>}
       </div>
       <div class="toolbar">
-        <Seg label="Type" value={type} onChange={(t) => { setParam(q.trim()); setType(t); setSel(0); }} options={[['', 'Everything'], ['movie', 'Movies'], ['tv', 'Series']]} />
+        <Filters bare label="Type" value={type} onChange={(t) => { setParam(q.trim()); setType(t); setSel(0); }} options={[['', 'Everything'], ['movie', 'Movies'], ['tv', 'Series']]} />
         <span class="muted small keys-hint">Arrow keys move, Enter opens</span>
       </div>
       <Error error={error} />

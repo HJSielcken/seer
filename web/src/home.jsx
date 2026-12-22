@@ -1,7 +1,7 @@
 // This week: what lands when, then what is popular to request.
 import { useState } from 'preact/hooks';
 import { api, can, img } from './api.js';
-import { useFetch, useParam, usePatience } from './hooks.js';
+import { useFetch, useList, useParam, usePatience } from './hooks.js';
 import { Badge, Error, HitCard, Seg, Skeleton, Thumb } from './components.jsx';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
@@ -40,11 +40,13 @@ function Week({ children }) {
   const busy = (dls || []).filter(isRunning).length;
   const still = running.length - busy;
   const ready = usePatience() || ((data || error) && (dls || dlError || !can('manage_downloads')));
+  // In a list, today comes in full and each day after it keeps to a few lines.
+  const list = useList();
   const later = entries.filter((e) => e.date > first).length;
   return (
     <>
       <div class="page-head">
-        <h1>{start.toLocaleDateString('en-GB', { weekday: 'long' })}<br />{start.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}</h1>
+        <h1>This week</h1>
         <p class="lead" style={ready ? undefined : { visibility: 'hidden' }}>
           {can('manage_downloads') && <>{busy ? `${plural(busy, 'download')} running` : 'Nothing is downloading'}{still ? `, ${still} paused or stuck.` : '.'}<br /></>}
           {data ? (later ? `${plural(later, 'release')} later this week.` : 'Nothing else is planned this week.') : ''}<br />
@@ -57,6 +59,7 @@ function Week({ children }) {
           const k = iso(d);
           const live = ready ? on(k) : [];
           const items = ready ? entries.filter((e) => e.date === k) : [];
+          const shown = list && i > 0 ? items.slice(0, live.length ? 1 : 2) : items;
           return (
             <div key={k} class={`week-day ${i === 0 ? 'today' : ''} ${live.length + items.length ? '' : 'empty'}`}>
               <h2>{d.toLocaleDateString('en-GB', { weekday: 'short' })} <span>{d.getDate()}</span></h2>
@@ -65,10 +68,11 @@ function Week({ children }) {
                   title={x.mediaTitle || x.title} sub={[dlEpisodes(x), `${Math.floor(x.progress * 100)}%`].filter(Boolean).join(', ')} />
               ))}
               {live.length > 4 && <a class="small" href="#/activity">{live.length - 4} more in Activity</a>}
-              {items.map((e, j) => (
+              {shown.map((e, j) => (
                 <Slot key={j} href={`#/media/${e.mediaId}`} poster={e.posterPath} title={e.title} sub={entryLabel(e)}
                   state={e.hasFile ? <Badge status="available" /> : !e.monitored ? <span class="small muted">Not monitored</span> : null} />
               ))}
+              {shown.length < items.length && <a class="small" href="#/calendar">{items.length - shown.length} more in the calendar</a>}
               {!ready && <span class="slot skel" />}
               {ready && !live.length && !items.length && <p class="muted small">{data ? 'Nothing planned' : ''}</p>}
             </div>

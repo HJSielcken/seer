@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, can } from './api.js';
 import { useFetch } from './hooks.js';
-import { Check, Error, Spinner } from './components.jsx';
+import { Error, Spinner, Switch } from './components.jsx';
 import { ask, Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { languageName, plural } from './format.js';
@@ -48,17 +48,13 @@ function SubtitleView({ f, item, onClose }) {
   const ready = data && !data.reading;
   const cues = !ready ? [] : !changes || !data.tagged ? data.cues : data.cues.filter((c) => c.parts);
   return (
-    <Modal label={title} class="picker" onClose={onClose}>
-      <div class="picker-head">
-        <div><h2>{title}</h2><span class="muted small wrap">{data?.name || f.path.split('/').pop()}</span></div>
-        <button class="icon plain" aria-label="Close" onClick={onClose}><Icon name="x" /></button>
-      </div>
+    <Modal title={title} about={data?.name || f.path.split('/').pop()} class="picker" onClose={onClose}>
       <Error error={error || err} />
       {ready && (
         <div class="picker-bar">
           <p>{!data.tagged ? 'No hearing-impaired tags found.'
             : `${data.tagged} of ${plural(data.cues.length, 'line')} ${data.tagged === 1 ? 'has' : 'have'} hearing-impaired tags.${data.cleaned ? ' The cleaned version is in use.' : ''}`}</p>
-          {data.tagged > 0 && <Check label="Only show changes" checked={changes} onChange={setChanges} />}
+          {data.tagged > 0 && <Switch label="Only show changes" checked={changes} onChange={setChanges} />}
         </div>
       )}
       <div class="picker-list">
@@ -78,7 +74,7 @@ function SubtitleView({ f, item, onClose }) {
 }
 
 // The languages to choose from, next to the ones in Settings.
-const allLanguages = ['ar', 'bg', 'bn', 'bs', 'ca', 'cs', 'da', 'de', 'el', 'en', 'es', 'et', 'eu', 'fa', 'fi', 'fr', 'gl', 'he', 'hi', 'hr',
+export const allLanguages = ['ar', 'bg', 'bn', 'bs', 'ca', 'cs', 'da', 'de', 'el', 'en', 'es', 'et', 'eu', 'fa', 'fi', 'fr', 'gl', 'he', 'hi', 'hr',
   'hu', 'id', 'is', 'it', 'ja', 'ka', 'ko', 'lt', 'lv', 'mk', 'ms', 'nl', 'no', 'pl', 'pt-br', 'pt-pt', 'ro', 'ru', 'sk', 'sl', 'sq', 'sr',
   'sv', 'ta', 'te', 'th', 'tl', 'tr', 'uk', 'ur', 'vi', 'zh-cn', 'zh-tw'];
 
@@ -122,14 +118,14 @@ function ManageTab({ f, wanted, list: { data, error, loading }, changed, onView 
     const last = wanted.includes(s.lang) && !data.items.some((x) => x !== s && x.lang === s.lang && !x.loose && !x.forced);
     const text = [`${s.name} is deleted from disk. This can't be undone.`,
       last && `It is the last one in ${nameOf(s)}, so seer looks for another within a day${s.downloaded ? ' and may find the same one' : ''}.`,
-      s.downloaded && 'Blacklist it if it is a bad one: seer then never downloads it by itself again.'].filter(Boolean).join(' ');
-    const options = [{ label: 'Delete', value: 'delete', kind: 'danger' }];
-    if (s.downloaded) options.unshift({ label: 'Delete and blacklist', value: 'block', kind: 'danger' });
+      s.downloaded && 'Block it if it is a bad one: seer then never downloads it by itself again.'].filter(Boolean).join(' ');
+    const options = [{ label: 'Delete', value: 'delete', kind: 'delete' }];
+    if (s.downloaded) options.unshift({ label: 'Delete and block', value: 'block', kind: 'delete' });
     const how = await ask({ title: `Delete these ${s.lang ? `${nameOf(s)} ` : ''}subtitles?`, text, options });
     if (!how) return;
     act(async () => {
       await api.del(`${subtitleURL(f, s.key)}${how === 'block' ? '&block=1' : ''}`);
-      toast(how === 'block' ? 'Subtitles deleted and blacklisted.' : 'Subtitles deleted.');
+      toast(how === 'block' ? 'Subtitles deleted and blocked.' : 'Subtitles deleted.');
     });
   };
   const allow = (b) => act(async () => {
@@ -170,7 +166,7 @@ function ManageTab({ f, wanted, list: { data, error, loading }, changed, onView 
         ))}
         {data?.blocked.length > 0 && (
           <section class="blocked">
-            <h3>Blacklisted</h3>
+            <h3>Blocked</h3>
             <p class="muted small">seer doesn't download these by itself, for any file.</p>
             {data.blocked.map((b) => (
               <div class="release subtitle" key={b.hash}>
@@ -178,7 +174,7 @@ function ManageTab({ f, wanted, list: { data, error, loading }, changed, onView 
                   <strong>{nameOf(b)}</strong>
                   <div class="muted small wrap">{[b.provider, b.release || b.name].filter(Boolean).join(' · ')}</div>
                 </div>
-                <button disabled={busy} onClick={() => allow(b)}>Take off blacklist</button>
+                <button disabled={busy} onClick={() => allow(b)}>Unblock</button>
               </div>
             ))}
           </section>
@@ -231,7 +227,7 @@ function SearchTab({ f, first, wanted, canFind, onClose, onDone }) {
                 {s.hashMatch && <span class="good">Made for this file</span>}
                 {s.trusted && <span>Trusted uploader</span>}
                 {s.hearingImpaired && <span class="tag" title="For the hearing-impaired. You can take the tags out after downloading.">HI</span>}
-                {s.blocked && <span class="bad" title="seer doesn't download it by itself. Choosing it takes it off the blacklist.">Blacklisted</span>}
+                {s.blocked && <span class="bad" title="seer doesn't download it by itself. Choosing it unblocks it.">Blocked</span>}
                 {s.uncertain && <span class="bad">Maybe another episode</span>}
                 {s.machineMade && <span class="bad">Machine translated</span>}
               </div>
@@ -253,11 +249,7 @@ export function Subtitles({ f, find, wanted, canFind, onClose, reload }) {
   const changed = () => { list.reload(); reload(); };
   const missing = wanted.find((l) => !f.subtitles?.[l] || f.subtitles[l] === 'missing');
   return (
-    <Modal label="Subtitles" class="picker" onClose={onClose}>
-      <div class="picker-head">
-        <div><h2>Subtitles</h2><span class="muted small wrap">{f.path.split('/').pop()}</span></div>
-        <button class="icon plain" aria-label="Close" onClick={onClose}><Icon name="x" /></button>
-      </div>
+    <Modal title="Subtitles" about={f.path.split('/').pop()} class="picker" onClose={onClose}>
       <div class="picker-bar">
         <div class="seg" role="group" aria-label="Subtitles">
           <button aria-pressed={tab === 'manage'} onClick={() => setTab('manage')}>Manage</button>

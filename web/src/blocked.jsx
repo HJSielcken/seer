@@ -3,7 +3,7 @@
 import { useState } from 'preact/hooks';
 import { api } from './api.js';
 import { useFetch, useParam } from './hooks.js';
-import { Drawer, Error, Skeleton, Thumb } from './components.jsx';
+import { Drawer, Error, SearchField, Skeleton, Thumb } from './components.jsx';
 import { ask, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { ago, plural } from './format.js';
@@ -37,13 +37,13 @@ export function Blocked() {
   return (
     <section class="narrow">
       <div class="page-head">
-        <h1>Blocked<br />releases</h1>
+        <h1>Blocked releases</h1>
         <p class="lead">Releases that failed or that you turned down. seer skips them until you unblock them.</p>
         <div class="actions"><a class="button" href="#/activity"><Icon name="left" size={16} />Activity</a></div>
+        {data?.length > 0 && <SearchField label="Search blocked releases" placeholder="Search by title, release or reason" value={q} onChange={setQ} />}
       </div>
       <Error error={error} />
       {!data && !error && <Skeleton kind="rows" />}
-      {data?.length > 0 && <input class="search" type="search" aria-label="Search blocked releases" placeholder="Search by title, release or reason" value={q} onInput={(e) => setQ(e.currentTarget.value)} />}
       {data && !titles.length && <p class="muted">{words ? `Nothing here matches “${q.trim()}”.` : 'Nothing is blocked.'}</p>}
       <div class="rows" hidden={!titles.length}>
         {titles.map((t) => {

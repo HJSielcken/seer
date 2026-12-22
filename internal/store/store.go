@@ -317,6 +317,14 @@ var migrations = []string{
 		kept_by TEXT NOT NULL,
 		kept_at TIMESTAMP NOT NULL
 	);`,
+	// Genres and rating, to sort and filter the library by (see MediaInfo).
+	`CREATE TABLE media_info (
+		media_id INTEGER PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE,
+		genres TEXT NOT NULL DEFAULT '[]',
+		rating REAL NOT NULL DEFAULT 0,
+		found INTEGER NOT NULL DEFAULT 0,
+		checked_at TIMESTAMP NOT NULL
+	);`,
 }
 
 func (s *Store) migrate() error {

@@ -314,11 +314,11 @@ func TestDiskSpace(t *testing.T) {
 	// What is still to come counts too, also for a release picked by hand.
 	other := store.Media{Type: "movie", TMDBID: 2, Title: "Heat", Year: 1995}
 	_ = svc.Store.UpsertMedia(ctx, &other)
-	if _, err := svc.GrabRelease(ctx, other.ID, rel("Heat.1995.1080p.BluRay", 5, 9), 0, 0); err == nil {
+	if _, err := svc.GrabRelease(ctx, other.ID, rel("Heat.1995.1080p.BluRay", 5, 9), 0, 0, false); err == nil {
 		t.Fatal("two downloads for the space of one")
 	}
 	change(t, svc, func(st *config.Settings) { st.Import.MinFreeGB = 0 })
-	if _, err := svc.GrabRelease(ctx, other.ID, rel("Heat.1995.1080p.BluRay", 5, 9), 0, 0); err != nil {
+	if _, err := svc.GrabRelease(ctx, other.ID, rel("Heat.1995.1080p.BluRay", 5, 9), 0, 0, false); err != nil {
 		t.Fatal(err)
 	}
 }

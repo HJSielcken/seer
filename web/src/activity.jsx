@@ -9,7 +9,7 @@ import { ask, toast } from './dialog.jsx';
 import { History, kindLabels as historyKinds } from './more.jsx';
 import { Icon } from './icons.jsx';
 import { Menu } from './menu.jsx';
-import { clock, dlEpisodes, finish, finishAt, finishText, inTrouble, isLive, isPaused, isRunning, plural } from './format.js';
+import { clock, dateTime, dlEpisodes, finish, finishAt, finishText, inTrouble, isLive, isPaused, isRunning, plural } from './format.js';
 
 const speed = (b) => (b ? `${bytes(b)}/s` : '0 B/s');
 const stateLabels = {
@@ -18,9 +18,8 @@ const stateLabels = {
   checkingResumeData: 'Checking', moving: 'Moving', uploading: 'Seeding', stalledUP: 'Seeding', pausedUP: 'Done',
   stoppedUP: 'Done', queuedUP: 'Done', forcedUP: 'Seeding', error: 'Error', missingFiles: 'Missing files',
 };
-const statusLabels = { queued: 'Queued', downloading: 'Downloading', completed: 'Downloaded', imported: 'Imported', failed: 'Failed', removed: 'Removed' };
+const statusLabels = { queued: 'Queued', downloading: 'Downloading', completed: 'Downloaded', imported: 'Ready', failed: 'Failed', removed: 'Removed' };
 const kindLabels = { video: 'video', sample: 'sample, skipped', subtitle: 'subtitle', blocked: 'blocked', other: 'not imported' };
-const when = (t) => (t ? new Date(t).toLocaleString('en-GB') : undefined);
 
 function TorrentDetails({ d }) {
   const live = isLive(d);
@@ -38,8 +37,8 @@ function TorrentDetails({ d }) {
     t && ['Downloaded', `${bytes(t.downloaded) || '0 B'} of ${bytes(t.size)}`],
     t && ['Ratio', t.ratio?.toFixed(2)],
     t && ['Category', t.category],
-    ['Added', when(d.addedAt)],
-    ['Updated', when(d.updatedAt)],
+    ['Added', dateTime(d.addedAt)],
+    ['Updated', dateTime(d.updatedAt)],
     d.strikes ? ['Strikes', d.strikes] : null,
     d.error ? ['Last error', d.error] : null,
   ].filter((x) => x && x[1] !== undefined && x[1] !== '');
@@ -107,7 +106,7 @@ export function DownloadList({ items, reload, compact, span = 0 }) {
   const remove = async (d) => {
     const v = await ask({
       title: 'Remove this download?', text: `${d.title} and its data are removed from qBittorrent.`,
-      options: [{ label: 'Block it and find another', value: 'block', kind: 'primary' }, { label: 'Just remove', value: 'remove', kind: 'danger' }],
+      options: [{ label: 'Block it and find another', value: 'block', kind: 'primary' }, { label: 'Just remove', value: 'remove', kind: 'delete' }],
     });
     if (v) del(d, `blocklist=${v === 'block' ? 1 : 0}&deleteFiles=1`);
   };
@@ -222,7 +221,8 @@ export function Activity() {
   return (
     <section class="with-side">
       <div class="page-head">
-        <h1>{!data ? <>Activity<br />&nbsp;</> : times.length ? <>Next up<br />{finishAt(times[0])}</> : active.length ? <>Nothing<br />finishing yet</> : <>All<br />quiet</>}</h1>
+        <h1>Activity</h1>
+        <p class="lead">{!data ? <>&nbsp;</> : times.length ? <>The next download is ready <strong>{finishAt(times[0])}</strong>.</> : active.length ? 'Nothing is about to finish.' : 'Nothing is downloading.'}</p>
         <a class="button" href="#/activity/blocked">Blocked releases</a>
       </div>
       <aside class="side-col" aria-label="Summary and filters">
@@ -253,7 +253,6 @@ export function Activity() {
       <Error error={error} />
       {!data && !error && <Skeleton kind="rows tall" n={5} />}
       <h2 class="sr">Downloading</h2>
-      {data && !active.length && <p class="muted">Nothing is downloading.</p>}
       {span > 0 && <Axis span={span} />}
       <DownloadList items={list} reload={reload} span={span} />
       {done.length > 0 && (

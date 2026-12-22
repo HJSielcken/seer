@@ -259,7 +259,7 @@ type Users struct {
 
 type Import struct {
 	// RenameFiles renames files to "{Title} - S01E02 - {Episode} {Quality}" /
-	// "{Title} ({Year}) {Quality}"; off keeps the release file name.
+	// "{Title} ({Year}) - {Quality}"; off keeps the release file name.
 	RenameFiles bool `json:"renameFiles"`
 	// RemoveAfterImport deletes the torrent and its data from qBittorrent
 	// once the files are hardlinked into the library.

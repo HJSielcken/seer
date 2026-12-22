@@ -185,22 +185,19 @@ func (s *Service) ImportDownload(ctx context.Context, d store.Download) ([]strin
 	}
 	relInfo := release.Parse(d.Title)
 	var imported []string
-	var before []store.File // that an upgrade may replace
-	if d.Upgrade {
-		if before, err = s.Store.Files(ctx, m.ID); err != nil {
-			return nil, err
-		}
+	before, err := s.Store.Files(ctx, m.ID) // which this may replace
+	if err != nil {
+		return nil, err
+	}
+	var others []store.File // versions that stay
+	if !d.Upgrade {
+		before, others = nil, otherVersions(before, d)
 	}
 
 	if m.Type == "movie" {
 		sort.Slice(videos, func(i, j int) bool { return videos[i].size > videos[j].size })
 		v := videos[0]
-		dir := filepath.Join(st.Paths.MoviesLibrary, MovieFolder(m))
-		name := filepath.Base(v.path)
-		if st.Import.RenameFiles {
-			name = strings.TrimSpace(MovieFolder(m)+" "+QualityFull(relInfo)) + strings.ToLower(filepath.Ext(name))
-		}
-		dst := filepath.Join(dir, name)
+		dst := s.movieTarget(ctx, m, d, filepath.Base(v.path), others)
 		if err := linkOrCopy(v.path, dst); err != nil {
 			return nil, err
 		}
@@ -247,7 +244,8 @@ func (s *Service) ImportDownload(ctx context.Context, d store.Download) ([]strin
 			s.Log.Warn("import: episode not known", "file", v.rel, "season", season, "episode", in.Episodes[0])
 			continue
 		}
-		name := filepath.Base(v.path)
+		dir := filepath.Join(showDir, SeasonFolder(season))
+		dst := filepath.Join(dir, filepath.Base(v.path))
 		if st.Import.RenameFiles {
 			q := QualityFull(in)
 			if q == "" {
@@ -257,10 +255,9 @@ func (s *Service) ImportDownload(ctx context.Context, d store.Download) ([]strin
 			if len(in.Episodes) > 1 {
 				epPart += fmt.Sprintf("-E%02d", in.Episodes[len(in.Episodes)-1])
 			}
-			name = CleanName(strings.TrimSpace(fmt.Sprintf("%s - %s - %s %s", m.Title, epPart, first.Title, q))) +
-				strings.ToLower(filepath.Ext(name))
+			dst = freePath(dir, CleanName(strings.TrimSpace(fmt.Sprintf("%s - %s - %s %s", m.Title, epPart, first.Title, q))),
+				strings.ToLower(filepath.Ext(dst)), relInfo, d, others)
 		}
-		dst := filepath.Join(showDir, SeasonFolder(season), name)
 		if err := linkOrCopy(v.path, dst); err != nil {
 			return imported, err
 		}

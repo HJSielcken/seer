@@ -54,5 +54,5 @@ export function eta(s) {
   if (s < 0) return '∞';
   if (!s) return '';
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
-  return h ? `${h}h ${m}m` : `${m}m`;
+  return h ? `${h} h ${m} min` : `${m} min`;
 }

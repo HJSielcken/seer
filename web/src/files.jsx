@@ -65,14 +65,8 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
   );
 
   return (
-    <Modal label={`Manage files of ${media.title}`} class="picker" onClose={() => { if (!busy) onClose(); }}>
-      <div class="picker-head">
-        <div>
-          <h2>{confirming ? `Delete ${plural(chosen.length, 'file')}?` : 'Manage files'}</h2>
-          <span class="muted small wrap">{confirming ? `${media.title}. This can't be undone.` : `${media.title}. Choose what to delete from disk.`}</span>
-        </div>
-        <button class="icon plain" aria-label="Close" disabled={busy} onClick={onClose}><Icon name="x" /></button>
-      </div>
+    <Modal title={confirming ? `Delete ${plural(chosen.length, 'file')}?` : 'Manage files'} class="picker" busy={busy} onClose={onClose}
+      about={confirming ? `${media.title}. This can't be undone.` : `${media.title}. Choose what to delete from disk.`}>
       <Error error={error || err} />
       <div class="picker-list" key={confirming ? 'confirm' : 'choose'}>
         {!data && !error && <Spinner />}

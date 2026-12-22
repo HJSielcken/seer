@@ -2,7 +2,7 @@
 import { useState } from 'preact/hooks';
 import { api, can, session } from './api.js';
 import { useFetch, useParam } from './hooks.js';
-import { Check, Error, Filters, Skeleton, Thumb } from './components.jsx';
+import { Error, Filters, Skeleton, Switch, Thumb } from './components.jsx';
 import { ask, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { Note, NoteField } from './note.jsx';
@@ -60,7 +60,7 @@ export function Report({ media: m, episodes, onClose }) {
         ))}
       </div>
       <NoteField label={<>What happens? {kind !== 'other' && <span class="muted">(optional)</span>}</>} value={text} onInput={setText} placeholder="From minute 12 the sound is two seconds late." />
-      <Check label="Send me a message when there is an answer" checked={tell} onChange={setTell} />
+      <Switch label="Send me a message when there is an answer" checked={tell} onChange={setTell} />
     </Note>
   );
 }
