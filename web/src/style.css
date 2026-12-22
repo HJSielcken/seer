@@ -626,12 +626,8 @@ html:has(dialog[open]) { overflow: hidden; }
   .hero-main > * { grid-column: 1 / -1; margin: 0; }
   .hero-main > h1 { grid-column: 2; align-self: end; font-size: var(--h2); }
   .hero .actions, .hero .lead { margin: 0; }
-  .hero .actions > * { flex: 1 1 auto; padding: 0 8px; }
+  .hero .actions > :not(.menu) { flex: 1 1 auto; padding: 0 8px; }
   .hero .actions > .primary { flex-basis: 100%; }
-  .season-head { flex-wrap: wrap; row-gap: 4px; }
-  .season-head .season-toggle { flex-basis: 60%; }
-  .season-head > .actions { flex: 1 0 100%; padding: 0 0 8px 32px; }
-  .season-head > .actions button { padding: 0 9px; }
   .strip { display: none; }
   .season-title { flex: 1; min-width: 0; }
   .release { flex-direction: column; align-items: stretch; gap: 10px; }
@@ -716,6 +712,7 @@ button.delete:hover { background: var(--bad); filter: brightness(1.1); }
 .menu-items { display: flex; flex-direction: column; }
 .menu > .menu-items { position: absolute; z-index: 20; right: 0; top: calc(100% + 4px); min-width: 250px; max-width: 340px; padding: 6px; background: var(--card); border: 2px solid var(--edge); border-radius: 3px; }
 .menu > .menu-items.up { top: auto; bottom: calc(100% + 4px); }
+.hero .actions > .menu > .menu-items { right: auto; left: 0; }
 .menu-items > * { display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-height: var(--c2); padding: 6px 12px; border: 0; border-radius: 3px; color: var(--text); font: 600 var(--t3)/1.3 Inter, system-ui, sans-serif; text-align: left; text-decoration: none; }
 .menu-items > .danger { color: var(--bad); }
 .menu-items > :hover, .menu-items > :focus-visible { background: var(--sunk); }

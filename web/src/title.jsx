@@ -10,6 +10,7 @@ import { DownloadList } from './activity.jsx';
 import { History } from './more.jsx';
 import { Icon } from './icons.jsx';
 import { ManageFiles } from './files.jsx';
+import { Menu } from './menu.jsx';
 import { Subtitles } from './subtitle.jsx';
 import { MonitorSeries, regularSeasons, RequestSeries, SeasonList, searchesFor } from './monitor.jsx';
 import { canReport, Report, TitleProblems } from './problems.jsx';
@@ -18,12 +19,12 @@ import { requestPart, useMyRequests, withdraw } from './withdraw.jsx';
 import { ago, day, epCode, finish, finishAt, isLive, languageName, plural, today } from './format.js';
 
 // Action is a button on a title, or a link that looks like one.
-function Action({ a, busy, small, about }) {
-  const cls = a.primary ? 'primary' : a.danger ? 'danger' : small ? 'small' : '';
+function Action({ a, primary, busy }) {
+  const cls = primary ? 'primary' : '';
   const inside = <><Icon name={a.icon} size={16} />{a.label}</>;
   return a.href
-    ? <a class={`button ${cls}`} href={a.href} title={a.hint} {...(a.href.startsWith('#') ? {} : { target: '_blank', rel: 'noreferrer' })}>{inside}</a>
-    : <button class={cls} disabled={busy} title={a.hint} aria-label={about && `${a.label}, ${about}`} onClick={a.run}>{inside}</button>;
+    ? <a class={`button ${cls}`} href={a.href} {...(a.href.startsWith('#') ? {} : { target: '_blank', rel: 'noreferrer' })}>{inside}</a>
+    : <button class={cls} disabled={busy} title={a.hint} onClick={a.run}>{inside}</button>;
 }
 
 const newTab = (href) => () => window.open(href, '_blank', 'noreferrer');
@@ -282,25 +283,28 @@ export function Title({ from, ...at }) {
   const requestLabel = m?.monitored || own.length ? 'Request more' : 'Request';
   const review = can('manage_requests') && pending.length > 0;
 
-  // The first that applies is the big button, unless it is only a detail.
+  // Those with lead are buttons, the first of them the big one. What you need
+  // less often is in the menu.
   const actions = m || item ? [
-    links?.jellyfin && { label: 'Open in Jellyfin', icon: 'play', words: 'watch play', href: links.jellyfin },
-    review && { label: pending.length > 1 ? 'Review requests' : 'Review request', icon: 'requests', words: 'approve decline', href: '#/requests?show=pending' },
-    canRequest && { label: requestLabel, icon: 'plus', run: request },
+    links?.jellyfin && { label: 'Open in Jellyfin', icon: 'play', words: 'watch play', lead: true, href: links.jellyfin },
+    review && { label: pending.length > 1 ? 'Review requests' : 'Review request', icon: 'requests', words: 'approve decline', lead: true, href: '#/requests?show=pending' },
+    canRequest && { label: requestLabel, icon: 'plus', lead: true, run: request },
+    m && manage && (m.monitored ? { label: 'Stop monitoring', icon: 'x', words: 'unmonitor', lead: true, calm: true, run: monitor }
+      : { label: 'Monitor', icon: 'eye', lead: true, run: monitor }),
+    rich.trailer && { label: 'Trailer', icon: 'play', lead: true, calm: true, trailer: true },
+    m && manage && type === 'movie' && { label: 'Choose release', icon: 'list', words: 'manual search by hand', lead: true, calm: true, run: () => pick(0, 0) },
+    !m && manage && { label: 'Add to library', icon: 'library', hint: 'Without searching for it', words: 'track', lead: true, calm: true, run: addOnly },
     searchable && { label: 'Search now', icon: 'search', words: 'find missing', run: search },
-    m && manage && !m.monitored && { label: 'Monitor', icon: 'eye', run: monitor },
-    !m && manage && { label: 'Add to library', icon: 'library', hint: 'Without searching for it', words: 'track', run: addOnly },
-    m && manage && type === 'movie' && { label: 'Choose release', icon: 'list', words: 'manual search by hand', run: () => pick(0, 0) },
     m && manage && { label: 'Quality', icon: 'settings', hint: m.resolutions?.length ? m.resolutions.join(', then ') : 'As in Settings', words: 'resolution', run: () => setSettingQuality(true) },
     m && canReport(m, episodes) && { label: 'Report a problem', icon: 'warn', words: 'audio subtitles video broken', run: () => setReporting(true) },
-    m && manage && m.monitored && { label: 'Stop monitoring', icon: 'x', words: 'unmonitor', run: monitor },
     ...(m && manage ? [] : own.map((r) => ({ label: `Withdraw request${own.length > 1 && requestPart(r) ? ` for ${requestPart(r)}` : ''}`, icon: 'x', danger: true, run: async () => { await withdraw(r); reloadAll(); } }))),
     m && manage && { label: 'Remove from seer', icon: 'trash', danger: true, words: 'delete', run: remove },
   ].filter(Boolean) : [];
-  const [main, ...others] = actions[0]?.danger || ['Quality', 'Choose release', 'Report a problem', 'Stop monitoring'].includes(actions[0]?.label) ? [null, ...actions] : actions;
+  const buttons = actions.filter((a) => a.lead);
+  const others = actions.filter((a) => !a.lead);
 
   useCommands([
-    ...actions.map((a) => ({ ...a, label: a.label === 'Open in Jellyfin' ? a.label : `${a.label}: ${title}`, run: a.run || (a.href.startsWith('#') ? () => { location.hash = a.href; } : newTab(a.href)) })),
+    ...actions.filter((a) => !a.trailer).map((a) => ({ ...a, label: a.label === 'Open in Jellyfin' ? a.label : `${a.label}: ${title}`, run: a.run || (a.href.startsWith('#') ? () => { location.hash = a.href; } : newTab(a.href)) })),
     canManageFiles && { label: 'Manage files', icon: 'trash', words: 'delete movie series season episode disk space', run: () => setManaging(true) },
     rich.trailer && { label: trailer ? 'Close the trailer' : 'Play the trailer', icon: 'play', run: () => setTrailer(!trailer) },
   ]);
@@ -327,10 +331,10 @@ export function Title({ from, ...at }) {
     const gettable = sn > 0 && eps.some((e) => !e.hasFile && !e.monitored);
     return [
       // While the series is off, switching one season on would also wake the others.
-      !paused && (!monitored || gettable) && { label: monitored ? 'Monitor all' : 'Monitor', icon: 'eye', run: () => monitorSeason(sn, name, true) },
+      !paused && (!monitored || gettable) && { label: monitored ? 'Monitor all episodes' : 'Monitor', icon: 'eye', run: () => monitorSeason(sn, name, true) },
       { label: 'Choose release', icon: 'list', hint: 'See every release and choose one yourself', run: () => pick(sn, 0) },
       !paused && monitored && { label: 'Stop monitoring', icon: 'x', run: () => monitorSeason(sn, name, false) },
-    ].filter(Boolean);
+    ];
   };
 
   return (
@@ -355,9 +359,10 @@ export function Title({ from, ...at }) {
         {m ? <p class="lead">{summary(m, states, active, releases)}</p> : item.tagline && <p class="tagline">{item.tagline}</p>}
         <p class="overview">{item?.overview || m?.overview}</p>
         <div class="actions">
-          {main && <Action a={{ ...main, primary: true }} busy={busy} />}
-          {rich.trailer && <button aria-expanded={trailer} onClick={() => setTrailer(!trailer)}><Icon name={trailer ? 'x' : 'play'} size={16} />Trailer</button>}
-          {others.map((a) => <Action key={a.label} a={a} busy={busy} />)}
+          {buttons.map((a, i) => (a.trailer
+            ? <button key={a.label} aria-expanded={trailer} onClick={() => setTrailer(!trailer)}><Icon name={trailer ? 'x' : 'play'} size={16} />Trailer</button>
+            : <Action key={a.label} a={a} primary={!i && !a.calm} busy={busy} />))}
+          <Menu label={`More for ${title}`} items={others} />
         </div>
         {!m && !wide && <div>{about}</div>}
       </>}>
@@ -414,7 +419,7 @@ export function Title({ from, ...at }) {
               {waits && !pending.some(whole) && <span class="tag">Waiting for approval</span>}
               {!waits && !manage && can('request') && sn > 0 && eps.some((e) => !e.hasFile && !e.monitored)
                 && <button disabled={busy} aria-label={`Request ${name.toLowerCase()}`} onClick={() => requestNow([sn], name)}><Icon name="plus" size={16} />Request</button>}
-              {manage && <div class="actions">{seasonActions(sn, name, eps).map((a) => <Action key={a.label} a={a} small busy={busy} about={name.toLowerCase()} />)}</div>}
+              {manage && <Menu small label={`More for ${name.toLowerCase()}`} items={seasonActions(sn, name, eps)} />}
             </div>
             {isOpen && (
               <div class="episodes">
@@ -425,7 +430,7 @@ export function Title({ from, ...at }) {
                       <b class="ep-num">{e.episode}</b>
                       <span class="ep-main"><strong>{e.title || `Episode ${e.episode}`}</strong><span class="muted small">{e.airDate ? day(e.airDate) : 'No air date'}</span></span>
                       <span class={`tag ${st}`}>{epLabels[st]}</span>
-                      {manage && <button class="icon" aria-label={`Choose a release for episode ${e.episode}`} title="Choose a release for this episode" onClick={() => pick(sn, e.episode)}><Icon name="search" size={16} /></button>}
+                      {manage && <button class="icon plain" aria-label={`Choose a release for episode ${e.episode}`} title="Choose a release for this episode" onClick={() => pick(sn, e.episode)}><Icon name="search" size={16} /></button>}
                     </div>
                   );
                 })}
