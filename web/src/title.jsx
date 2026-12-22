@@ -364,8 +364,8 @@ export function Media({ id }) {
                 ? <span class="tag">Waiting for approval</span>
                 : <button class="solid" disabled={asking} onClick={() => get([sn], name)}><Icon name="plus" size={16} />{getLabel} {name.toLowerCase()}</button>)}
               {/* While the series is off, switching one season on would also wake the others. */}
-              {manage && !paused && (!monitored || gettable) && <button class={gettable ? 'solid' : ''} onClick={() => monitorSeason(sn, name, true)}>{monitored ? 'Monitor all' : 'Monitor'}</button>}
-              {manage && !paused && monitored && <button onClick={() => monitorSeason(sn, name, false)}>Unmonitor</button>}
+              {manage && !paused && (!monitored || gettable) && <button class={`monitor ${gettable ? 'solid' : ''}`} onClick={() => monitorSeason(sn, name, true)}>{monitored ? 'Monitor all' : 'Monitor'}</button>}
+              {manage && !paused && monitored && <button class="monitor" onClick={() => monitorSeason(sn, name, false)}>Unmonitor</button>}
               {manage && <button title={`See every release of ${name} and choose one yourself`} onClick={() => pick(sn, 0)}>Choose release</button>}
             </div>
             {manual && manual.season === sn && (
