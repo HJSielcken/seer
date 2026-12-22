@@ -1,7 +1,7 @@
 // Title pages: Details (anything on TMDB) and Media (what is in the library).
 import { useState } from 'preact/hooks';
 import { api, img, bytes, can } from './api.js';
-import { useFetch } from './hooks.js';
+import { clearCache, useFetch } from './hooks.js';
 import { Badge, Check, Drawer, Error, ExtLinks, HitCard, Poster, QualitySelect, Skeleton, Spinner } from './components.jsx';
 import { useCommands } from './commands.js';
 import { ask, Modal, toast } from './dialog.jsx';
@@ -94,7 +94,7 @@ function Facts({ item, type }) {
 }
 
 export function Details({ type, id }) {
-  const { data, error, reload } = useFetch(`/tmdb/${type}/${id}`);
+  const { data, error, reload } = useFetch(`/tmdb/${type}/${id}`, 30000);
   const [busy, setBusy] = useState(false);
   const [reqErr, setReqErr] = useState(null);
   const [reqMsg, setReqMsg] = useState('');
@@ -129,7 +129,7 @@ export function Details({ type, id }) {
     lib && { label: 'Open in library', icon: 'library', run: () => { location.hash = `#/media/${lib.media.id}`; } },
   ] : []);
 
-  if (error) return <Error error={error} />;
+  if (error && !data) return <Error error={error} />;
   if (!data) return <Skeleton kind="title" />;
   const imdb = item.imdb_id || item.external_ids?.imdb_id;
   const links = lib?.media.links || {
@@ -249,11 +249,11 @@ export function Media({ id }) {
   const setQuality = async (resolutions) => { try { await api.patch(`/media/${id}`, { resolutions }); await reload(); toast('Quality saved.'); } catch (e) { toast(e.message, true); } };
   const remove = async () => {
     if (!await ask({ title: `Remove ${m.title} from seer?`, text: 'Files on disk are not touched.', options: [{ label: 'Remove', value: true, kind: 'danger' }] })) return;
-    try { await api.del(`/media/${id}`); location.hash = '#/library'; } catch (e) { toast(e.message, true); }
+    try { await api.del(`/media/${id}`); clearCache(); location.hash = '#/library'; } catch (e) { toast(e.message, true); }
   };
   // Asking for a season (or an unmonitored movie) from here: with auto-approve
   // it starts right away, otherwise it waits for approval.
-  const { data: waiting, reload: reloadWaiting } = useFetch(can('request') ? '/requests?status=pending' : null);
+  const { data: waiting, reload: reloadWaiting } = useFetch(can('request') ? '/requests?status=pending' : null, 15000);
   const mine = (waiting || []).filter((r) => r.mediaId === Number(id));
   const isWaiting = (sn) => mine.some((r) => sn == null || !r.seasons?.length || r.seasons.includes(sn));
   const [asking, setAsking] = useState(false);

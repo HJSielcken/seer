@@ -77,6 +77,8 @@ img { display: block; }
 .side nav a:hover, .account > a:hover, .theme button:hover, .account button:hover, .sheet nav a:hover { background: var(--side-hover); }
 .side nav a.on, .account > a.on, .sheet nav a.on { background: var(--yellow); color: var(--on-yellow); }
 .count { margin-left: auto; min-width: 22px; text-align: center; background: var(--blue); color: var(--on-blue); border-radius: 3px; padding: 1px 6px; font-size: 13px; font-weight: 700; }
+.count.quiet { background: var(--side-line); color: inherit; }
+.side .on .count.quiet, .sheet .on .count.quiet { background: rgb(17 20 27 / .14); }
 .side-end { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
 .nextup { display: block; border-top: 1px solid var(--side-line); padding-top: 14px; font-size: 13.5px; }
 .nextup b { display: block; font: 700 30px/1 var(--head); margin-top: 4px; }

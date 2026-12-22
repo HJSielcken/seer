@@ -48,6 +48,7 @@ type Service struct {
 
 	health  healthBook
 	digital digitalCache
+	lookups jellyfinLookups
 	arr     arrImport
 	// Logs holds recent log lines for the system page (may be nil).
 	Logs *LogBuffer

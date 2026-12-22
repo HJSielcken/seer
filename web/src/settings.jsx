@@ -1,9 +1,9 @@
 // Settings: a short version in sentences, and every setting by section
 // (#/settings/{section}). Both edit the same draft, saved from one bar.
 import { createContext } from 'preact';
-import { useContext, useEffect, useState } from 'preact/hooks';
+import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { api } from './api.js';
-import { useFetch } from './hooks.js';
+import { useFetch, useRefresh } from './hooks.js';
 import { Check, Error, Skeleton } from './components.jsx';
 import { useCommands } from './commands.js';
 import { toast } from './dialog.jsx';
@@ -537,10 +537,17 @@ export function Settings({ section }) {
   const [saved, setSaved] = useState(null);
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
-  const { data: system, reload } = useFetch('/system');
+  const { data: system, reload } = useFetch('/system', 30000);
   const load = (x) => { setS(x); setSaved(x); };
   useEffect(() => { api.get('/settings').then(load, setErr); }, []);
   const dirty = !!s && !same(s, saved);
+  // Saving sends every setting, so don't start from what they were before you
+  // left this tab. Never touches what you are changing.
+  const editing = useRef();
+  editing.current = dirty || busy;
+  useRefresh((returned) => {
+    if (returned && s && !editing.current) api.get('/settings').then((x) => { if (!editing.current) load(x); }, () => {});
+  });
 
   // Closing the tab with unsaved changes asks first.
   useEffect(() => {

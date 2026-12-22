@@ -1,6 +1,6 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { clearCache, useFetch, useRoute } from './hooks.js';
+import { clearCache, useFetch, useRefresh, useRoute } from './hooks.js';
 import { api, session, can } from './api.js';
 import { Home } from './home.jsx';
 import { Search } from './search.jsx';
@@ -36,20 +36,20 @@ function ThemeSwitch() {
 const isActive = (route, p) => (p === '/' ? route === '/' || route.startsWith('/discover')
   : route.startsWith(p) || (p === '/library' && route.startsWith('/media')) || (p === '/search' && route.startsWith('/tmdb')));
 
-function NavLink({ page, route, count, onClick }) {
+// NavLink's count is [number, what it counts, quiet].
+function NavLink({ page, route, count: [n, what, quiet] = [], onClick }) {
   const on = isActive(route, page.path);
   return (
     <a href={'#' + page.path} class={on ? 'on' : ''} aria-current={on ? 'page' : undefined} onClick={onClick}>
       <Icon name={page.icon} size={20} /><span class="label">{page.label}</span>
-      {count > 0 && <span class="count" title={`${count} waiting for approval`}>{count}</span>}
+      {n > 0 && <span class={`count ${quiet ? 'quiet' : ''}`} title={`${n} ${what}`}>{n}<span class="sr"> {what}</span></span>}
     </a>
   );
 }
 
 // NextUp is the line at the bottom of the sidebar: what finishes first.
-function NextUp() {
-  const { data } = useFetch('/downloads?status=downloading,queued', 15000);
-  const next = (data || []).filter(isLive).map((d) => ({ d, t: finish(d) })).filter((x) => x.t).sort((a, b) => a.t - b.t)[0];
+function NextUp({ downloads }) {
+  const next = downloads.map((d) => ({ d, t: finish(d) })).filter((x) => x.t).sort((a, b) => a.t - b.t)[0];
   if (!next) return null;
   return <a class="nextup" href="#/activity"><span>{next.d.mediaTitle || next.d.title} ready around</span><b>{finishLabel(next.t)}</b></a>;
 }
@@ -58,10 +58,14 @@ function Shell({ route, auth, logout, children }) {
   const [more, setMore] = useState(''); // the sheet on phones: open, or leaving while it slides out
   const closeMore = () => { setMore('leaving'); setTimeout(() => setMore((m) => (m === 'leaving' ? '' : m)), 200); };
   const { data: waiting } = useFetch(can('manage_requests') ? '/requests?status=pending' : null, 60000);
-  const count = (p) => (p.path === '/requests' ? waiting?.length || 0 : 0);
+  const { data: dls } = useFetch(can('manage_downloads') ? '/downloads?status=downloading,queued' : null, 5000);
+  const downloads = (dls || []).filter(isLive);
+  const count = (p) => (p.path === '/requests' ? [waiting?.length || 0, 'waiting for approval']
+    : p.path === '/activity' ? [downloads.length, 'downloading', true] : undefined);
   const pages = visiblePages();
   const tabs = ['/', '/search', '/library', can('manage_downloads') ? '/activity' : '/requests'].map((p) => pages.find((x) => x.path === p));
   const rest = pages.filter((p) => !tabs.includes(p));
+  const inMore = rest.reduce((n, p) => n + (count(p)?.[0] || 0), 0);
   const account = auth.loginRequired && (
     <div class="account">
       <a href="#/profile" class={route.startsWith('/profile') ? 'on' : ''} title="My settings" onClick={closeMore}><Icon name="user" size={20} /><span class="label">{auth.user.name}</span></a>
@@ -75,7 +79,7 @@ function Shell({ route, auth, logout, children }) {
         <a class="logo" href="#/">seer</a>
         <nav aria-label="Pages">{pages.map((p) => <NavLink key={p.path} page={p} route={route} count={count(p)} />)}</nav>
         <div class="side-end">
-          {can('manage_downloads') && <NextUp />}
+          {can('manage_downloads') && <NextUp downloads={downloads} />}
           <ThemeSwitch />
           {account}
         </div>
@@ -85,7 +89,7 @@ function Shell({ route, auth, logout, children }) {
         {tabs.map((p) => <NavLink key={p.path} page={p} route={route} count={count(p)} />)}
         <button class={rest.some((p) => isActive(route, p.path)) || route.startsWith('/profile') ? 'on' : ''} aria-expanded={more === 'open'} onClick={() => setMore('open')}>
           <Icon name="more" size={20} /><span class="label">More</span>
-          {rest.reduce((n, p) => n + count(p), 0) > 0 && <span class="count">{rest.reduce((n, p) => n + count(p), 0)}</span>}
+          {inMore > 0 && <span class="count">{inMore}</span>}
         </button>
       </nav>
       {more && (
@@ -111,6 +115,15 @@ function App() {
     () => { session.user = null; setAuth({ needLogin: true }); },
   );
   useEffect(() => { session.onUnauthorized = () => { session.user = null; clearCache(); setAuth({ needLogin: true }); }; load(); }, []);
+  // Permissions can change while seer is open.
+  useRefresh(() => {
+    if (!auth?.user) return;
+    api.get('/auth/me').then((a) => {
+      if (!session.user) return;
+      session.user = a.user;
+      setAuth((old) => (!a.user ? { ...a, needLogin: true } : JSON.stringify(a) === JSON.stringify(old) ? old : a));
+    }, () => {});
+  });
   if (!auth) return <div class="boot"><Spinner /></div>;
   if (auth.needLogin) return <Login jellyfin={auth.jellyfin !== false} onDone={() => load()} />;
   const me = auth.user;

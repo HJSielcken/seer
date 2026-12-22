@@ -4,7 +4,22 @@ export const isAdmin = () => !!session.user?.admin;
 // can(p) mirrors the server's permission check.
 export const can = (p) => !!session.user && (session.user.admin || (session.user.permissions || []).includes(p) || (session.user.permissions || []).includes('admin'));
 
+// changes counts what this browser changed on the server. An answer that was
+// asked for before the latest change may be out of date.
+export const changes = { count: 0, listeners: new Set() };
+
 async function req(method, path, body) {
+  try {
+    return await send(method, path, body);
+  } finally {
+    if (method !== 'GET' && !path.startsWith('/auth/')) {
+      changes.count++;
+      changes.listeners.forEach((f) => f());
+    }
+  }
+}
+
+async function send(method, path, body) {
   const res = await fetch('/api' + path, {
     method,
     headers: body ? { 'Content-Type': 'application/json' } : {},
