@@ -77,19 +77,27 @@ export function useFetch(path, every = 0, { keep = false, fresh = false } = {}) 
   return { ...state, reload: load };
 }
 
-// useWide is true where a page has room for a column on the right. Keep the
-// width the same as in style.css.
-const wide = matchMedia('(min-width: 1680px)');
-export function useWide() {
-  const [is, set] = useState(wide.matches);
+// useMedia follows a media query.
+function useMedia(mq) {
+  const [is, set] = useState(mq.matches);
   useEffect(() => {
-    const on = () => set(wide.matches);
+    const on = () => set(mq.matches);
     on();
-    wide.addEventListener('change', on);
-    return () => wide.removeEventListener('change', on);
-  }, []);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, [mq]);
   return is;
 }
+
+// Keep these widths the same as in style.css.
+const wide = matchMedia('(min-width: 1680px)');
+const list = matchMedia('(max-width: 1000px)');
+
+// useWide is true where a page has room for a column on the right.
+export const useWide = () => useMedia(wide);
+
+// useList is true where the calendar is a list of days instead of a grid.
+export const useList = () => useMedia(list);
 
 // usePatience turns true after ms: long enough waited for a page to be complete.
 export function usePatience(ms = 1200) {
