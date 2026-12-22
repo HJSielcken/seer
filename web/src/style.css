@@ -150,7 +150,7 @@ input.search { max-width: 420px; margin: 4px 0 20px; }
 .tag { display: inline-block; padding: 3px 8px; border-radius: 2px; font-weight: 600; font-size: 13px; line-height: 1.4; white-space: nowrap; color: var(--text); box-shadow: inset 0 0 0 1.5px var(--edge); }
 .tag.available, .tag.have, .tag.req-approved { background: var(--yellow); color: var(--on-yellow); box-shadow: none; }
 .tag.downloading { background: var(--blue); color: var(--on-blue); box-shadow: none; }
-.tag.missing, .tag.partial, .tag.req-declined { color: var(--bad); box-shadow: inset 0 0 0 1.5px var(--bad); }
+.tag.missing, .tag.partial, .tag.declined, .tag.req-declined { color: var(--bad); box-shadow: inset 0 0 0 1.5px var(--bad); }
 button.tag { display: inline-flex; min-height: 0; border: 0; gap: 4px; font: 600 13px/1.4 Inter, system-ui, sans-serif; }
 button.tag.missing:hover { background: var(--bad-soft); }
 button.tag.have:hover { text-decoration: underline; }
@@ -313,8 +313,6 @@ label.pick { cursor: pointer; }
 .season { border-top: 2px solid var(--edge); }
 .season:last-of-type { border-bottom: 1px solid var(--line); }
 .season-head { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
-/* Monitor, Monitor all and Unmonitor take the same room, so the seasons line up. */
-.season-head > .monitor { min-width: 124px; }
 .season-toggle { flex: 1; min-width: 0; border: 0; padding: 6px 0; justify-content: flex-start; text-align: left; gap: 12px; min-height: 56px; }
 .season-title { flex: none; }
 .season-title strong { display: block; font: 700 28px/1 var(--head); }
@@ -585,14 +583,14 @@ html:has(dialog[open]) { overflow: hidden; }
   .controls { gap: 0 2px; margin: 2px -7px 0; }
   .controls button { padding: 0 7px; }
   .download:not(.compact) { grid-template-columns: minmax(0, 1fr); }
-  .track .bar { width: 100% !important; height: 46px; }
+  .track .bar { height: 46px; }
   .fields { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
   .side { display: none; }
   .shell { display: block; }
   main { padding: 24px 18px calc(104px + env(safe-area-inset-bottom)); }
-  .tabbar { position: fixed; z-index: 10; inset: auto 0 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--side); color: var(--side-muted); padding: 6px 6px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--side-line); }
+  .tabbar { position: fixed; z-index: 10; inset: auto 0 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); background: var(--side); color: var(--side-muted); padding: 6px 6px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--side-line); }
   .tabbar a, .tabbar button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 50px; padding: 0; font-size: 11.5px; font-weight: 600; }
   .tabbar .on { color: var(--yellow); }
   .tabbar .count { position: absolute; top: 0; left: calc(50% + 6px); font-size: 11px; min-width: 18px; padding: 0 4px; }
@@ -600,7 +598,7 @@ html:has(dialog[open]) { overflow: hidden; }
   .page-head { margin-bottom: 20px; gap: 14px 20px; }
   .lead { font-size: 16px; }
   .counts { gap: 10px; }
-  .counts button { flex: 1 1 0; min-width: 0; font-size: 12.5px; }
+  .counts button { flex: 1 1 auto; min-width: 0; font-size: 12.5px; }
   .counts button b { font-size: 34px; }
   .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 10px; }
   .grid .tag { font-size: 12px; padding: 2px 6px; }
@@ -623,11 +621,9 @@ html:has(dialog[open]) { overflow: hidden; }
   .hero-main > * { grid-column: 1 / -1; margin: 0; }
   .hero-main > h1 { grid-column: 2; align-self: end; font-size: 42px; }
   .hero .actions, .hero .lead { margin: 0; }
-  .hero .actions > * { flex: 1 1 auto; }
+  .hero .actions .primary { flex: 1; max-width: 320px; }
   .strip { display: none; }
   .season-title { flex: 1; min-width: 0; }
-  .season-head { flex-wrap: wrap; }
-  .season-toggle { flex: 1 0 100%; }
   .release { flex-direction: column; align-items: stretch; gap: 10px; }
   .row-item { flex-wrap: wrap; }
   .row-item > .actions { flex: 1 0 100%; }
@@ -642,7 +638,7 @@ html:has(dialog[open]) { overflow: hidden; }
   .every-nav nav:not(.finding) { display: none; }
   .every-body > h2 { font-size: 42px; }
   .savebar { bottom: calc(76px + env(safe-area-inset-bottom)); }
-  .toasts { left: 18px; bottom: calc(84px + env(safe-area-inset-bottom)); max-width: none; }
+  .toasts { left: 18px; top: calc(12px + env(safe-area-inset-top)); bottom: auto; max-width: none; }
   .palette { margin-top: 12px; }
   .palette kbd { display: none; }
   /* A table becomes a list of labelled lines, so no column is dropped. */
@@ -691,6 +687,56 @@ legend + .steps { clear: both; }
 button.delete { background: var(--bad); border-color: var(--bad); color: var(--ground); }
 button.delete:hover { background: var(--bad); filter: brightness(1.1); }
 
+/* ---- blocked releases ---- */
+.rows > .blocked-title { align-items: flex-start; }
+.blocked-list { list-style: none; margin: 0; padding: 0; }
+.blocked-list li { display: flex; gap: 14px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.blocked-list .grow { min-width: 0; }
+@media (max-width: 599px) {
+  .rows > .blocked-title { flex-wrap: wrap; }
+  .blocked-title > .grow { flex-basis: calc(100% - 80px); }
+}
+
+/* ---- menu ---- */
+.menu { position: relative; flex: none; }
+.menu-items { display: flex; flex-direction: column; }
+.menu > .menu-items { position: absolute; z-index: 20; right: 0; top: calc(100% + 4px); min-width: 250px; max-width: 340px; padding: 6px; background: var(--card); border: 2px solid var(--edge); border-radius: 3px; }
+.menu > .menu-items.up { top: auto; bottom: calc(100% + 4px); }
+.hero .actions > .menu > .menu-items { right: auto; left: 0; }
+.menu-items > * { display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-height: 42px; padding: 6px 12px; border: 0; border-radius: 3px; color: var(--text); font: 600 14.5px/1.3 Inter, system-ui, sans-serif; text-align: left; text-decoration: none; }
+.menu-items > .danger { color: var(--bad); }
+.menu-items > :hover, .menu-items > :focus-visible { background: var(--sunk); }
+.menu-items > .danger:hover { background: var(--bad-soft); }
+.menu-items .muted { display: block; font-weight: 400; }
+.menu-sheet { width: 100%; margin: auto 0 0; border-radius: 8px 8px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom)); max-height: 85dvh; overflow-y: auto; animation: sheet-in .24s cubic-bezier(.2, .8, .3, 1); }
+.menu-sheet .picker-head { padding: 18px 10px 8px 18px; }
+.menu-sheet .menu-items { padding: 0 6px; }
+.menu-sheet .menu-items > * { min-height: 50px; font-size: 16px; }
+@media (prefers-reduced-motion: reduce) { .menu-sheet { animation: none; } }
+
+/* ---- one page per title, releases, activity, requests ---- */
+.title-page > .back { margin-top: -14px; }
+.title-page > .back + .backdrop { margin-top: 0; }
+.ext-links { display: flex; gap: 20px; margin: 14px 0; }
+.ext-links a { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; font-size: 14px; font-weight: 600; }
+.releases-picker { width: min(980px, calc(100vw - 32px)); }
+.track.short { display: flex; align-items: center; gap: 10px; }
+.track.short .pct { font-weight: 700; font-size: 14px; }
+.track.short b { font: 700 25px/1 var(--head); white-space: nowrap; }
+.slot.live.held { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 2px var(--line); }
+.slot.live.held .muted { color: var(--muted); }
+.group-head { margin-top: 28px; }
+.request-filters { display: flex; gap: 10px; }
+.request-filters select { flex: 1; min-width: 0; }
+/* The buttons of a long question stay in view. */
+.ask > .actions { position: sticky; bottom: 0; margin: 20px -26px -26px; padding: 14px 26px 26px; background: var(--ground); }
+.ask:has(.season-picks) > .actions { border-top: 1px solid var(--line); }
+.actions + .test { margin-top: 18px; }
+@media (max-width: 760px) {
+  .title-page > .back { margin-top: -10px; }
+  .palette-field input { font-size: 26px; }
+  .row-item.request { flex-wrap: wrap; }
+}
 /* ---- problems, reasons, collections, clean-up and this device ---- */
 textarea { display: block; width: 100%; min-height: 96px; padding: 10px 12px; resize: vertical; font: inherit; color: var(--text); background: var(--card); border: 0; border-bottom: 2px solid var(--edge); border-radius: 3px 3px 0 0; }
 textarea::placeholder { color: var(--muted); opacity: 1; }

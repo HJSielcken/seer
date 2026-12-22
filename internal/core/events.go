@@ -29,12 +29,17 @@ const (
 	EventRemoved   = "removed"
 	EventSubtitle  = "subtitle"
 	EventDeleted   = "deleted"
-	EventProblem   = "problem"  // someone reported a problem
+	EventUpgraded  = "upgraded"
+	EventBroken    = "broken"   // something seer needs doesn't work
+	EventSolved    = "solved"   // and works again
+	EventWaiting   = "waiting"  // only in history
+	EventProblem   = "problem"  // someone reported a problem with a title
 	EventAnswered  = "answered" // and got an answer
 )
 
 // EventKinds lists every kind, for the settings UI.
-var EventKinds = []string{EventRequested, EventApproved, EventDeclined, EventWithdrawn, EventGrabbed, EventImported, EventFailed, EventRemoved, EventSubtitle, EventDeleted, EventProblem, EventAnswered}
+var EventKinds = []string{EventRequested, EventApproved, EventDeclined, EventWithdrawn, EventGrabbed, EventImported, EventFailed, EventRemoved, EventSubtitle, EventDeleted,
+	EventUpgraded, EventBroken, EventSolved, EventProblem, EventAnswered}
 
 var eventTitles = map[string]string{
 	EventRequested: "Requested",
@@ -47,6 +52,10 @@ var eventTitles = map[string]string{
 	EventRemoved:   "Download removed",
 	EventSubtitle:  "Subtitle added",
 	EventDeleted:   "Removed from library",
+	EventUpgraded:  "Better version added",
+	EventBroken:    "Something broke",
+	EventSolved:    "Works again",
+	EventWaiting:   "Waiting for disk space",
 	EventProblem:   "Problem reported",
 	EventAnswered:  "Problem answered",
 }
@@ -81,14 +90,7 @@ type telling struct {
 }
 
 func (s *Service) tell(ctx context.Context, kind string, m store.Media, detail string, t telling) {
-	title := m.Title
-	if m.Year > 0 {
-		title = fmt.Sprintf("%s (%d)", m.Title, m.Year)
-	}
-	e := store.Event{At: s.Now().UTC(), Kind: kind, MediaID: m.ID, Title: title, Detail: detail}
-	if err := s.Store.AddEvent(ctx, &e); err != nil {
-		s.Log.Warn("history", "err", err)
-	}
+	e := s.note(ctx, kind, m, detail)
 	if t.note != "" {
 		e.Detail += "\n" + t.note
 	}
@@ -98,8 +100,12 @@ func (s *Service) tell(ctx context.Context, kind string, m store.Media, detail s
 		poster = "https://image.tmdb.org/t/p/w342" + m.PosterPath
 	}
 	page, link := t.page, ""
-	if page == "" && e.MediaID != 0 {
+	switch {
+	case page != "":
+	case e.MediaID != 0:
 		page = "media/" + strconv.FormatInt(e.MediaID, 10)
+	case kind == EventBroken || kind == EventSolved:
+		page = "system"
 	}
 	if page != "" {
 		link = SeerLink(n.SeerURL, page)
@@ -115,7 +121,7 @@ func (s *Service) tell(ctx context.Context, kind string, m store.Media, detail s
 	}
 	go func() {
 		for _, h := range hooks {
-			if h.URL == "" || (len(h.Events) > 0 && !slices.Contains(h.Events, kind)) {
+			if h.URL == "" || (len(h.Events) > 0 && !wantsKind(h.Events, kind)) {
 				continue
 			}
 			cctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -125,6 +131,25 @@ func (s *Service) tell(ctx context.Context, kind string, m store.Media, detail s
 			cancel()
 		}
 	}()
+}
+
+// note writes a line of history and tells nobody.
+func (s *Service) note(ctx context.Context, kind string, m store.Media, detail string) store.Event {
+	title := m.Title
+	if m.Year > 0 {
+		title = fmt.Sprintf("%s (%d)", m.Title, m.Year)
+	}
+	e := store.Event{At: s.Now().UTC(), Kind: kind, MediaID: m.ID, Title: title, Detail: detail}
+	if err := s.Store.AddEvent(ctx, &e); err != nil {
+		s.Log.Warn("history", "err", err)
+	}
+	return e
+}
+
+// wantsKind reports whether a list of chosen kinds has this one. Who hears
+// about a problem also hears that it is over.
+func wantsKind(kinds []string, kind string) bool {
+	return slices.Contains(kinds, kind) || kind == EventSolved && slices.Contains(kinds, EventBroken)
 }
 
 // CleanURL tidies the public URL: no spaces or slashes at the end, and
@@ -184,7 +209,7 @@ func SendWebhook(ctx context.Context, h config.Webhook, e store.Event, poster, l
 		body, ct = []byte(text), "text/plain; charset=utf-8"
 		headers["Title"] = head
 		headers["Click"] = link
-		headers["Tags"] = map[string]string{EventImported: "tv", EventFailed: "warning", EventGrabbed: "arrow_down"}[e.Kind]
+		headers["Tags"] = map[string]string{EventImported: "tv", EventFailed: "warning", EventBroken: "warning", EventGrabbed: "arrow_down"}[e.Kind]
 		if poster != "" {
 			headers["Attach"] = poster
 		}
@@ -241,7 +266,7 @@ func (s *Service) mailEvent(n config.Notify, e store.Event, users []store.User, 
 		}
 	}
 	// Addresses in the email settings get everything they're set up for.
-	if len(n.Email.To) > 0 && (len(n.Email.Events) == 0 || slices.Contains(n.Email.Events, e.Kind)) {
+	if len(n.Email.To) > 0 && (len(n.Email.Events) == 0 || wantsKind(n.Email.Events, e.Kind)) {
 		for _, a := range n.Email.To {
 			add(a, true)
 		}

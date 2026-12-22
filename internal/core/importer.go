@@ -124,24 +124,21 @@ func linkOrCopy(src, dst string) error {
 		return err
 	}
 	if si, err := os.Stat(src); err == nil {
-		if di, err := os.Stat(dst); err == nil {
-			if os.SameFile(si, di) {
-				return nil
-			}
-			if err := os.Remove(dst); err != nil {
-				return err
-			}
+		if di, err := os.Stat(dst); err == nil && os.SameFile(si, di) {
+			return nil
 		}
 	}
-	if err := os.Link(src, dst); err == nil {
-		return nil
+	// An older file stays until the new one is complete.
+	tmp := dst + ".seer-partial"
+	_ = os.Remove(tmp)
+	if err := os.Link(src, tmp); err == nil {
+		return os.Rename(tmp, dst)
 	}
 	in, err := os.Open(src)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	tmp := dst + ".seer-partial"
 	out, err := os.Create(tmp)
 	if err != nil {
 		return err
@@ -188,6 +185,12 @@ func (s *Service) ImportDownload(ctx context.Context, d store.Download) ([]strin
 	}
 	relInfo := release.Parse(d.Title)
 	var imported []string
+	var before []store.File // that an upgrade may replace
+	if d.Upgrade {
+		if before, err = s.Store.Files(ctx, m.ID); err != nil {
+			return nil, err
+		}
+	}
 
 	if m.Type == "movie" {
 		sort.Slice(videos, func(i, j int) bool { return videos[i].size > videos[j].size })
@@ -208,6 +211,7 @@ func (s *Service) ImportDownload(ctx context.Context, d store.Download) ([]strin
 			Resolution: relInfo.Resolution, DownloadID: &did}); err != nil {
 			return imported, err
 		}
+		s.replaceFiles(ctx, d, before, nil, map[string][]EpisodeKey{dst: nil})
 		return imported, s.Store.SetMediaFile(ctx, m.ID, true, "")
 	}
 
@@ -219,6 +223,7 @@ func (s *Service) ImportDownload(ctx context.Context, d store.Download) ([]strin
 	for _, e := range eps {
 		known[[2]int{e.Season, e.Episode}] = e
 	}
+	added := map[string][]EpisodeKey{}
 	showDir := filepath.Join(st.Paths.TVLibrary, CleanName(m.Title))
 	for _, v := range videos {
 		in := release.Parse(filepath.Base(v.path))
@@ -265,6 +270,7 @@ func (s *Service) ImportDownload(ctx context.Context, d store.Download) ([]strin
 			if _, ok := known[[2]int{season, ep}]; !ok {
 				continue
 			}
+			added[dst] = append(added[dst], EpisodeKey{season, ep})
 			sn, e, did := season, ep, d.ID
 			if err := s.Store.AddFile(ctx, &store.File{MediaID: m.ID, Season: &sn, Episode: &e, Path: dst, Size: v.size,
 				Release: d.Title, Resolution: in.Resolution, DownloadID: &did}); err != nil {
@@ -281,6 +287,7 @@ func (s *Service) ImportDownload(ctx context.Context, d store.Download) ([]strin
 	if len(imported) == 0 {
 		return nil, errors.New("no video file matched a known episode")
 	}
+	s.replaceFiles(ctx, d, before, eps, added)
 	return imported, nil
 }
 

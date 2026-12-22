@@ -5,11 +5,13 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -42,6 +44,11 @@ func run(log *slog.Logger, logs *core.LogBuffer) error {
 	if err := os.MkdirAll(env.DataDir, 0o755); err != nil {
 		return err
 	}
+	if done, err := api.ApplyRestore(env.DataDir); err != nil {
+		return fmt.Errorf("restore the backup: %w", err)
+	} else if done {
+		log.Info("the backup is restored", "before", api.ReplacedFile)
+	}
 	st, err := store.Open(filepath.Join(env.DataDir, "seer.db"))
 	if err != nil {
 		return err
@@ -50,6 +57,7 @@ func run(log *slog.Logger, logs *core.LogBuffer) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	var restart atomic.Bool
 
 	svc := core.New(st, log)
 	svc.Logs = logs
@@ -59,14 +67,18 @@ func run(log *slog.Logger, logs *core.LogBuffer) error {
 	if svc.Push, err = webpush.Open(env.DataDir); err != nil {
 		log.Warn("push notifications are off", "err", err)
 	}
-	go svc.Run(ctx)
+	loop := make(chan struct{})
+	go func() { svc.Run(ctx); close(loop) }()
 
 	srv := &http.Server{
-		Addr:              env.Listen,
-		Handler:           (&api.Server{Svc: svc, Env: env, Log: log, Web: web.Dist(), Base: ctx}).Handler(),
+		Addr: env.Listen,
+		Handler: (&api.Server{Svc: svc, Env: env, Log: log, Web: web.Dist(), Base: ctx,
+			Restart: func() { restart.Store(true); stop() }}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+	stopped := make(chan struct{})
 	go func() {
+		defer close(stopped)
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
@@ -79,5 +91,22 @@ func run(log *slog.Logger, logs *core.LogBuffer) error {
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
-	return nil
+	if !restart.Load() {
+		return nil
+	}
+	// Start over in the same process, so it also works without anything that
+	// would start seer again. First let go of the port and the database.
+	<-stopped
+	select {
+	case <-loop:
+	case <-time.After(20 * time.Second):
+	}
+	if err := st.Close(); err != nil {
+		log.Warn("close the database", "err", err)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	return syscall.Exec(exe, os.Args, os.Environ())
 }

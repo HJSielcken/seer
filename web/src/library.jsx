@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { useFetch, useParam } from './hooks.js';
-import { Badge, Card, Counts, Error, Seg, Skeleton, Thumb, typeName } from './components.jsx';
+import { Badge, Card, Counts, Error, isLeftAlone, Seg, Skeleton, Thumb, typeName } from './components.jsx';
 import { day } from './format.js';
 
 const is = {
@@ -50,7 +50,7 @@ export function Library() {
                   <td data-label="Type">{typeName(m.type)}</td>
                   <td data-label="Episodes">{m.type !== 'tv' ? '' : m.episodeCount ? `${m.episodeFiles} of ${m.episodeCount}` : 'None yet'}</td>
                   <td data-label="Added" class="nowrap">{day(m.addedAt)}</td>
-                  <td><Badge status={m.status} />{!m.monitored && <span class="muted small"> Not monitored</span>}</td>
+                  <td><Badge status={m.status} />{isLeftAlone(m) && <span class="muted small"> Not monitored</span>}</td>
                   <td class="cell-links">
                     {m.links?.jellyfin && <a href={m.links.jellyfin} target="_blank" rel="noreferrer">Jellyfin</a>}
                     {m.links?.tmdb && <a href={m.links.tmdb} target="_blank" rel="noreferrer">TMDB</a>}

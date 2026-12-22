@@ -2,7 +2,6 @@ package core
 
 import (
 	"context"
-	"slices"
 
 	"github.com/HJSielcken/seer/internal/store"
 )
@@ -36,8 +35,9 @@ func (s *Service) ImportJellyfinUsers(ctx context.Context) (int, error) {
 
 // recipients picks the users who want to hear about an event: requesters of
 // the item for events about their own requests, and users with notifyAll who
-// manage requests (or are admins) for everything. Who has no email address or
-// device is in there too.
+// manage requests (or are admins) for everything. What is broken goes to
+// people who manage the settings. Who has no email address or device is in
+// there too.
 func (s *Service) recipients(ctx context.Context, kind string, mediaID int64, t telling) []store.User {
 	users, err := s.Store.Users(ctx)
 	if err != nil {
@@ -55,7 +55,15 @@ func (s *Service) recipients(ctx context.Context, kind string, mediaID int64, t 
 		if u.Disabled || u.Gone || u.ID == t.except {
 			continue
 		}
-		if !slices.Contains(u.NotifyEvents, kind) && !(t.asked && u.ID == t.only) {
+		wants := wantsKind(u.NotifyEvents, kind)
+		// What is broken concerns whoever can fix it, and nobody else.
+		if kind == EventBroken || kind == EventSolved {
+			if wants && u.Can(store.PermManageSettings) {
+				out = append(out, u)
+			}
+			continue
+		}
+		if !wants && !(t.asked && u.ID == t.only) {
 			continue
 		}
 		everything := u.NotifyAll && (u.Can(store.PermManageRequests) || u.Can(store.PermManageDownloads))

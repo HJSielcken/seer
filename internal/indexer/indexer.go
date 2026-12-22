@@ -39,6 +39,12 @@ type Indexer interface {
 	Search(ctx context.Context, q Query) ([]release.Release, error)
 }
 
+// Feed is implemented by indexers that can list their newest releases. It
+// takes a single request.
+type Feed interface {
+	Latest(ctx context.Context) ([]release.Release, error)
+}
+
 // Public trackers added to magnets built from a bare info hash.
 var trackers = []string{
 	"udp://tracker.opentrackr.org:1337/announce",

@@ -43,11 +43,3 @@ export function useMyRequests(type, tmdbId) {
   const { data, reload } = useFetch(can('request') ? `/requests?user=${encodeURIComponent(session.user.id)}` : null, 15000);
   return [(data || []).filter((r) => r.media?.type === type && r.media.tmdbId === Number(tmdbId) && canWithdraw(r)), reload];
 }
-
-export function WithdrawButtons({ requests, onDone }) {
-  return requests.map((r) => (
-    <button key={r.id} class="danger" onClick={async () => { await withdraw(r); onDone(); }}>
-      Withdraw request{requests.length > 1 && requestPart(r) ? ` for ${requestPart(r)}` : ''}
-    </button>
-  ));
-}

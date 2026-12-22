@@ -74,6 +74,9 @@ type Settings struct {
 	Users       Users       `json:"users"`
 	// SearchIntervalMinutes controls how often wanted items are searched.
 	SearchIntervalMinutes int `json:"searchIntervalMinutes"`
+	// FeedIntervalMinutes is how often the newest releases of the indexers are
+	// compared with what is missing; 0 = never.
+	FeedIntervalMinutes int `json:"feedIntervalMinutes"`
 }
 
 type TMDB struct {
@@ -144,6 +147,15 @@ type Profile struct {
 	// cinema release), so cinema-only titles don't pull in cam rips.
 	WaitForDigital      bool `json:"waitForDigital"`
 	DigitalFallbackDays int  `json:"digitalFallbackDays"`
+	// Languages a release may be in: ISO 639-1 codes, "original" for what the
+	// title was made in and "multi" for several audio tracks. Empty accepts
+	// every language. A name without a language is always accepted.
+	Languages []string `json:"languages"`
+	// Upgrades replaces files when a better release appears, until they are
+	// in the first resolution from UpgradeUntil ("any", "webdl", "bluray" or
+	// "remux") or a better source.
+	Upgrades     bool   `json:"upgrades"`
+	UpgradeUntil string `json:"upgradeUntil"`
 }
 
 type Paths struct {
@@ -189,6 +201,9 @@ type Subtitles struct {
 	// PreferNonHI prefers subtitles without hearing-impaired cues and strips
 	// [SOUND] cues and SPEAKER: labels from downloads.
 	PreferNonHI bool `json:"preferNonHI"`
+	// Upgrade replaces a subtitle seer downloaded when a clearly better match
+	// turns up in the weeks after.
+	Upgrade bool `json:"upgrade"`
 }
 
 // Notify sends events to webhooks.
@@ -254,6 +269,9 @@ type Import struct {
 	// StrikeLimit is how many 5 minute checks a torrent may be stalled
 	// without progress before it is removed, blocklisted and replaced.
 	StrikeLimit int `json:"strikeLimit"`
+	// MinFreeGB is how much disk space stays free: a download that would go
+	// below it waits. 0 = no limit.
+	MinFreeGB int `json:"minFreeGB"`
 }
 
 // Default returns settings seeded from environment variables.
@@ -292,6 +310,8 @@ func Default() Settings {
 			EpisodeMaxMB:        6000,
 			WaitForDigital:      getenv("SEER_WAIT_FOR_DIGITAL", "true") == "true",
 			DigitalFallbackDays: 90,
+			Languages:           []string{"original", "en", "multi"},
+			UpgradeUntil:        "webdl",
 			BlockedWords:        []string{"hdcam", "telesync", "hdts", "telecine", "screener", "dvdscr", "workprint"},
 		},
 		Paths: Paths{
@@ -312,14 +332,17 @@ func Default() Settings {
 			SubVault:              true,
 			YIFY:                  true,
 			PreferNonHI:           true,
+			Upgrade:               true,
 		},
 		Import: Import{
 			RemoveAfterImport: true,
 			StrikeLimit:       3,
+			MinFreeGB:         10,
 			BlockedExtensions: []string{".exe", ".scr", ".bat", ".cmd", ".com", ".lnk", ".msi", ".ps1", ".vbs", ".js",
 				".jar", ".apk", ".dll", ".zip", ".rar", ".7z", ".iso", ".img", ".dmg"},
 		},
 		SearchIntervalMinutes: 360,
+		FeedIntervalMinutes:   30,
 	}
 }
 

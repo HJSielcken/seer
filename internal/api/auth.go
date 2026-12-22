@@ -62,10 +62,12 @@ func permFor(method, path string) string {
 		return store.PermManageRequests
 	case strings.HasPrefix(path, "/api/users"):
 		return store.PermManageUsers
-	case strings.HasPrefix(path, "/api/downloads"), path == "/api/transfer":
+	case strings.HasPrefix(path, "/api/downloads"), path == "/api/transfer", path == "/api/blocked":
 		return store.PermManageDownloads
 	case path == "/api/library", strings.HasPrefix(path, "/api/media/"), strings.HasPrefix(path, "/api/files/"):
 		return store.PermManageLibrary
+	case strings.HasPrefix(path, "/api/backup"):
+		return store.PermAdmin // it holds every secret, and a restore replaces the users
 	}
 	// Settings, system, indexer and notification tests, Jellyfin sync.
 	return store.PermManageSettings

@@ -6,15 +6,15 @@ import { Badge, Error, HitCard, Seg, Skeleton, Thumb } from './components.jsx';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { RequestSeries } from './monitor.jsx';
-import { addDays, dlEpisodes, epCode, finish, finishLabel, iso, plural } from './format.js';
+import { addDays, dlEpisodes, epCode, finish, finishText, inTrouble, iso, isPaused, isRunning, plural } from './format.js';
 
 export const entryLabel = (e) => e.kind === 'episode'
   ? (e.episodes > 1 ? `${epCode(e.season)} · ${e.episodes} episodes` : `${epCode(e.season, e.episode)}${e.episodeTitle ? ` · ${e.episodeTitle}` : ''}`)
   : e.kind === 'digital' ? 'Digital / Blu-ray release' : 'In cinemas';
 
-function Slot({ href, poster, time, title, sub, live, state }) {
+function Slot({ href, poster, time, title, sub, live, held, state }) {
   return (
-    <a class={`slot ${live ? 'live' : ''}`} href={href}>
+    <a class={`slot ${live ? 'live' : ''} ${held ? 'held' : ''}`} href={href}>
       {poster && <img src={img(poster)} alt="" loading="lazy" />}
       <span class="slot-text">
         {time && <b class="slot-time">{time}</b>}
@@ -37,7 +37,8 @@ function Week({ children }) {
   const entries = data?.entries || [];
   const running = (dls || []).map((d) => ({ d, t: finish(d) }));
   const on = (k) => running.filter(({ t }) => (t ? iso(t) === k : k === first)).sort((a, b) => (a.t || Infinity) - (b.t || Infinity));
-  const landing = on(first).length;
+  const busy = (dls || []).filter(isRunning).length;
+  const still = running.length - busy;
   const ready = usePatience() || ((data || error) && (dls || dlError || !can('manage_downloads')));
   const later = entries.filter((e) => e.date > first).length;
   return (
@@ -45,7 +46,7 @@ function Week({ children }) {
       <div class="page-head">
         <h1>{start.toLocaleDateString('en-GB', { weekday: 'long' })}<br />{start.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}</h1>
         <p class="lead" style={ready ? undefined : { visibility: 'hidden' }}>
-          {can('manage_downloads') && <>{landing ? `${plural(landing, 'download')} running.` : 'Nothing is downloading.'}<br /></>}
+          {can('manage_downloads') && <>{busy ? `${plural(busy, 'download')} running` : 'Nothing is downloading'}{still ? `, ${still} paused or stuck.` : '.'}<br /></>}
           {data ? (later ? `${plural(later, 'release')} later this week.` : 'Nothing else is planned this week.') : ''}<br />
           <a href="#/calendar">Four weeks in the calendar</a>
         </p>
@@ -59,8 +60,8 @@ function Week({ children }) {
           return (
             <div key={k} class={`week-day ${i === 0 ? 'today' : ''} ${live.length + items.length ? '' : 'empty'}`}>
               <h2>{d.toLocaleDateString('en-GB', { weekday: 'short' })} <span>{d.getDate()}</span></h2>
-              {live.slice(0, 4).map(({ d: x, t }, j) => (
-                <Slot key={'d' + x.id} live href={`#/media/${x.mediaId}`} poster={j < 2 && x.posterPath} time={finishLabel(t).replace('Tomorrow ', '') || 'Later'}
+              {live.slice(0, 4).map(({ d: x }, j) => (
+                <Slot key={'d' + x.id} live held={isPaused(x) || (inTrouble(x) && !finish(x))} href={`#/media/${x.mediaId}`} poster={j < 2 && x.posterPath} time={finishText(x).replace('Tomorrow ', '')}
                   title={x.mediaTitle || x.title} sub={[dlEpisodes(x), `${Math.floor(x.progress * 100)}%`].filter(Boolean).join(', ')} />
               ))}
               {live.length > 4 && <a class="small" href="#/activity">{live.length - 4} more in Activity</a>}

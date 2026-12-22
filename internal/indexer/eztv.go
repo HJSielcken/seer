@@ -51,45 +51,69 @@ func (e *EZTV) Search(ctx context.Context, q Query) ([]release.Release, error) {
 	}
 	var out []release.Release
 	for page := 1; page <= maxPages; page++ {
-		u := fmt.Sprintf("%s/api/get-torrents?imdb_id=%s&limit=100&page=%d", strings.TrimRight(e.BaseURL, "/"), id, page)
-		body, err := getBody(ctx, e.HTTP, u)
+		found, more, err := e.page(ctx, "imdb_id="+id+"&", page)
 		if err != nil {
 			return out, err
 		}
-		var r eztvResponse
-		if err := json.Unmarshal(body, &r); err != nil {
-			return out, fmt.Errorf("eztv: %w", err)
+		for _, r := range found {
+			if (q.Season == 0 || r.Season == q.Season) && (q.Episode == 0 || r.Episode == q.Episode) {
+				out = append(out, r)
+			}
 		}
-		for _, t := range r.Torrents {
-			sn, _ := strconv.Atoi(t.Season)
-			ep, _ := strconv.Atoi(t.Episode)
-			if q.Season > 0 && sn != q.Season {
-				continue
-			}
-			if q.Episode > 0 && ep != q.Episode {
-				continue
-			}
-			size, _ := strconv.ParseInt(t.SizeBytes, 10, 64)
-			magnet := t.MagnetURL
-			if magnet == "" {
-				magnet = Magnet(t.Hash, t.Title)
-			}
-			out = append(out, release.Release{
-				Title:    strings.TrimSuffix(t.Title, " EZTV"),
-				Indexer:  e.Name(),
-				InfoHash: strings.ToLower(t.Hash),
-				Magnet:   magnet,
-				Size:     size,
-				Seeders:  t.Seeds,
-				Leechers: t.Peers,
-				IMDBID:   "tt" + strings.TrimPrefix(t.IMDBID, "tt"),
-				Season:   sn,
-				Episode:  ep,
-			})
-		}
-		if len(r.Torrents) == 0 || page*max(r.Limit, 1) >= r.TorrentsCount {
+		if !more {
 			break
 		}
 	}
 	return out, nil
+}
+
+// Latest lists the episodes of all shows that were added last.
+func (e *EZTV) Latest(ctx context.Context) ([]release.Release, error) {
+	out, _, err := e.page(ctx, "", 1)
+	return out, err
+}
+
+// page fetches 100 torrents, and tells whether there are more after them.
+func (e *EZTV) page(ctx context.Context, query string, page int) ([]release.Release, bool, error) {
+	u := fmt.Sprintf("%s/api/get-torrents?%slimit=100&page=%d", strings.TrimRight(e.BaseURL, "/"), query, page)
+	body, err := getBody(ctx, e.HTTP, u)
+	if err != nil {
+		return nil, false, err
+	}
+	var r eztvResponse
+	if err := json.Unmarshal(body, &r); err != nil {
+		return nil, false, fmt.Errorf("eztv: %w", err)
+	}
+	var out []release.Release
+	for _, t := range r.Torrents {
+		sn, _ := strconv.Atoi(t.Season)
+		ep, _ := strconv.Atoi(t.Episode)
+		size, _ := strconv.ParseInt(t.SizeBytes, 10, 64)
+		magnet := t.MagnetURL
+		if magnet == "" {
+			magnet = Magnet(t.Hash, t.Title)
+		}
+		out = append(out, release.Release{
+			Title:    strings.TrimSuffix(t.Title, " EZTV"),
+			Indexer:  e.Name(),
+			InfoHash: strings.ToLower(t.Hash),
+			Magnet:   magnet,
+			Size:     size,
+			Seeders:  t.Seeds,
+			Leechers: t.Peers,
+			IMDBID:   imdbID(t.IMDBID),
+			Season:   sn,
+			Episode:  ep,
+		})
+	}
+	return out, len(r.Torrents) > 0 && page*max(r.Limit, 1) < r.TorrentsCount, nil
+}
+
+// imdbID writes an id as IMDb does. EZTV has 0 for a show it doesn't know.
+func imdbID(id string) string {
+	n, err := strconv.Atoi(strings.TrimPrefix(id, "tt"))
+	if err != nil || n == 0 {
+		return ""
+	}
+	return fmt.Sprintf("tt%07d", n)
 }

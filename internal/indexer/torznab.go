@@ -79,6 +79,15 @@ func (t *Torznab) Search(ctx context.Context, q Query) ([]release.Release, error
 		v.Set("t", "search")
 		v.Set("q", SearchText(q))
 	}
+	return t.fetch(ctx, v)
+}
+
+// Latest is a search without words, which Torznab answers with what is new.
+func (t *Torznab) Latest(ctx context.Context) ([]release.Release, error) {
+	return t.fetch(ctx, url.Values{"apikey": {t.APIKey}, "t": {"search"}, "cat": {"2000,5000"}})
+}
+
+func (t *Torznab) fetch(ctx context.Context, v url.Values) ([]release.Release, error) {
 	base := strings.TrimRight(t.URL, "/")
 	if !strings.HasSuffix(base, "/api") {
 		base += "/api"

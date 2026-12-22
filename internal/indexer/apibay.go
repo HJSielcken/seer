@@ -22,14 +22,21 @@ func (a *Apibay) Name() string         { return "The Pirate Bay" }
 func (a *Apibay) Supports(string) bool { return true }
 func (a *Apibay) TextOnly() bool       { return true }
 
-// apibay returns every field as a string.
+// number is what apibay's search has as a string and its lists as a number.
+type number string
+
+func (n *number) UnmarshalJSON(b []byte) error {
+	*n = number(strings.Trim(string(b), `"`))
+	return nil
+}
+
 type apibayItem struct {
 	Name     string `json:"name"`
 	InfoHash string `json:"info_hash"`
-	Seeders  string `json:"seeders"`
-	Leechers string `json:"leechers"`
-	Size     string `json:"size"`
-	Category string `json:"category"`
+	Seeders  number `json:"seeders"`
+	Leechers number `json:"leechers"`
+	Size     number `json:"size"`
+	Category number `json:"category"`
 	IMDB     string `json:"imdb"`
 }
 
@@ -42,25 +49,39 @@ func (a *Apibay) Search(ctx context.Context, q Query) ([]release.Release, error)
 	if err != nil {
 		return nil, err
 	}
+	return a.parse(body, q.Type)
+}
+
+// Latest lists the videos among the 100 torrents that were added last.
+func (a *Apibay) Latest(ctx context.Context) ([]release.Release, error) {
+	body, err := getBody(ctx, a.HTTP, strings.TrimRight(a.BaseURL, "/")+"/precompiled/data_top100_recent.json")
+	if err != nil {
+		return nil, err
+	}
+	return a.parse(body, "")
+}
+
+// parse reads a list of torrents. typ leaves out the other kind of video.
+func (a *Apibay) parse(body []byte, typ string) ([]release.Release, error) {
 	var items []apibayItem
 	if err := json.Unmarshal(body, &items); err != nil {
 		return nil, fmt.Errorf("apibay: %w", err)
 	}
 	var out []release.Release
 	for _, it := range items {
-		if it.InfoHash == noResultsHash || it.InfoHash == "" {
-			continue
+		if it.InfoHash == noResultsHash || it.InfoHash == "" || !strings.HasPrefix(string(it.Category), "2") {
+			continue // nothing found, or no video
 		}
 		// 201/202/207/211 movies, 205/208/212 TV, 299 other video.
-		if q.Type == "movie" && (it.Category == "205" || it.Category == "208" || it.Category == "212") {
+		if typ == "movie" && (it.Category == "205" || it.Category == "208" || it.Category == "212") {
 			continue
 		}
-		if q.Type == "tv" && (it.Category == "201" || it.Category == "202" || it.Category == "207" || it.Category == "211") {
+		if typ == "tv" && (it.Category == "201" || it.Category == "202" || it.Category == "207" || it.Category == "211") {
 			continue
 		}
-		size, _ := strconv.ParseInt(it.Size, 10, 64)
-		seeds, _ := strconv.Atoi(it.Seeders)
-		leech, _ := strconv.Atoi(it.Leechers)
+		size, _ := strconv.ParseInt(string(it.Size), 10, 64)
+		seeds, _ := strconv.Atoi(string(it.Seeders))
+		leech, _ := strconv.Atoi(string(it.Leechers))
 		out = append(out, release.Release{
 			Title:    it.Name,
 			Indexer:  a.Name(),

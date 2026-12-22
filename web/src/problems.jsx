@@ -15,7 +15,7 @@ const mine = (p) => p.userId === session.user?.id;
 
 // ---------------------------------------------------------------- on a title page
 
-function Report({ media: m, episodes, onClose }) {
+export function Report({ media: m, episodes, onClose }) {
   const [kind, setKind] = useState('');
   const [season, setSeason] = useState('');
   const [episode, setEpisode] = useState('');
@@ -65,17 +65,8 @@ function Report({ media: m, episodes, onClose }) {
   );
 }
 
-// ReportProblem is the button, for a title you have something of.
-export function ReportProblem({ media: m, episodes = [] }) {
-  const [open, setOpen] = useState(false);
-  if (!m.hasFile && !episodes.some((e) => e.hasFile)) return null;
-  return (
-    <>
-      <button onClick={() => setOpen(true)}><Icon name="warn" size={16} />Report a problem</button>
-      {open && <Report media={m} episodes={episodes} onClose={() => setOpen(false)} />}
-    </>
-  );
-}
+// canReport tells whether there is anything here to have a problem with.
+export const canReport = (m, episodes = []) => m.hasFile || episodes.some((e) => e.hasFile);
 
 // TitleProblems lists the open problems of one title, and your own that were
 // answered.

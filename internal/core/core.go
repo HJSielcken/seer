@@ -51,6 +51,7 @@ type Service struct {
 	Push *webpush.Client
 
 	health  healthBook
+	space   spaceWait
 	digital digitalCache
 	films   collectionCache
 	watched watchCache
@@ -75,11 +76,13 @@ type Service struct {
 	NewIndexers func(config.Settings) []indexer.Indexer
 	NewTorrent  func(config.Settings) TorrentClient
 	NewSubs     func(config.Settings) SubtitleSearcher
+	// DiskSpace is how much is free and in total where a path is.
+	DiskSpace func(path string) (free, total uint64, err error)
 }
 
 func New(st *store.Store, log *slog.Logger) *Service {
 	return &Service{Store: st, Log: log, Now: time.Now, queue: make(chan int64, 256), subsKick: make(chan struct{}, 1),
-		trackSlot:   make(chan struct{}, 1),
+		trackSlot: make(chan struct{}, 1), DiskSpace: diskSpace,
 		NewIndexers: BuildIndexers, NewTorrent: func(s config.Settings) TorrentClient {
 			return qbit.New(s.QBittorrent.URL, s.QBittorrent.Username, s.QBittorrent.Password)
 		}, NewSubs: func(s config.Settings) SubtitleSearcher {
@@ -397,7 +400,8 @@ func (s *Service) monitorMovie(ctx context.Context, tmdbID int64) (store.Media, 
 		return store.Media{}, err
 	}
 	media := store.Media{Type: "movie", TMDBID: m.ID, IMDBID: m.IMDBID, Title: m.Title, OriginalTitle: m.OriginalTitle,
-		Year: m.Year(), Overview: m.Overview, PosterPath: m.PosterPath, BackdropPath: m.BackdropPath,
+		OriginalLanguage: m.OriginalLang,
+		Year:             m.Year(), Overview: m.Overview, PosterPath: m.PosterPath, BackdropPath: m.BackdropPath,
 		ReleaseDate: m.ReleaseDate, Monitored: true}
 	if err := s.Store.UpsertMedia(ctx, &media); err != nil {
 		return media, err
@@ -426,7 +430,8 @@ func (s *Service) AddToLibrary(ctx context.Context, typ string, tmdbID int64) (s
 		return store.Media{}, err
 	}
 	media := store.Media{Type: "movie", TMDBID: mv.ID, IMDBID: mv.IMDBID, Title: mv.Title, OriginalTitle: mv.OriginalTitle,
-		Year: mv.Year(), Overview: mv.Overview, PosterPath: mv.PosterPath, BackdropPath: mv.BackdropPath,
+		OriginalLanguage: mv.OriginalLang,
+		Year:             mv.Year(), Overview: mv.Overview, PosterPath: mv.PosterPath, BackdropPath: mv.BackdropPath,
 		ReleaseDate: mv.ReleaseDate, Monitored: false}
 	if err := s.Store.UpsertMedia(ctx, &media); err != nil {
 		return media, err
@@ -482,7 +487,7 @@ func (s *Service) refreshShow(ctx context.Context, tmdbID int64) (store.Media, t
 		return store.Media{}, show, err
 	}
 	media := store.Media{Type: "tv", TMDBID: show.ID, IMDBID: show.ExternalIDs.IMDBID, TVDBID: show.ExternalIDs.TVDBID,
-		Title: show.Name, OriginalTitle: show.OriginalName, Year: show.Year(), Overview: show.Overview,
+		Title: show.Name, OriginalTitle: show.OriginalName, OriginalLanguage: show.OriginalLang, Year: show.Year(), Overview: show.Overview,
 		PosterPath: show.PosterPath, BackdropPath: show.BackdropPath, ReleaseDate: show.FirstAirDate}
 	if err := s.Store.UpsertMedia(ctx, &media); err != nil {
 		return media, show, err
@@ -591,13 +596,38 @@ func dedupe(rs []release.Release) []release.Release {
 	return out
 }
 
+// withLanguage fills in what a title was made in when that isn't known yet:
+// titles from before seer kept it don't have it.
+func (s *Service) withLanguage(ctx context.Context, m store.Media) store.Media {
+	c := s.TMDB()
+	if m.OriginalLanguage != "" || c == nil || c.APIKey == "" || !slices.Contains(s.Settings().Profile.Languages, release.LanguageOriginal) {
+		return m
+	}
+	var err error
+	if m.Type == "tv" {
+		var show tmdb.Show
+		show, err = c.Show(ctx, m.TMDBID)
+		m.OriginalLanguage = show.OriginalLang
+	} else {
+		var mv tmdb.Movie
+		mv, err = c.Movie(ctx, m.TMDBID)
+		m.OriginalLanguage = mv.OriginalLang
+	}
+	if err != nil {
+		s.Log.Debug("original language", "media", m.Title, "err", err)
+	} else if m.OriginalLanguage != "" {
+		_ = s.Store.SetOriginalLanguage(ctx, m.ID, m.OriginalLanguage)
+	}
+	return m
+}
+
 func (s *Service) target(m store.Media, season, episode int) release.Target {
 	titles := []string{m.Title}
 	if m.OriginalTitle != "" && m.OriginalTitle != m.Title {
 		titles = append(titles, m.OriginalTitle)
 	}
 	t := release.Target{Type: m.Type, Titles: titles, Year: m.Year, IMDBID: m.IMDBID, Season: season, Episode: episode,
-		Resolutions: m.Resolutions}
+		Resolutions: m.Resolutions, OriginalLanguage: m.OriginalLanguage}
 	if m.Type == "tv" && episode == 0 {
 		if eps, err := s.Store.Episodes(context.Background(), m.ID); err == nil {
 			for _, e := range eps {
@@ -647,6 +677,7 @@ func (s *Service) ManualSearch(ctx context.Context, mediaID int64, season, episo
 	if err != nil {
 		return nil, nil, err
 	}
+	m = s.withLanguage(ctx, m)
 	q := s.query(m, season, episode)
 	if text = strings.TrimSpace(text); text != "" {
 		// Custom text is sent as-is to text indexers; EZTV and YTS keep
@@ -667,6 +698,11 @@ func errStrings(errs []error) []string {
 
 // Grab sends a release to qBittorrent and records the download.
 func (s *Service) Grab(ctx context.Context, m store.Media, r release.Release, score int, resolution string, season *int, episodes []int) (store.Download, error) {
+	return s.grab(ctx, m, r, score, resolution, season, episodes, false)
+}
+
+// grab is Grab, also for a release that replaces files (upgrade).
+func (s *Service) grab(ctx context.Context, m store.Media, r release.Release, score int, resolution string, season *int, episodes []int, upgrade bool) (store.Download, error) {
 	if r.InfoHash == "" {
 		return store.Download{}, errors.New("release has no info hash")
 	}
@@ -693,6 +729,9 @@ func (s *Service) Grab(ctx context.Context, m store.Media, r release.Release, sc
 		}
 	}
 	if existing == "" {
+		if err := s.checkSpace(ctx, m.Type, r.Size); err != nil {
+			return store.Download{}, err
+		}
 		err := s.Torrent().Add(ctx, link, qbit.AddOptions{
 			SavePath: savePath,
 			Category: category,
@@ -704,7 +743,7 @@ func (s *Service) Grab(ctx context.Context, m store.Media, r release.Release, sc
 	}
 	d := store.Download{MediaID: m.ID, Season: season, Episodes: episodes, Title: r.Title, Indexer: r.Indexer,
 		InfoHash: hash, Size: r.Size, Resolution: resolution, Score: score,
-		Status: store.DownloadDownloading, SavePath: savePath}
+		Status: store.DownloadDownloading, SavePath: savePath, Upgrade: upgrade}
 	if err := s.Store.AddDownload(ctx, &d); err != nil {
 		return d, err
 	}
@@ -712,8 +751,14 @@ func (s *Service) Grab(ctx context.Context, m store.Media, r release.Release, sc
 		d.ClientHash = existing
 		_ = s.Store.UpdateDownload(ctx, &d)
 	}
-	s.Log.Info("grabbed release", "media", m.Title, "release", r.Title, "indexer", r.Indexer, "score", score)
-	s.event(ctx, EventGrabbed, m, epLabel(season, episodes)+r.Title+" · "+r.Indexer)
+	s.Log.Info("grabbed release", "media", m.Title, "release", r.Title, "indexer", r.Indexer, "score", score, "upgrade", upgrade)
+	detail := epLabel(season, episodes) + r.Title + " · " + r.Indexer
+	if upgrade {
+		s.note(ctx, EventGrabbed, m, detail+" · replaces what you have")
+		return d, nil
+	}
+	s.space.forget(m.ID)
+	s.event(ctx, EventGrabbed, m, detail)
 	return d, nil
 }
 
@@ -818,13 +863,27 @@ func (s *Service) SearchMedia(ctx context.Context, mediaID int64) error {
 		return err
 	}
 	defer s.Store.TouchSearched(ctx, m.ID)
-	if m.Type == "movie" {
-		return s.searchMovie(ctx, m)
-	}
-	return s.searchShow(ctx, m)
+	return s.searchMissing(ctx, m, nil)
 }
 
-func (s *Service) searchMovie(ctx context.Context, m store.Media) error {
+// searchMissing grabs what is missing of a title: from the releases found, or
+// without those from what the indexers have. Without enough disk space it
+// waits, see space.go.
+func (s *Service) searchMissing(ctx context.Context, m store.Media, found []release.Release) error {
+	search := s.searchShow
+	if m.Type == "movie" {
+		search = s.searchMovie
+	}
+	err := search(ctx, s.withLanguage(ctx, m), found)
+	var full *SpaceError
+	if errors.As(err, &full) {
+		s.waitForSpace(ctx, m, full)
+		return nil
+	}
+	return err
+}
+
+func (s *Service) searchMovie(ctx context.Context, m store.Media, rs []release.Release) error {
 	if m.HasFile {
 		return nil
 	}
@@ -838,10 +897,18 @@ func (s *Service) searchMovie(ctx context.Context, m store.Media) error {
 		s.Log.Debug("waiting for digital release", "media", m.Title, "until", until)
 		return nil
 	}
-	rs, _ := s.SearchReleases(ctx, s.query(m, 0, 0))
+	if err := s.checkSpace(ctx, m.Type, 0); err != nil {
+		return err
+	}
+	feed := rs != nil
+	if !feed {
+		rs, _ = s.SearchReleases(ctx, s.query(m, 0, 0))
+	}
 	scored := s.evaluate(ctx, rs, s.target(m, 0, 0))
 	if len(scored) == 0 || !scored[0].Accepted() {
-		s.Log.Info("no acceptable release", "media", m.Title, "candidates", len(scored))
+		if !feed {
+			s.Log.Info("no acceptable release", "media", m.Title, "candidates", len(scored))
+		}
 		return nil
 	}
 	best := scored[0]
@@ -849,7 +916,7 @@ func (s *Service) searchMovie(ctx context.Context, m store.Media) error {
 	return err
 }
 
-func (s *Service) searchShow(ctx context.Context, m store.Media) error {
+func (s *Service) searchShow(ctx context.Context, m store.Media, found []release.Release) error {
 	eps, err := s.Store.Episodes(ctx, m.ID)
 	if err != nil {
 		return err
@@ -866,14 +933,18 @@ func (s *Service) searchShow(ctx context.Context, m store.Media) error {
 	}
 	sort.Ints(order)
 	for _, sn := range order {
-		if err := s.searchSeason(ctx, m, sn, eps); err != nil {
+		if err := s.searchSeason(ctx, m, sn, eps, found); err != nil {
+			var full *SpaceError
+			if errors.As(err, &full) {
+				return err
+			}
 			s.Log.Warn("season search failed", "media", m.Title, "season", sn, "err", err)
 		}
 	}
 	return nil
 }
 
-func (s *Service) searchSeason(ctx context.Context, m store.Media, season int, all []store.Episode) error {
+func (s *Service) searchSeason(ctx context.Context, m store.Media, season int, all []store.Episode, rs []release.Release) error {
 	missing, err := s.missingEpisodes(ctx, m.ID, season, true)
 	if err != nil || len(missing) == 0 {
 		return err
@@ -894,7 +965,13 @@ func (s *Service) searchSeason(ctx context.Context, m store.Media, season int, a
 	haveOrActive = total - len(missing)
 	sn := season
 
-	rs, _ := s.SearchReleases(ctx, s.query(m, season, 0))
+	if err := s.checkSpace(ctx, m.Type, 0); err != nil {
+		return err
+	}
+	feed := rs != nil
+	if !feed {
+		rs, _ = s.SearchReleases(ctx, s.query(m, season, 0))
+	}
 	if finished && haveOrActive == 0 {
 		scored := s.evaluate(ctx, rs, s.target(m, season, 0))
 		if len(scored) > 0 && scored[0].Accepted() {
@@ -953,6 +1030,9 @@ func (s *Service) searchSeason(ctx context.Context, m store.Media, season int, a
 		if !ok {
 			stragglers = append(stragglers, ep)
 		}
+	}
+	if feed {
+		return nil // the search has looked for them already
 	}
 	if len(stragglers) > 5 {
 		s.Log.Info("episodes without release", "media", m.Title, "season", season, "count", len(stragglers))
@@ -1078,7 +1158,11 @@ func (s *Service) importOrStrike(ctx context.Context, d *store.Download, now tim
 	}
 	d.Status, d.Error, d.Strikes = store.DownloadImported, "", 0
 	s.Log.Info("imported", "release", d.Title, "files", len(paths))
-	s.mediaEvent(ctx, EventImported, d.MediaID, epLabel(d.Season, d.Episodes)+d.Title)
+	kind := EventImported
+	if d.Upgrade {
+		kind = EventUpgraded
+	}
+	s.mediaEvent(ctx, kind, d.MediaID, epLabel(d.Season, d.Episodes)+d.Title)
 	s.afterImport(ctx, *d, paths)
 	s.kickSubtitles()
 }
@@ -1121,7 +1205,12 @@ func (s *Service) afterImport(ctx context.Context, d store.Download, paths []str
 func (s *Service) fail(ctx context.Context, d *store.Download, reason string) {
 	d.Status, d.Error = store.DownloadFailed, reason
 	s.Log.Warn("download failed", "release", d.Title, "reason", reason)
-	s.mediaEvent(ctx, EventFailed, d.MediaID, d.Title+": "+reason)
+	if d.Upgrade {
+		m, _ := s.Store.Media(ctx, d.MediaID)
+		s.note(ctx, EventFailed, m, d.Title+": "+reason+" · the file you have stays")
+	} else {
+		s.mediaEvent(ctx, EventFailed, d.MediaID, d.Title+": "+reason)
+	}
 	if err := s.Torrent().Delete(ctx, true, d.QbitID()); err != nil {
 		s.Log.Warn("remove failed torrent", "err", err)
 	}
@@ -1244,6 +1333,8 @@ func (s *Service) Run(ctx context.Context) {
 	nextSubs := s.Now().Add(2 * time.Minute)
 	nextRefresh := s.Now().Add(5 * time.Minute)
 	nextCollections := s.Now().Add(7 * time.Minute)
+	nextFeed := s.Now().Add(3 * time.Minute)
+	go s.watchOutages(ctx)
 	tick := time.NewTicker(30 * time.Second)
 	defer tick.Stop()
 	for {
@@ -1265,11 +1356,18 @@ func (s *Service) Run(ctx context.Context) {
 			now := s.Now()
 			if now.After(nextSearch) {
 				s.SearchWanted(ctx)
+				s.SearchUpgrades(ctx)
 				every := time.Duration(max(s.Settings().SearchIntervalMinutes, 15)) * time.Minute
 				nextSearch = now.Add(every)
 			}
+			s.spaceFreed(ctx)
+			if every := s.Settings().FeedIntervalMinutes; every > 0 && now.After(nextFeed) {
+				s.PollFeeds(ctx)
+				nextFeed = now.Add(time.Duration(max(every, 10)) * time.Minute)
+			}
 			if now.After(nextSubs) {
 				s.SubtitleSweep(ctx)
+				s.UpgradeSubtitles(ctx)
 				nextSubs = now.Add(time.Hour)
 			}
 			if now.After(nextRefresh) {
