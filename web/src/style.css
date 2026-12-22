@@ -794,7 +794,8 @@ tr.picking { cursor: pointer; }
   .week-day:not(.today) > a.small { padding: 4px 0 8px; }
   .week-day:not(.today) .slot { background: none; color: var(--text); }
   .week-day:not(.today) .slot.live .muted { color: var(--muted); }
-  .week-day:not(.today) .slot > img { display: none; }
+  .week-day:not(.today) .slot { align-items: center; gap: 14px; border-radius: 0; }
+  .week-day:not(.today) .slot > img { width: 44px; height: 66px; min-height: 0; margin: 6px 0; border-radius: 2px; }
   .week-day:not(.today) .slot-text { padding: 7px 0; gap: 1px; }
   .week-day:not(.today) .slot.live .slot-text { padding-right: 90px; }
   .week-day:not(.today) .slot-time { right: 0; font-size: var(--h4); }
