@@ -69,8 +69,9 @@ function Shell({ route, auth, logout, children }) {
     : p.path === '/problems' ? [problems?.length || 0, 'open']
     : p.path === '/activity' ? [downloads.length, 'downloading', true] : undefined);
   const pages = visiblePages();
-  // Requests get a place of their own while some wait for you.
-  const tabs = ['/', '/search', '/library', waiting?.length > 0 && '/requests', can('manage_downloads') ? '/activity' : !waiting?.length && '/requests'].filter(Boolean).map((p) => pages.find((x) => x.path === p));
+  // Six fit on a phone, with Commands and More. How many requests wait for you
+  // shows at More when Requests isn't one of them.
+  const tabs = ['/', '/search', '/library', can('manage_downloads') ? '/activity' : '/requests'].map((p) => pages.find((x) => x.path === p));
   const rest = pages.filter((p) => !tabs.includes(p));
   const inMore = rest.reduce((n, p) => n + (count(p)?.[0] || 0), 0);
   const account = auth.loginRequired && (
@@ -94,6 +95,7 @@ function Shell({ route, auth, logout, children }) {
       <main tabindex={-1}>{children}</main>
       <nav class="tabbar" aria-label="Pages">
         {tabs.map((p) => <NavLink key={p.path} page={p} route={route} count={count(p)} />)}
+        <button aria-haspopup="dialog" onClick={() => openPalette('command')}><Icon name="terminal" size={20} /><span class="label">Commands</span></button>
         <button class={rest.some((p) => isActive(route, p.path)) || route.startsWith('/profile') ? 'on' : ''} aria-expanded={more === 'open'} onClick={() => setMore('open')}>
           <Icon name="more" size={20} /><span class="label">More</span>
           {inMore > 0 && <span class="count">{inMore}</span>}
@@ -104,7 +106,6 @@ function Shell({ route, auth, logout, children }) {
           <div class="sheet-head"><h2>More</h2><button class="icon plain" aria-label="Close" onClick={closeMore}><Icon name="x" /></button></div>
           <nav aria-label="More pages">
             {rest.map((p) => <NavLink key={p.path} page={p} route={route} count={count(p)} onClick={closeMore} />)}
-            <button onClick={() => { closeMore(); openPalette('command'); }}><Icon name="terminal" size={20} /><span class="label">Commands</span></button>
           </nav>
           <ThemeSwitch />
           {account}
