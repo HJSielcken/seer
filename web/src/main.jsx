@@ -33,7 +33,7 @@ function ThemeSwitch() {
   );
 }
 
-const isActive = (route, p) => (p === '/' ? route === '/' || route.startsWith('/discover')
+const isActive = (route, p) => (p === '/' ? /^\/(\?|$|discover)/.test(route)
   : route.startsWith(p) || (p === '/library' && route.startsWith('/media')) || (p === '/search' && route.startsWith('/tmdb')));
 
 // NavLink's count is [number, what it counts, quiet].
@@ -135,7 +135,7 @@ function App() {
   else if ((m = route.match(/^\/media\/(\d+)/))) page = <Media key={route} id={m[1]} />;
   else if (route.startsWith('/search')) page = <Search key={route} initial={new URLSearchParams(route.split('?')[1]).get('q')} />;
   else if (route.startsWith('/library')) page = <Library />;
-  else if (route.startsWith('/requests')) page = <Requests show={new URLSearchParams(route.split('?')[1]).get('show')} />;
+  else if (route.startsWith('/requests')) page = <Requests />;
   else if (route.startsWith('/calendar')) page = <Calendar />;
   else if (route.startsWith('/profile')) page = <Profile me={me} onMe={setMe} />;
   else if ((m = route.match(/^\/users\/(.+)/)) && can('manage_users')) page = <UserEdit key={route} id={decodeURIComponent(m[1])} />;

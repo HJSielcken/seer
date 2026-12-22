@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { useFetch } from './hooks.js';
+import { useFetch, useParam } from './hooks.js';
 import { Badge, Card, Counts, Error, Seg, Skeleton, Thumb, typeName } from './components.jsx';
 import { day } from './format.js';
 
@@ -13,14 +13,15 @@ const is = {
 
 export function Library() {
   const { data, error } = useFetch('/library', 15000);
-  const [filter, setFilter] = useState('all');
+  const [chosen, setFilter] = useParam('show', 'all');
+  const filter = is[chosen] ? chosen : 'all';
   const [view, setView] = useState(localStorage.getItem('libraryView') || 'grid');
-  const [q, setQ] = useState('');
+  const [q, setQ] = useParam('q', '', { replace: true });
   const pickView = (v) => { setView(v); localStorage.setItem('libraryView', v); };
   const n = (k) => data?.filter(is[k]).length;
   const items = (data || []).filter((m) => is[filter](m) && (!q || m.title.toLowerCase().includes(q.toLowerCase())));
   return (
-    <section>
+    <section class="full">
       <div class="page-head">
         <h1>Library</h1>
         <Seg label="View" value={view} onChange={pickView} options={[['grid', 'Posters', 'grid'], ['list', 'List', 'list']]} />
