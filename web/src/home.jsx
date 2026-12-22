@@ -6,7 +6,7 @@ import { Badge, Error, HitCard, Seg, Skeleton, Thumb } from './components.jsx';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { RequestSeries } from './monitor.jsx';
-import { addDays, dlEpisodes, epCode, finish, finishText, inTrouble, iso, isPaused, isRunning, plural } from './format.js';
+import { addDays, dlEpisodes, epCode, finish, finishText, inTrouble, iso, isPaused } from './format.js';
 
 export const entryLabel = (e) => e.kind === 'episode'
   ? (e.episodes > 1 ? `${epCode(e.season)} · ${e.episodes} episodes` : `${epCode(e.season, e.episode)}${e.episodeTitle ? ` · ${e.episodeTitle}` : ''}`)
@@ -37,22 +37,12 @@ function Week({ children }) {
   const entries = data?.entries || [];
   const running = (dls || []).map((d) => ({ d, t: finish(d) }));
   const on = (k) => running.filter(({ t }) => (t ? iso(t) === k : k === first)).sort((a, b) => (a.t || Infinity) - (b.t || Infinity));
-  const busy = (dls || []).filter(isRunning).length;
-  const still = running.length - busy;
   const ready = usePatience() || ((data || error) && (dls || dlError || !can('manage_downloads')));
   // In a list, today comes in full and each day after it keeps to a few lines.
   const list = useList();
-  const later = entries.filter((e) => e.date > first).length;
   return (
     <>
-      <div class="page-head">
-        <h1>This week</h1>
-        <p class="lead" style={ready ? undefined : { visibility: 'hidden' }}>
-          {can('manage_downloads') && <>{busy ? `${plural(busy, 'download')} running` : 'Nothing is downloading'}{still ? `, ${still} paused or stuck.` : '.'}<br /></>}
-          {data ? (later ? `${plural(later, 'release')} later this week.` : 'Nothing else is planned this week.') : ''}<br />
-          <a href="#/calendar">Four weeks in the calendar</a>
-        </p>
-      </div>
+      <div class="page-head"><h1>This week</h1></div>
       <Error error={error} />
       <div class="week">
         {days.map((d, i) => {
