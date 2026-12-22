@@ -1,10 +1,10 @@
 // Requests, calendar, history, system and sign-in pages.
 import { useState } from 'preact/hooks';
-import { api, bytes, can } from './api.js';
+import { api, bytes, can, session } from './api.js';
 import { useFetch } from './hooks.js';
 import { Badge, Check, Error, Progress, Seg, Skeleton, Thumb } from './components.jsx';
 import { useCommands } from './commands.js';
-import { toast } from './dialog.jsx';
+import { ask, toast } from './dialog.jsx';
 import { entryLabel } from './home.jsx';
 import { Icon } from './icons.jsx';
 import { addDays, ago, iso, plural } from './format.js';
@@ -39,22 +39,49 @@ export function Login({ onDone, jellyfin }) {
 
 // ---------------------------------------------------------------- requests
 
-const reqLabels = { pending: 'Waiting for approval', approved: 'Approved', declined: 'Declined' };
+const reqLabels = { pending: 'Waiting for approval', approved: 'Approved', declined: 'Declined', withdrawn: 'Withdrawn' };
+const reqFilters = [['pending', 'Waiting'], ['approved', 'Approved'], ['declined', 'Declined'], ['withdrawn', 'Withdrawn'], ['all', 'All']];
+const seasonNames = (list) => `season${list.length > 1 ? 's' : ''} ${list.join(', ')}`;
 
-export function Requests() {
+// The filter is in the address, so Back returns to the previous one.
+export function Requests({ show }) {
   const approver = can('manage_requests');
-  const [filter, setFilter] = useState(approver ? 'pending' : '');
-  const { data, error, reload } = useFetch(`/requests${filter ? `?status=${filter}` : ''}`, 15000, { keep: true });
+  const filter = reqFilters.some(([k]) => k === show) ? show : approver ? 'pending' : 'all';
+  const { data, error, reload } = useFetch(`/requests${filter !== 'all' ? `?status=${filter}` : ''}`, 15000, { keep: true });
   const decide = async (r, d) => { try { await api.post(`/requests/${r.id}/${d}`); } catch (e) { toast(e.message, true); } reload(); };
+  // Once everything is there, there is nothing left to stop.
+  const withdrawable = (r) => (r.status === 'pending' ? approver || r.userId === session.user?.id
+    : approver && r.status === 'approved' && r.media && r.media.status !== 'available');
+  const withdraw = async (r) => {
+    try {
+      const plan = await api.get(`/requests/${r.id}/withdraw`);
+      const title = r.media?.title || 'this item';
+      const what = plan.seasons.length ? `${seasonNames(plan.seasons)} of ${title}` : title;
+      const text = [
+        r.status === 'approved' && plan.stops && `seer stops looking for ${what}.${plan.seasons.length ? ' Episodes you already have stay.' : ''}`,
+        plan.others.length > 0 && `${plan.others.join(' and ')} also requested ${plan.stops ? 'part of this' : 'this'}, so seer keeps looking for ${plan.stops ? 'that part' : 'it'}.`,
+        plan.downloads > 0 && `${plural(plan.downloads, 'download is', 'downloads are')} still running for it.`,
+      ].filter(Boolean).join(' ');
+      const v = await ask({
+        title: `Withdraw the request for ${title}?`, text,
+        options: plan.downloads ? [{ label: 'Withdraw and remove the download', value: 'delete', kind: 'danger' }, { label: 'Withdraw, keep downloading', value: 'keep' }]
+          : [{ label: 'Withdraw', value: 'keep', kind: 'danger' }],
+      });
+      if (!v) return;
+      await api.post(`/requests/${r.id}/withdraw${v === 'delete' ? '?deleteDownloads=1' : ''}`);
+      toast(`The request for ${title} is withdrawn.`);
+    } catch (e) { toast(e.message, true); }
+    reload();
+  };
   return (
     <section>
       <div class="page-head">
         <h1>{approver ? 'Requests' : 'My requests'}</h1>
-        <Seg label="Show" value={filter} onChange={setFilter} options={[['pending', 'Waiting'], ['approved', 'Approved'], ['declined', 'Declined'], ['', 'All']]} />
+        <Seg label="Show" value={filter} onChange={(v) => { location.hash = `#/requests?show=${v}`; }} options={reqFilters} />
       </div>
       <Error error={error} />
       {!data && !error && <Skeleton kind="rows" />}
-      {data && !data.length && <p class="muted">{filter === 'pending' ? 'No requests are waiting.' : 'No requests yet.'} <a href="#/search">Find something to request.</a></p>}
+      {data && !data.length && <p class="muted">{filter === 'pending' ? 'No requests are waiting.' : filter === 'all' ? 'No requests yet.' : `No ${filter} requests.`} <a href="#/search">Find something to request.</a></p>}
       <div class="rows" hidden={!data?.length}>
         {(data || []).map((r) => {
           const m = r.media || {};
@@ -64,8 +91,8 @@ export function Requests() {
               <div class="grow">
                 <div><a href={`#/media/${r.mediaId}`}><strong>{m.title || 'Removed item'}</strong></a> <span class="muted">{m.year || ''}</span></div>
                 <div class="muted small">
-                  {r.seasons?.length ? `Season${r.seasons.length > 1 ? 's' : ''} ${r.seasons.join(', ')} · ` : ''}
-                  {r.requestedBy || 'unknown'} · {ago(r.createdAt)}
+                  Requested by <strong class="who">{r.requestedBy || 'someone unknown'}</strong>
+                  {r.seasons?.length ? ` · ${seasonNames(r.seasons)}` : ''} · {ago(r.createdAt)}
                   {r.decidedBy && r.status !== 'pending' ? ` · ${r.status} by ${r.decidedBy}` : ''}
                 </div>
                 <div class="inline">
@@ -73,10 +100,12 @@ export function Requests() {
                   {r.status === 'approved' && r.media && <Badge status={r.media.status} />}
                 </div>
               </div>
-              {approver && r.status === 'pending' && (
+              {(withdrawable(r) || (approver && r.status === 'pending')) && (
                 <div class="actions">
+                  {!(approver && r.status === 'pending') ? <button class="danger" onClick={() => withdraw(r)}>Withdraw</button> : <>
                   <button class="primary" onClick={() => decide(r, 'approve')}><Icon name="check" size={16} />Approve</button>
                   <button class="danger" onClick={() => decide(r, 'decline')}>Decline</button>
+                  </>}
                 </div>
               )}
             </article>
@@ -139,7 +168,7 @@ export function Calendar() {
 // ---------------------------------------------------------------- history
 
 const kindLabels = {
-  requested: ['Requested', 'plus'], approved: ['Approved', 'check'], declined: ['Declined', 'x'], grabbed: ['Download started', 'activity'],
+  requested: ['Requested', 'plus'], approved: ['Approved', 'check'], declined: ['Declined', 'x'], withdrawn: ['Withdrawn', 'x'], grabbed: ['Download started', 'activity'],
   imported: ['Ready', 'play'], failed: ['Failed', 'warn'], removed: ['Torrent gone', 'trash'], subtitle: ['Subtitle', 'subtitle'], deleted: ['Deleted', 'trash'],
 };
 

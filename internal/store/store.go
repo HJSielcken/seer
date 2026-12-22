@@ -465,9 +465,10 @@ func (s *Store) SetEpisodeFile(ctx context.Context, mediaID int64, season, episo
 // ---- requests ----
 
 const (
-	RequestPending  = "pending"
-	RequestApproved = "approved"
-	RequestDeclined = "declined"
+	RequestPending   = "pending"
+	RequestApproved  = "approved"
+	RequestDeclined  = "declined"
+	RequestWithdrawn = "withdrawn"
 )
 
 type Request struct {
@@ -537,6 +538,15 @@ func (s *Store) Requests(ctx context.Context, userID, status string, limit int) 
 	}
 	q += ` ORDER BY created_at DESC, id DESC LIMIT ?`
 	args = append(args, limit)
+	return s.requests(ctx, q, args...)
+}
+
+// MediaRequests lists the requests for one title with a status.
+func (s *Store) MediaRequests(ctx context.Context, mediaID int64, status string) ([]Request, error) {
+	return s.requests(ctx, `SELECT `+requestCols+` FROM requests WHERE media_id = ? AND status = ? ORDER BY id`, mediaID, status)
+}
+
+func (s *Store) requests(ctx context.Context, q string, args ...any) ([]Request, error) {
 	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
@@ -554,10 +564,10 @@ func (s *Store) Requests(ctx context.Context, userID, status string, limit int) 
 }
 
 // HasRequest reports whether a user has a request for a title that was not
-// declined. For season > 0 the request has to include that season, or name none.
+// declined or withdrawn. For season > 0 the request has to include that season, or name none.
 func (s *Store) HasRequest(ctx context.Context, mediaID int64, userID string, season int) (bool, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM requests WHERE media_id = ? AND user_id = ? AND status != 'declined'
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM requests WHERE media_id = ? AND user_id = ? AND status NOT IN ('declined','withdrawn')
 		AND (? = 0 OR seasons = '[]' OR EXISTS (SELECT 1 FROM json_each(seasons) WHERE value = ?))`,
 		mediaID, userID, season, season).Scan(&n)
 	return n > 0, err
@@ -568,10 +578,11 @@ func (s *Store) SetRequestStatus(ctx context.Context, id int64, status, by strin
 	return err
 }
 
-// CountRequestsSince counts a user's requests since t (for limits).
+// CountRequestsSince counts a user's requests since t (for limits). What was
+// withdrawn doesn't count.
 func (s *Store) CountRequestsSince(ctx context.Context, userID string, t time.Time) (int, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM requests WHERE user_id = ? AND created_at >= ?`, userID, t).Scan(&n)
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM requests WHERE user_id = ? AND created_at >= ? AND status != 'withdrawn'`, userID, t).Scan(&n)
 	return n, err
 }
 
@@ -759,9 +770,9 @@ func (s *Store) SetUserPrefs(ctx context.Context, id string, p UserPrefs) error 
 	return err
 }
 
-// Requesters returns the users who requested a media item (not declined).
+// Requesters returns the users who requested a media item (not declined or withdrawn).
 func (s *Store) Requesters(ctx context.Context, mediaID int64) (map[string]bool, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT user_id FROM requests WHERE media_id = ? AND status != 'declined'`, mediaID)
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT user_id FROM requests WHERE media_id = ? AND status NOT IN ('declined','withdrawn')`, mediaID)
 	if err != nil {
 		return nil, err
 	}
@@ -778,10 +789,10 @@ func (s *Store) Requesters(ctx context.Context, mediaID int64) (map[string]bool,
 }
 
 // RequesterEmails returns the email addresses of users who requested a
-// media item (and weren't declined).
+// media item (and weren't declined or withdrawn).
 func (s *Store) RequesterEmails(ctx context.Context, mediaID int64) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT u.email FROM requests r JOIN users u ON u.id = r.user_id
-		WHERE r.media_id = ? AND r.status != 'declined' AND u.email != ''`, mediaID)
+		WHERE r.media_id = ? AND r.status NOT IN ('declined','withdrawn') AND u.email != ''`, mediaID)
 	if err != nil {
 		return nil, err
 	}

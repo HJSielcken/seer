@@ -41,6 +41,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/tmdb/tv/{id}", s.tmdbShow)
 	mux.HandleFunc("POST /api/requests", s.createRequest)
 	mux.HandleFunc("GET /api/requests", s.listRequests)
+	mux.HandleFunc("GET /api/requests/{id}/withdraw", s.planWithdrawal)
+	mux.HandleFunc("POST /api/requests/{id}/withdraw", s.withdrawRequest)
 	mux.HandleFunc("POST /api/requests/{id}/{decision}", s.decideRequest)
 	mux.HandleFunc("POST /api/auth/login", s.login)
 	mux.HandleFunc("POST /api/auth/logout", s.logout)

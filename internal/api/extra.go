@@ -69,6 +69,58 @@ func (s *Server) decideRequest(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, req)
 }
 
+// withdrawable resolves the request in the path when the user may withdraw it.
+// Everyone can take back their own while it waits. After approval others may
+// count on it, so that takes the permission to manage requests.
+func (s *Server) withdrawable(w http.ResponseWriter, r *http.Request) (store.Request, bool) {
+	id, err := pathID(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return store.Request{}, false
+	}
+	req, err := s.Svc.Store.Request(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return req, false
+	}
+	u := currentUser(r)
+	if !u.Can(store.PermManageRequests) && (req.UserID != u.ID || req.Status != store.RequestPending) {
+		writeErr(w, http.StatusForbidden, errors.New("you don't have permission for that"))
+		return req, false
+	}
+	return req, true
+}
+
+// planWithdrawal tells what withdrawing a request would do.
+func (s *Server) planWithdrawal(w http.ResponseWriter, r *http.Request) {
+	req, ok := s.withdrawable(w, r)
+	if !ok {
+		return
+	}
+	plan, err := s.Svc.PlanWithdrawal(r.Context(), req)
+	s.withdrawal(w, plan, err)
+}
+
+func (s *Server) withdrawRequest(w http.ResponseWriter, r *http.Request) {
+	req, ok := s.withdrawable(w, r)
+	if !ok {
+		return
+	}
+	done, err := s.Svc.WithdrawRequest(r.Context(), req.ID, truthy(r.URL.Query().Get("deleteDownloads")), currentUser(r).Name)
+	s.withdrawal(w, done, err)
+}
+
+func (s *Server) withdrawal(w http.ResponseWriter, v core.Withdrawal, err error) {
+	switch {
+	case errors.Is(err, core.ErrNotOpen):
+		writeErr(w, http.StatusConflict, err)
+	case err != nil:
+		fail(w, err)
+	default:
+		writeJSON(w, v)
+	}
+}
+
 func (s *Server) history(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	var kinds []string

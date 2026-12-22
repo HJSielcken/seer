@@ -1059,7 +1059,7 @@ func (s *Service) afterImport(ctx context.Context, d store.Download, paths []str
 }
 
 // fail removes the torrent, blocklists the release and searches again,
-// unless it belongs to a series that is no longer monitored.
+// unless its title is no longer monitored.
 func (s *Service) fail(ctx context.Context, d *store.Download, reason string) {
 	d.Status, d.Error = store.DownloadFailed, reason
 	s.Log.Warn("download failed", "release", d.Title, "reason", reason)
@@ -1068,7 +1068,7 @@ func (s *Service) fail(ctx context.Context, d *store.Download, reason string) {
 		s.Log.Warn("remove failed torrent", "err", err)
 	}
 	_ = s.Store.Block(ctx, d.InfoHash, d.MediaID, d.Title, reason)
-	if m, err := s.Store.Media(ctx, d.MediaID); err == nil && m.Type == "tv" && !m.Monitored {
+	if m, err := s.Store.Media(ctx, d.MediaID); err == nil && !m.Monitored {
 		return
 	}
 	s.Enqueue(d.MediaID)

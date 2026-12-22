@@ -455,6 +455,11 @@ func (s *Service) cancelDownloads(ctx context.Context, mediaID int64) error {
 	if err != nil {
 		return err
 	}
+	return s.cancel(ctx, dls)
+}
+
+// cancel removes downloads and their data from qBittorrent.
+func (s *Service) cancel(ctx context.Context, dls []store.Download) error {
 	for _, d := range dls {
 		if err := s.Torrent().Delete(ctx, true, d.QbitID()); err != nil {
 			return err

@@ -20,6 +20,7 @@ const (
 	EventRequested = "requested"
 	EventApproved  = "approved"
 	EventDeclined  = "declined"
+	EventWithdrawn = "withdrawn"
 	EventGrabbed   = "grabbed"
 	EventImported  = "imported"
 	EventFailed    = "failed"
@@ -29,12 +30,13 @@ const (
 )
 
 // EventKinds lists every kind, for the settings UI.
-var EventKinds = []string{EventRequested, EventApproved, EventDeclined, EventGrabbed, EventImported, EventFailed, EventRemoved, EventSubtitle, EventDeleted}
+var EventKinds = []string{EventRequested, EventApproved, EventDeclined, EventWithdrawn, EventGrabbed, EventImported, EventFailed, EventRemoved, EventSubtitle, EventDeleted}
 
 var eventTitles = map[string]string{
 	EventRequested: "Requested",
 	EventApproved:  "Request approved",
 	EventDeclined:  "Request declined",
+	EventWithdrawn: "Request withdrawn",
 	EventGrabbed:   "Downloading",
 	EventImported:  "Ready to watch",
 	EventFailed:    "Download failed",
