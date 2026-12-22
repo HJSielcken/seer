@@ -494,6 +494,7 @@ type Episode struct {
 	Name          string `json:"name"`
 	AirDate       string `json:"air_date"`
 	Overview      string `json:"overview"`
+	Runtime       int    `json:"runtime"` // minutes, 0 when unknown
 }
 
 type Season struct {

@@ -3,6 +3,7 @@
 package release
 
 import (
+	"fmt"
 	"math"
 	"regexp"
 	"strconv"
@@ -214,9 +215,9 @@ type Target struct {
 	IMDBID  string
 	Season  int // tv: season wanted
 	Episode int // tv: 0 = season pack wanted
-	// EpisodeCount is the number of episodes in the season; it bounds the
-	// size of season packs. Zero = unknown.
-	EpisodeCount int
+	// Runtime in minutes of the movie, the episode or the whole season; 0
+	// when it isn't known.
+	Runtime int
 	// Resolutions wanted for this title, best first; empty uses the profile.
 	Resolutions []string
 	// OriginalLanguage is the ISO 639-1 code of what it was made in, "" when
@@ -233,6 +234,12 @@ type Scored struct {
 }
 
 func (s Scored) Accepted() bool { return len(s.Rejected) == 0 }
+
+// Running times in minutes to go by when the real one isn't known.
+const (
+	MovieRuntime   = 120
+	EpisodeRuntime = 45
+)
 
 // Resolutions seer can tell apart, best first.
 var Resolutions = []string{"2160p", "1080p", "720p", "576p", "480p"}
@@ -307,37 +314,36 @@ func Evaluate(r Release, t Target, p config.Profile) Scored {
 		s.Score += (len(resolutions) - idx) * 1000
 	}
 
-	// Size bounds (per episode for packs).
+	// Size bounds, per hour of running time.
 	if r.Size > 0 {
-		mb := float64(r.Size) / (1 << 20)
-		minMB, maxMB := p.MovieMinMB, p.MovieMaxMB
-		if t.Type == "tv" {
-			minMB, maxMB = p.EpisodeMinMB, p.EpisodeMaxMB
-			n := float64(max(len(in.Episodes), 1))
-			if t.Episode == 0 {
-				// Season pack: per-episode bounds when the episode count is
-				// known, otherwise only a sanity minimum.
-				n = float64(t.EpisodeCount)
-				if n == 0 {
-					n, maxMB = 1, 0
-				}
-			}
-			mb /= n
-		}
+		minMB, maxMB := p.MovieMinHour, p.MovieMaxHour
 		// A 2160p file far smaller than any real 4K encode is a fake or a
 		// mislabelled re-encode.
-		if in.Resolution == "2160p" {
-			floor := 2500
-			if t.Type == "tv" {
-				floor = 500
+		floor := 1250
+		minutes := t.Runtime
+		if t.Type == "tv" {
+			minMB, maxMB, floor = p.EpisodeMinHour, p.EpisodeMaxHour, 650
+			if minutes == 0 {
+				minutes = EpisodeRuntime
+				if t.Episode == 0 {
+					maxMB = 0 // a season of unknown length: only a sanity minimum
+				}
 			}
+			if t.Episode > 0 {
+				minutes *= max(len(in.Episodes), 1)
+			}
+		} else if minutes == 0 {
+			minutes = MovieRuntime
+		}
+		if in.Resolution == "2160p" {
 			minMB = max(minMB, floor)
 		}
-		if minMB > 0 && mb < float64(minMB) {
-			reject("too small")
+		perHour := float64(r.Size) / (1 << 20) * 60 / float64(minutes)
+		if minMB > 0 && perHour < float64(minMB) {
+			reject(fmt.Sprintf("too small (%.1f GB per hour)", perHour/1000))
 		}
-		if maxMB > 0 && mb > float64(maxMB) {
-			reject("too big")
+		if maxMB > 0 && perHour > float64(maxMB) {
+			reject(fmt.Sprintf("too big (%.1f GB per hour)", perHour/1000))
 		}
 	}
 

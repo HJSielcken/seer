@@ -46,8 +46,9 @@ function Field({ path, label, type = 'text', hint, placeholder, unit }) {
   );
 }
 
-// SizeField is typed in GB and kept in MB.
-function SizeField({ path, label, hint }) {
+// SizeField is typed in GB per hour and kept in MB. about says what that comes
+// to for one title: [minutes, 'a movie of two hours'].
+function SizeField({ path, label, about: [minutes, what] }) {
   const { value, onChange, changed } = useSetting(path);
   const [text, setText] = useState(null); // what you are typing, else null
   return (
@@ -56,9 +57,9 @@ function SizeField({ path, label, hint }) {
       <span class="with-unit">
         <input type="number" min={0} step="any" inputmode="decimal" autocomplete="off" value={text ?? (value || 0) / 1000}
           onInput={(e) => { setText(e.currentTarget.value); onChange(Math.round(Number(e.currentTarget.value) * 1000)); }} onBlur={() => setText(null)} />
-        <span class="unit">GB</span>
+        <span class="unit">GB per hour</span>
       </span>
-      {hint && <small class="muted">{hint}</small>}
+      <small class="muted">{value ? `${gb(value * minutes / 60)} for ${what}` : 'No limit'}</small>
     </label>
   );
 }
@@ -228,10 +229,10 @@ function Quality() {
         <Ladder path="profile.tvResolutions" label="Series resolutions, best first" hint="Empty uses the movie list." />
       </Group>
       <Group title="Size">
-        <SizeField path="profile.movieMinMB" label="Movie, at least" />
-        <SizeField path="profile.movieMaxMB" label="Movie, at most" hint="0 is no limit" />
-        <SizeField path="profile.episodeMinMB" label="Episode, at least" />
-        <SizeField path="profile.episodeMaxMB" label="Episode, at most" hint="0 is no limit" />
+        <SizeField path="profile.movieMinMBPerHour" label="Movies, at least" about={[120, 'a movie of 2 hours']} />
+        <SizeField path="profile.movieMaxMBPerHour" label="Movies, at most" about={[120, 'a movie of 2 hours']} />
+        <SizeField path="profile.episodeMinMBPerHour" label="Series, at least" about={[45, 'an episode of 45 minutes']} />
+        <SizeField path="profile.episodeMaxMBPerHour" label="Series, at most" about={[45, 'an episode of 45 minutes']} />
       </Group>
       <Group title="Language">
         <Languages path="profile.languages" label="Accepted languages" special={{ original: 'Original language', multi: 'Several audio tracks' }} hint="Dubs in other languages are rejected. Releases that name no language are always accepted; empty accepts everything." />
@@ -500,7 +501,7 @@ function QualitySummary() {
   const p = s.profile;
   const movies = p.resolutions || [];
   const tv = p.tvResolutions || [];
-  const size = (mb, list) => (list.includes(mb) ? list : [...list, mb].sort((a, b) => (a || Infinity) - (b || Infinity))).map((x) => [x, x ? `at most ${gb(x)}` : 'no size limit']);
+  const size = (mb, list) => (list.includes(mb) ? list : [...list, mb].sort((a, b) => (a || Infinity) - (b || Infinity))).map((x) => [x, x ? `at most ${gb(x)} per hour` : 'no size limit']);
   const first = (path, list) => (v) => set(path, [v, ...list.filter((x) => x !== v)]);
   const res = RESOLUTIONS.slice(0, 3).map((r) => [r, r]);
   const second = movies.slice(1);
@@ -509,10 +510,10 @@ function QualitySummary() {
       <p>seer gets movies in <Choice label="First choice for movies" value={movies[0] ?? 'nothing'} options={res} onChange={first('profile.resolutions', movies)} />, or{' '}
         <Choice label="Second choice for movies" value={second} onChange={(v) => set('profile.resolutions', [movies[0], ...v].filter(Boolean))}
           options={[...(second.length > 1 ? [[second, second.join(', then ')]] : []), ...RESOLUTIONS.slice(0, 3).filter((r) => r !== movies[0]).map((r) => [[r], r]), [[], 'nothing else']]} />{' '}
-        if that does not exist, with <Choice label="Largest movie" value={p.movieMaxMB} options={size(p.movieMaxMB, [15000, 30000, 50000, 100000, 0])} onChange={(v) => set('profile.movieMaxMB', v)} />.
+        if that does not exist, with <Choice label="Largest movie" value={p.movieMaxMBPerHour} options={size(p.movieMaxMBPerHour, [5000, 10000, 25000, 50000, 0])} onChange={(v) => set('profile.movieMaxMBPerHour', v)} />.
         It looks for them <Choice label="When to start looking" value={!!p.waitForDigital} options={[[true, 'after the digital release'], [false, 'right away']]} onChange={(v) => set('profile.waitForDigital', v)} />.</p>
       <p>It gets series in <Choice label="First choice for series" value={tv[0] ?? 'the same order'} options={res} onChange={first('profile.tvResolutions', tv)} />{tv.length > 1 ? `, then ${tv.slice(1).join(', then ')}` : ''}, with{' '}
-        <Choice label="Largest episode" value={p.episodeMaxMB} options={size(p.episodeMaxMB, [2000, 3000, 6000, 10000, 0])} onChange={(v) => set('profile.episodeMaxMB', v)} /> per episode.</p>
+        <Choice label="Largest episode" value={p.episodeMaxMBPerHour} options={size(p.episodeMaxMBPerHour, [2000, 4000, 8000, 15000, 0])} onChange={(v) => set('profile.episodeMaxMBPerHour', v)} />.</p>
     </>
   );
 }

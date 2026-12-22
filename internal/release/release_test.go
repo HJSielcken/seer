@@ -34,7 +34,7 @@ func TestParse(t *testing.T) {
 
 var profile = config.Profile{
 	Resolutions: []string{"1080p", "2160p", "720p"}, MinSeeders: 2,
-	MovieMinMB: 500, MovieMaxMB: 30000, EpisodeMinMB: 100, EpisodeMaxMB: 6000,
+	MovieMinHour: 250, MovieMaxHour: 15000, EpisodeMinHour: 150, EpisodeMaxHour: 8000,
 	BlockedWords: []string{"hdcam"},
 }
 
@@ -97,11 +97,11 @@ func TestLiveFindings(t *testing.T) {
 		t.Error("collection accepted")
 	}
 	// Multi-season packs and oversized packs are rejected for a season.
-	pack := Target{Type: "tv", Titles: []string{"Breaking Bad"}, Season: 1, EpisodeCount: 7}
+	pack := Target{Type: "tv", Titles: []string{"Breaking Bad"}, Season: 1, Runtime: 7 * 48}
 	if s := Evaluate(Release{Title: "Breaking.Bad.S01-S02-S03-S04-S05.1080p.BluRay", Size: 143 << 30, Seeders: 50}, pack, profile); s.Accepted() {
 		t.Error("multi-season pack accepted")
 	}
-	if s := Evaluate(Release{Title: "Breaking.Bad.S01.2160p.REMUX", Size: 143 << 30, Seeders: 50}, pack, config.Profile{Resolutions: []string{"2160p"}, EpisodeMaxMB: 6000}); s.Accepted() {
+	if s := Evaluate(Release{Title: "Breaking.Bad.S01.2160p.REMUX", Size: 143 << 30, Seeders: 50}, pack, config.Profile{Resolutions: []string{"2160p"}, EpisodeMaxHour: 8000}); s.Accepted() {
 		t.Error("oversized pack accepted")
 	}
 	if got := Parse("Breaking.Bad.S01-S02-S03-S04-S05.1080p").Seasons; !reflect.DeepEqual(got, []int{1, 2, 3, 4, 5}) {
@@ -119,5 +119,40 @@ func TestTiny2160pRejected(t *testing.T) {
 	real := Evaluate(Release{Title: "The Cat In The Hat 2026 2160p WEB H265-SUPPLY", Size: 16 << 30, Seeders: 6}, tg, p)
 	if !real.Accepted() {
 		t.Fatalf("real 2160p rejected: %v", real.Rejected)
+	}
+}
+
+func TestSizePerHour(t *testing.T) {
+	p := config.Profile{Resolutions: []string{"1080p", "2160p"}, MovieMinHour: 1000, MovieMaxHour: 10000, EpisodeMinHour: 1000, EpisodeMaxHour: 4000}
+	movie := func(minutes int) Target {
+		return Target{Type: "movie", Titles: []string{"Heat"}, Year: 1995, Runtime: minutes}
+	}
+	tv := func(episode, minutes int) Target {
+		return Target{Type: "tv", Titles: []string{"Lost"}, Season: 1, Episode: episode, Runtime: minutes}
+	}
+	for _, c := range []struct {
+		name string
+		mb   int64
+		t    Target
+		want bool
+	}{
+		{"Heat.1995.1080p.BluRay", 25000, movie(170), true},
+		{"Heat.1995.1080p.BluRay", 25000, movie(90), false},
+		{"Heat.1995.1080p.BluRay", 1700, movie(90), true},
+		{"Heat.1995.1080p.BluRay", 1700, movie(170), false},
+		{"Heat.1995.1080p.BluRay", 19000, movie(0), true}, // two hours
+		{"Heat.1995.1080p.BluRay", 21000, movie(0), false},
+		{"Heat.1995.2160p.WEB-DL", 2000, movie(120), false}, // too small for real 4K
+		{"Lost.S01E02.1080p.WEB-DL", 3000, tv(2, 60), true},
+		{"Lost.S01E02.1080p.WEB-DL", 3000, tv(2, 22), false},
+		{"Lost.S01E02E03.1080p.WEB-DL", 6000, tv(2, 60), true},
+		{"Lost.S01.1080p.WEB-DL", 30000, tv(0, 600), true},
+		{"Lost.S01.1080p.WEB-DL", 30000, tv(0, 220), false},
+		{"Lost.S01.1080p.WEB-DL", 30000, tv(0, 0), true}, // unknown season
+		{"Lost.S01.1080p.WEB-DL", 500, tv(0, 0), false},
+	} {
+		if s := Evaluate(Release{Title: c.name, Size: c.mb << 20, Seeders: 9}, c.t, p); s.Accepted() != c.want {
+			t.Errorf("%s, %d MB in %d minutes: rejected %v", c.name, c.mb, c.t.Runtime, s.Rejected)
+		}
 	}
 }
