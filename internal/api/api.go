@@ -807,7 +807,11 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	old := s.Svc.Settings()
+	// A page from before the limits were per hour doesn't send them.
 	var st config.Settings
+	st.Profile.MovieMinHour, st.Profile.MovieMaxHour = old.Profile.MovieMinHour, old.Profile.MovieMaxHour
+	st.Profile.EpisodeMinHour, st.Profile.EpisodeMaxHour = old.Profile.EpisodeMinHour, old.Profile.EpisodeMaxHour
+	st.Profile.GoodHour = old.Profile.GoodHour
 	if err := json.NewDecoder(r.Body).Decode(&st); err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return

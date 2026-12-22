@@ -325,6 +325,12 @@ var migrations = []string{
 		found INTEGER NOT NULL DEFAULT 0,
 		checked_at TIMESTAMP NOT NULL
 	);`,
+	// Running times in minutes, 0 when unknown. The size limits are per hour
+	// from here on; the old ones are carried over for a movie of two hours and
+	// an episode of 45 minutes, in steps of 50 MB.
+	`ALTER TABLE media ADD COLUMN runtime INTEGER NOT NULL DEFAULT 0;
+	ALTER TABLE episodes ADD COLUMN runtime INTEGER NOT NULL DEFAULT 0;
+	` + perHour("movieMinMB", 2) + perHour("movieMaxMB", 2) + perHour("episodeMinMB", 0.75) + perHour("episodeMaxMB", 0.75),
 	// History took the place of the list of old downloads. What it had no
 	// line for, such as a cancelled download, gets one. dismissed is for a
 	// failed download that no longer needs attention.
@@ -340,6 +346,15 @@ var migrations = []string{
 	WHERE d.status IN ('failed', 'imported', 'removed') AND NOT EXISTS (
 		SELECT 1 FROM events e WHERE e.media_id = d.media_id AND instr(e.detail, d.title) > 0 AND (
 			e.kind = d.status OR d.status = 'imported' AND e.kind = 'upgraded'));`,
+}
+
+// perHour turns a size limit in the settings into one per hour.
+func perHour(key string, hours float64) string {
+	return fmt.Sprintf(`UPDATE settings SET data = json_remove(json_set(data, '$.profile.%[1]sPerHour',
+		CASE WHEN json_extract(data, '$.profile.%[1]s') <= 0 THEN 0
+			ELSE MAX(50, CAST(ROUND(json_extract(data, '$.profile.%[1]s') / %.2[2]f / 50) AS INTEGER) * 50) END), '$.profile.%[1]s')
+		WHERE json_extract(data, '$.profile.%[1]s') IS NOT NULL;
+	`, key, hours)
 }
 
 func (s *Store) migrate() error {
@@ -416,6 +431,7 @@ type Media struct {
 	OriginalTitle string `json:"originalTitle"`
 	// OriginalLanguage is an ISO 639-1 code, "" when it isn't known yet.
 	OriginalLanguage string     `json:"originalLanguage"`
+	Runtime          int        `json:"runtime"` // of a movie, in minutes; 0 when unknown
 	Year             int        `json:"year"`
 	Overview         string     `json:"overview"`
 	PosterPath       string     `json:"posterPath"`
@@ -442,7 +458,7 @@ const (
 
 const mediaCols = `id, type, tmdb_id, imdb_id, tvdb_id, title, original_title, year, overview,
 	poster_path, backdrop_path, release_date, monitored, has_file, jellyfin_id, added_at, last_search_at,
-	resolutions, new_episodes, original_language`
+	resolutions, new_episodes, original_language, runtime`
 
 type scanner interface{ Scan(...any) error }
 
@@ -452,7 +468,7 @@ func scanMedia(r scanner) (Media, error) {
 	var resolutions string
 	err := r.Scan(&m.ID, &m.Type, &m.TMDBID, &m.IMDBID, &m.TVDBID, &m.Title, &m.OriginalTitle, &m.Year,
 		&m.Overview, &m.PosterPath, &m.BackdropPath, &m.ReleaseDate, &m.Monitored, &m.HasFile,
-		&m.JellyfinID, &m.AddedAt, &last, &resolutions, &m.NewEpisodes, &m.OriginalLanguage)
+		&m.JellyfinID, &m.AddedAt, &last, &resolutions, &m.NewEpisodes, &m.OriginalLanguage, &m.Runtime)
 	_ = json.Unmarshal([]byte(resolutions), &m.Resolutions)
 	m.Resolutions = nonNil(m.Resolutions)
 	if last.Valid {
@@ -468,17 +484,18 @@ func (s *Store) UpsertMedia(ctx context.Context, m *Media) error {
 		m.AddedAt = time.Now().UTC()
 	}
 	err := s.db.QueryRowContext(ctx, `INSERT INTO media (id, type, tmdb_id, imdb_id, tvdb_id, title, original_title,
-		year, overview, poster_path, backdrop_path, release_date, monitored, has_file, jellyfin_id, added_at, original_language)
+		year, overview, poster_path, backdrop_path, release_date, monitored, has_file, jellyfin_id, added_at, original_language, runtime)
 		VALUES ((SELECT MAX(COALESCE((SELECT MAX(id) FROM media), 0), last) + 1 FROM media_ids),
-			?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+			?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(type, tmdb_id) DO UPDATE SET imdb_id = excluded.imdb_id, tvdb_id = excluded.tvdb_id,
 			title = excluded.title, original_title = excluded.original_title, year = excluded.year,
 			overview = excluded.overview, poster_path = excluded.poster_path,
 			backdrop_path = excluded.backdrop_path, release_date = excluded.release_date,
-			original_language = CASE WHEN excluded.original_language = '' THEN original_language ELSE excluded.original_language END
+			original_language = CASE WHEN excluded.original_language = '' THEN original_language ELSE excluded.original_language END,
+			runtime = CASE WHEN excluded.runtime = 0 THEN runtime ELSE excluded.runtime END
 		RETURNING id`,
 		m.Type, m.TMDBID, m.IMDBID, m.TVDBID, m.Title, m.OriginalTitle, m.Year, m.Overview, m.PosterPath,
-		m.BackdropPath, m.ReleaseDate, m.Monitored, m.HasFile, m.JellyfinID, m.AddedAt, m.OriginalLanguage).Scan(&m.ID)
+		m.BackdropPath, m.ReleaseDate, m.Monitored, m.HasFile, m.JellyfinID, m.AddedAt, m.OriginalLanguage, m.Runtime).Scan(&m.ID)
 	return err
 }
 
@@ -532,6 +549,12 @@ func (s *Store) SetOriginalLanguage(ctx context.Context, id int64, lang string) 
 	return err
 }
 
+// SetRuntime keeps the running time of a movie, in minutes.
+func (s *Store) SetRuntime(ctx context.Context, id int64, minutes int) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE media SET runtime = ? WHERE id = ?`, minutes, id)
+	return err
+}
+
 func (s *Store) SetMediaFile(ctx context.Context, id int64, hasFile bool, jellyfinID string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE media SET has_file = ?, jellyfin_id = CASE WHEN ? = '' THEN jellyfin_id ELSE ? END WHERE id = ?`,
 		hasFile, jellyfinID, jellyfinID, id)
@@ -582,18 +605,20 @@ type Episode struct {
 	AirDate   string `json:"airDate"`
 	Monitored bool   `json:"monitored"`
 	HasFile   bool   `json:"hasFile"`
+	Runtime   int    `json:"runtime"` // minutes, 0 when unknown
 }
 
 // UpsertEpisode refreshes metadata; monitored is only set on insert.
 func (s *Store) UpsertEpisode(ctx context.Context, e *Episode) error {
-	return s.db.QueryRowContext(ctx, `INSERT INTO episodes (media_id, season, episode, title, air_date, monitored, has_file)
-		VALUES (?,?,?,?,?,?,?)
-		ON CONFLICT(media_id, season, episode) DO UPDATE SET title = excluded.title, air_date = excluded.air_date
-		RETURNING id`, e.MediaID, e.Season, e.Episode, e.Title, e.AirDate, e.Monitored, e.HasFile).Scan(&e.ID)
+	return s.db.QueryRowContext(ctx, `INSERT INTO episodes (media_id, season, episode, title, air_date, monitored, has_file, runtime)
+		VALUES (?,?,?,?,?,?,?,?)
+		ON CONFLICT(media_id, season, episode) DO UPDATE SET title = excluded.title, air_date = excluded.air_date,
+			runtime = CASE WHEN excluded.runtime = 0 THEN runtime ELSE excluded.runtime END
+		RETURNING id`, e.MediaID, e.Season, e.Episode, e.Title, e.AirDate, e.Monitored, e.HasFile, e.Runtime).Scan(&e.ID)
 }
 
 func (s *Store) Episodes(ctx context.Context, mediaID int64) ([]Episode, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, media_id, season, episode, title, air_date, monitored, has_file
+	rows, err := s.db.QueryContext(ctx, `SELECT id, media_id, season, episode, title, air_date, monitored, has_file, runtime
 		FROM episodes WHERE media_id = ? ORDER BY season, episode`, mediaID)
 	if err != nil {
 		return nil, err
@@ -602,7 +627,7 @@ func (s *Store) Episodes(ctx context.Context, mediaID int64) ([]Episode, error) 
 	out := []Episode{}
 	for rows.Next() {
 		var e Episode
-		if err := rows.Scan(&e.ID, &e.MediaID, &e.Season, &e.Episode, &e.Title, &e.AirDate, &e.Monitored, &e.HasFile); err != nil {
+		if err := rows.Scan(&e.ID, &e.MediaID, &e.Season, &e.Episode, &e.Title, &e.AirDate, &e.Monitored, &e.HasFile, &e.Runtime); err != nil {
 			return nil, err
 		}
 		out = append(out, e)

@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/HJSielcken/seer/internal/config"
 )
 
 func addMedia(t *testing.T, s *Store, tmdb int64, title string, year int) Media {
@@ -64,7 +66,7 @@ func TestMigrationDetachesHistoryOfReusedIDs(t *testing.T) {
 	addEvent(t, s, betty.ID, "The Matrix (1999)")
 	addEvent(t, s, betty.ID, "Ugly Betty (2006)")
 	// Back to the schema before the fix.
-	if _, err := s.db.Exec(`DROP TABLE media_info; DROP TABLE problems; DROP TABLE push_subscriptions; DROP TABLE followed_collections; DROP TABLE kept_titles; ALTER TABLE requests DROP COLUMN reason; DROP TABLE subtitle_originals; DROP TABLE subtitle_blocklist; DROP TABLE subtitle_ids; DROP TABLE subtitle_scores; DROP TABLE outages; ALTER TABLE media DROP COLUMN original_language; ALTER TABLE media DROP COLUMN upgrade_checked_at; ALTER TABLE downloads DROP COLUMN upgrade; ALTER TABLE downloads DROP COLUMN dismissed; ALTER TABLE files DROP COLUMN subtitles_hi; DROP TABLE blocked_names; ALTER TABLE media DROP COLUMN new_episodes; ALTER TABLE media DROP COLUMN resolutions;
+	if _, err := s.db.Exec(`DROP TABLE media_info; DROP TABLE problems; DROP TABLE push_subscriptions; DROP TABLE followed_collections; DROP TABLE kept_titles; ALTER TABLE requests DROP COLUMN reason; DROP TABLE subtitle_originals; DROP TABLE subtitle_blocklist; DROP TABLE subtitle_ids; DROP TABLE subtitle_scores; DROP TABLE outages; ALTER TABLE media DROP COLUMN runtime; ALTER TABLE episodes DROP COLUMN runtime; ALTER TABLE media DROP COLUMN original_language; ALTER TABLE media DROP COLUMN upgrade_checked_at; ALTER TABLE downloads DROP COLUMN upgrade; ALTER TABLE downloads DROP COLUMN dismissed; ALTER TABLE files DROP COLUMN subtitles_hi; DROP TABLE blocked_names; ALTER TABLE media DROP COLUMN new_episodes; ALTER TABLE media DROP COLUMN resolutions;
 		DROP TRIGGER media_deleted; DROP TABLE media_ids; UPDATE schema_version SET version = 8`); err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +108,7 @@ func TestRequestsOutliveTheirTitle(t *testing.T) {
 			seasons TEXT NOT NULL DEFAULT '[]', requested_by TEXT NOT NULL DEFAULT '', created_at TIMESTAMP NOT NULL,
 			status TEXT NOT NULL DEFAULT 'approved', user_id TEXT NOT NULL DEFAULT '', decided_by TEXT NOT NULL DEFAULT '');
 		INSERT INTO old SELECT id, media_id, seasons, requested_by, created_at, status, user_id, decided_by FROM requests;
-		DROP TABLE requests; ALTER TABLE old RENAME TO requests; DROP TABLE media_info; DROP TABLE problems; DROP TABLE push_subscriptions; DROP TABLE followed_collections; DROP TABLE kept_titles; DROP TABLE subtitle_originals; DROP TABLE subtitle_blocklist; DROP TABLE subtitle_ids; DROP TABLE subtitle_scores; DROP TABLE outages; ALTER TABLE media DROP COLUMN original_language; ALTER TABLE media DROP COLUMN upgrade_checked_at; ALTER TABLE downloads DROP COLUMN upgrade; ALTER TABLE downloads DROP COLUMN dismissed; ALTER TABLE files DROP COLUMN subtitles_hi; ALTER TABLE media DROP COLUMN new_episodes; UPDATE schema_version SET version = 10`); err != nil {
+		DROP TABLE requests; ALTER TABLE old RENAME TO requests; DROP TABLE media_info; DROP TABLE problems; DROP TABLE push_subscriptions; DROP TABLE followed_collections; DROP TABLE kept_titles; DROP TABLE subtitle_originals; DROP TABLE subtitle_blocklist; DROP TABLE subtitle_ids; DROP TABLE subtitle_scores; DROP TABLE outages; ALTER TABLE media DROP COLUMN runtime; ALTER TABLE episodes DROP COLUMN runtime; ALTER TABLE media DROP COLUMN original_language; ALTER TABLE media DROP COLUMN upgrade_checked_at; ALTER TABLE downloads DROP COLUMN upgrade; ALTER TABLE downloads DROP COLUMN dismissed; ALTER TABLE files DROP COLUMN subtitles_hi; ALTER TABLE media DROP COLUMN new_episodes; UPDATE schema_version SET version = 10`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
@@ -138,6 +140,33 @@ func TestRequestsOutliveTheirTitle(t *testing.T) {
 		if by := map[string]string{RequestWithdrawn: "harmen"}[want]; r.DecidedBy != by {
 			t.Errorf("request %d decided by %q, want %q", i, r.DecidedBy, by)
 		}
+	}
+}
+
+func TestSizeLimitsBecomePerHour(t *testing.T) {
+	ctx, path := context.Background(), filepath.Join(t.TempDir(), "seer.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := len(migrations) - 2
+	if _, err := s.db.Exec(`ALTER TABLE media DROP COLUMN runtime; ALTER TABLE episodes DROP COLUMN runtime; ALTER TABLE downloads DROP COLUMN dismissed;
+		INSERT INTO settings (id, data) VALUES (1, '{"profile":{"minSeeders":3,"movieMinMB":500,"movieMaxMB":30000,"episodeMinMB":10,"episodeMaxMB":0}}');
+		UPDATE schema_version SET version = ?`, before); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if s, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	st, err := s.Settings(ctx, config.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := st.Profile
+	if p.MovieMinHour != 250 || p.MovieMaxHour != 15000 || p.EpisodeMinHour != 50 || p.EpisodeMaxHour != 0 || p.MinSeeders != 3 {
+		t.Errorf("limits: %+v", p)
 	}
 }
 

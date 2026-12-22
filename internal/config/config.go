@@ -133,10 +133,15 @@ type Profile struct {
 	Resolutions   []string `json:"resolutions"`
 	TVResolutions []string `json:"tvResolutions"`
 	MinSeeders    int      `json:"minSeeders"`
-	MovieMinMB    int      `json:"movieMinMB"`
-	MovieMaxMB    int      `json:"movieMaxMB"`
-	EpisodeMinMB  int      `json:"episodeMinMB"`
-	EpisodeMaxMB  int      `json:"episodeMaxMB"`
+	// Size limits in MB per hour of running time; 0 is no limit.
+	MovieMinHour   int `json:"movieMinMBPerHour"`
+	MovieMaxHour   int `json:"movieMaxMBPerHour"`
+	EpisodeMinHour int `json:"episodeMinMBPerHour"`
+	EpisodeMaxHour int `json:"episodeMaxMBPerHour"`
+	// GoodHour is the size of a 1080p release, in MB per hour, from which it
+	// loses no points for being small; other resolutions follow from it
+	// (goodRatio in release). 0 never takes any.
+	GoodHour int `json:"goodMBPerHour"`
 	// PreferredWords add to the score, BlockedWords reject a release.
 	PreferredWords []string `json:"preferredWords"`
 	BlockedWords   []string `json:"blockedWords"`
@@ -304,10 +309,11 @@ func Default() Settings {
 			Resolutions:         splitList(getenv("SEER_MOVIE_RESOLUTIONS", "2160p,1080p")),
 			TVResolutions:       splitList(getenv("SEER_TV_RESOLUTIONS", "1080p,720p")),
 			MinSeeders:          atoi(getenv("SEER_MIN_SEEDERS", "1")),
-			MovieMinMB:          500,
-			MovieMaxMB:          50000,
-			EpisodeMinMB:        100,
-			EpisodeMaxMB:        6000,
+			MovieMinHour:        250,
+			MovieMaxHour:        25000,
+			EpisodeMinHour:      150,
+			EpisodeMaxHour:      8000,
+			GoodHour:            4000,
 			WaitForDigital:      getenv("SEER_WAIT_FOR_DIGITAL", "true") == "true",
 			DigitalFallbackDays: 90,
 			Languages:           []string{"original", "en", "multi"},

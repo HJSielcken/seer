@@ -34,7 +34,7 @@ func (s *Service) SyncJellyfin(ctx context.Context) (int, error) {
 				s.Log.Warn("jellyfin import: tmdb lookup", "title", it.Name, "err", err)
 				continue
 			}
-			m = store.Media{Type: "movie", TMDBID: id, IMDBID: mv.IMDBID, Title: mv.Title, OriginalTitle: mv.OriginalTitle, OriginalLanguage: mv.OriginalLang,
+			m = store.Media{Type: "movie", TMDBID: id, IMDBID: mv.IMDBID, Title: mv.Title, OriginalTitle: mv.OriginalTitle, OriginalLanguage: mv.OriginalLang, Runtime: mv.Runtime,
 				Year: mv.Year(), Overview: mv.Overview, PosterPath: mv.PosterPath, BackdropPath: mv.BackdropPath,
 				ReleaseDate: mv.ReleaseDate, Monitored: false, HasFile: true, JellyfinID: it.ID}
 			if err := s.Store.UpsertMedia(ctx, &m); err != nil {

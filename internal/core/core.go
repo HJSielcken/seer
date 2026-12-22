@@ -437,8 +437,8 @@ func (s *Service) monitorMovie(ctx context.Context, tmdbID int64) (store.Media, 
 		return store.Media{}, err
 	}
 	media := store.Media{Type: "movie", TMDBID: m.ID, IMDBID: m.IMDBID, Title: m.Title, OriginalTitle: m.OriginalTitle,
-		OriginalLanguage: m.OriginalLang,
-		Year:             m.Year(), Overview: m.Overview, PosterPath: m.PosterPath, BackdropPath: m.BackdropPath,
+		OriginalLanguage: m.OriginalLang, Runtime: m.Runtime,
+		Year: m.Year(), Overview: m.Overview, PosterPath: m.PosterPath, BackdropPath: m.BackdropPath,
 		ReleaseDate: m.ReleaseDate, Monitored: true}
 	if err := s.Store.UpsertMedia(ctx, &media); err != nil {
 		return media, err
@@ -467,8 +467,8 @@ func (s *Service) AddToLibrary(ctx context.Context, typ string, tmdbID int64) (s
 		return store.Media{}, err
 	}
 	media := store.Media{Type: "movie", TMDBID: mv.ID, IMDBID: mv.IMDBID, Title: mv.Title, OriginalTitle: mv.OriginalTitle,
-		OriginalLanguage: mv.OriginalLang,
-		Year:             mv.Year(), Overview: mv.Overview, PosterPath: mv.PosterPath, BackdropPath: mv.BackdropPath,
+		OriginalLanguage: mv.OriginalLang, Runtime: mv.Runtime,
+		Year: mv.Year(), Overview: mv.Overview, PosterPath: mv.PosterPath, BackdropPath: mv.BackdropPath,
 		ReleaseDate: mv.ReleaseDate, Monitored: false}
 	if err := s.Store.UpsertMedia(ctx, &media); err != nil {
 		return media, err
@@ -549,7 +549,7 @@ func (s *Service) refreshShow(ctx context.Context, tmdbID int64) (store.Media, t
 			return media, show, fmt.Errorf("season %d: %w", sn.SeasonNumber, err)
 		}
 		for _, ep := range season.Episodes {
-			e := store.Episode{MediaID: media.ID, Season: ep.SeasonNumber, Episode: ep.EpisodeNumber, Title: ep.Name, AirDate: ep.AirDate}
+			e := store.Episode{MediaID: media.ID, Season: ep.SeasonNumber, Episode: ep.EpisodeNumber, Title: ep.Name, AirDate: ep.AirDate, Runtime: ep.Runtime}
 			if len(prev) > 0 && current.Monitored && !known[[2]int{e.Season, e.Episode}] {
 				e.Monitored = s.monitorsNew(current, e, monSeason[e.Season], maxSeason)
 			}
@@ -633,27 +633,37 @@ func dedupe(rs []release.Release) []release.Release {
 	return out
 }
 
-// withLanguage fills in what a title was made in when that isn't known yet:
-// titles from before seer kept it don't have it.
-func (s *Service) withLanguage(ctx context.Context, m store.Media) store.Media {
+// withDetails fills in what a title was made in and how long a movie is when
+// that isn't known yet: titles from before seer kept it don't have it.
+func (s *Service) withDetails(ctx context.Context, m store.Media) store.Media {
 	c := s.TMDB()
-	if m.OriginalLanguage != "" || c == nil || c.APIKey == "" || !slices.Contains(s.Settings().Profile.Languages, release.LanguageOriginal) {
+	language := m.OriginalLanguage == "" && slices.Contains(s.Settings().Profile.Languages, release.LanguageOriginal)
+	runtime := m.Type == "movie" && m.Runtime == 0
+	if !language && !runtime || c == nil || c.APIKey == "" {
 		return m
 	}
 	var err error
+	lang, minutes := "", 0
 	if m.Type == "tv" {
 		var show tmdb.Show
 		show, err = c.Show(ctx, m.TMDBID)
-		m.OriginalLanguage = show.OriginalLang
+		lang = show.OriginalLang
 	} else {
 		var mv tmdb.Movie
 		mv, err = c.Movie(ctx, m.TMDBID)
-		m.OriginalLanguage = mv.OriginalLang
+		lang, minutes = mv.OriginalLang, mv.Runtime
 	}
 	if err != nil {
-		s.Log.Debug("original language", "media", m.Title, "err", err)
-	} else if m.OriginalLanguage != "" {
-		_ = s.Store.SetOriginalLanguage(ctx, m.ID, m.OriginalLanguage)
+		s.Log.Debug("title details", "media", m.Title, "err", err)
+		return m
+	}
+	if m.OriginalLanguage == "" && lang != "" {
+		m.OriginalLanguage = lang
+		_ = s.Store.SetOriginalLanguage(ctx, m.ID, lang)
+	}
+	if runtime && minutes > 0 {
+		m.Runtime = minutes
+		_ = s.Store.SetRuntime(ctx, m.ID, minutes)
 	}
 	return m
 }
@@ -664,17 +674,46 @@ func (s *Service) target(m store.Media, season, episode int) release.Target {
 		titles = append(titles, m.OriginalTitle)
 	}
 	t := release.Target{Type: m.Type, Titles: titles, Year: m.Year, IMDBID: m.IMDBID, Season: season, Episode: episode,
-		Resolutions: m.Resolutions, OriginalLanguage: m.OriginalLanguage}
-	if m.Type == "tv" && episode == 0 {
-		if eps, err := s.Store.Episodes(context.Background(), m.ID); err == nil {
-			for _, e := range eps {
-				if e.Season == season {
-					t.EpisodeCount++
-				}
+		Resolutions: m.Resolutions, OriginalLanguage: m.OriginalLanguage, Runtime: m.Runtime}
+	if m.Type == "tv" {
+		eps, _ := s.Store.Episodes(context.Background(), m.ID)
+		t.Runtime = tvRuntime(eps, season, episode)
+	}
+	return t
+}
+
+// tvRuntime is how long an episode is in minutes, or with episode 0 its whole
+// season. An episode of unknown length counts as the average of its season,
+// else of the series, else as release.EpisodeRuntime. 0 means that seer
+// doesn't know the season.
+func tvRuntime(eps []store.Episode, season, episode int) int {
+	average := func(only bool, def int) int {
+		sum, n := 0, 0
+		for _, e := range eps {
+			if e.Runtime > 0 && (e.Season == season || !only && e.Season > 0) {
+				sum, n = sum+e.Runtime, n+1
+			}
+		}
+		if n == 0 {
+			return def
+		}
+		return sum / n
+	}
+	usual := average(true, average(false, release.EpisodeRuntime))
+	total := 0
+	for _, e := range eps {
+		if e.Season == season && (episode == 0 || e.Episode == episode) {
+			if e.Runtime > 0 {
+				total += e.Runtime
+			} else {
+				total += usual
 			}
 		}
 	}
-	return t
+	if total == 0 && episode > 0 {
+		return usual
+	}
+	return total
 }
 
 func (s *Service) query(m store.Media, season, episode int) indexer.Query {
@@ -714,7 +753,7 @@ func (s *Service) ManualSearch(ctx context.Context, mediaID int64, season, episo
 	if err != nil {
 		return nil, nil, err
 	}
-	m = s.withLanguage(ctx, m)
+	m = s.withDetails(ctx, m)
 	q := s.query(m, season, episode)
 	if text = strings.TrimSpace(text); text != "" {
 		// Custom text is sent as-is to text indexers; EZTV and YTS keep
@@ -938,7 +977,7 @@ func (s *Service) searchMissing(ctx context.Context, m store.Media, found []rele
 	if m.Type == "movie" {
 		search = s.searchMovie
 	}
-	err := search(ctx, s.withLanguage(ctx, m), found)
+	err := search(ctx, s.withDetails(ctx, m), found)
 	var full *SpaceError
 	if errors.As(err, &full) {
 		s.waitForSpace(ctx, m, full)

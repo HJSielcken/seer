@@ -3,6 +3,7 @@
 package release
 
 import (
+	"fmt"
 	"math"
 	"regexp"
 	"strconv"
@@ -214,9 +215,9 @@ type Target struct {
 	IMDBID  string
 	Season  int // tv: season wanted
 	Episode int // tv: 0 = season pack wanted
-	// EpisodeCount is the number of episodes in the season; it bounds the
-	// size of season packs. Zero = unknown.
-	EpisodeCount int
+	// Runtime in minutes of the movie, the episode or the whole season; 0
+	// when it isn't known.
+	Runtime int
 	// Resolutions wanted for this title, best first; empty uses the profile.
 	Resolutions []string
 	// OriginalLanguage is the ISO 639-1 code of what it was made in, "" when
@@ -229,15 +230,40 @@ type Scored struct {
 	Release
 	Info     Info     `json:"info"`
 	Score    int      `json:"score"`
+	PerHour  int      `json:"mbPerHour"` // 0 when the size or length isn't known
 	Rejected []string `json:"rejected"`
 }
 
 func (s Scored) Accepted() bool { return len(s.Rejected) == 0 }
 
+// Running times in minutes to go by when the real one isn't known.
+const (
+	MovieRuntime   = 120
+	EpisodeRuntime = 45
+)
+
 // Resolutions seer can tell apart, best first.
 var Resolutions = []string{"2160p", "1080p", "720p", "576p", "480p"}
 
-var sourceScore = map[string]int{"remux": 50, "bluray": 40, "webdl": 35, "webrip": 30, "hdtv": 20, "dvd": 10}
+var sourceScore = map[string]int{"remux": 50, "bluray": 40, "webdl": 40, "webrip": 30, "hdtv": 20, "dvd": 10}
+
+// goodRatio is how much a resolution needs compared to 1080p. The slider in
+// web/src/settings.jsx shows the same.
+var goodRatio = map[string]float64{"2160p": 3, "1080p": 1, "720p": 0.5, "576p": 0.25, "480p": 0.25}
+
+// smallPenalty is what a release loses for being smaller than is good for its
+// resolution: more the further it is below, at most 200 points. x265 and AV1
+// need 40% less for the same picture.
+func smallPenalty(perHour float64, in Info, p config.Profile) int {
+	good := float64(p.GoodHour) * goodRatio[in.Resolution]
+	if in.Codec == "x265" || in.Codec == "av1" {
+		good *= 0.6
+	}
+	if perHour >= good {
+		return 0
+	}
+	return int(math.Round(200 * (1 - perHour/good)))
+}
 
 // Evaluate checks r against target and profile and computes a score.
 func Evaluate(r Release, t Target, p config.Profile) Scored {
@@ -307,37 +333,40 @@ func Evaluate(r Release, t Target, p config.Profile) Scored {
 		s.Score += (len(resolutions) - idx) * 1000
 	}
 
-	// Size bounds (per episode for packs).
+	// Size bounds, per hour of running time.
 	if r.Size > 0 {
-		mb := float64(r.Size) / (1 << 20)
-		minMB, maxMB := p.MovieMinMB, p.MovieMaxMB
-		if t.Type == "tv" {
-			minMB, maxMB = p.EpisodeMinMB, p.EpisodeMaxMB
-			n := float64(max(len(in.Episodes), 1))
-			if t.Episode == 0 {
-				// Season pack: per-episode bounds when the episode count is
-				// known, otherwise only a sanity minimum.
-				n = float64(t.EpisodeCount)
-				if n == 0 {
-					n, maxMB = 1, 0
-				}
-			}
-			mb /= n
-		}
+		minMB, maxMB := p.MovieMinHour, p.MovieMaxHour
 		// A 2160p file far smaller than any real 4K encode is a fake or a
 		// mislabelled re-encode.
-		if in.Resolution == "2160p" {
-			floor := 2500
-			if t.Type == "tv" {
-				floor = 500
+		floor := 1250
+		minutes := t.Runtime
+		if t.Type == "tv" {
+			minMB, maxMB, floor = p.EpisodeMinHour, p.EpisodeMaxHour, 650
+			if minutes == 0 {
+				minutes = EpisodeRuntime
+				if t.Episode == 0 {
+					maxMB = 0 // a season of unknown length: only a sanity minimum
+				}
 			}
+			if t.Episode > 0 {
+				minutes *= max(len(in.Episodes), 1)
+			}
+		} else if minutes == 0 {
+			minutes = MovieRuntime
+		}
+		if in.Resolution == "2160p" {
 			minMB = max(minMB, floor)
 		}
-		if minMB > 0 && mb < float64(minMB) {
-			reject("too small")
+		perHour := float64(r.Size) / (1 << 20) * 60 / float64(minutes)
+		if minMB > 0 && perHour < float64(minMB) {
+			reject(fmt.Sprintf("too small (%.1f GB per hour)", perHour/1000))
 		}
-		if maxMB > 0 && mb > float64(maxMB) {
-			reject("too big")
+		if maxMB > 0 && perHour > float64(maxMB) {
+			reject(fmt.Sprintf("too big (%.1f GB per hour)", perHour/1000))
+		}
+		if t.Type != "tv" || t.Episode > 0 || t.Runtime > 0 {
+			s.PerHour = int(perHour)
+			s.Score -= smallPenalty(perHour, in, p)
 		}
 	}
 

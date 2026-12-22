@@ -17,7 +17,7 @@ const sorters = {
 
 const quality = (r) => qualityName(r.info);
 const kind = (r) => releaseKind(r.info) || 'Unknown kind';
-const size = (r) => [bytes(r.size), plural(r.seeders, 'seed')].filter(Boolean).join(' · ');
+const size = (r) => [bytes(r.size), r.mbPerHour > 0 && `${(r.mbPerHour / 1000).toFixed(1)} GB per hour`, plural(r.seeders, 'seed')].filter(Boolean).join(' · ');
 const keyOf = (r) => `${r.infoHash} ${r.indexer} ${r.title}`;
 
 // The server's reasons (internal/release and internal/core) as people say
