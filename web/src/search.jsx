@@ -22,6 +22,15 @@ function Recommended({ type }) {
   );
 }
 
+// Every link to this page puts the cursor in its field, also when you are on
+// the page already. What was there is selected, so typing replaces it.
+let tapped = false;
+addEventListener('click', (e) => {
+  if (!e.target.closest?.('a[href="#/search"]')) return;
+  tapped = true;
+  dispatchEvent(new Event('search-tapped'));
+});
+
 // libraryFirst puts what you have above the rest of the results. Titles from
 // the library don't wait for TMDB.
 function libraryFirst(library, term, found) {
@@ -62,7 +71,15 @@ export function Search({ route, initial }) {
     setTerm(initial);
     setSel(0);
   }, [route]);
-  useEffect(() => { if (matchMedia('(pointer: fine)').matches) field.current?.focus(); }, []);
+  // On a phone only when you tapped Search: coming back to results, the
+  // keyboard would cover them.
+  useEffect(() => {
+    if (tapped || matchMedia('(pointer: fine)').matches) { field.current.focus(); field.current.select(); }
+    tapped = false;
+    const on = () => { field.current.focus(); field.current.select(); tapped = false; };
+    addEventListener('search-tapped', on);
+    return () => removeEventListener('search-tapped', on);
+  }, []);
 
   const { data, error, loading } = useFetch(term ? `/discover/search?type=${type}&q=${encodeURIComponent(term)}` : null, 0, { keep: true });
   const { data: library } = useFetch('/library', 60000);
