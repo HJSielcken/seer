@@ -404,7 +404,8 @@ button.plain.danger { border-color: transparent; }
 .group-open:hover strong, .group-open:hover .ep-num { text-decoration: underline; }
 .group-rows { padding: 0 0 10px 26px; }
 .group-row { border-top: 1px solid var(--line); }
-.group-row > .download { border: 0; padding: 0 0 6px; }
+.group-row > .download, .group-rows > .download { border: 0; padding: 0 0 6px; }
+.pack-row { display: flex; align-items: center; gap: 10px; min-height: var(--c2); }
 .group-row .track { flex: 1; min-width: 0; margin: 0; }
 .group .track.low .bar { height: 34px; }
 .track.low .bar b { font-size: var(--h4); padding: 4px 7px 5px; right: 5px; }

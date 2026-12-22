@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/HJSielcken/seer/internal/qbit"
 	"github.com/HJSielcken/seer/internal/store"
 )
 
@@ -158,5 +159,32 @@ func TestCancelMovieAndAuto(t *testing.T) {
 	}
 	if left, _ := st.Downloads(ctx, 0); len(left) != 4 {
 		t.Errorf("%d downloads left", len(left))
+	}
+}
+
+func TestDownloadFilesTellTheEpisodes(t *testing.T) {
+	svc, ft, _, ids := cancelSetup(t)
+	ctx := context.Background()
+	d, err := svc.Store.Download(ctx, ids[3])
+	if err != nil {
+		t.Fatal(err)
+	}
+	const gb = 1 << 30
+	ft.files = map[string][]qbit.File{d.InfoHash: {
+		{Name: "Show.S02/Show.S02E01.mkv", Size: gb},
+		{Name: "Show.S02/Show.S02E02E03.mkv", Size: gb},
+		{Name: "Show.S02/Show.S01E09.mkv", Size: gb}, // another season
+		{Name: "Show.S02/Show.S02E01.srt", Size: 9},
+	}}
+	files, err := svc.DownloadFiles(ctx, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := ""
+	for _, f := range files {
+		got += fmt.Sprint(f.Episodes)
+	}
+	if got != "[1][2 3][][]" {
+		t.Errorf("episodes %s", got)
 	}
 }

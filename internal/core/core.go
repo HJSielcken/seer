@@ -1301,6 +1301,8 @@ func (s *Service) fail(ctx context.Context, d *store.Download, reason string) {
 type TorrentFile struct {
 	qbit.File
 	Kind string `json:"kind"` // video, sample, subtitle, blocked, other
+	// Episodes are the ones a video holds, of the season that was downloaded.
+	Episodes []int `json:"episodes,omitempty"`
 }
 
 // DownloadFiles lists the files of a download as qBittorrent reports them.
@@ -1331,7 +1333,14 @@ func (s *Service) DownloadFiles(ctx context.Context, d store.Download) ([]Torren
 		case ext == ".srt" || ext == ".ass" || ext == ".sub" || ext == ".idx":
 			kind = "subtitle"
 		}
-		out = append(out, TorrentFile{File: f, Kind: kind})
+		tf := TorrentFile{File: f, Kind: kind}
+		if kind == "video" && d.Season != nil {
+			in := release.Parse(filepath.Base(f.Name))
+			if len(in.Seasons) == 0 || in.Seasons[0] == *d.Season {
+				tf.Episodes = in.Episodes
+			}
+		}
+		out = append(out, tf)
 	}
 	return out, nil
 }
