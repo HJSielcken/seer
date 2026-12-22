@@ -247,11 +247,15 @@ var Resolutions = []string{"2160p", "1080p", "720p", "576p", "480p"}
 
 var sourceScore = map[string]int{"remux": 50, "bluray": 40, "webdl": 40, "webrip": 30, "hdtv": 20, "dvd": 10}
 
+// goodRatio is how much a resolution needs compared to 1080p. The slider in
+// web/src/settings.jsx shows the same.
+var goodRatio = map[string]float64{"2160p": 3, "1080p": 1, "720p": 0.5, "576p": 0.25, "480p": 0.25}
+
 // smallPenalty is what a release loses for being smaller than is good for its
 // resolution: more the further it is below, at most 200 points. x265 and AV1
 // need 40% less for the same picture.
 func smallPenalty(perHour float64, in Info, p config.Profile) int {
-	good := float64(p.GoodHour[in.Resolution])
+	good := float64(p.GoodHour) * goodRatio[in.Resolution]
 	if in.Codec == "x265" || in.Codec == "av1" {
 		good *= 0.6
 	}

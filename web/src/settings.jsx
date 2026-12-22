@@ -48,7 +48,7 @@ function Field({ path, label, type = 'text', hint, placeholder, unit }) {
 
 // SizeField is typed in GB per hour and kept in MB. about says what that comes
 // to for one title: [minutes, 'a movie of two hours'].
-function SizeField({ path, label, about: [minutes, what], none = 'No limit' }) {
+function SizeField({ path, label, about: [minutes, what] }) {
   const { value, onChange, changed } = useSetting(path);
   const [text, setText] = useState(null); // what you are typing, else null
   return (
@@ -59,8 +59,37 @@ function SizeField({ path, label, about: [minutes, what], none = 'No limit' }) {
           onInput={(e) => { setText(e.currentTarget.value); onChange(Math.round(Number(e.currentTarget.value) * 1000)); }} onBlur={() => setText(null)} />
         <span class="unit">GB per hour</span>
       </span>
-      <small class="muted">{value ? `${gb(value * minutes / 60)} for ${what}` : none}</small>
+      <small class="muted">{value ? `${gb(value * minutes / 60)} for ${what}` : 'No limit'}</small>
     </label>
+  );
+}
+
+// What a resolution needs compared to 1080p, as goodRatio in internal/release.
+const goodRatio = { '2160p': 3, '1080p': 1, '720p': 0.5, '576p': 0.25, '480p': 0.25 };
+
+// GoodSize is one slider for every resolution. It is kept as the size of 1080p.
+function GoodSize() {
+  const { s } = useContext(Draft);
+  const { value, onChange, changed } = useSetting('profile.goodMBPerHour');
+  const mb = value || 0;
+  const used = [...(s.profile.resolutions || []), ...(s.profile.tvResolutions || [])];
+  const text = mb ? `1080p from ${gb(mb)} per hour` : 'Off';
+  return (
+    <div class="wide good-size">
+      <label class="field">
+        <Label changed={changed}>How big a release should be</Label>
+        <input type="range" min={0} max={Math.max(10000, mb)} step={500} value={mb} aria-valuetext={text} onInput={(e) => onChange(Number(e.currentTarget.value))} />
+        <span class="ends muted small" aria-hidden="true"><span>Off</span><span>Bigger files</span></span>
+      </label>
+      {mb > 0 ? (
+        <dl class="info-list">
+          {RESOLUTIONS.filter((r) => used.includes(r)).map((r) => (
+            <div key={r}><dt>{r}</dt><dd>{gb2(mb * goodRatio[r])} per hour<span class="muted small block">{gb(mb * goodRatio[r] * 2)} for a movie of 2 hours</span></dd></div>
+          ))}
+        </dl>
+      ) : <p class="muted">The size of a release doesn't change its score.</p>}
+      {mb > 0 && <p class="muted small">A smaller release loses up to 200 points, so a better one goes first. It is not rejected. x265 and AV1 need 40% less.</p>}
+    </div>
   );
 }
 
@@ -216,6 +245,7 @@ const NotifyTest = ({ body, label }) => (
 );
 
 const Group = ({ title, children }) => <fieldset>{title && <legend>{title}</legend>}<div class="fields">{children}</div></fieldset>;
+const gb2 = (mb) => `${+(mb / 1000).toFixed(2)} GB`;
 const gb = (mb) => `${+(mb / 1000).toFixed(1)} GB`;
 
 // ---------------------------------------------------------------- sections
@@ -235,10 +265,7 @@ function Quality() {
         <SizeField path="profile.episodeMaxMBPerHour" label="Series, at most" about={[45, 'an episode of 45 minutes']} />
       </Group>
       <Group title="Good size">
-        <p class="muted wide">A smaller release loses up to 200 points, so a better one goes first. It is not rejected. x265 and AV1 need 40% less.</p>
-        {RESOLUTIONS.filter((r) => [...(s.profile.resolutions || []), ...(s.profile.tvResolutions || [])].includes(r)).map((r) => (
-          <SizeField key={r} path={`profile.goodMBPerHour.${r}`} label={`${r}, good from`} about={[120, 'a movie of 2 hours']} none="Size doesn't matter" />
-        ))}
+        <GoodSize />
       </Group>
       <Group title="Language">
         <Languages path="profile.languages" label="Accepted languages" special={{ original: 'Original language', multi: 'Several audio tracks' }} hint="Dubs in other languages are rejected. Releases that name no language are always accepted; empty accepts everything." />
