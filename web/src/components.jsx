@@ -40,10 +40,13 @@ export function Card({ href, poster, title, year, type, status, rating, hideType
   );
 }
 
-export function HitCard({ r }) {
+export function HitCard({ r, showType }) {
   return <Card href={`#/tmdb/${r.type}/${r.tmdbId}`} poster={r.posterPath} title={r.title} year={r.year} type={r.type}
-    status={r.status} rating={r.voteAverage} hideType />;
+    status={r.status} rating={r.voteAverage} hideType={!showType} />;
 }
+
+// recommendedTitle heads what search shows before anything is typed.
+export const recommendedTitle = (d) => (d.personal ? 'Recommended for you' : 'Popular this week');
 
 export function ExtLinks({ links }) {
   if (!links) return null;

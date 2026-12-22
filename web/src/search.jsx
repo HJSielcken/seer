@@ -1,11 +1,25 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { img } from './api.js';
 import { useFetch, useParam } from './hooks.js';
-import { Badge, Error, Seg, Spinner, Thumb, typeName } from './components.jsx';
+import { Badge, Error, HitCard, Seg, Skeleton, Spinner, Thumb, recommendedTitle, typeName } from './components.jsx';
 import { Icon } from './icons.jsx';
 
 const recent = () => { try { return JSON.parse(localStorage.getItem('recentSearches')) || []; } catch { return []; } };
 const remember = (q) => localStorage.setItem('recentSearches', JSON.stringify([q, ...recent().filter((x) => x !== q)].slice(0, 8)));
+
+// Recommended is what to request when you have nothing in mind.
+function Recommended({ type }) {
+  const { data, error } = useFetch(`/discover/recommended?type=${type}`, 0, { keep: true });
+  if (data && !data.results.length) return null;
+  return (
+    <div class="recommended">
+      <div class="section-head"><h2>{data ? recommendedTitle(data) : <>&nbsp;</>}</h2></div>
+      <Error error={error} />
+      {!data && !error && <Skeleton kind="grid" n={12} />}
+      {data && <div class="grid">{data.results.map((r) => <HitCard key={r.type + r.tmdbId} r={r} showType={!type} />)}</div>}
+    </div>
+  );
+}
 
 export function Search({ route, initial }) {
   const [q, setQ] = useState(initial ?? sessionStorage.getItem('q') ?? '');
@@ -80,6 +94,7 @@ export function Search({ route, initial }) {
           ) : <p class="muted">Type a title to find something to request, or something you already have.</p>}
         </div>
       )}
+      {!term && <Recommended type={type} />}
       {term && loading && !results.length && <Spinner />}
       {term && data && !loading && !results.length && <p class="muted">Nothing found for “{term}”.</p>}
       {results.length > 0 && (

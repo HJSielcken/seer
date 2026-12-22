@@ -24,6 +24,8 @@ type Client struct {
 	Language string
 	Region   string
 	HTTP     *http.Client
+
+	recommended recommendedCache
 }
 
 func New(apiKey, language, region string) *Client {
@@ -150,6 +152,41 @@ func (c *Client) Trending(ctx context.Context, pageNo int) ([]Result, int, error
 		return nil, 0, err
 	}
 	return p.results(""), p.TotalPages, nil
+}
+
+// recommendedCache keeps the recommendations per title for a day.
+type recommendedCache struct {
+	mu sync.Mutex
+	m  map[string]recommendedEntry
+}
+
+type recommendedEntry struct {
+	results []Result
+	at      time.Time
+}
+
+// Recommendations returns what TMDB recommends to people who like a title.
+// The answer is kept for a day and shared, so don't change it.
+func (c *Client) Recommendations(ctx context.Context, typ string, id int64) ([]Result, error) {
+	path := fmt.Sprintf("/%s/%d/recommendations", typ, id)
+	c.recommended.mu.Lock()
+	e, ok := c.recommended.m[path]
+	c.recommended.mu.Unlock()
+	if ok && time.Since(e.at) < 24*time.Hour {
+		return e.results, nil
+	}
+	var p page
+	if err := c.get(ctx, path, nil, &p); err != nil {
+		return nil, err
+	}
+	e = recommendedEntry{results: p.results(typ), at: time.Now()}
+	c.recommended.mu.Lock()
+	if c.recommended.m == nil {
+		c.recommended.m = map[string]recommendedEntry{}
+	}
+	c.recommended.m[path] = e
+	c.recommended.mu.Unlock()
+	return e.results, nil
 }
 
 type Genre struct {

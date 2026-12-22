@@ -138,6 +138,8 @@ To block password guessing at Cloudflare with fail2ban, see
 - **Ctrl+K** searches your library and TMDB, **Ctrl+Shift+K** opens the
   commands (pages, actions, settings and whatever the open page can do). Use
   Cmd on a Mac. Typing `>` in search also switches to commands.
+- Before you type, search recommends titles you don't have yet, based on your
+  latest requests and the newest titles in the library.
 - Light and dark theme, following the device unless you pick one. With the
   Dark Reader extension on, seer shows its own dark theme and asks Dark Reader
   to leave the page alone; picking the light theme lets Dark Reader convert it.

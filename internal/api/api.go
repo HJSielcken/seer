@@ -39,6 +39,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/discover/trending", s.trending)
 	mux.HandleFunc("GET /api/discover/list/{name}", s.discoverList)
 	mux.HandleFunc("GET /api/discover/home", s.discoverHome)
+	mux.HandleFunc("GET /api/discover/recommended", s.recommended)
 	mux.HandleFunc("GET /api/tmdb/movie/{id}", s.tmdbMovie)
 	mux.HandleFunc("GET /api/tmdb/tv/{id}", s.tmdbShow)
 	mux.HandleFunc("POST /api/requests", s.createRequest)
@@ -248,6 +249,20 @@ func (s *Server) discoverHome(w http.ResponseWriter, r *http.Request) {
 		out = append(out, row{rw.Key, rw.Title, s.annotate(r.Context(), rw.Results)})
 	}
 	writeJSON(w, out)
+}
+
+// recommended is what search shows before anything is typed.
+func (s *Server) recommended(w http.ResponseWriter, r *http.Request) {
+	typ := r.URL.Query().Get("type")
+	if typ != "movie" && typ != "tv" {
+		typ = ""
+	}
+	rs, personal, err := s.Svc.Recommend(r.Context(), currentUser(r).ID, typ)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"results": s.annotate(r.Context(), rs), "personal": personal})
 }
 
 func (s *Server) discoverList(w http.ResponseWriter, r *http.Request) {
