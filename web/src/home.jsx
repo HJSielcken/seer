@@ -54,7 +54,7 @@ function Week({ children }) {
             <div key={k} class={`week-day ${i === 0 ? 'today' : ''} ${live.length + items.length ? '' : 'empty'}`}>
               <h2>{d.toLocaleDateString('en-GB', { weekday: 'short' })} <span>{d.getDate()}</span></h2>
               {live.slice(0, 4).map(({ d: x }, j) => (
-                <Slot key={'d' + x.id} live held={isPaused(x) || (inTrouble(x) && !finish(x))} href={`#/media/${x.mediaId}`} poster={j < 2 && x.posterPath} time={finishText(x).replace('Tomorrow ', '')}
+                <Slot key={'d' + x.id} live held={isPaused(x) || (inTrouble(x) && !finish(x))} href={`#/media/${x.mediaId}`} poster={(j < 2 || (list && i > 0)) && x.posterPath} time={finishText(x).replace('Tomorrow ', '')}
                   title={x.mediaTitle || x.title} sub={[dlEpisodes(x), `${Math.floor(x.progress * 100)}%`].filter(Boolean).join(', ')} />
               ))}
               {live.length > 4 && <a class="small" href="#/activity">{live.length - 4} more in Activity</a>}
