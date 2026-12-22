@@ -25,11 +25,19 @@ func (s *Server) blocked(w http.ResponseWriter, r *http.Request) {
 }
 
 // unblock takes one release off the list (?hash= or ?name=), or all of a title
-// (?media=, 0 for titles that are gone).
+// (?media=, 0 for titles that are gone). ?hash= with ?media= is a release that
+// is blocked for that title only.
 func (s *Server) unblock(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	var err error
 	switch {
+	case q.Get("hash") != "" && q.Has("media"):
+		id, perr := strconv.ParseInt(q.Get("media"), 10, 64)
+		if perr != nil {
+			writeErr(w, http.StatusBadRequest, errors.New("bad media id"))
+			return
+		}
+		err = s.Svc.Store.UnblockFor(r.Context(), q.Get("hash"), id)
 	case q.Get("hash") != "" || q.Get("name") != "":
 		err = s.Svc.Store.Unblock(r.Context(), q.Get("hash"), q.Get("name"))
 	case q.Has("media"):

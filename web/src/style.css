@@ -946,3 +946,14 @@ tr.picking { cursor: pointer; }
 @media (min-width: 761px) {
   .best > button, .offer-more > button { align-self: flex-start; }
 }
+
+/* ---- moving files to another title ---- */
+.picker.move { height: 700px; }
+.move .picker-list { flex: 1; min-height: 0; }
+.move .picker-bar { flex: none; }
+.move .picker-bar > * { flex: 1; }
+.move-row { width: 100%; min-height: 64px; justify-content: flex-start; gap: 14px; padding: 10px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; text-align: left; }
+.move-row strong, .move-row .small { display: block; }
+.move-row .small { margin-top: 2px; font-weight: 400; }
+.move .manage-file .ep-num { min-width: 24px; }
+.ask.move .switch { padding: 14px 0 0; border-top: 1px solid var(--line); }

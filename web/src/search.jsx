@@ -33,7 +33,7 @@ addEventListener('click', (e) => {
 
 // libraryFirst puts what you have above the rest of the results. Titles from
 // the library don't wait for TMDB.
-function libraryFirst(library, term, found) {
+export function libraryFirst(library, term, found) {
   const key = (r) => r.type + r.tmdbId;
   const status = new Map(library.map((m) => [key(m), m.status]));
   const mine = inLibrary(library, term.toLowerCase()).slice(0, 10).map((m) => ({ ...m, voteAverage: m.rating }));

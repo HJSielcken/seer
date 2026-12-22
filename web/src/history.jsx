@@ -10,7 +10,7 @@ const kinds = {
   requested: ['Requested', 'plus'], approved: ['Approved', 'check'], declined: ['Declined', 'x'], withdrawn: ['Withdrawn', 'x'],
   grabbed: ['Download started', 'activity'], imported: ['Ready', 'play'], upgraded: ['New version', 'up'], subtitle: ['Subtitle added', 'subtitle'],
   failed: ['Download failed', 'warn'], removed: ['Torrent gone', 'trash'], deleted: ['Removed', 'trash'], waiting: ['Waiting for disk space', 'warn'],
-  broken: ['Something broke', 'warn'], solved: ['Works again', 'check'], problem: ['Problem reported', 'warn'], answered: ['Problem answered', 'check'],
+  moved: ['Moved', 'out'], broken: ['Something broke', 'warn'], solved: ['Works again', 'check'], problem: ['Problem reported', 'warn'], answered: ['Problem answered', 'check'],
 };
 const label = (e) => kinds[e.kind]?.[0] || e.kind;
 const icon = (e) => kinds[e.kind]?.[1] || 'info';

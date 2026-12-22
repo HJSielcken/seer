@@ -209,6 +209,23 @@ and asks before it deletes anything, because it can't be undone.
 
 **Remove** only takes a title out of seer and leaves its files alone.
 
+### Moving a wrong download
+
+A download that turns out to be another movie, series or episode can be moved to
+where it belongs: **Manage files** → **Move…** for files in the library, or the ⋯
+menu of a download in **Activity** while it still runs. A title that isn't in the
+library yet is added, with auto-download off.
+
+- For a series you pick the episode. seer matches the files of a season pack by the
+  numbers in their names, and you can correct each one or leave it out.
+- When the title or episode has a file already, you choose to replace it or to
+  keep both.
+- Subtitles that came with the file or that you added move along. Those seer found
+  for the wrong title are deleted, and it looks for new ones.
+- The release is blocked for the title it came from only. **Search again** looks for
+  another one right away; switched off, auto-download goes off for it.
+- Torrents in qBittorrent stay as they are.
+
 ### Managing subtitles
 
 Under a title's Files, each file shows which of your languages it has subtitles

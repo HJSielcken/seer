@@ -61,6 +61,7 @@ type Service struct {
 	Logs *LogBuffer
 
 	searchMu  sync.Mutex // one automatic search at a time keeps grabs consistent
+	importMu  sync.Mutex // one import or move at a time; taken before filesMu
 	filesMu   sync.Mutex // one deletion at a time
 	hiFiles   hiFiles
 	tracksMu  sync.Mutex
@@ -721,7 +722,7 @@ func (s *Service) query(m store.Media, season, episode int) indexer.Query {
 }
 
 // evaluate scores releases for a target and marks blocklisted/known ones.
-func (s *Service) evaluate(ctx context.Context, rs []release.Release, t release.Target) []release.Scored {
+func (s *Service) evaluate(ctx context.Context, rs []release.Release, mediaID int64, t release.Target) []release.Scored {
 	p := s.Settings().Profile
 	out := make([]release.Scored, 0, len(rs))
 	for _, r := range rs {
@@ -730,6 +731,8 @@ func (s *Service) evaluate(ctx context.Context, rs []release.Release, t release.
 			sc.Rejected = append(sc.Rejected, "no info hash")
 		} else if blocked, _ := s.Store.Blocked(ctx, strings.ToLower(r.InfoHash)); blocked {
 			sc.Rejected = append(sc.Rejected, "blocklisted")
+		} else if wrong, _ := s.Store.BlockedFor(ctx, strings.ToLower(r.InfoHash), mediaID); wrong {
+			sc.Rejected = append(sc.Rejected, "moved to another title before")
 		} else if blocked, _ := s.Store.NameBlocked(ctx, release.Normalize(r.Title)); blocked {
 			sc.Rejected = append(sc.Rejected, "blocklisted by name")
 		}
@@ -761,7 +764,7 @@ func (s *Service) ManualSearch(ctx context.Context, mediaID int64, season, episo
 		q.Text = text
 	}
 	rs, errs := s.SearchReleases(ctx, q)
-	return s.evaluate(ctx, rs, s.target(m, season, episode)), errStrings(errs), nil
+	return s.evaluate(ctx, rs, m.ID, s.target(m, season, episode)), errStrings(errs), nil
 }
 
 func errStrings(errs []error) []string {
@@ -1007,7 +1010,7 @@ func (s *Service) searchMovie(ctx context.Context, m store.Media, rs []release.R
 	if !feed {
 		rs, _ = s.SearchReleases(ctx, s.query(m, 0, 0))
 	}
-	scored := s.evaluate(ctx, rs, s.target(m, 0, 0))
+	scored := s.evaluate(ctx, rs, m.ID, s.target(m, 0, 0))
 	if len(scored) == 0 || !scored[0].Accepted() {
 		if !feed {
 			s.Log.Info("no acceptable release", "media", m.Title, "candidates", len(scored))
@@ -1076,7 +1079,7 @@ func (s *Service) searchSeason(ctx context.Context, m store.Media, season int, a
 		rs, _ = s.SearchReleases(ctx, s.query(m, season, 0))
 	}
 	if finished && haveOrActive == 0 {
-		scored := s.evaluate(ctx, rs, s.target(m, season, 0))
+		scored := s.evaluate(ctx, rs, m.ID, s.target(m, season, 0))
 		if len(scored) > 0 && scored[0].Accepted() {
 			best := scored[0]
 			_, err := s.Grab(ctx, m, best.Release, best.Score, best.Info.Resolution, &sn, missing)
@@ -1091,7 +1094,7 @@ func (s *Service) searchSeason(ctx context.Context, m store.Media, season int, a
 		remaining[e] = true
 	}
 	grabFrom := func(rs []release.Release, ep int) (bool, error) {
-		scored := s.evaluate(ctx, rs, s.target(m, season, ep))
+		scored := s.evaluate(ctx, rs, m.ID, s.target(m, season, ep))
 		for _, sc := range scored {
 			if !sc.Accepted() {
 				break
@@ -1161,6 +1164,8 @@ const strikeEvery = 5 * time.Minute
 // PollDownloads syncs active downloads with qBittorrent: progress, content
 // checks, stall strikes, and importing finished downloads.
 func (s *Service) PollDownloads(ctx context.Context) error {
+	s.importMu.Lock()
+	defer s.importMu.Unlock()
 	dls, err := s.Store.Downloads(ctx, 0, store.DownloadQueued, store.DownloadDownloading, store.DownloadCompleted)
 	if err != nil || len(dls) == 0 {
 		return err
@@ -1373,7 +1378,9 @@ func (s *Service) DownloadFiles(ctx context.Context, d store.Download) ([]Torren
 			kind = "subtitle"
 		}
 		tf := TorrentFile{File: f, Kind: kind}
-		if kind == "video" && d.Season != nil {
+		if i := fileOf(d.Files, f.Name); i >= 0 && d.Season != nil && d.Files[i].Season == *d.Season {
+			tf.Episodes = d.Files[i].Episodes
+		} else if kind == "video" && d.Season != nil && len(d.Files) == 0 {
 			in := release.Parse(filepath.Base(f.Name))
 			if len(in.Seasons) == 0 || in.Seasons[0] == *d.Season {
 				tf.Episodes = in.Episodes

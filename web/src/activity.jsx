@@ -1,7 +1,7 @@
 // Downloads: when each one is ready, and everything you can do to it.
 import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
-import { api, bytes, eta } from './api.js';
+import { api, bytes, can, eta } from './api.js';
 import { useFetch, useList, useParam, usePatience, useWide } from './hooks.js';
 import { Drawer, Error, Filters, Progress, Skeleton, Spinner, Thumb } from './components.jsx';
 import { useCancel } from './cancel.jsx';
@@ -10,6 +10,7 @@ import { toast } from './dialog.jsx';
 import { History, historyFilters } from './history.jsx';
 import { Icon } from './icons.jsx';
 import { Menu } from './menu.jsx';
+import { MoveDownload } from './move.jsx';
 import { clock, dateTime, dlEpisodes, epNumbers, finish, finishAt, finishLabel, finishText, inTrouble, isLive, isPack, isPaused, isRunning, plural, seasonName } from './format.js';
 
 const speed = (b) => (b ? `${bytes(b)}/s` : '0 B/s');
@@ -148,6 +149,7 @@ const forget = async (items, reload) => {
 function Download({ d, reload, cancel, compact, inGroup, span = 0 }) {
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
+  const [moving, setMoving] = useState(false);
   const act = async (action) => {
     setBusy(true);
     try { await api.post(`/downloads/${d.id}/${action}`); } catch (e) { toast(e.message, true); }
@@ -200,6 +202,7 @@ function Download({ d, reload, cancel, compact, inGroup, span = 0 }) {
             {d.status === 'completed' && btn('import', 'down', 'Import now')}
             {!inGroup && <button class="danger" onClick={() => cancel(one(d))}><Icon name="x" size={16} />Cancel</button>}
             <Menu small label={`More for ${d.mediaTitle || d.title}`} items={[
+              can('manage_library') && { label: 'Move to another title', icon: 'out', run: () => setMoving(true) },
               active && (t?.force_start ? { label: 'Stop forcing', icon: 'fast', run: () => act('unforce') }
                 : { label: 'Force start', icon: 'fast', hint: "Ignores qBittorrent's queue limits", run: () => act('force') }),
               active && { label: 'Top of queue', icon: 'top', run: () => act('top') },
@@ -208,6 +211,7 @@ function Download({ d, reload, cancel, compact, inGroup, span = 0 }) {
             ]} />
           </div>
         )}
+        {moving && <MoveDownload d={d} onClose={() => setMoving(false)} onDone={() => { setMoving(false); reload(); }} />}
       </div>
     </article>
   );

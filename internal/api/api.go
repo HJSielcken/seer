@@ -73,6 +73,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/media/{id}", s.deleteMedia)
 	mux.HandleFunc("GET /api/media/{id}/files", s.managedFiles)
 	mux.HandleFunc("POST /api/media/{id}/files/delete", s.deleteFiles)
+	mux.HandleFunc("POST /api/media/{id}/files/move", s.moveFiles)
+	mux.HandleFunc("GET /api/library/target", s.moveTarget)
 	mux.HandleFunc("POST /api/media/{id}/search", s.searchMedia)
 	mux.HandleFunc("GET /api/media/{id}/releases", s.releases)
 	mux.HandleFunc("POST /api/media/{id}/grab", s.grab)
@@ -89,6 +91,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/downloads", s.downloads)
 	mux.HandleFunc("POST /api/downloads/cancel", s.cancelDownloads)
 	mux.HandleFunc("POST /api/downloads/forget", s.forgetDownloads)
+	mux.HandleFunc("POST /api/downloads/{id}/move", s.moveDownload)
 	mux.HandleFunc("POST /api/downloads/{id}/{action}", s.downloadAction)
 	mux.HandleFunc("GET /api/downloads/{id}/files", s.downloadFiles)
 	mux.HandleFunc("GET /api/transfer", s.transfer)
@@ -647,6 +650,8 @@ type downloadView struct {
 	MediaTitle string        `json:"mediaTitle"`
 	MediaType  string        `json:"mediaType"`
 	PosterPath string        `json:"posterPath"`
+	MediaYear  int           `json:"mediaYear"`
+	TMDBID     int64         `json:"tmdbId"`
 	Auto       bool          `json:"auto"`           // seer would look for it again
 	Live       *qbit.Torrent `json:"live,omitempty"` // current qBittorrent state
 }
@@ -691,7 +696,7 @@ func (s *Server) downloadViews(ctx context.Context, dls []store.Download) []down
 			m, _ = s.Svc.Store.Media(ctx, d.MediaID)
 			cache[d.MediaID] = m
 		}
-		out = append(out, downloadView{Download: d, MediaTitle: m.Title, MediaType: m.Type, PosterPath: m.PosterPath, Auto: auto[d.ID]})
+		out = append(out, downloadView{Download: d, MediaTitle: m.Title, MediaType: m.Type, PosterPath: m.PosterPath, MediaYear: m.Year, TMDBID: m.TMDBID, Auto: auto[d.ID]})
 	}
 	// Merge live state (speed, peers, paused) for active torrents.
 	if qc, ok := s.Svc.Torrent().(qbitControls); ok {
