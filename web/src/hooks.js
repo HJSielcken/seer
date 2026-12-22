@@ -92,12 +92,16 @@ function useMedia(mq) {
 // Keep these widths the same as in style.css.
 const wide = matchMedia('(min-width: 1680px)');
 const list = matchMedia('(max-width: 1000px)');
+const phone = matchMedia('(max-width: 760px)');
 
 // useWide is true where a page has room for a column on the right.
 export const useWide = () => useMedia(wide);
 
 // useList is true where the calendar is a list of days instead of a grid.
 export const useList = () => useMedia(list);
+
+// usePhone is true where the pages are in a bar at the bottom.
+export const usePhone = () => useMedia(phone);
 
 // usePatience turns true after ms: long enough waited for a page to be complete.
 export function usePatience(ms = 1200) {
@@ -127,22 +131,27 @@ export function useParam(name, fallback = '', { replace = false } = {}) {
 }
 
 // useRoute follows the address. A new page starts at the top; Back and Forward
-// return to where you were on that page.
+// return to where you were on that page. With the route come the one before it
+// (from) and, on the page of a title, the last page that was not one (root).
+export const isTitle = (route) => /^\/(media|tmdb)\//.test(route);
 const scrolls = new Map();
 let entries = 0;
 
 export function useRoute() {
   const get = () => location.hash.replace(/^#/, '') || '/';
   const [at, setAt] = useState({ route: get(), top: null });
+  const { from, root } = history.state || {};
   useEffect(() => {
     history.scrollRestoration = 'manual';
-    const mark = () => { const key = `${Date.now()}-${entries++}`; history.replaceState({ key }, ''); return key; };
+    const mark = (from, root) => { const key = `${Date.now()}-${entries++}`; history.replaceState({ key, from, root }, ''); return key; };
     let key = history.state?.key || mark();
+    let last = { route: get(), root: history.state?.root };
     const on = () => {
       scrolls.set(key, scrollY);
       const back = history.state?.key;
-      key = back || mark();
       const route = get();
+      key = back || mark(last.route, isTitle(last.route) ? last.root : last.route);
+      last = { route, root: history.state?.root };
       // Another filter of the same page leaves you where you are.
       setAt((old) => ({ route, top: back ? scrolls.get(back) || 0 : pathOf(route) === pathOf(old.route) ? null : 0 }));
     };
@@ -150,5 +159,5 @@ export function useRoute() {
     return () => removeEventListener('hashchange', on);
   }, []);
   useLayoutEffect(() => { if (at.top != null) window.scrollTo(0, at.top); }, [at]);
-  return at.route;
+  return { route: at.route, from, root };
 }
