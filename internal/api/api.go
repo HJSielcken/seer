@@ -90,8 +90,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/files/{id}/subtitle/restore", s.restoreSubtitle)
 	mux.HandleFunc("GET /api/downloads", s.downloads)
 	mux.HandleFunc("POST /api/downloads/cancel", s.cancelDownloads)
-	mux.HandleFunc("POST /api/downloads/forget", s.forgetDownloads)
 	mux.HandleFunc("POST /api/downloads/{id}/move", s.moveDownload)
+	mux.HandleFunc("GET /api/downloads/attention", s.attention)
+	mux.HandleFunc("POST /api/downloads/dismiss", s.dismissDownloads)
 	mux.HandleFunc("POST /api/downloads/{id}/{action}", s.downloadAction)
 	mux.HandleFunc("GET /api/downloads/{id}/files", s.downloadFiles)
 	mux.HandleFunc("GET /api/transfer", s.transfer)
@@ -738,7 +739,7 @@ func (s *Server) cancelDownloads(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("need ids"))
 		return
 	}
-	n, err := s.Svc.CancelDownloads(r.Context(), body.IDs, body.Another)
+	n, err := s.Svc.CancelDownloads(r.Context(), body.IDs, body.Another, currentUser(r).Name)
 	if err != nil {
 		fail(w, err)
 		return
@@ -746,8 +747,18 @@ func (s *Server) cancelDownloads(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]int{"cancelled": n})
 }
 
-// forgetDownloads takes finished, failed and removed downloads off the list.
-func (s *Server) forgetDownloads(w http.ResponseWriter, r *http.Request) {
+// attention lists failed downloads that need someone.
+func (s *Server) attention(w http.ResponseWriter, r *http.Request) {
+	list, err := s.Svc.Attention(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, list)
+}
+
+// dismissDownloads takes failed downloads off that list.
+func (s *Server) dismissDownloads(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		IDs []int64 `json:"ids"`
 	}
@@ -755,7 +766,7 @@ func (s *Server) forgetDownloads(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("need ids"))
 		return
 	}
-	if err := s.Svc.Store.ForgetDownloads(r.Context(), body.IDs); err != nil {
+	if err := s.Svc.Store.DismissDownloads(r.Context(), body.IDs); err != nil {
 		fail(w, err)
 		return
 	}

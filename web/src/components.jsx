@@ -218,6 +218,14 @@ export function QualitySelect({ value, onChange, defaults, disabled }) {
 }
 
 // Drawer is a heading that opens and closes the part under it.
+// Facts lists names with their values: [name, value, long]. Without a value it
+// leaves the name out.
+export const Facts = ({ rows }) => (
+  <dl class="facts-list">
+    {rows.filter((x) => x && x[1] !== undefined && x[1] !== '').map(([k, v, long]) => <div key={k} class={long ? 'long' : ''}><dt>{k}</dt><dd>{String(v)}</dd></div>)}
+  </dl>
+);
+
 export function Drawer({ title, open, onToggle, children, small }) {
   return (
     <div class={`drawer ${small ? 'small-drawer' : ''}`}>

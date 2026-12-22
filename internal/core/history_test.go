@@ -18,6 +18,7 @@ func TestReleaseOf(t *testing.T) {
 			"Star Wars: Andor S01E03 1080p WEB-DL|1|[3]|1080p|webdl|import failed: rename: no space left"},
 		{EventFailed, "Arrival.2016.1080p.BluRay: stalled for 5 checks · the file you have stays",
 			"Arrival.2016.1080p.BluRay|-|[]|1080p|bluray|stalled for 5 checks · the file you have stays"},
+		{EventCancelled, "S01E02 · Slow.Horses.S01E02.720p.WEB-DL · by harmen", "Slow.Horses.S01E02.720p.WEB-DL|1|[2]|720p|webdl|by harmen"},
 		{EventRemoved, "Arrival.2016.1080p.BluRay is no longer in qBittorrent", "Arrival.2016.1080p.BluRay|-|[]|1080p|bluray|"},
 	} {
 		r := releaseOf(c.kind, c.detail)

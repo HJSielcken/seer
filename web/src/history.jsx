@@ -1,15 +1,17 @@
 // History: what happened, one row per title for each day. A row opens to its
 // steps. The page of one title shows the steps right away.
 import { useState } from 'preact/hooks';
-import { Error, Filters, Thumb } from './components.jsx';
+import { bytes, can } from './api.js';
+import { Drawer, Error, Facts, Filters, Thumb } from './components.jsx';
 import { addDays, clock, dateTime, day, epNumbers, iso, plural, qualityName, releaseKind, seasonName, sourceName, today } from './format.js';
 import { useFetch } from './hooks.js';
 import { Icon } from './icons.jsx';
+import { Releases } from './releases.jsx';
 
 const kinds = {
   requested: ['Requested', 'plus'], approved: ['Approved', 'check'], declined: ['Declined', 'x'], withdrawn: ['Withdrawn', 'x'],
   grabbed: ['Download started', 'activity'], imported: ['Ready', 'play'], upgraded: ['New version', 'up'], subtitle: ['Subtitle added', 'subtitle'],
-  failed: ['Download failed', 'warn'], removed: ['Torrent gone', 'trash'], deleted: ['Removed', 'trash'], waiting: ['Waiting for disk space', 'warn'],
+  failed: ['Download failed', 'warn'], removed: ['Torrent gone', 'trash'], cancelled: ['Cancelled', 'x'], deleted: ['Removed', 'trash'], waiting: ['Waiting for disk space', 'warn'],
   moved: ['Moved', 'out'], broken: ['Something broke', 'warn'], solved: ['Works again', 'check'], problem: ['Problem reported', 'warn'], answered: ['Problem answered', 'check'],
 };
 const label = (e) => kinds[e.kind]?.[0] || e.kind;
@@ -20,9 +22,9 @@ const filterKinds = {
   requests: 'requested,approved,declined,withdrawn',
   downloads: 'grabbed',
   ready: 'imported,upgraded,subtitle',
-  problems: 'failed,removed,waiting,broken,solved,problem,answered',
+  failed: 'failed,removed,cancelled,waiting',
 };
-export const historyFilters = [['', 'All'], ['requests', 'Requests'], ['downloads', 'Downloads'], ['ready', 'Ready'], ['problems', 'Problems']];
+export const historyFilters = [['', 'All'], ['requests', 'Requests'], ['downloads', 'Downloads'], ['ready', 'Ready'], ['failed', 'Failed']];
 
 const dayName = (d) => (d === today() ? 'Today' : d === iso(addDays(new Date(), -1)) ? 'Yesterday'
   : `${new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long' })} ${day(d)}`);
@@ -50,7 +52,7 @@ function byDay(events) {
   return [...days].map(([d, titles]) => [d, [...titles.values()]]);
 }
 
-const many = { grabbed: 'downloads started', failed: 'downloads failed', upgraded: 'new versions', removed: 'torrents gone' };
+const many = { grabbed: 'downloads started', failed: 'downloads failed', upgraded: 'new versions', removed: 'torrents gone', cancelled: 'downloads cancelled' };
 
 // summary is the last thing that happened that day, counted when it happened
 // more than once. A subtitle only counts when there is nothing else.
@@ -73,46 +75,92 @@ function summary(events) {
   return [`${same.length} ${many[last.kind]}`, where];
 }
 
-const ended = { grabbed: 'started', imported: 'ready', failed: 'failed' };
-// Step is one event. One about a release opens to its full name.
-function Step({ e, open: initial }) {
+const ended = { grabbed: 'started', imported: 'ready', failed: 'failed', cancelled: 'cancelled' };
+const sentence = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+// Details is what an opened step says about its release, and for who manages
+// downloads about the download.
+function Details({ r, d }) {
+  const [showFiles, setShowFiles] = useState(false);
+  const [open, setOpen] = useState(false);
+  const files = (d?.files || []).map((f) => <div class="history-file" key={f.name}><span class="wrap">{f.name}</span><span class="nowrap">{bytes(f.size)}</span></div>);
+  return (
+    <div class="history-details small">
+      <p class="muted wrap">{r.name}</p>
+      {d?.blocked && <p class="muted">Blocked, so seer won't pick it again.</p>}
+      {files.length > 3 ? <Drawer small title={`Files in your library (${files.length})`} open={showFiles} onToggle={() => setShowFiles(!showFiles)}>{files}</Drawer>
+        : files.length > 0 && <><strong>{files.length > 1 ? 'Files' : 'File'} in your library</strong>{files}</>}
+      {d && (
+        <Drawer small title="Technical details" open={open} onToggle={() => setOpen(!open)}>
+          <Facts rows={[
+            ['Indexer', d.indexer], ['Score', d.score], ['Size', bytes(d.size)], ['Added', dateTime(d.addedAt)],
+            ['Save path', d.savePath, true], ['Content path', d.contentPath, true],
+            ['Info hash', d.infoHash + (d.clientHash ? ` (qBittorrent id ${d.clientHash})` : ''), true],
+          ]} />
+        </Drawer>
+      )}
+    </div>
+  );
+}
+
+// Step is one event. One about a release opens to its details.
+function Step({ e, open: initial = false }) {
   const [open, setOpen] = useState(initial);
   const r = e.release;
+  const d = e.download;
   const part = r && partOf(r);
-  const head = part && ended[e.kind] ? `${part} ${ended[e.kind]}` : joined([label(e), part]);
+  const failed = e.kind === 'failed';
+  const head = (
+    <>
+      <span class="grow">
+        {part && ended[e.kind] ? `${part} ${ended[e.kind]}` : joined([label(e), part])}
+        <span class="muted small">{r ? joined([qualityOf(r), e.kind !== 'grabbed' && d?.size > 0 && bytes(d.size), !failed && r.note]) : e.detail}</span>
+        {failed && r?.note && <span class="bad small">{sentence(r.note)}</span>}
+      </span>
+      <time title={dateTime(e.at)}>{clock(new Date(e.at))}</time>
+    </>
+  );
   return (
     <li class={isBad(e) ? 'bad' : ''}>
       <i><Icon name={icon(e)} size={14} /></i>
-      <div class="grow">
-        {r ? <button aria-expanded={open} title={r.name} onClick={() => setOpen(!open)}>{head}</button> : head}
-        <span class="muted small">{r ? joined([qualityOf(r), r.note]) : e.detail}</span>
-        {r && open && <span class="muted small">{r.name}</span>}
-      </div>
-      <time title={dateTime(e.at)}>{clock(new Date(e.at))}</time>
+      {r ? <button class="history-step" aria-expanded={open} onClick={() => setOpen(!open)}>{head}<Icon name={open ? 'open' : 'right'} size={16} /></button>
+        : <div class="history-step">{head}</div>}
+      {r && open && <Details r={r} d={d} />}
     </li>
   );
 }
 
-const Steps = ({ events }) => <ul class="history-steps">{events.map((e) => <Step key={e.id} e={e} open={events.length === 1} />)}</ul>;
+const Steps = ({ events, open }) => <ul class="history-steps">{events.map((e) => <Step key={e.id} e={e} open={open} />)}</ul>;
 
 function Title({ events }) {
   const [open, setOpen] = useState(false);
   const [last] = events;
   const [what, more] = summary(events);
   const poster = events.find((e) => e.posterPath)?.posterPath;
-  const bad = isBad(events.find((e) => e.kind !== 'subtitle') || last);
+  const main = events.find((e) => e.kind !== 'subtitle') || last;
+  const stuck = main.kind === 'failed' && main.release && last.mediaId > 0 && can('manage_library') ? main.release : null;
+  const [picking, setPicking] = useState(false);
   return (
     <div class="history-title">
       <button class="history-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         {poster ? <Thumb path={poster} /> : <span class="thumb"><Icon name={icon(last)} size={20} /></span>}
         <span class="grow">
           <strong>{titleOf(last) || label(last)}</strong>
-          <span class="history-line small"><b class={bad ? 'bad' : ''}>{what}</b>{more && ` · ${more}`}</span>
+          <span class="history-line small"><b class={isBad(main) ? 'bad' : ''}>{what}</b>{more && ` · ${more}`}</span>
         </span>
         <span class="history-end"><time title={dateTime(last.at)}>{clock(new Date(last.at))}</time><Icon name={open ? 'open' : 'right'} size={16} /></span>
       </button>
-      {open && <Steps events={events} />}
-      {open && last.mediaId > 0 && <div class="history-foot"><a class="button small" href={`#/media/${last.mediaId}`}>Open title</a></div>}
+      {open && <Steps events={events} open={events.length === 1} />}
+      {open && last.mediaId > 0 && (
+        <div class="history-foot actions">
+          {stuck && <button class="primary small" onClick={() => setPicking(true)}>Pick download</button>}
+          <a class="button small" href={`#/media/${last.mediaId}`}>Open title</a>
+        </div>
+      )}
+      {picking && stuck && (
+        <Releases mediaId={last.mediaId} title={titleOf(last)} season={stuck.season || 0} episode={stuck.episodes?.length === 1 ? stuck.episodes[0] : 0}
+          onClose={() => setPicking(false)} onGrab={() => setPicking(false)} />
+      )}
     </div>
   );
 }
