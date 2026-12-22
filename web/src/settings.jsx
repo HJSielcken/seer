@@ -286,6 +286,14 @@ function Import() {
   );
 }
 
+function General() {
+  return (
+    <Group title="Address">
+      <Field path="notify.seerUrl" label="Public URL" placeholder="https://seer.example.com" hint="How people reach seer. Emails and webhooks link here; empty leaves the links out." />
+    </Group>
+  );
+}
+
 function Jellyfin() {
   const sync = () => api.post('/jellyfin/sync').then(() => toast('Jellyfin import started.'), (e) => toast(e.message, true));
   return (
@@ -385,9 +393,6 @@ function Webhooks() {
   const urls = { discord: 'https://discord.com/api/webhooks/…', ntfy: 'https://ntfy.sh/your-topic', gotify: 'https://gotify.example.com/message' };
   return (
     <>
-      <Group title="Links">
-        <Field path="notify.seerUrl" label="seer address for links" placeholder="https://seer.example.com" hint="Used for links in emails" />
-      </Group>
       {hooks.map((h, i) => (
         <Group key={i} title={h.name || 'New webhook'}>
           <Field path={`notify.webhooks.${i}.name`} label="Name" />
@@ -413,7 +418,7 @@ function Arr() {
   return <ArrImport defaults={{ movie: resolutions, tv: tvResolutions?.length ? tvResolutions : resolutions }} />;
 }
 
-const bodies = { quality: Quality, indexers: Indexers, qbittorrent: QBittorrent, import: Import, jellyfin: Jellyfin, arr: Arr, subtitles: Subtitles, tmdb: TMDB, users: UsersSection, email: Email, webhooks: Webhooks };
+const bodies = { general: General, quality: Quality, indexers: Indexers, qbittorrent: QBittorrent, import: Import, jellyfin: Jellyfin, arr: Arr, subtitles: Subtitles, tmdb: TMDB, users: UsersSection, email: Email, webhooks: Webhooks };
 
 // ---------------------------------------------------------------- short version
 
@@ -455,6 +460,7 @@ function Short({ system }) {
     ['TMDB', 'tmdb', ...line('TMDB')],
     ['Subtitles', 'subtitles', ...line('Subtitles')],
     ['Folders', 'import', !badDisk, badDisk ? `${badDisk.path}: ${badDisk.error}` : `${s.paths.moviesLibrary || 'no movies folder'}, ${s.paths.tvLibrary || 'no series folder'}`],
+    ['Public URL', 'general', true, s.notify?.seerUrl || 'Not set, so emails have no links'],
     ['Email', 'email', true, s.notify?.email?.enabled ? `On, through ${s.notify.email.host || 'no server yet'}` : 'Off'],
     ['Webhooks', 'webhooks', true, on ? `${on} set up` : 'None'],
     ['New users', 'users', true, s.users?.weeklyLimit ? `${s.users.weeklyLimit} requests a week` : 'No weekly limit'],

@@ -1,10 +1,10 @@
 // Requests, calendar, history, system and sign-in pages.
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { api, bytes, can } from './api.js';
 import { useFetch, useList, useParam } from './hooks.js';
 import { Badge, Check, Error, Filters, Progress, Seg, Skeleton, Thumb } from './components.jsx';
 import { useCommands } from './commands.js';
-import { toast } from './dialog.jsx';
+import { ask, toast } from './dialog.jsx';
 import { entryLabel } from './home.jsx';
 import { canWithdraw, requestPart, withdraw } from './withdraw.jsx';
 import { Icon } from './icons.jsx';
@@ -43,6 +43,38 @@ export function Login({ onDone, jellyfin }) {
 const reqLabels = { pending: 'Waiting for approval', approved: 'Approved', declined: 'Declined', withdrawn: 'Withdrawn' };
 const reqFilters = [['all', 'All'], ['pending', 'Waiting'], ['approved', 'Approved'], ['declined', 'Declined'], ['withdrawn', 'Withdrawn']];
 
+// useDecision opens the question of an email's Approve or Decline button,
+// #/requests?approve=12. The link itself decides nothing: mail programs and
+// scanners follow links too.
+function useDecision(approver, decide) {
+  const params = new URLSearchParams(location.hash.split('?')[1]);
+  const id = Number(params.get('approve') || params.get('decline'));
+  const [, clearApprove] = useParam('approve', '', { replace: true });
+  const [, clearDecline] = useParam('decline', '', { replace: true });
+  useEffect(() => {
+    if (!id) return;
+    const declining = !params.get('approve');
+    clearApprove('');
+    clearDecline('');
+    if (!approver) { toast('Your account can\'t approve requests.', true); return; }
+    api.get('/requests').then(async (list) => {
+      const r = list.find((x) => x.id === id);
+      if (!r || r.status !== 'pending') {
+        toast(r?.decidedBy ? `This request is already ${r.status} by ${r.decidedBy}.` : 'This request is no longer waiting for approval.', true);
+        return;
+      }
+      const title = `${r.media?.title || 'this item'}${r.media?.year ? ` (${r.media.year})` : ''}`;
+      const options = [{ label: 'Approve', value: 'approve', kind: 'primary' }, { label: 'Decline', value: 'decline', kind: 'danger' }];
+      const v = await ask({
+        title: `${declining ? 'Decline' : 'Approve'} the request for ${title}?`,
+        text: `Requested by ${r.requestedBy || 'someone unknown'}${requestPart(r) ? ` · ${requestPart(r)}` : ''} · ${ago(r.createdAt)}`,
+        options: options.filter((o) => (o.value === 'decline') === declining),
+      });
+      if (v && await decide(r, v)) toast(`The request for ${title} is ${v === 'approve' ? 'approved' : 'declined'}.`);
+    }).catch((e) => toast(e.message, true));
+  }, [id]);
+}
+
 export function Requests() {
   const approver = can('manage_requests');
   const [show, setFilter] = useParam('show', 'all');
@@ -59,7 +91,13 @@ export function Requests() {
   const people = [...new Set((all || []).map(by))].sort((a, b) => a.localeCompare(b));
   const shown = (data || []).filter((r) => (!who || by(r) === who)
     && (!words || `${r.media?.title || ''}\n${by(r)}`.toLowerCase().includes(words)));
-  const decide = async (r, d) => { try { await api.post(`/requests/${r.id}/${d}`); } catch (e) { toast(e.message, true); } reload(); };
+  const decide = async (r, d) => {
+    let ok = true;
+    try { await api.post(`/requests/${r.id}/${d}`); } catch (e) { ok = false; toast(e.message, true); }
+    reload();
+    return ok;
+  };
+  useDecision(approver, decide);
   return (
     <section class="with-side">
       <div class="page-head"><h1>{approver ? 'Requests' : 'My requests'}</h1></div>

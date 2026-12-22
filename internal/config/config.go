@@ -193,7 +193,8 @@ type Subtitles struct {
 
 // Notify sends events to webhooks.
 type Notify struct {
-	// SeerURL is how people reach seer, for links in notifications.
+	// SeerURL is seer's public URL: how people reach it, for links in
+	// notifications.
 	SeerURL  string    `json:"seerUrl"`
 	Webhooks []Webhook `json:"webhooks"`
 	Email    Email     `json:"email"`
@@ -301,7 +302,7 @@ func Default() Settings {
 			JellyfinMap:    PathMap{From: getenv("SEER_JELLYFIN_MAP_FROM", "/data"), To: getenv("SEER_JELLYFIN_MAP_TO", "/media")},
 		},
 		Users:  Users{DefaultPermissions: []string{"request"}},
-		Notify: Notify{Email: Email{Port: 587, Events: []string{"requested", "imported", "failed"}}},
+		Notify: Notify{SeerURL: os.Getenv("SEER_PUBLIC_URL"), Email: Email{Port: 587, Events: []string{"requested", "imported", "failed"}}},
 		Subtitles: Subtitles{
 			Enabled:               true,
 			Languages:             splitList(getenv("SEER_SUBTITLE_LANGUAGES", "en")),
