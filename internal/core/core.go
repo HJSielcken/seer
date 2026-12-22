@@ -54,6 +54,7 @@ type Service struct {
 	Logs *LogBuffer
 
 	searchMu sync.Mutex // one automatic search at a time keeps grabs consistent
+	filesMu  sync.Mutex // one deletion at a time
 	queue    chan int64 // media ids to search soon
 	subsKick chan struct{}
 

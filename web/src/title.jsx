@@ -8,6 +8,7 @@ import { ask, Modal, toast } from './dialog.jsx';
 import { DownloadList } from './activity.jsx';
 import { History } from './more.jsx';
 import { Icon } from './icons.jsx';
+import { ManageFiles } from './files.jsx';
 import { day, epCode, finish, finishAt, isLive, languageName, plural, today } from './format.js';
 
 const newTab = (href) => () => window.open(href, '_blank', 'noreferrer');
@@ -224,6 +225,7 @@ export function Media({ id }) {
   const { data, error, reload } = useFetch(`/media/${id}`, 5000);
   const [manual, setManual] = useState(null); // {season, episode}
   const [showFiles, setShowFiles] = useState(false);
+  const [managing, setManaging] = useState(false);
   const [showPast, setShowPast] = useState(false);
   const [open, setOpen] = useState({});
   const m = data?.media;
@@ -286,12 +288,15 @@ export function Media({ id }) {
   const searchable = m && (m.type === 'movie' ? m.monitored && m.status !== 'available' && !active.length && !releases?.searchFrom
     : episodes.some((e) => e.season > 0 && epState(e) === 'missing'));
 
+  const canManageFiles = manage && (files.length > 0 || m?.hasFile || episodes.some((e) => e.hasFile));
+
   useCommands(m ? [
     m.links?.jellyfin && { label: 'Open in Jellyfin', icon: 'play', words: 'watch play', run: newTab(m.links.jellyfin) },
     manage && searchable && { label: `Search now for ${m.title}`, icon: 'search', words: 'find missing', run: search },
     manage && m.type === 'movie' && { label: 'Choose a release by hand', icon: 'list', words: 'manual search', run: () => pick(0, 0) },
     manage && { label: m.monitored ? 'Stop monitoring' : 'Monitor', icon: 'eye', words: 'unmonitor', run: monitor },
     { label: 'Cast, trailer and more', words: 'details tmdb similar recommended', icon: 'info', run: () => { location.hash = `#/tmdb/${m.type}/${m.tmdbId}`; } },
+    canManageFiles && { label: 'Manage files', icon: 'trash', words: 'delete movie series season episode disk space', run: () => setManaging(true) },
     manage && { label: `Remove ${m.title} from seer`, icon: 'trash', words: 'delete', run: remove },
   ] : []);
 
@@ -390,11 +395,15 @@ export function Media({ id }) {
         );
       })}
 
-      {files.length > 0 && (
-        <Drawer title={`Files (${files.length})`} open={showFiles} onToggle={() => setShowFiles(!showFiles)}>
-          <div class="files">{files.map((f) => <FileRow key={f.id} f={f} wanted={subtitleLanguages} canFind={canFindSubtitles} reload={reload} />)}</div>
-        </Drawer>
+      {(files.length > 0 || canManageFiles) && (
+        <div class="files-section">
+          {canManageFiles && <button onClick={() => setManaging(true)}><Icon name="trash" size={16} />Manage files</button>}
+          <Drawer title={`Files (${files.length})`} open={showFiles} onToggle={() => setShowFiles(!showFiles)}>
+            <div class="files">{files.map((f) => <FileRow key={f.id} f={f} wanted={subtitleLanguages} canFind={canFindSubtitles} reload={reload} />)}</div>
+          </Drawer>
+        </div>
       )}
+      {managing && <ManageFiles media={m} episodes={episodes} downloads={active.length} onClose={() => setManaging(false)} reload={reload} />}
       {can('manage_downloads') && past.length > 0 && (
         <Drawer title={`Earlier downloads (${past.length})`} open={showPast} onToggle={() => setShowPast(!showPast)}>
           <DownloadList items={past} reload={reload} compact />

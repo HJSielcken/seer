@@ -99,6 +99,22 @@ the keys. You first see what was found and confirm before anything is added:
 
 Running it again adds nothing twice.
 
+### Deleting files
+
+**Manage files** on a movie or series page deletes files from disk: a movie, a
+whole series, seasons or single episodes. seer shows the files with their sizes
+and asks before it deletes anything, because it can't be undone.
+
+- Subtitles named after a video go with it, and folders without videos are
+  cleaned up.
+- Deleted episodes and movies are no longer monitored, so they are not
+  downloaded again.
+- A torrent that is still in qBittorrent holds the same data, so it is removed
+  too, unless it also holds files you keep.
+- With everything selected, the title can be removed from seer as well.
+
+**Remove** only takes a title out of seer and leaves its files alone.
+
 ### Environment
 
 | Variable | Default | |
