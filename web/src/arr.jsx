@@ -19,7 +19,7 @@ function Found({ app, qualities, setQuality, defaults }) {
     <fieldset>
       <legend>{app.app}</legend>
       <ul class="steps">
-        <Line><strong>{app.titles} {kind(app)}</strong> {app.monitored} monitored{app.known ? `, ${app.known} already in seer` : ''}</Line>
+        <Line><strong>{app.titles} {kind(app)}</strong> {app.monitored} with auto-download on{app.known ? `, ${app.known} already in seer` : ''}</Line>
         <Line icon="search"><strong>{app.missing} missing</strong> {app.missing ? 'seer starts looking for these after the import' : 'nothing to look for now'}{app.upcoming ? `. ${app.upcoming} more ${app.upcoming === 1 ? 'is' : 'are'} not out yet` : ''}</Line>
         {app.files > 0 && (
           <Line icon={lost ? 'warn' : 'check'} status={lost ? 'warn' : 'ok'}>
@@ -144,7 +144,7 @@ export function ArrImport({ defaults }) {
   const filled = APPS.some(([k]) => form[k].url.trim() && form[k].apiKey.trim());
   return (
     <form onSubmit={look}>
-      <p>Bring over your series and movies, what is monitored, their quality and the blocklist. seer only reads from Sonarr and Radarr, and shows what it found before it adds anything.</p>
+      <p>Bring over your series and movies, what is monitored there (seer calls that auto-download), their quality and the blocklist. seer only reads from Sonarr and Radarr, and shows what it found before it adds anything.</p>
       {APPS.map(([k, name, url]) => (
         <fieldset key={k}>
           <legend>{name}</legend>

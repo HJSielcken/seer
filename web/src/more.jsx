@@ -189,7 +189,7 @@ export function Calendar() {
         </div>
       </div>
       <p class="legend small">Episodes of series in your library and release dates of movies.
-        <span><i class="cell have" />Ready</span><span><i class="cell want" />Missing or not out yet</span><span><i class="cell skipped" />Not monitored</span></p>
+        <span><i class="cell have" />Ready</span><span><i class="cell want" />Searching or not out yet</span><span><i class="cell skipped" />Auto-download off</span></p>
       <Error error={error} />
       <div class="calendar" aria-busy={!data && !error}>
         {days.map((d) => {
@@ -275,7 +275,7 @@ export function System() {
         <h1>System</h1>
         <p class="lead">
           {data.problems ? `${plural(data.problems, 'problem')} to look at.` : 'Everything works.'}<br />
-          {plural(c.movie || 0, 'movie')}, {c.tv || 0} series, {c.missing || 0} missing. {plural(c.pendingRequests || 0, 'request')} waiting.
+          {plural(c.movie || 0, 'movie')}, {c.tv || 0} series, searching for {c.missing || 0}. {plural(c.pendingRequests || 0, 'request')} waiting.
         </p>
       </div>
       <div class="checks">

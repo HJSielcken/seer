@@ -60,7 +60,7 @@ function Week({ children }) {
               {live.length > 4 && <a class="small" href="#/activity">{live.length - 4} more in Activity</a>}
               {shown.map((e, j) => (
                 <Slot key={j} href={`#/media/${e.mediaId}`} poster={e.posterPath} title={e.title} sub={entryLabel(e)}
-                  state={e.hasFile ? <Badge status="available" /> : !e.monitored ? <span class="small muted">Not monitored</span> : null} />
+                  state={e.hasFile ? <Badge status="available" /> : !e.monitored ? <span class="small muted">Auto-download off</span> : null} />
               ))}
               {shown.length < items.length && <a class="small" href="#/calendar">{items.length - shown.length} more in the calendar</a>}
               {!ready && <span class="slot skel" />}

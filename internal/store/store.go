@@ -657,9 +657,9 @@ func (s *Store) SetNewEpisodes(ctx context.Context, mediaID int64, follow string
 	return err
 }
 
-// MonitorEpisode marks one episode as monitored.
-func (s *Store) MonitorEpisode(ctx context.Context, id int64) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE episodes SET monitored = 1 WHERE id = ?`, id)
+// SetEpisodeMonitored switches monitoring of one episode on or off.
+func (s *Store) SetEpisodeMonitored(ctx context.Context, id int64, monitored bool) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE episodes SET monitored = ? WHERE id = ?`, monitored, id)
 	return err
 }
 

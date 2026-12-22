@@ -69,6 +69,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/media/{id}", s.media)
 	mux.HandleFunc("PATCH /api/media/{id}", s.patchMedia)
 	mux.HandleFunc("PATCH /api/media/{id}/seasons/{season}", s.patchSeason)
+	mux.HandleFunc("PATCH /api/media/{id}/episodes/{episode}", s.patchEpisode)
 	mux.HandleFunc("DELETE /api/media/{id}", s.deleteMedia)
 	mux.HandleFunc("GET /api/media/{id}/files", s.managedFiles)
 	mux.HandleFunc("POST /api/media/{id}/files/delete", s.deleteFiles)
@@ -445,6 +446,7 @@ func (s *Server) patchMedia(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Monitored   *bool     `json:"monitored"`
 		Monitor     string    `json:"monitor"` // for a series: what to monitor
+		Seasons     []int     `json:"seasons"` // or in place of that, these seasons
 		Resolutions *[]string `json:"resolutions"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -453,6 +455,10 @@ func (s *Server) patchMedia(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Monitor != "" && (body.Monitored == nil || !*body.Monitored || !core.ValidMonitor(body.Monitor)) {
 		writeErr(w, http.StatusBadRequest, errNotMonitor)
+		return
+	}
+	if len(body.Seasons) > 0 && (body.Monitored == nil || !*body.Monitored || body.Monitor != "") {
+		writeErr(w, http.StatusBadRequest, errors.New("seasons go with monitored, and without monitor"))
 		return
 	}
 	if body.Resolutions != nil {
@@ -468,6 +474,8 @@ func (s *Server) patchMedia(w http.ResponseWriter, r *http.Request) {
 	if body.Monitored != nil {
 		if body.Monitor != "" {
 			err = s.Svc.MonitorSeries(r.Context(), id, body.Monitor, requester(r))
+		} else if len(body.Seasons) > 0 {
+			err = s.Svc.MonitorSeasons(r.Context(), id, body.Seasons, requester(r))
 		} else if *body.Monitored {
 			err = s.Svc.MonitorMedia(r.Context(), id, requester(r))
 		} else {
@@ -507,11 +515,37 @@ func (s *Server) patchSeason(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if *body.Monitored {
-		err = s.Svc.MonitorSeason(r.Context(), id, season, requester(r))
+		err = s.Svc.MonitorSeasons(r.Context(), id, []int{season}, requester(r))
 	} else {
 		err = s.Svc.Store.SetSeasonMonitored(r.Context(), id, season, false)
 	}
 	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// patchEpisode switches monitoring of one episode, by its id, on or off.
+func (s *Server) patchEpisode(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	episode, err := strconv.ParseInt(r.PathValue("episode"), 10, 64)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, errors.New("bad episode"))
+		return
+	}
+	var body struct {
+		Monitored *bool `json:"monitored"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Monitored == nil {
+		writeErr(w, http.StatusBadRequest, errors.New("need monitored"))
+		return
+	}
+	if err := s.Svc.MonitorEpisode(r.Context(), id, episode, *body.Monitored); err != nil {
 		fail(w, err)
 		return
 	}

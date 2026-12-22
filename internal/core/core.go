@@ -338,28 +338,65 @@ func (s *Service) MonitorMedia(ctx context.Context, mediaID int64, who Requester
 	return nil
 }
 
-// MonitorSeason does the same for one season. seer only looks at monitored
-// series, so the series is switched on too.
-func (s *Service) MonitorSeason(ctx context.Context, mediaID int64, season int, who Requester) error {
+// MonitorSeasons does the same for seasons of a series, next to what is
+// monitored of it already. seer only looks at monitored series, so one that is
+// off is switched on, for these seasons only: not for what it was set to
+// before, nor for new seasons.
+func (s *Service) MonitorSeasons(ctx context.Context, mediaID int64, seasons []int, who Requester) error {
 	m, err := s.Store.Media(ctx, mediaID)
 	if err != nil {
-		return err
-	}
-	if err := s.Store.SetSeasonMonitored(ctx, m.ID, season, true); err != nil {
-		return err
-	}
-	if err := s.Store.SetMonitored(ctx, m.ID, true); err != nil {
 		return err
 	}
 	eps, err := s.Store.Episodes(ctx, m.ID)
 	if err != nil {
 		return err
 	}
-	// Specials are not searched, so they are nothing to wait for.
-	if season > 0 && slices.ContainsFunc(eps, func(e store.Episode) bool { return e.Season == season && !e.HasFile }) {
-		if err := s.recordRequest(ctx, m, season, who); err != nil {
-			return err
+	var ids []int64
+	for _, season := range seasons {
+		n := len(ids)
+		for _, e := range eps {
+			if e.Season == season {
+				ids = append(ids, e.ID)
+			}
 		}
+		if len(ids) == n {
+			return store.ErrNotFound
+		}
+	}
+	if err := s.Store.MonitorEpisodes(ctx, m.ID, ids, store.NewNone, !m.Monitored); err != nil {
+		return err
+	}
+	for _, season := range seasons {
+		// Specials are not searched, so they are nothing to wait for.
+		if season > 0 && slices.ContainsFunc(eps, func(e store.Episode) bool { return e.Season == season && !e.HasFile }) {
+			if err := s.recordRequest(ctx, m, season, who); err != nil {
+				return err
+			}
+		}
+	}
+	s.Enqueue(m.ID)
+	return nil
+}
+
+// MonitorEpisode switches one episode of a series on or off. Of a series that
+// is off it switches on that episode only, as MonitorSeasons does.
+func (s *Service) MonitorEpisode(ctx context.Context, mediaID, episodeID int64, on bool) error {
+	m, err := s.Store.Media(ctx, mediaID)
+	if err != nil {
+		return err
+	}
+	eps, err := s.Store.Episodes(ctx, m.ID)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(eps, func(e store.Episode) bool { return e.ID == episodeID }) {
+		return store.ErrNotFound
+	}
+	if !on {
+		return s.Store.SetEpisodeMonitored(ctx, episodeID, false)
+	}
+	if err := s.Store.MonitorEpisodes(ctx, m.ID, []int64{episodeID}, store.NewNone, !m.Monitored); err != nil {
+		return err
 	}
 	s.Enqueue(m.ID)
 	return nil
@@ -1437,6 +1474,25 @@ func (s *Service) Run(ctx context.Context) {
 // DigitalFallbackDays after the cinema release. Older movies (a year past
 // release) and TMDB errors never block a search.
 func (s *Service) awaitingDigital(ctx context.Context, m store.Media) (bool, string) {
+	return s.digitalWait(m, func() string { return s.digitalDate(ctx, m.TMDBID) })
+}
+
+// notOutYet reports whether seer waits for the release of a movie. It goes by
+// the dates it already knows, so a list of titles never waits for TMDB.
+func (s *Service) notOutYet(m store.Media) bool {
+	if m.Type != "movie" {
+		return false
+	}
+	if m.ReleaseDate > s.Now().UTC().Format("2006-01-02") {
+		return true
+	}
+	wait, _ := s.digitalWait(m, func() string { return s.knownHomeDate(m.TMDBID) })
+	return wait
+}
+
+// digitalWait is awaitingDigital with the home release from homeDate, which
+// is only asked for when it matters.
+func (s *Service) digitalWait(m store.Media, homeDate func() string) (bool, string) {
 	p := s.Settings().Profile
 	if !p.WaitForDigital || m.Type != "movie" || len(m.ReleaseDate) < 10 {
 		return false, ""
@@ -1448,7 +1504,7 @@ func (s *Service) awaitingDigital(ctx context.Context, m store.Media) (bool, str
 	}
 	today := now.Format("2006-01-02")
 	if c := s.TMDB(); c != nil && c.APIKey != "" {
-		if d := s.digitalDate(ctx, m.TMDBID); d != "" {
+		if d := homeDate(); d != "" {
 			return d > today, d
 		}
 	}

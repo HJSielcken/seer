@@ -237,7 +237,7 @@ function Quality() {
         <Languages path="profile.languages" label="Accepted languages" special={{ original: 'Original language', multi: 'Several audio tracks' }} hint="Dubs in other languages are rejected. Releases that name no language are always accepted; empty accepts everything." />
       </Group>
       <Group title="Better versions">
-        <Toggle path="profile.upgrades" label="Replace files when a better release appears" hint="For everything monitored that is below the quality you choose here, also what you have now. Two downloads at a time; the old file stays until the new one is in." />
+        <Toggle path="profile.upgrades" label="Replace files when a better release appears" hint="For everything with auto-download on that is below the quality you choose here, also what you have now. Two downloads at a time; the old file stays until the new one is in." />
         {s.profile?.upgrades && <Select path="profile.upgradeUntil" label="Until a file is" options={[['webdl', 'Your first resolution, from WEB-DL or better'], ['any', 'Your first resolution, from any source'], ['bluray', 'Your first resolution, from Blu-ray'], ['remux', 'Your first resolution, as a remux']]} />}
       </Group>
       <Group title="Taste">

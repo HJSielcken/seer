@@ -10,7 +10,7 @@ import { SECTIONS } from './settings-sections.js';
 export const pages = [
   { path: '/', label: 'This week', icon: 'week', words: 'home discover popular' },
   { path: '/search', label: 'Search', icon: 'search', words: 'find request' },
-  { path: '/library', label: 'Library', icon: 'library', words: 'movies series missing' },
+  { path: '/library', label: 'Library', icon: 'library', words: 'movies series missing searching' },
   { path: '/requests', label: 'Requests', icon: 'requests', words: 'approve decline' },
   { path: '/problems', label: 'Problems', icon: 'warn', words: 'report audio subtitles video broken' },
   { path: '/calendar', label: 'Calendar', icon: 'calendar', words: 'upcoming episodes releases' },

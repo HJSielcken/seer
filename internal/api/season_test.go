@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -51,13 +52,13 @@ func TestUnmonitorOneSeason(t *testing.T) {
 	if got := do(t, admin, "PATCH", url+"1", `{}`); got != http.StatusBadRequest {
 		t.Errorf("empty body: %d", got)
 	}
-	// Monitoring a season of an unmonitored series has to work as well.
+	// A season of a series that is off switches on that season alone.
 	if err := st.SetMonitored(ctx, m.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	do(t, admin, "PATCH", url+"1", `{"monitored":true}`)
-	if m, _ = st.Media(ctx, m.ID); !m.Monitored || monitored() != [3]int{0, 2, 2} {
-		t.Errorf("monitor: %v, %v", m.Monitored, monitored())
+	if m, _ = st.Media(ctx, m.ID); !m.Monitored || m.NewEpisodes != store.NewNone || monitored() != [3]int{0, 2, 0} {
+		t.Errorf("monitor: %v, new: %s, %v", m.Monitored, m.NewEpisodes, monitored())
 	}
 	// The missing season is a request now, once however often it is switched.
 	do(t, admin, "PATCH", url+"1", `{"monitored":false}`)
@@ -65,6 +66,64 @@ func TestUnmonitorOneSeason(t *testing.T) {
 	if reqs, _ := st.Requests(ctx, "u1", "", 0); len(reqs) != 1 || len(reqs[0].Seasons) != 1 || reqs[0].Seasons[0] != 1 {
 		t.Errorf("requests = %+v", reqs)
 	}
+	// Of one that is on, the other seasons stay as they are.
+	do(t, admin, "PATCH", url+"2", `{"monitored":true}`)
+	if monitored() != [3]int{0, 2, 2} {
+		t.Errorf("second season: %v", monitored())
+	}
+	// The dialog of the series can choose seasons too.
+	_ = st.SetMonitored(ctx, m.ID, false)
+	media := srv.URL + "/api/media/1"
+	if got := do(t, admin, "PATCH", media, `{"monitored":true,"seasons":[2]}`); got != http.StatusNoContent || monitored() != [3]int{0, 0, 2} {
+		t.Errorf("chosen seasons: %d, %v", got, monitored())
+	}
+	_ = st.SetMonitored(ctx, m.ID, false)
+	if got := do(t, admin, "PATCH", media, `{"monitored":true,"seasons":[9]}`); got != http.StatusNotFound || monitored() != [3]int{0, 0, 2} {
+		t.Errorf("unknown chosen season: %d, %v", got, monitored())
+	}
+	if got := do(t, admin, "PATCH", media, `{"monitored":false,"seasons":[1]}`); got != http.StatusBadRequest {
+		t.Errorf("seasons to switch off: %d", got)
+	}
+}
+
+func TestMonitorOneEpisode(t *testing.T) {
+	srv := newTestServer(t)
+	st, ctx := svcOf(t, srv).Store, context.Background()
+	m := store.Media{Type: "tv", TMDBID: 1, Title: "The Wire"}
+	if err := st.UpsertMedia(ctx, &m); err != nil {
+		t.Fatal(err)
+	}
+	for ep := 1; ep <= 3; ep++ {
+		if err := st.UpsertEpisode(ctx, &store.Episode{MediaID: m.ID, Season: 1, Episode: ep, Monitored: ep == 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	admin, kid := client(), client()
+	do(t, admin, "POST", srv.URL+"/api/auth/login", `{"username":"harmen","password":"admin-pw"}`)
+	do(t, kid, "POST", srv.URL+"/api/auth/login", `{"username":"kid","password":"kid-pw"}`)
+	eps, _ := st.Episodes(ctx, m.ID)
+	url := func(i int) string { return fmt.Sprintf("%s/api/media/%d/episodes/%d", srv.URL, m.ID, eps[i].ID) }
+	check := func(step string, got, want int, on ...bool) {
+		t.Helper()
+		if got != want {
+			t.Errorf("%s: status %d, want %d", step, got, want)
+		}
+		now, _ := st.Episodes(ctx, m.ID)
+		for i, e := range now {
+			if e.Monitored != on[i] {
+				t.Errorf("%s: episode %d is %v", step, i+1, e.Monitored)
+			}
+		}
+	}
+	check("without permission", do(t, kid, "PATCH", url(1), `{"monitored":true}`), http.StatusForbidden, true, false, false)
+	// The series is off, so what it was set to before stays off.
+	check("on", do(t, admin, "PATCH", url(1), `{"monitored":true}`), http.StatusNoContent, false, true, false)
+	if m, _ = st.Media(ctx, m.ID); !m.Monitored || m.NewEpisodes != store.NewNone {
+		t.Errorf("series: %v, new: %s", m.Monitored, m.NewEpisodes)
+	}
+	check("another", do(t, admin, "PATCH", url(2), `{"monitored":true}`), http.StatusNoContent, false, true, true)
+	check("off", do(t, admin, "PATCH", url(1), `{"monitored":false}`), http.StatusNoContent, false, false, true)
+	check("unknown", do(t, admin, "PATCH", url(1)+"99", `{"monitored":true}`), http.StatusNotFound, false, false, true)
 }
 
 func TestMonitorMovieRecordsRequest(t *testing.T) {

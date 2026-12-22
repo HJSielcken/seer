@@ -15,7 +15,8 @@ const (
 	StatusAvailable   = "available"   // everything wanted is on disk
 	StatusPartial     = "partial"     // some episodes on disk
 	StatusDownloading = "downloading" // at least one active download
-	StatusWanted      = "wanted"      // monitored and missing
+	StatusWanted      = "wanted"      // monitored, out and not here: seer searches for it
+	StatusWaiting     = "waiting"     // monitored, and nothing of it is out yet
 	StatusUnmonitored = "unmonitored"
 	StatusPending     = "pending"  // nothing here, and a request waits for approval
 	StatusDeclined    = "declined" // nothing here, and the last request was declined
@@ -116,16 +117,20 @@ func (s *Service) Summarize(ctx context.Context, m store.Media) (Summary, error)
 		return sum, err
 	}
 	sum.Downloading = len(active)
+	waiting := false
 	if m.Type == "tv" {
 		eps, err := s.Store.Episodes(ctx, m.ID)
 		if err != nil {
 			return sum, err
 		}
 		today := s.Now().UTC().Format("2006-01-02")
+		waiting = m.NewEpisodes != store.NewNone
 		for _, e := range eps {
 			if e.Season == 0 {
 				continue
 			}
+			// Counted below when it is out, so this one still has to come.
+			waiting = waiting || e.Monitored && !e.HasFile
 			if e.HasFile {
 				sum.EpisodeFiles++
 			}
@@ -143,7 +148,9 @@ func (s *Service) Summarize(ctx context.Context, m store.Media) (Summary, error)
 		sum.Status = StatusDownloading
 	case m.Type == "tv" && sum.EpisodeFiles > 0:
 		sum.Status = StatusPartial
-	case m.Monitored:
+	case m.Monitored && m.Type == "tv" && sum.EpisodeCount == 0 && waiting, m.Monitored && s.notOutYet(m):
+		sum.Status = StatusWaiting
+	case m.Monitored && (m.Type != "tv" || sum.EpisodeCount > 0):
 		sum.Status = StatusWanted
 	default:
 		sum.Status, err = s.requestStatus(ctx, m.ID)

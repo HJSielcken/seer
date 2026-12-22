@@ -4,7 +4,7 @@ import { Icon } from './icons.jsx';
 
 const labels = {
   available: 'Ready', partial: 'Not complete', downloading: 'Downloading',
-  wanted: 'Missing', unmonitored: 'Not monitored', pending: 'Waiting for approval', declined: 'Declined',
+  wanted: 'Searching', waiting: 'Waiting for release', unmonitored: 'Not downloaded', pending: 'Waiting for approval', declined: 'Declined',
 };
 
 export function Badge({ status }) {

@@ -59,3 +59,50 @@ func TestStatusFollowsRequest(t *testing.T) {
 	}
 	check("monitored", StatusWanted, true)
 }
+
+// What isn't out yet is waited for, not searched.
+func TestStatusOfWhatIsNotOut(t *testing.T) {
+	svc, _ := newService(t, nil)
+	ctx := context.Background()
+	day := func(n int) string { return svc.Now().UTC().AddDate(0, 0, n).Format("2006-01-02") }
+	status := func(name, want string, id int64) {
+		t.Helper()
+		if sum, err := svc.Summarize(ctx, mustMedia(t, svc, id)); err != nil || sum.Status != want {
+			t.Errorf("%s: %q, %v, want %q", name, sum.Status, err, want)
+		}
+	}
+	for i, c := range []struct{ name, date, want string }{
+		{"announced", day(30), StatusWaiting},
+		{"in cinemas", day(-10), StatusWaiting},
+		{"cinema release long ago", day(-200), StatusWanted},
+		{"no date", "", StatusWanted},
+	} {
+		m := store.Media{Type: "movie", TMDBID: int64(i + 1), Title: c.name, ReleaseDate: c.date, Monitored: true}
+		if err := svc.Store.UpsertMedia(ctx, &m); err != nil {
+			t.Fatal(err)
+		}
+		status(c.name, c.want, m.ID)
+	}
+	m := runningShow(t, svc)
+	if err := svc.Store.MonitorEpisodes(ctx, m.ID, nil, store.NewSeasons, true); err != nil {
+		t.Fatal(err)
+	}
+	// It has a file of season 1, so that is all there is to have.
+	status("only new seasons", StatusAvailable, m.ID)
+	if err := svc.Store.SetEpisodeFile(ctx, m.ID, 1, 1, false); err != nil {
+		t.Fatal(err)
+	}
+	status("only new seasons, nothing here", StatusWaiting, m.ID)
+	if err := svc.Store.SetNewEpisodes(ctx, m.ID, store.NewNone); err != nil {
+		t.Fatal(err)
+	}
+	status("nothing to get", StatusUnmonitored, m.ID)
+	if err := svc.Store.MonitorSeasons(ctx, m.ID, []int{3}); err != nil {
+		t.Fatal(err)
+	}
+	status("a season that still has to come", StatusWaiting, m.ID)
+	if err := svc.Store.MonitorSeasons(ctx, m.ID, []int{2}); err != nil {
+		t.Fatal(err)
+	}
+	status("episodes that are out", StatusWanted, m.ID)
+}
