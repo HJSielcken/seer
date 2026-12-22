@@ -13,8 +13,9 @@ export const ask = ({ title, text, options }) => new Promise((resolve) => show({
 export const toast = (text, bad = false) => notify({ text, bad, id: Math.random() });
 
 // Modal is every dialog. With a title it gets the same head everywhere: the
-// title, what it is about, and a button to close it. busy keeps it open.
-export function Modal({ onClose, title, about, label = title, busy, class: cls = '', children }) {
+// title, what it is about, and a button to close it, with tools beside that.
+// busy keeps it open.
+export function Modal({ onClose, title, about, label = title, tools, busy, class: cls = '', children }) {
   const ref = useRef();
   const close = () => { if (!busy) onClose(); };
   // Before the next key press, so nothing typed after Ctrl+K is lost.
@@ -24,13 +25,14 @@ export function Modal({ onClose, title, about, label = title, busy, class: cls =
     el.showModal();
     return () => { el.close(); before?.focus?.(); };
   }, []);
+  const x = <button type="button" class="icon plain" aria-label="Close" disabled={busy} onClick={close}><Icon name="x" /></button>;
   return (
     <dialog ref={ref} class={cls} aria-label={label} onCancel={(e) => { e.preventDefault(); close(); }}
       onMouseDown={(e) => { if (e.target === ref.current) close(); }}>
       {title && (
         <div class="picker-head">
           <div><h2>{title}</h2>{about && <span class="muted small wrap">{about}</span>}</div>
-          <button type="button" class="icon plain" aria-label="Close" disabled={busy} onClick={close}><Icon name="x" /></button>
+          {tools ? <div class="picker-tools">{tools}{x}</div> : x}
         </div>
       )}
       {children}

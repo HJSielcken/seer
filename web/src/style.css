@@ -341,11 +341,7 @@ label.pick { cursor: pointer; }
 
 .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
 .panel-head h3 { margin: 0; }
-.release-tools { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-bottom: 10px; }
-.release-tools input[type=search] { flex: 1 1 220px; width: auto; }
-.release-count { align-self: center; }
 .release { display: flex; gap: 16px; align-items: center; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--line); }
-.release.rejected strong { color: var(--muted); }
 .stats { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 3px; }
 
 /* ---- activity ---- */
@@ -503,7 +499,7 @@ legend + .fields { clear: both; }
 .switch .field-label { margin: 0; }
 .switch small { margin-top: 2px; }
 .settings .every-body > .switch { margin-bottom: 28px; }
-.release-tools > .switch, .section-head > .switch, .picker-bar > .switch { font-size: var(--t3); font-weight: 500; gap: 10px; }
+.section-head > .switch, .picker-bar > .switch { font-size: var(--t3); font-weight: 500; gap: 10px; }
 .ask .switch, .note-box .switch, .panel > .switch { font-weight: 600; }
 .switch small { font-weight: 400; }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -757,7 +753,6 @@ button.delete:hover { background: var(--bad); filter: brightness(1.1); }
 .title-page > .back + .backdrop { margin-top: 0; }
 .ext-links { display: flex; gap: 20px; margin: 14px 0; }
 .ext-links a { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; font-size: var(--t3); font-weight: 600; }
-.releases-picker { width: min(980px, calc(100vw - 32px)); }
 .track.short { display: flex; align-items: center; gap: 10px; }
 .track.short .pct { font-weight: 700; font-size: var(--t3); }
 .track.short b { font: 700 var(--h3)/1 var(--head); white-space: nowrap; }
@@ -870,3 +865,40 @@ tr.picking { cursor: pointer; }
   .ask .actions > *, .picker-foot > *, .manage-foot .actions > * { flex: 1 1 auto; }
 }
 @media (prefers-reduced-motion: reduce) { .menu-sheet, .ask, .picker { animation: none; } }
+
+/* ---- pick download ---- */
+.picker-tools { display: flex; flex: none; gap: 4px; }
+.picker-tools button[aria-expanded=true] { background: var(--sunk); }
+/* As tall while it searches as with the results, so nothing jumps. */
+.releases-picker { height: min(820px, calc(100dvh - 48px)); }
+.releases-picker > .picker-head, .releases-picker > .picker-bar { flex: none; }
+.releases-picker > .picker-list { flex: 1; min-height: 0; }
+.releases-picker > .picker-list > .warn { margin: 0 0 12px; }
+.release-search { justify-content: flex-start; gap: 6px 8px; }
+.release-search label { flex: 1 0 100%; font-size: var(--t2); font-weight: 600; }
+.release-search input { flex: 1; min-width: 0; }
+.picker-bar > .searched { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--c2); padding: 4px 12px; background: var(--card); border-radius: 3px; }
+.searched .link { flex: none; color: var(--link); }
+.release-wait { padding-top: min(18dvh, 150px); text-align: center; }
+.release-wait .spinner { margin: 0 auto 16px; }
+.best { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--card); border-radius: 3px; }
+.best h3 { margin: 0; }
+.best-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.best-head b { font: 700 var(--h3)/1 var(--head); }
+.offers-head { display: flex; align-items: center; justify-content: space-between; min-height: var(--c3); margin-top: 6px; }
+.offers-head select { padding: 0 4px; border: 0; background: var(--ground); font-weight: 600; }
+.offer { border-top: 1px solid var(--line); }
+.offer-head { width: 100%; min-height: 62px; padding: 8px 0; gap: 12px; border: 0; border-radius: 0; font-weight: 400; line-height: 1.35; text-align: left; }
+.offer-head > b { flex: none; width: 58px; font: 700 var(--h4)/1 var(--head); }
+.offer-head:hover { background: none; }
+.offer-head:hover strong { text-decoration: underline; }
+.offer-head strong { font-weight: 600; }
+.offer.unfit b, .offer.unfit strong { color: var(--muted); }
+.offer-more { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 16px; }
+.offer-more p { margin: 0; }
+.unfits { margin-top: 14px; border-top: 2px solid var(--edge); }
+.unfits-head { width: 100%; min-height: var(--c3); padding: 0; border: 0; border-radius: 0; justify-content: space-between; text-align: left; }
+.unfits-head:disabled { opacity: 1; }
+@media (min-width: 761px) {
+  .best > button, .offer-more > button { align-self: flex-start; }
+}
