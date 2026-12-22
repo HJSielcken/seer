@@ -27,6 +27,15 @@ func place(resolutions []string, res string) int {
 	return -1
 }
 
+// rank orders sources for upgrades as the score does. Blu-ray and WEB-DL are
+// equal, except when files are to be replaced until they are from Blu-ray.
+func rank(source string, p config.Profile) int {
+	if source == "webdl" && p.UpgradeUntil == "bluray" {
+		return sourceScore["bluray"] - 1
+	}
+	return sourceScore[source]
+}
+
 // GoodEnough reports whether a file needs no better release any more: it has
 // the first resolution, from the source the profile looks for or a better one.
 // A file of which the quality isn't known is left alone too.
@@ -39,7 +48,7 @@ func GoodEnough(have Info, t Target, p config.Profile) bool {
 	if len(list) == 0 || at < 0 && !lower(have.Resolution, list[0]) {
 		return true // higher than you want it, on purpose
 	}
-	return at == 0 && (have.Source == "" || sourceScore[have.Source] >= sourceScore[p.UpgradeUntil])
+	return at == 0 && (have.Source == "" || rank(have.Source, p) >= rank(p.UpgradeUntil, p))
 }
 
 // Better reports whether a release is clearly better than a file: a resolution
@@ -64,7 +73,7 @@ func Better(offer, have Info, t Target, p config.Profile) bool {
 	case to != from:
 		return to < from
 	}
-	return offer.Source != "" && have.Source != "" && sourceScore[offer.Source] > sourceScore[have.Source]
+	return offer.Source != "" && have.Source != "" && rank(offer.Source, p) > rank(have.Source, p)
 }
 
 // Quality orders releases for an upgrade: resolution first, then source.
@@ -74,7 +83,7 @@ func Quality(in Info, t Target, p config.Profile) int {
 	if at < 0 {
 		return 0
 	}
-	return (len(list)-at)*1000 + sourceScore[in.Source]
+	return (len(list)-at)*1000 + rank(in.Source, p)
 }
 
 // lower reports whether resolution a has fewer lines than b.

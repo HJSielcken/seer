@@ -156,3 +156,22 @@ func TestSizePerHour(t *testing.T) {
 		}
 	}
 }
+
+func TestBlurayAndWebDLAreEqual(t *testing.T) {
+	tg := Target{Type: "movie", Titles: []string{"Heat"}, Year: 1995}
+	p := config.Profile{Resolutions: []string{"1080p", "720p"}, UpgradeUntil: "webdl"}
+	score := func(name string) int { return Evaluate(Release{Title: name, Seeders: 9}, tg, p).Score }
+	if a, b := score("Heat.1995.1080p.BluRay"), score("Heat.1995.1080p.WEB-DL"); a != b {
+		t.Errorf("Blu-ray %d, WEB-DL %d", a, b)
+	}
+	disc, web := Parse("Heat.1995.720p.BluRay"), Parse("Heat.1995.720p.WEB-DL")
+	for until, want := range map[string]bool{"any": false, "webdl": false, "bluray": true, "remux": false} {
+		p.UpgradeUntil = until
+		if got := Better(disc, web, tg, p); got != want {
+			t.Errorf("until %s: Blu-ray replaces WEB-DL: %v", until, got)
+		}
+		if Better(web, disc, tg, p) {
+			t.Errorf("until %s: WEB-DL replaces Blu-ray", until)
+		}
+	}
+}

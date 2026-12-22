@@ -244,7 +244,7 @@ const (
 // Resolutions seer can tell apart, best first.
 var Resolutions = []string{"2160p", "1080p", "720p", "576p", "480p"}
 
-var sourceScore = map[string]int{"remux": 50, "bluray": 40, "webdl": 35, "webrip": 30, "hdtv": 20, "dvd": 10}
+var sourceScore = map[string]int{"remux": 50, "bluray": 40, "webdl": 40, "webrip": 30, "hdtv": 20, "dvd": 10}
 
 // Evaluate checks r against target and profile and computes a score.
 func Evaluate(r Release, t Target, p config.Profile) Scored {
