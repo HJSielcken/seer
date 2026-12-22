@@ -1,12 +1,12 @@
 // Requests, calendar, history, system and sign-in pages.
 import { useState } from 'preact/hooks';
-import { api, bytes, can, session } from './api.js';
+import { api, bytes, can } from './api.js';
 import { useFetch, useParam } from './hooks.js';
 import { Badge, Check, Error, Filters, Progress, Seg, Skeleton, Thumb } from './components.jsx';
 import { useCommands } from './commands.js';
-import { ask, toast } from './dialog.jsx';
+import { toast } from './dialog.jsx';
 import { entryLabel } from './home.jsx';
-import { monitorName } from './monitor.jsx';
+import { canWithdraw, requestPart, withdraw } from './withdraw.jsx';
 import { Icon } from './icons.jsx';
 import { addDays, ago, iso, plural } from './format.js';
 
@@ -42,7 +42,6 @@ export function Login({ onDone, jellyfin }) {
 
 const reqLabels = { pending: 'Waiting for approval', approved: 'Approved', declined: 'Declined', withdrawn: 'Withdrawn' };
 const reqFilters = [['all', 'All'], ['pending', 'Waiting'], ['approved', 'Approved'], ['declined', 'Declined'], ['withdrawn', 'Withdrawn']];
-const seasonNames = (list) => `season${list.length > 1 ? 's' : ''} ${list.join(', ')}`;
 
 export function Requests() {
   const approver = can('manage_requests');
@@ -61,31 +60,6 @@ export function Requests() {
   const shown = (data || []).filter((r) => (!who || by(r) === who)
     && (!words || `${r.media?.title || ''}\n${by(r)}`.toLowerCase().includes(words)));
   const decide = async (r, d) => { try { await api.post(`/requests/${r.id}/${d}`); } catch (e) { toast(e.message, true); } reload(); };
-  // Once everything is there, there is nothing left to stop, except for new episodes.
-  const withdrawable = (r) => (r.status === 'pending' ? approver || r.userId === session.user?.id
-    : approver && r.status === 'approved' && r.media
-      && (r.media.status !== 'available' || (r.media.monitored && r.monitor && r.monitor !== 'first')));
-  const withdraw = async (r) => {
-    try {
-      const plan = await api.get(`/requests/${r.id}/withdraw`);
-      const title = r.media?.title || 'this item';
-      const what = plan.seasons.length ? `${seasonNames(plan.seasons)} of ${title}` : title;
-      const text = [
-        r.status === 'approved' && plan.stops && `seer stops looking for ${what}.${plan.seasons.length ? ' Episodes you already have stay.' : ''}`,
-        plan.others.length > 0 && `${plan.others.join(' and ')} also requested ${plan.stops ? 'part of this' : 'this'}, so seer keeps looking for ${plan.stops ? 'that part' : 'it'}.`,
-        plan.downloads > 0 && `${plural(plan.downloads, 'download is', 'downloads are')} still running for it.`,
-      ].filter(Boolean).join(' ');
-      const v = await ask({
-        title: `Withdraw the request for ${title}?`, text,
-        options: plan.downloads ? [{ label: 'Withdraw and remove the download', value: 'delete', kind: 'danger' }, { label: 'Withdraw, keep downloading', value: 'keep' }]
-          : [{ label: 'Withdraw', value: 'keep', kind: 'danger' }],
-      });
-      if (!v) return;
-      await api.post(`/requests/${r.id}/withdraw${v === 'delete' ? '?deleteDownloads=1' : ''}`);
-      toast(`The request for ${title} is withdrawn.`);
-    } catch (e) { toast(e.message, true); }
-    reload();
-  };
   return (
     <section class="with-side">
       <div class="page-head"><h1>{approver ? 'Requests' : 'My requests'}</h1></div>
@@ -111,7 +85,7 @@ export function Requests() {
                 <div><a href={r.mediaId ? `#/media/${r.mediaId}` : `#/tmdb/${m.type}/${m.tmdbId}`}><strong>{m.title || 'Removed item'}</strong></a> <span class="muted">{m.year || ''}</span></div>
                 <div class="muted small">
                   Requested by <strong class="who">{by(r)}</strong>
-                  {r.seasons?.length ? ` · ${seasonNames(r.seasons)}` : r.monitor ? ` · ${monitorName(r.monitor)}` : ''} · {ago(r.createdAt)}
+                  {requestPart(r) && ` · ${requestPart(r)}`} · {ago(r.createdAt)}
                   {r.decidedBy && r.status !== 'pending' ? ` · ${r.status} by ${r.decidedBy}` : ''}
                 </div>
                 <div class="inline">
@@ -120,9 +94,9 @@ export function Requests() {
                   {r.status === 'approved' && r.media && <Badge status={r.media.status} />}
                 </div>
               </div>
-              {(withdrawable(r) || (approver && r.status === 'pending')) && (
+              {(canWithdraw(r) || (approver && r.status === 'pending')) && (
                 <div class="actions">
-                  {!(approver && r.status === 'pending') ? <button class="danger" onClick={() => withdraw(r)}>Withdraw</button> : <>
+                  {!(approver && r.status === 'pending') ? <button class="danger" onClick={async () => { await withdraw(r); reload(); }}>Withdraw</button> : <>
                   <button class="primary" onClick={() => decide(r, 'approve')}><Icon name="check" size={16} />Approve</button>
                   <button class="danger" onClick={() => decide(r, 'decline')}>Decline</button>
                   </>}

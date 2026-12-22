@@ -5,6 +5,7 @@ import { useFetch, useParam, usePatience } from './hooks.js';
 import { Badge, Error, HitCard, Seg, Skeleton, Thumb } from './components.jsx';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
+import { RequestSeries } from './monitor.jsx';
 import { addDays, dlEpisodes, epCode, finish, finishLabel, iso, plural } from './format.js';
 
 export const entryLabel = (e) => e.kind === 'episode'
@@ -81,6 +82,7 @@ function Week({ children }) {
 function Ranked({ row, reload }) {
   const [all, setAll] = useState(false);
   const [busy, setBusy] = useState(null);
+  const [series, setSeries] = useState(null); // choosing what to request of it
   const request = async (r) => {
     setBusy(r.tmdbId);
     try {
@@ -100,12 +102,12 @@ function Ranked({ row, reload }) {
               <Thumb path={r.posterPath} />
               <span><strong>{r.title}</strong><span class="muted small">{[r.year, r.voteAverage ? `★ ${r.voteAverage.toFixed(1)}` : null].filter(Boolean).join(' · ')}</span></span>
             </a>
-            {r.status ? <Badge status={r.status} /> : can('request') && (r.type === 'movie'
-              ? <button disabled={busy === r.tmdbId} aria-label={`Request ${r.title}`} onClick={() => request(r)}><Icon name="plus" size={16} />Request</button>
-              : <a class="button" aria-label={`Pick seasons of ${r.title}`} href={`#/tmdb/tv/${r.tmdbId}`}>Pick seasons</a>)}
+            {r.status ? <Badge status={r.status} /> : can('request') && (
+              <button disabled={busy === r.tmdbId} aria-label={`Request ${r.title}`} onClick={() => (r.type === 'movie' ? request(r) : setSeries(r))}><Icon name="plus" size={16} />Request</button>)}
           </li>
         ))}
       </ol>
+      {series && <RequestSeries tmdbId={series.tmdbId} title={series.title} onClose={() => setSeries(null)} onDone={async (msg) => { await reload(); setSeries(null); toast(msg); }} />}
       {row.results.length > 10 && <button class="plain" onClick={() => setAll(!all)}>{all ? 'Show the first 10' : `Show all ${row.results.length}`}</button>}
     </>
   );

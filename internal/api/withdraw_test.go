@@ -25,7 +25,8 @@ func TestWhoMayWithdraw(t *testing.T) {
 		want                int
 	}{
 		{"own, waiting", "u2", store.RequestPending, kid, http.StatusOK},
-		{"own, approved", "u2", store.RequestApproved, kid, http.StatusForbidden},
+		{"own, approved", "u2", store.RequestApproved, kid, http.StatusOK},
+		{"someone else's, approved", "u1", store.RequestApproved, kid, http.StatusForbidden},
 		{"someone else's", "u1", store.RequestPending, kid, http.StatusForbidden},
 		{"admin, approved", "u2", store.RequestApproved, admin, http.StatusOK},
 		{"declined", "u2", store.RequestDeclined, admin, http.StatusConflict},

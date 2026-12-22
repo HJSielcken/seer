@@ -74,8 +74,8 @@ func (s *Server) decideRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 // withdrawable resolves the request in the path when the user may withdraw it.
-// Everyone can take back their own while it waits. After approval others may
-// count on it, so that takes the permission to manage requests.
+// Everyone can take back their own, before and after approval; what others
+// asked for as well stays. Someone else's takes the permission for it.
 func (s *Server) withdrawable(w http.ResponseWriter, r *http.Request) (store.Request, bool) {
 	id, err := pathID(r)
 	if err != nil {
@@ -88,7 +88,7 @@ func (s *Server) withdrawable(w http.ResponseWriter, r *http.Request) (store.Req
 		return req, false
 	}
 	u := currentUser(r)
-	if !u.Can(store.PermManageRequests) && (req.UserID != u.ID || req.Status != store.RequestPending) {
+	if !u.Can(store.PermManageRequests) && req.UserID != u.ID {
 		writeErr(w, http.StatusForbidden, errors.New("you don't have permission for that"))
 		return req, false
 	}

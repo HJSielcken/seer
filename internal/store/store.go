@@ -682,11 +682,11 @@ func (s *Store) SetRequestStatus(ctx context.Context, id int64, status, by strin
 	return err
 }
 
-// CountRequestsSince counts a user's requests since t (for limits). What was
-// withdrawn doesn't count.
+// CountRequestsSince counts a user's requests since t (for limits). Withdrawn
+// ones count, or withdrawing would get around the limit.
 func (s *Store) CountRequestsSince(ctx context.Context, userID string, t time.Time) (int, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM requests WHERE user_id = ? AND created_at >= ? AND status != 'withdrawn'`, userID, t).Scan(&n)
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM requests WHERE user_id = ? AND created_at >= ?`, userID, t).Scan(&n)
 	return n, err
 }
 
