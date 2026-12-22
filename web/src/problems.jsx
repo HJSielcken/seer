@@ -35,7 +35,7 @@ export function Report({ media: m, episodes, onClose }) {
   };
   return (
     <Note title="Report a problem" about={m.title} busy={busy} onClose={onClose}
-      foot={<><button disabled={busy} onClick={onClose}>Cancel</button><button class="primary" disabled={busy || !kind || (kind === 'other' && !text.trim())} onClick={send}>{busy ? 'Sending…' : 'Report'}</button></>}>
+      foot={<><button class="plain" disabled={busy} onClick={onClose}>Cancel</button><button class="primary" disabled={busy || !kind || (kind === 'other' && !text.trim())} onClick={send}>{busy ? 'Sending…' : 'Report'}</button></>}>
       <Error error={err} />
       {seasons.length > 0 && (
         <div class="fields problem-where">

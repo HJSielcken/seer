@@ -431,7 +431,8 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := map[string]any{"media": sum, "episodes": eps, "downloads": s.downloadViews(r.Context(), dls), "files": files,
-		"subtitleLanguages": s.Svc.SubtitleLanguages(), "canFindSubtitles": s.Svc.CanFindSubtitles()}
+		"subtitleLanguages": s.Svc.SubtitleLanguages(), "canFindSubtitles": s.Svc.CanFindSubtitles(),
+		"defaultResolutions": s.Svc.DefaultResolutions(m.Type)}
 	if m.Type == "movie" {
 		out["releases"] = s.Svc.ReleaseDates(r.Context(), m)
 	}

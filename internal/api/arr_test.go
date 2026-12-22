@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"slices"
 	"testing"
@@ -49,5 +50,15 @@ func TestQualityPerTitle(t *testing.T) {
 	}
 	if m, _ = st.Media(ctx, m.ID); !slices.Equal(m.Resolutions, []string{"2160p"}) {
 		t.Errorf("resolutions = %v", m.Resolutions)
+	}
+	// The page also says what a title without its own quality follows.
+	res, err := c.Get(srv.URL + "/api/media/1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var page struct{ DefaultResolutions []string }
+	if err := json.NewDecoder(res.Body).Decode(&page); err != nil || !slices.Equal(page.DefaultResolutions, svcOf(t, srv).Settings().Profile.Resolutions) {
+		t.Errorf("in Settings: %v, %v", page.DefaultResolutions, err)
 	}
 }

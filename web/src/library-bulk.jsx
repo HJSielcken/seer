@@ -1,8 +1,9 @@
 // Changing several titles of the library at once.
 import { useState } from 'preact/hooks';
 import { api } from './api.js';
-import { QualitySelect } from './components.jsx';
+import { QualityDialog, qualityName } from './components.jsx';
 import { ask, Modal, toast } from './dialog.jsx';
+import { useFetch } from './hooks.js';
 import { monitorChoices } from './monitor.jsx';
 import { plural } from './format.js';
 
@@ -38,15 +39,14 @@ function MonitorDialog({ titles, onChoose, onClose }) {
   );
 }
 
-function QualityDialog({ titles, onChoose, onClose }) {
-  const [resolutions, setResolutions] = useState([]);
-  return (
-    <Modal title={`Quality of ${plural(titles.length, 'title')}`} class="ask" onClose={onClose}>
-      <p>This counts for what seer downloads from now on. Files you have stay.</p>
-      <label class="field"><span class="field-label">Quality</span><QualitySelect value={resolutions} onChange={setResolutions} /></label>
-      <div class="actions"><button class="plain" onClick={onClose}>Cancel</button><button class="primary" onClick={() => onChoose(resolutions)}>Save</button></div>
-    </Modal>
-  );
+function BulkQuality({ titles, onChoose, onClose }) {
+  // Movies and series follow a list of their own in Settings. A title of each says which.
+  const of = (type) => titles.find((m) => m.type === type)?.id;
+  const movies = useFetch(of('movie') ? `/media/${of('movie')}` : null).data?.defaultResolutions;
+  const series = useFetch(of('tv') ? `/media/${of('tv')}` : null).data?.defaultResolutions;
+  const now = [movies, series].filter((l) => l?.length).map(qualityName);
+  const inSettings = !now.length ? '' : now[1] && now[0] !== now[1] ? `Now ${now[0]} for movies, and ${now[1]} for series.` : `Now ${now[0]}.`;
+  return <QualityDialog confirm about={`${plural(titles.length, 'title')}. Files you have stay.`} inSettings={inSettings} onSave={onChoose} onClose={onClose} />;
 }
 
 // BulkBar says how many titles are chosen and what you can do with them.
@@ -82,7 +82,7 @@ export function BulkBar({ titles, total, onAll, onNone, onDone }) {
       </div>
       {asking === 'monitor' && <MonitorDialog titles={titles} onClose={() => setAsking('')}
         onChoose={(choice) => run(titles, patch((m) => (m.type === 'tv' ? { monitored: true, monitor: choice } : { monitored: true })), 'set to auto-download')} />}
-      {asking === 'quality' && <QualityDialog titles={titles} onClose={() => setAsking('')} onChoose={(r) => run(titles, patch({ resolutions: r }), 'changed')} />}
+      {asking === 'quality' && <BulkQuality titles={titles} onClose={() => setAsking('')} onChoose={(r) => run(titles, patch({ resolutions: r }), 'changed')} />}
     </>
   );
 }

@@ -27,7 +27,7 @@ function Decline({ request: r, done }) {
   const m = r.media;
   return (
     <Note title={`Decline ${m?.title || 'this request'}?`} about={`Requested by ${r.requestedBy || 'someone unknown'}`} onClose={() => done(null)}
-      foot={<><button onClick={() => done(null)}>Cancel</button><button class="delete" onClick={() => done({ reason })}>Decline</button></>}>
+      foot={<><button class="plain" onClick={() => done(null)}>Cancel</button><button class="delete" onClick={() => done({ reason })}>Decline</button></>}>
       <NoteField focus label={<>Reason <span class="muted">(optional)</span></>} value={reason} onInput={setReason} placeholder={`${r.requestedBy || 'They'} will see this.`} />
     </Note>
   );

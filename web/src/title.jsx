@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api, img, bytes, can } from './api.js';
 import { clearCache, isTitle, useFetch, useWide } from './hooks.js';
-import { Badge, Drawer, Error, ExtLinks, HitCard, isLeftAlone, Poster, QualitySelect, Skeleton } from './components.jsx';
+import { asInSettings, Badge, Drawer, Error, ExtLinks, HitCard, isLeftAlone, Poster, QualityDialog, qualityName, Skeleton } from './components.jsx';
 import { pages, useCommands } from './commands.js';
-import { ask, Modal, toast } from './dialog.jsx';
+import { ask, toast } from './dialog.jsx';
 import { DownloadList } from './activity.jsx';
 import { History } from './history.jsx';
 import { Icon } from './icons.jsx';
@@ -299,7 +299,7 @@ export function Title({ from, ...at }) {
     m && manage && type === 'movie' && { label: 'Pick download', icon: 'list', words: 'choose release manual search by hand', lead: true, calm: true, run: () => pick(0, 0) },
     !m && manage && { label: 'Add to library', icon: 'library', hint: 'Without searching for it', words: 'track', lead: true, calm: true, run: addOnly },
     searchable && { label: 'Download now', icon: 'search', hint: 'Looks for it right away', words: 'search find missing', run: search },
-    m && manage && { label: 'Quality', icon: 'settings', hint: m.resolutions?.length ? m.resolutions.join(', then ') : 'As in Settings', words: 'resolution', run: () => setSettingQuality(true) },
+    m && manage && { label: 'Quality', icon: 'settings', hint: m.resolutions?.length ? qualityName(m.resolutions) : asInSettings(data.defaultResolutions), words: 'resolution', run: () => setSettingQuality(true) },
     m && canReport(m, episodes) && { label: 'Report a problem', icon: 'warn', words: 'audio subtitles video broken', run: () => setReporting(true) },
     ...(m && manage ? [] : own.map((r) => ({ label: `Withdraw request${own.length > 1 && requestPart(r) ? ` for ${requestPart(r)}` : ''}`, icon: 'x', danger: true, run: async () => { await withdraw(r); reloadAll(); } }))),
     m && manage && { label: 'Remove from seer', icon: 'trash', danger: true, words: 'delete', run: remove },
@@ -392,11 +392,8 @@ export function Title({ from, ...at }) {
         <Releases mediaId={id} title={title} {...manual} onClose={() => setManual(null)} onGrab={() => { setManual(null); reload(); }} />
       )}
       {settingQuality && (
-        <Modal title={`Quality of ${title}`} class="ask" onClose={() => setSettingQuality(false)}>
-          <p>Which resolution should seer get, and what if that does not exist?</p>
-          <QualitySelect value={m.resolutions} disabled={busy} onChange={async (v) => { await setQuality(v); setSettingQuality(false); }} />
-          <div class="actions"><button class="plain" onClick={() => setSettingQuality(false)}>Cancel</button></div>
-        </Modal>
+        <QualityDialog about={title} value={m.resolutions} inSettings={data.defaultResolutions?.length ? `Now ${qualityName(data.defaultResolutions)}.` : ''}
+          onSave={async (v) => { await setQuality(v); setSettingQuality(false); }} onClose={() => setSettingQuality(false)} />
       )}
       {choosing && <MonitorSeries media={m} episodes={episodes} onChoose={monitorSeries} onClose={() => setChoosing(false)} />}
       {requesting && <RequestSeries tmdbId={tmdbId} title={title} onClose={() => setRequesting(false)} onDone={async (msg) => { await reloadAll(); setRequesting(false); toast(msg); }} />}
