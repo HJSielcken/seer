@@ -525,6 +525,14 @@ legend + .fields { clear: both; }
 .field small, .switch small { display: block; font-size: var(--t2); margin-top: 5px; }
 .field select { width: 100%; }
 .changed { background: var(--solid); color: var(--on-solid); font-size: var(--t1); padding: 1px 6px; border-radius: 2px; }
+.good-size { max-width: 560px; }
+.good-size input[type=range] { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 44px; min-height: 0; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; }
+.good-size input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--track); }
+.good-size input::-moz-range-track { height: 6px; border-radius: 3px; background: var(--track); }
+.good-size input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -10px; border: 0; border-radius: 50%; background: var(--blue); }
+.good-size input::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--blue); }
+.good-size .ends { display: flex; justify-content: space-between; margin-bottom: 16px; }
+.good-size dd { margin: 0; text-align: right; }
 .with-unit { position: relative; display: block; }
 .unit { position: absolute; right: 34px; top: 0; line-height: 42px; color: var(--muted); font-size: var(--t3); pointer-events: none; }
 .switch { display: flex; gap: 18px; align-items: center; justify-content: space-between; min-height: var(--c2); cursor: pointer; }

@@ -113,7 +113,7 @@ func (s *Service) upgradeMedia(ctx context.Context, m store.Media, found []relea
 	if err != nil {
 		return false, err
 	}
-	m = s.withLanguage(ctx, m)
+	m = s.withDetails(ctx, m)
 	releases := func(season int) []release.Release {
 		if found != nil {
 			return found
