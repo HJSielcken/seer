@@ -102,6 +102,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/arr/preview", s.arrPreview)
 	mux.HandleFunc("GET /api/arr/import", s.arrStatus)
 	mux.HandleFunc("POST /api/arr/import", s.arrStart)
+	s.peopleRoutes(mux)
 	mux.Handle("/", s.static())
 	return s.logging(s.auth(mux))
 }
@@ -140,8 +141,17 @@ func (s *Server) static() http.Handler {
 		path := strings.TrimPrefix(r.URL.Path, "/")
 		if path != "" {
 			if _, err := fs.Stat(s.Web, path); err == nil {
-				if strings.HasPrefix(path, "assets/") {
+				switch {
+				case strings.HasPrefix(path, "assets/"):
 					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				case path == "sw.js", path == "manifest.webmanifest":
+					// An old service worker could keep an old seer on the screen.
+					w.Header().Set("Cache-Control", "no-cache")
+				default:
+					w.Header().Set("Cache-Control", "public, max-age=86400")
+				}
+				if path == "manifest.webmanifest" {
+					w.Header().Set("Content-Type", "application/manifest+json")
 				}
 				files.ServeHTTP(w, r)
 				return
@@ -173,7 +183,10 @@ func writeErr(w http.ResponseWriter, code int, err error) {
 }
 
 func fail(w http.ResponseWriter, err error) {
+	var bad core.ErrBadInput
 	switch {
+	case errors.As(err, &bad):
+		writeErr(w, http.StatusBadRequest, err)
 	case errors.Is(err, store.ErrNotFound):
 		writeErr(w, http.StatusNotFound, err)
 	case errors.Is(err, tmdb.ErrNoKey):

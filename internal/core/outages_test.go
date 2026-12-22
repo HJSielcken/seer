@@ -97,7 +97,7 @@ func TestOutageRecipients(t *testing.T) {
 		}
 	}
 	for _, kind := range []string{EventBroken, EventSolved} {
-		if got := svc.recipients(ctx, kind, 0); len(got) != 1 || got[0].Name != "boss" {
+		if got := svc.recipients(ctx, kind, 0, telling{}); len(got) != 1 || got[0].Name != "boss" {
 			t.Errorf("%s: %+v", kind, got)
 		}
 	}

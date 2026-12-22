@@ -188,6 +188,8 @@ var mailTones = map[string]string{
 	EventBroken:   "bad",
 	EventDeclined: "bad",
 	EventFailed:   "bad",
+	EventProblem:  "bad",
+	EventAnswered: "yellow",
 }
 
 // mailHTML draws the message in the website's style (web/src/style.css).

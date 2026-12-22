@@ -23,6 +23,7 @@ import (
 	"github.com/HJSielcken/seer/internal/store"
 	"github.com/HJSielcken/seer/internal/subs"
 	"github.com/HJSielcken/seer/internal/tmdb"
+	"github.com/HJSielcken/seer/internal/webpush"
 )
 
 // TorrentClient is the part of qBittorrent seer uses (an interface for tests).
@@ -46,9 +47,14 @@ type Service struct {
 	indexers []indexer.Indexer
 	subs     SubtitleSearcher
 
+	// Push sends to browsers that asked for it; nil when it can't.
+	Push *webpush.Client
+
 	health  healthBook
 	space   spaceWait
 	digital digitalCache
+	films   collectionCache
+	watched watchCache
 	lookups jellyfinLookups
 	arr     arrImport
 	// Logs holds recent log lines for the system page (may be nil).
@@ -264,6 +270,15 @@ var ErrDecided = errors.New("this request is no longer waiting for approval")
 
 // DecideRequest approves or declines a pending request.
 func (s *Service) DecideRequest(ctx context.Context, id int64, approve bool, by string) (store.Request, error) {
+	return s.decide(ctx, id, approve, by, "")
+}
+
+// DeclineRequest declines with a reason for who asked, which may be empty.
+func (s *Service) DeclineRequest(ctx context.Context, id int64, by, reason string) (store.Request, error) {
+	return s.decide(ctx, id, false, by, reason)
+}
+
+func (s *Service) decide(ctx context.Context, id int64, approve bool, by, reason string) (store.Request, error) {
 	req, err := s.Store.Request(ctx, id)
 	if err != nil {
 		return req, err
@@ -277,9 +292,13 @@ func (s *Service) DecideRequest(ctx context.Context, id int64, approve bool, by 
 		return req, err
 	}
 	if !approve {
-		req.Status, req.DecidedBy = store.RequestDeclined, by
-		s.event(ctx, EventDeclined, m, "requested by "+req.RequestedBy+" · declined by "+by)
-		return req, s.Store.SetRequestStatus(ctx, id, req.Status, by)
+		req.Status, req.DecidedBy, req.Reason = store.RequestDeclined, by, reason
+		if err := s.Store.DeclineRequest(ctx, id, by, reason); err != nil {
+			return req, err
+		}
+		// Others can have asked for the same title; this isn't about theirs.
+		s.tell(ctx, EventDeclined, m, "requested by "+req.RequestedBy+" · declined by "+by, telling{note: reason, page: "requests", only: req.UserID})
+		return req, nil
 	}
 	if m.Type == "tv" {
 		_, _, err = s.monitorShow(ctx, m.TMDBID, req.Seasons, req.Monitor)
@@ -1313,6 +1332,7 @@ func (s *Service) Run(ctx context.Context) {
 	nextSync := s.Now().Add(30 * time.Second)
 	nextSubs := s.Now().Add(2 * time.Minute)
 	nextRefresh := s.Now().Add(5 * time.Minute)
+	nextCollections := s.Now().Add(7 * time.Minute)
 	nextFeed := s.Now().Add(3 * time.Minute)
 	go s.watchOutages(ctx)
 	tick := time.NewTicker(30 * time.Second)
@@ -1353,6 +1373,10 @@ func (s *Service) Run(ctx context.Context) {
 			if now.After(nextRefresh) {
 				s.RefreshShows(ctx)
 				nextRefresh = now.Add(12 * time.Hour)
+			}
+			if now.After(nextCollections) {
+				s.CheckCollections(ctx)
+				nextCollections = now.Add(12 * time.Hour)
 			}
 			if now.After(nextSync) {
 				if j := s.Jellyfin(); j.Configured() {

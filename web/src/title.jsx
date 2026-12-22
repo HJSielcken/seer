@@ -13,6 +13,8 @@ import { ManageFiles } from './files.jsx';
 import { Menu } from './menu.jsx';
 import { Subtitles } from './subtitle.jsx';
 import { MonitorSeries, regularSeasons, RequestSeries, SeasonList, searchesFor } from './monitor.jsx';
+import { canReport, Report, TitleProblems } from './problems.jsx';
+import { Collection } from './collection.jsx';
 import { requestPart, useMyRequests, withdraw } from './withdraw.jsx';
 import { ago, day, epCode, finish, finishAt, isLive, languageName, plural, today } from './format.js';
 
@@ -181,6 +183,7 @@ export function Title({ from, ...at }) {
   const [choosing, setChoosing] = useState(false); // what to monitor of a series
   const [requesting, setRequesting] = useState(false); // what to request of a series
   const [settingQuality, setSettingQuality] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [showPast, setShowPast] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [trailer, setTrailer] = useState(false);
@@ -281,11 +284,12 @@ export function Title({ from, ...at }) {
     !m && manage && { label: 'Add to library', icon: 'library', hint: 'Without searching for it', words: 'track', run: addOnly },
     m && manage && type === 'movie' && { label: 'Choose release', icon: 'list', words: 'manual search by hand', run: () => pick(0, 0) },
     m && manage && { label: 'Quality', icon: 'settings', hint: m.resolutions?.length ? m.resolutions.join(', then ') : 'As in Settings', words: 'resolution', run: () => setSettingQuality(true) },
+    m && canReport(m, episodes) && { label: 'Report a problem', icon: 'warn', words: 'audio subtitles video broken', run: () => setReporting(true) },
     m && manage && m.monitored && { label: 'Stop monitoring', icon: 'x', words: 'unmonitor', run: monitor },
     ...(m && manage ? [] : own.map((r) => ({ label: `Withdraw request${own.length > 1 && requestPart(r) ? ` for ${requestPart(r)}` : ''}`, icon: 'x', danger: true, run: async () => { await withdraw(r); reloadAll(); } }))),
     m && manage && { label: 'Remove from seer', icon: 'trash', danger: true, words: 'delete', run: remove },
   ].filter(Boolean) : [];
-  const [main, ...others] = actions[0]?.danger || ['Quality', 'Choose release', 'Stop monitoring'].includes(actions[0]?.label) ? [null, ...actions] : actions;
+  const [main, ...others] = actions[0]?.danger || ['Quality', 'Choose release', 'Report a problem', 'Stop monitoring'].includes(actions[0]?.label) ? [null, ...actions] : actions;
 
   useCommands([
     ...actions.map((a) => ({ ...a, label: a.label === 'Open in Jellyfin' ? a.label : `${a.label}: ${title}`, run: a.run || (a.href.startsWith('#') ? () => { location.hash = a.href; } : newTab(a.href)) })),
@@ -370,6 +374,9 @@ export function Title({ from, ...at }) {
       {requesting && <RequestSeries tmdbId={tmdbId} title={title} onClose={() => setRequesting(false)} onDone={async (msg) => { await reloadAll(); setRequesting(false); toast(msg); }} />}
       {managing && <ManageFiles media={m} episodes={episodes} downloads={active.length} onClose={() => setManaging(false)} reload={reload} />}
 
+      {reporting && <Report media={m} episodes={episodes} onClose={() => setReporting(false)} />}
+
+      {id && <TitleProblems mediaId={id} />}
       {can('manage_downloads') && active.length > 0 && (
         <><h2>Downloading</h2><DownloadList items={active} reload={reload} compact /></>
       )}
@@ -440,6 +447,7 @@ export function Title({ from, ...at }) {
 
       {m && !wide && <div class="about"><h2>About</h2>{about}</div>}
       {!item && tmdbError && <p class="muted">Cast and similar titles are not available: {tmdbError.message}</p>}
+      {type === 'movie' && <Collection movieId={tmdbId} />}
       <People cast={rich.cast} />
       {[['Recommended', rich.recommendations], ['Similar', rich.similar]].map(([h, list]) => list?.length > 0 && (
         <div key={h}><h2>{h}</h2><div class="scroller">{list.map((x) => <HitCard key={x.tmdbId} r={{ ...x, type: x.type || type }} />)}</div></div>

@@ -19,6 +19,7 @@ import (
 	"github.com/HJSielcken/seer/internal/config"
 	"github.com/HJSielcken/seer/internal/core"
 	"github.com/HJSielcken/seer/internal/store"
+	"github.com/HJSielcken/seer/internal/webpush"
 	"github.com/HJSielcken/seer/web"
 )
 
@@ -62,6 +63,9 @@ func run(log *slog.Logger, logs *core.LogBuffer) error {
 	svc.Logs = logs
 	if err := svc.Load(ctx); err != nil {
 		return err
+	}
+	if svc.Push, err = webpush.Open(env.DataDir); err != nil {
+		log.Warn("push notifications are off", "err", err)
 	}
 	loop := make(chan struct{})
 	go func() { svc.Run(ctx); close(loop) }()

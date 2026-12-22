@@ -69,7 +69,7 @@ Settings and fill in TMDB, qBittorrent and Jellyfin.
 
 | In the container | What |
 |---|---|
-| `/config` | seer's database and settings, no media |
+| `/config` | seer's database, settings and the key for notifications (`vapid.pem`), no media |
 | `/data/torrents/Movies`, `/data/torrents/Series` | Downloads, written by qBittorrent |
 | `/data/Movies`, `/data/Series` | Your library, read by Jellyfin |
 
@@ -143,6 +143,40 @@ passwords and API keys as plain text, so keep it somewhere safe. **Restore a
 backup** checks the file, replaces everything and restarts seer; everyone signs in
 again. What was there before stays in the data folder as
 `seer.db.before-restore`. Media files are not part of it.
+### Problems, requests and collections
+
+- **Report a problem** on a title's page tells the people who manage the library
+  about wrong audio, bad subtitles or a broken video, for one episode or the
+  whole title. They answer or solve it under **Problems**. The person who
+  reported it sees the answer there, and gets a message if they left that ticked.
+- **Declining a request** can come with a reason. The person who asked sees it
+  under Requests and in the message about it.
+- A movie shows the **collection** it belongs to, with what you have. **Request
+  missing** asks for the rest, under the usual limits and approval. People who
+  manage the library can **follow** a collection: films that aren't out yet, and
+  new ones as they are announced, are then added by themselves (checked every 12
+  hours).
+
+### Clean up
+
+**Clean up** lists titles that everyone who started them has watched, at least 30
+days ago, and titles that nobody watched in a year, with their size. It goes by
+what Jellyfin knows of each person. It only suggests: **Manage files** is where
+you delete, and **Keep** takes a title off the list.
+
+### seer as an app, with notifications
+
+Install seer from the browser's menu (on an iPhone or iPad: Share → Add to Home
+Screen). Each person can then turn on notifications for that device on their
+profile page; it gets the same events they chose there for messages.
+
+- Browsers only allow this over https, and on an iPhone or iPad only for the
+  installed app.
+- seer sends them through the push service of the browser's maker, encrypted so
+  that only the device can read them. It needs to reach the internet for that,
+  on port 443.
+- The key for this is made on the first start and kept as `vapid.pem` next to the
+  database. Without that file every device has to turn notifications on again.
 
 ### Deleting files
 
@@ -246,4 +280,4 @@ go test ./...
 Layout: `cmd/seer` (main), `internal/core` (requests, search, grab, poll),
 `internal/release` (name parsing + scoring), `internal/indexer`,
 `internal/qbit`, `internal/arr` (reads Sonarr and Radarr), `internal/tmdb`, `internal/jellyfin`, `internal/store`
-(SQLite), `internal/api` (HTTP), `web/` (Preact UI, embedded in the binary).
+(SQLite), `internal/webpush` (notifications to browsers), `internal/api` (HTTP), `web/` (Preact UI, embedded in the binary).

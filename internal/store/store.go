@@ -275,6 +275,48 @@ var migrations = []string{
 		since TIMESTAMP NOT NULL,
 		told INTEGER NOT NULL DEFAULT 0
 	);`,
+	// What people report and are told: problems, why a request was declined,
+	// browsers that get push messages, followed collections, and titles that
+	// are no longer suggested for clean-up.
+	`ALTER TABLE requests ADD COLUMN reason TEXT NOT NULL DEFAULT '';
+	CREATE TABLE problems (
+		id INTEGER PRIMARY KEY,
+		media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+		season INTEGER,
+		episode INTEGER,
+		kind TEXT NOT NULL,
+		text TEXT NOT NULL,
+		user_id TEXT NOT NULL,
+		user_name TEXT NOT NULL,
+		tell INTEGER NOT NULL,
+		status TEXT NOT NULL,
+		answer TEXT NOT NULL DEFAULT '',
+		answered_by TEXT NOT NULL DEFAULT '',
+		answered_at TIMESTAMP,
+		created_at TIMESTAMP NOT NULL
+	);
+	CREATE INDEX problems_media ON problems(media_id);
+	CREATE TABLE push_subscriptions (
+		endpoint TEXT PRIMARY KEY,
+		user_id TEXT NOT NULL,
+		p256dh TEXT NOT NULL,
+		auth TEXT NOT NULL,
+		device TEXT NOT NULL,
+		created_at TIMESTAMP NOT NULL
+	);
+	CREATE TABLE followed_collections (
+		tmdb_id INTEGER PRIMARY KEY,
+		name TEXT NOT NULL,
+		known TEXT NOT NULL,
+		user_id TEXT NOT NULL,
+		user_name TEXT NOT NULL,
+		created_at TIMESTAMP NOT NULL
+	);
+	CREATE TABLE kept_titles (
+		media_id INTEGER PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE,
+		kept_by TEXT NOT NULL,
+		kept_at TIMESTAMP NOT NULL
+	);`,
 }
 
 func (s *Store) migrate() error {
@@ -637,6 +679,7 @@ type Request struct {
 	UserID      string    `json:"userId"`
 	Status      string    `json:"status"`
 	DecidedBy   string    `json:"decidedBy"`
+	Reason      string    `json:"reason"` // why it was declined, if they said
 	CreatedAt   time.Time `json:"createdAt"`
 
 	// Removed is what the request was for once that left the library.
@@ -660,14 +703,14 @@ func (s *Store) AddRequest(ctx context.Context, r *Request) error {
 		r.MediaID, string(b), r.Monitor, r.RequestedBy, r.UserID, r.Status, r.DecidedBy, r.CreatedAt).Scan(&r.ID)
 }
 
-const requestCols = `id, media_id, seasons, monitor, requested_by, user_id, status, decided_by, created_at,
+const requestCols = `id, media_id, seasons, monitor, requested_by, user_id, status, decided_by, reason, created_at,
 	type, tmdb_id, title, year, poster_path`
 
 func scanRequest(sc scanner) (Request, error) {
 	var r Request
 	var seasons string
 	var m Media
-	if err := sc.Scan(&r.ID, &r.MediaID, &seasons, &r.Monitor, &r.RequestedBy, &r.UserID, &r.Status, &r.DecidedBy, &r.CreatedAt,
+	if err := sc.Scan(&r.ID, &r.MediaID, &seasons, &r.Monitor, &r.RequestedBy, &r.UserID, &r.Status, &r.DecidedBy, &r.Reason, &r.CreatedAt,
 		&m.Type, &m.TMDBID, &m.Title, &m.Year, &m.PosterPath); err != nil {
 		return r, err
 	}
@@ -743,6 +786,12 @@ func (s *Store) HasRequest(ctx context.Context, mediaID int64, userID string, se
 
 func (s *Store) SetRequestStatus(ctx context.Context, id int64, status, by string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE requests SET status = ?, decided_by = ? WHERE id = ?`, status, by, id)
+	return err
+}
+
+// DeclineRequest is SetRequestStatus with an optional reason for who asked.
+func (s *Store) DeclineRequest(ctx context.Context, id int64, by, reason string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE requests SET status = 'declined', decided_by = ?, reason = ? WHERE id = ?`, by, reason, id)
 	return err
 }
 
@@ -908,9 +957,12 @@ func (s *Store) MarkGone(ctx context.Context, keep []string) (int, error) {
 	return int(n), err
 }
 
-// DeleteUser forgets a user and their sessions; their requests stay.
+// DeleteUser forgets a user, their sessions and their devices; their requests stay.
 func (s *Store) DeleteUser(ctx context.Context, id string) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM push_subscriptions WHERE user_id = ?`, id); err != nil {
 		return err
 	}
 	_, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id)

@@ -6,6 +6,7 @@ import { Check, Error, Filters, Skeleton } from './components.jsx';
 import { ask, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { ago } from './format.js';
+import { PushPanel } from './push.jsx';
 
 const permInfo = [
   ['admin', 'Admin', 'Everything, including making others admin.'],
@@ -28,6 +29,8 @@ const notifyInfo = [
   ['subtitle', 'Subtitle added', 'A missing subtitle was downloaded.'],
   ['upgraded', 'Better version', 'A file was replaced by a better release.'],
   ['broken', 'Something breaks', 'An indexer, qBittorrent, Jellyfin or the disk needs a look, and when it works again (only if you can manage settings).'],
+  ['problem', 'Problem reported', 'Something is wrong with a title (only if you can manage the library).'],
+  ['answered', 'Problem answered', 'Someone answered or solved a problem you reported.'],
 ];
 
 const flip = (list, k) => (list.includes(k) ? list.filter((x) => x !== k) : [...list, k]);
@@ -89,6 +92,7 @@ export function Profile({ onMe }) {
     <section class="narrow">
       <UserHead u={user} />
       <Prefs user={user} save={async (p) => { const nu = await api.patch('/me', p); onMe(nu); reload(); }} />
+      <PushPanel />
       <div class="panel">
         <h2>What you can do</h2>
         <ul class="can">
