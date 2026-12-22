@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -800,6 +801,7 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	var st config.Settings
 	st.Profile.MovieMinHour, st.Profile.MovieMaxHour = old.Profile.MovieMinHour, old.Profile.MovieMaxHour
 	st.Profile.EpisodeMinHour, st.Profile.EpisodeMaxHour = old.Profile.EpisodeMinHour, old.Profile.EpisodeMaxHour
+	st.Profile.GoodHour = maps.Clone(old.Profile.GoodHour)
 	if err := json.NewDecoder(r.Body).Decode(&st); err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return

@@ -175,3 +175,42 @@ func TestBlurayAndWebDLAreEqual(t *testing.T) {
 		}
 	}
 }
+
+func TestSmallReleasesLosePoints(t *testing.T) {
+	p := config.Default().Profile
+	movie := Target{Type: "movie", Titles: []string{"Heat"}, Year: 1995, Runtime: 120}
+	score := func(name string, mb int64, seeders int) int {
+		return Evaluate(Release{Title: name, Size: mb << 20, Seeders: seeders}, movie, p).Score
+	}
+	base := score("Heat.1995.1080p.WEB-DL.x264", 8000, 9)
+	for _, c := range []struct {
+		name string
+		mb   int64
+		lost int
+	}{
+		{"Heat.1995.1080p.WEB-DL.x264", 30000, 0},
+		{"Heat.1995.1080p.WEB-DL.x264", 4000, 100},
+		{"Heat.1995.1080p.WEB-DL.x264", 1500, 163},
+		{"Heat.1995.1080p.WEB-DL.x265", 4800, 0},
+		{"Heat.1995.1080p.WEB-DL.x265", 2400, 100},
+	} {
+		if got := base - score(c.name, c.mb, 9); got != c.lost {
+			t.Errorf("%s of %d MB loses %d, want %d", c.name, c.mb, got, c.lost)
+		}
+	}
+	if score("Heat.1995.1080p.BluRay.x264", 1500, 500) >= base {
+		t.Error("a tiny rip with many seeders beats a good release")
+	}
+	if score("Heat.1995.2160p.WEB-DL.x265", 3000, 1) <= base {
+		t.Error("a small release in the first resolution should still win")
+	}
+	pack := Target{Type: "tv", Titles: []string{"Lost"}, Season: 1}
+	r := Release{Title: "Lost.S01.1080p.WEB-DL", Size: 2 << 30, Seeders: 9}
+	if s := Evaluate(r, pack, p); s.PerHour != 0 {
+		t.Errorf("season of unknown length: %d MB per hour", s.PerHour)
+	}
+	pack.Runtime = 600
+	if s := Evaluate(r, pack, p); s.PerHour != 204 {
+		t.Errorf("season of 10 hours: %d MB per hour", s.PerHour)
+	}
+}

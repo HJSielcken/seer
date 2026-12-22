@@ -138,6 +138,9 @@ type Profile struct {
 	MovieMaxHour   int `json:"movieMaxMBPerHour"`
 	EpisodeMinHour int `json:"episodeMinMBPerHour"`
 	EpisodeMaxHour int `json:"episodeMaxMBPerHour"`
+	// GoodHour is the size per resolution, in MB per hour, from which a
+	// release loses no points for being small. 0 or missing never takes any.
+	GoodHour map[string]int `json:"goodMBPerHour"`
 	// PreferredWords add to the score, BlockedWords reject a release.
 	PreferredWords []string `json:"preferredWords"`
 	BlockedWords   []string `json:"blockedWords"`
@@ -309,6 +312,7 @@ func Default() Settings {
 			MovieMaxHour:        25000,
 			EpisodeMinHour:      150,
 			EpisodeMaxHour:      8000,
+			GoodHour:            map[string]int{"2160p": 12000, "1080p": 4000, "720p": 2000, "576p": 1000, "480p": 1000},
 			WaitForDigital:      getenv("SEER_WAIT_FOR_DIGITAL", "true") == "true",
 			DigitalFallbackDays: 90,
 			Languages:           []string{"original", "en", "multi"},

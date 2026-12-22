@@ -48,7 +48,7 @@ function Field({ path, label, type = 'text', hint, placeholder, unit }) {
 
 // SizeField is typed in GB per hour and kept in MB. about says what that comes
 // to for one title: [minutes, 'a movie of two hours'].
-function SizeField({ path, label, about: [minutes, what] }) {
+function SizeField({ path, label, about: [minutes, what], none = 'No limit' }) {
   const { value, onChange, changed } = useSetting(path);
   const [text, setText] = useState(null); // what you are typing, else null
   return (
@@ -59,7 +59,7 @@ function SizeField({ path, label, about: [minutes, what] }) {
           onInput={(e) => { setText(e.currentTarget.value); onChange(Math.round(Number(e.currentTarget.value) * 1000)); }} onBlur={() => setText(null)} />
         <span class="unit">GB per hour</span>
       </span>
-      <small class="muted">{value ? `${gb(value * minutes / 60)} for ${what}` : 'No limit'}</small>
+      <small class="muted">{value ? `${gb(value * minutes / 60)} for ${what}` : none}</small>
     </label>
   );
 }
@@ -233,6 +233,12 @@ function Quality() {
         <SizeField path="profile.movieMaxMBPerHour" label="Movies, at most" about={[120, 'a movie of 2 hours']} />
         <SizeField path="profile.episodeMinMBPerHour" label="Series, at least" about={[45, 'an episode of 45 minutes']} />
         <SizeField path="profile.episodeMaxMBPerHour" label="Series, at most" about={[45, 'an episode of 45 minutes']} />
+      </Group>
+      <Group title="Good size">
+        <p class="muted wide">A smaller release loses up to 200 points, so a better one goes first. It is not rejected. x265 and AV1 need 40% less.</p>
+        {RESOLUTIONS.filter((r) => [...(s.profile.resolutions || []), ...(s.profile.tvResolutions || [])].includes(r)).map((r) => (
+          <SizeField key={r} path={`profile.goodMBPerHour.${r}`} label={`${r}, good from`} about={[120, 'a movie of 2 hours']} none="Size doesn't matter" />
+        ))}
       </Group>
       <Group title="Language">
         <Languages path="profile.languages" label="Accepted languages" special={{ original: 'Original language', multi: 'Several audio tracks' }} hint="Dubs in other languages are rejected. Releases that name no language are always accepted; empty accepts everything." />

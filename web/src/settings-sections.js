@@ -4,7 +4,7 @@ export const SECTIONS = [
   { key: 'general', label: 'General', about: 'Where people reach seer',
     terms: ['Public URL', 'Address for links in emails and webhooks', 'Backup', 'Restore a backup'] },
   { key: 'quality', label: 'Quality', about: 'Which releases seer picks',
-    terms: ['Movie resolutions', 'Series resolutions', 'Minimum seeders', 'Movie size', 'Episode size', 'Size per hour', 'Preferred words', 'Blocked words', 'x265 HEVC', 'Wait for the digital release', 'Days after the cinema release', 'Search for missing titles', 'Accepted languages', 'Dubbed releases', 'Better versions', 'Upgrades', 'Newest releases'] },
+    terms: ['Movie resolutions', 'Series resolutions', 'Minimum seeders', 'Movie size', 'Episode size', 'Size per hour', 'Good size per resolution', 'Preferred words', 'Blocked words', 'x265 HEVC', 'Wait for the digital release', 'Days after the cinema release', 'Search for missing titles', 'Accepted languages', 'Dubbed releases', 'Better versions', 'Upgrades', 'Newest releases'] },
   { key: 'indexers', label: 'Indexers', about: 'Where seer looks',
     terms: ['YTS', 'EZTV', 'The Pirate Bay', 'LimeTorrents', 'Torznab', 'Jackett', 'Prowlarr', 'Base URL'] },
   { key: 'qbittorrent', label: 'qBittorrent', about: 'What downloads it', check: 'qBittorrent',

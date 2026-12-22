@@ -230,6 +230,7 @@ type Scored struct {
 	Release
 	Info     Info     `json:"info"`
 	Score    int      `json:"score"`
+	PerHour  int      `json:"mbPerHour"` // 0 when the size or length isn't known
 	Rejected []string `json:"rejected"`
 }
 
@@ -245,6 +246,20 @@ const (
 var Resolutions = []string{"2160p", "1080p", "720p", "576p", "480p"}
 
 var sourceScore = map[string]int{"remux": 50, "bluray": 40, "webdl": 40, "webrip": 30, "hdtv": 20, "dvd": 10}
+
+// smallPenalty is what a release loses for being smaller than is good for its
+// resolution: more the further it is below, at most 200 points. x265 and AV1
+// need 40% less for the same picture.
+func smallPenalty(perHour float64, in Info, p config.Profile) int {
+	good := float64(p.GoodHour[in.Resolution])
+	if in.Codec == "x265" || in.Codec == "av1" {
+		good *= 0.6
+	}
+	if perHour >= good {
+		return 0
+	}
+	return int(math.Round(200 * (1 - perHour/good)))
+}
 
 // Evaluate checks r against target and profile and computes a score.
 func Evaluate(r Release, t Target, p config.Profile) Scored {
@@ -344,6 +359,10 @@ func Evaluate(r Release, t Target, p config.Profile) Scored {
 		}
 		if maxMB > 0 && perHour > float64(maxMB) {
 			reject(fmt.Sprintf("too big (%.1f GB per hour)", perHour/1000))
+		}
+		if t.Type != "tv" || t.Episode > 0 || t.Runtime > 0 {
+			s.PerHour = int(perHour)
+			s.Score -= smallPenalty(perHour, in, p)
 		}
 	}
 
