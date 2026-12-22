@@ -1311,6 +1311,13 @@ func (s *Store) SubtitleBlocked(ctx context.Context, hash string) (bool, error) 
 	return n > 0, err
 }
 
+// SubtitleDownloaded reports whether seer once downloaded this text.
+func (s *Store) SubtitleDownloaded(ctx context.Context, hash string) bool {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM subtitle_ids WHERE hash = ?`, hash).Scan(&n)
+	return err == nil && n > 0
+}
+
 // SubtitleIDBlocked reports whether a subtitle of a provider is known to be a
 // blacklisted one.
 func (s *Store) SubtitleIDBlocked(ctx context.Context, provider, id string) (bool, error) {

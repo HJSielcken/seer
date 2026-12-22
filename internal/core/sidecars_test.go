@@ -86,7 +86,7 @@ func TestDeleteSubtitle(t *testing.T) {
 func TestAddSubtitle(t *testing.T) {
 	svc, f, dir := cleanSetup(t, "Dune.mkv", make([]byte, 200<<10), nil)
 	ctx := context.Background()
-	for _, want := range []string{"Dune.en.srt", "Dune.2.en.srt"} {
+	for _, want := range []string{"Dune.en.srt", "Dune.Added.en.srt", "Dune.Added 2.en.srt"} {
 		if key, err := svc.AddSubtitle(ctx, f, "en", []byte(hiSRT)); err != nil || key != want {
 			t.Fatalf("%q %v", key, err)
 		}
@@ -214,5 +214,36 @@ func TestBlacklistSubtitle(t *testing.T) {
 	}
 	if blocked, _ := svc.Store.SubtitleIDBlocked(ctx, "b", "1"); blocked {
 		t.Fatal("still blacklisted")
+	}
+}
+
+func TestCleanEmbeddedNextToAnother(t *testing.T) {
+	video, err := os.ReadFile("../subs/testdata/indexed.mkv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, f, dir := cleanSetup(t, "Dune.mkv", video, map[string]string{"Dune.en.srt": cleanSRT})
+	ctx := context.Background()
+	track := ""
+	for _, i := range svc.FileSubtitles(ctx, f) {
+		if i.Source == SubEmbedded {
+			track = i.Key
+		}
+	}
+	key, err := svc.CleanSubtitle(ctx, f, track)
+	if err != nil || key != "Dune.Cleaned.en.srt" {
+		t.Fatalf("%q %v", key, err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "Dune.en.srt")); string(b) != cleanSRT {
+		t.Fatalf("the other one changed: %q", b)
+	}
+	if _, err := svc.CleanSubtitle(ctx, f, track); err != ErrAlreadyCleaned {
+		t.Fatalf("again: %v", err)
+	}
+	if err := svc.RestoreSubtitle(ctx, f, key); err != nil {
+		t.Fatal(err)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 2 {
+		t.Fatalf("left: %v", entries)
 	}
 }
