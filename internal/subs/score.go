@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // Subtitles are scored the way Bazarr does it: every property a subtitle
@@ -161,7 +162,11 @@ func releaseGroup(s string) string {
 	if m == nil || reNotAGroup.MatchString(m[1]) || len(readTraits(m[1])) > 0 {
 		return ""
 	}
-	g := strings.ToLower(m[1])
+	return canonicalGroup(strings.ToLower(m[1]))
+}
+
+// canonicalGroup gives groups that release the same files one name.
+func canonicalGroup(g string) string {
 	for _, same := range sameGroups {
 		if slices.Contains(same, g) {
 			return same[0]
@@ -172,7 +177,8 @@ func releaseGroup(s string) string {
 
 // Rank scores the candidates for a video and puts the best match first. They
 // are expected to be for the right movie or episode, since the search is by id.
-// Equal scores go by rating and then downloads; machine translations go last.
+// Equal scores go by rating and then downloads; machine translations and
+// subtitles that may be for another episode go last.
 func Rank(cands []Subtitle, v Video) []Subtitle {
 	video := describe(v.Names...)
 	if v.Resolution != "" {
@@ -196,6 +202,8 @@ func Rank(cands []Subtitle, v Video) []Subtitle {
 	sort.SliceStable(list, func(i, j int) bool {
 		a, b := list[i], list[j]
 		switch {
+		case a.sub.Uncertain != b.sub.Uncertain:
+			return b.sub.Uncertain
 		case a.sub.MachineMade != b.sub.MachineMade:
 			return b.sub.MachineMade
 		case a.points != b.points:
@@ -227,6 +235,10 @@ func score(c Subtitle, video map[string][]string, v Video) (points, noHash int, 
 	for _, kind := range []string{"source", "group", "resolution", "codec", "audio", "edition", "service"} {
 		matched[kind] = slices.ContainsFunc(video[kind], func(x string) bool { return slices.Contains(sub[kind], x) })
 	}
+	// SubVault often names no more than the group, e.g. "LOL" or "WEB.NTb".
+	if !matched["group"] && c.Provider == NameSubVault {
+		matched["group"] = slices.ContainsFunc(video["group"], func(g string) bool { return namesGroup(c.Release, g) })
+	}
 	// Naming no edition or streaming service on either side is a match too.
 	for _, kind := range []string{"edition", "service"} {
 		if len(video[kind]) == 0 && len(sub[kind]) == 0 {
@@ -253,16 +265,28 @@ func score(c Subtitle, video map[string][]string, v Video) (points, noHash int, 
 	return points, noHash, true
 }
 
-// Pick returns the best candidate that is good enough to download without
-// asking, or false.
-func Pick(cands []Subtitle, v Video) (Subtitle, bool) {
+// namesGroup reports whether a word of s is the given release group.
+func namesGroup(s, group string) bool {
+	for _, w := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }) {
+		if canonicalGroup(w) == group {
+			return true
+		}
+	}
+	return false
+}
+
+// Pick returns the candidates that are good enough to download without asking,
+// best first.
+func Pick(cands []Subtitle, v Video) []Subtitle {
 	least := float64(MinMovieScore)
 	if v.Episode {
 		least = MinEpisodeScore
 	}
-	ranked := Rank(cands, v)
-	if len(ranked) == 0 || ranked[0].MachineMade || ranked[0].Score < least {
-		return Subtitle{}, false
+	var out []Subtitle
+	for _, c := range Rank(cands, v) {
+		if !c.MachineMade && !c.Uncertain && c.Score >= least {
+			out = append(out, c)
+		}
 	}
-	return ranked[0], true
+	return out
 }

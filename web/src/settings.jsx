@@ -305,10 +305,14 @@ function Subtitles() {
       <Group title="What you want">
         <Toggle path="subtitles.enabled" label="Find subtitles after import" hint="Only close matches are added by themselves: 90% for episodes, 80% for movies" />
         <Toggle path="subtitles.preferNonHI" label="Prefer subtitles without hearing-impaired cues" hint="And strip them from downloads" />
-        <Tags path="subtitles.languages" label="Languages" placeholder="en" hint="ISO codes, e.g. en or nl. A subtitle track inside the video counts; OpenSubtitles is only the fallback." />
+        <Tags path="subtitles.languages" label="Languages" placeholder="en" hint="ISO codes, e.g. en or nl. A subtitle track inside the video counts; the sites below are only the fallback." />
+      </Group>
+      <Group title="Sites without an account">
+        <Toggle path="subtitles.subVault" label="SubVault" hint="Series, from Addic7ed and SuperSubtitles. Formerly called Gestdown." />
+        <Toggle path="subtitles.yify" label="YIFY Subtitles" hint="Movies, from yifysubtitles.ch" />
       </Group>
       <Group title="OpenSubtitles.com">
-        <Field path="subtitles.openSubtitlesApiKey" label="API key" type="password" hint="Required to search and download. Create one at opensubtitles.com → Profile → API consumers." />
+        <Field path="subtitles.openSubtitlesApiKey" label="API key" type="password" hint="Movies and series. Create one at opensubtitles.com → Profile → API consumers." />
         <Field path="subtitles.openSubtitlesUsername" label="Username (optional)" hint="Signing in raises your daily download limit. Without an account it is about 5 a day." />
         <Field path="subtitles.openSubtitlesPassword" label="Password (optional)" type="password" />
       </Group>
@@ -449,7 +453,7 @@ function Short({ system }) {
     ['qBittorrent', 'qbittorrent', ...line('qBittorrent')],
     ['Jellyfin', 'jellyfin', ...line('Jellyfin')],
     ['TMDB', 'tmdb', ...line('TMDB')],
-    ['Subtitles', 'subtitles', ...line('OpenSubtitles')],
+    ['Subtitles', 'subtitles', ...line('Subtitles')],
     ['Folders', 'import', !badDisk, badDisk ? `${badDisk.path}: ${badDisk.error}` : `${s.paths.moviesLibrary || 'no movies folder'}, ${s.paths.tvLibrary || 'no series folder'}`],
     ['Email', 'email', true, s.notify?.email?.enabled ? `On, through ${s.notify.email.host || 'no server yet'}` : 'Off'],
     ['Webhooks', 'webhooks', true, on ? `${on} set up` : 'None'],

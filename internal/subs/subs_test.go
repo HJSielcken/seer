@@ -109,14 +109,14 @@ func TestOpenSubtitles(t *testing.T) {
 	if err != nil || len(cands) != 3 {
 		t.Fatalf("search: %v %+v", err, cands)
 	}
-	best, ok := Pick(cands, Video{Names: []string{"Breaking.Bad.S01E01.1080p.BluRay.x264-ROVERS"}, Episode: true})
-	if !ok || best.FileID != 2 {
+	best := Pick(cands, Video{Names: []string{"Breaking.Bad.S01E01.1080p.BluRay.x264-ROVERS"}, Episode: true})
+	if len(best) == 0 || best[0].ID != "2" {
 		t.Fatalf("picked %+v", best)
 	}
-	if b, err := o.Download(ctx, 2); err != nil || !strings.Contains(string(b), "Hi") {
+	if b, err := o.Download(ctx, Subtitle{ID: "2"}); err != nil || !strings.Contains(string(b), "Hi") {
 		t.Fatalf("download: %v %q", err, b)
 	}
-	if _, err := o.Download(ctx, 2); err != ErrQuota {
+	if _, err := o.Download(ctx, Subtitle{ID: "2"}); err != ErrQuota {
 		t.Fatalf("expected quota error, got %v", err)
 	}
 }

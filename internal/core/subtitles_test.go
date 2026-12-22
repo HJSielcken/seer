@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/HJSielcken/seer/internal/config"
@@ -19,9 +20,9 @@ type fakeSubs struct {
 func (f *fakeSubs) Configured() bool { return true }
 func (f *fakeSubs) Search(_ context.Context, q subs.Query) ([]subs.Subtitle, error) {
 	f.last = q
-	return []subs.Subtitle{{FileID: 7, Release: "Dune.2021.1080p.BluRay", Language: "en"}}, nil
+	return []subs.Subtitle{{Provider: "fake", ID: "7", Release: "Dune.2021.1080p.BluRay", Language: "en"}}, nil
 }
-func (f *fakeSubs) Download(context.Context, int64) ([]byte, error) {
+func (f *fakeSubs) Download(context.Context, subs.Subtitle) ([]byte, error) {
 	f.downloads++
 	return []byte("1\r\n00:00:01,000 --> 00:00:02,000\r\nHi\r\n"), nil
 }
@@ -65,14 +66,20 @@ func TestCanFindSubtitles(t *testing.T) {
 	svc, _ := newService(t, nil)
 	st := svc.Settings()
 	st.Subtitles.Enabled, st.Subtitles.Languages, st.Subtitles.OpenSubtitlesAPIKey = true, []string{"en"}, ""
+	st.Subtitles.SubVault, st.Subtitles.YIFY = false, false
 	_ = svc.SaveSettings(context.Background(), st)
 	if svc.CanFindSubtitles() {
-		t.Fatal("possible without an API key")
+		t.Fatal("possible without a provider")
 	}
 	st.Subtitles.OpenSubtitlesAPIKey = "key"
 	_ = svc.SaveSettings(context.Background(), st)
 	if !svc.CanFindSubtitles() {
 		t.Fatal("not possible with an API key")
+	}
+	st.Subtitles.OpenSubtitlesAPIKey, st.Subtitles.SubVault = "", true
+	_ = svc.SaveSettings(context.Background(), st)
+	if !svc.CanFindSubtitles() {
+		t.Fatal("not possible with SubVault alone")
 	}
 	st.Subtitles.Enabled = false
 	_ = svc.SaveSettings(context.Background(), st)
@@ -120,11 +127,11 @@ func TestChooseSubtitle(t *testing.T) {
 	}
 	// The language becomes part of a file name, so only real ones pass.
 	for _, bad := range []string{"qq", "../x", ""} {
-		if err := svc.ChooseSubtitle(ctx, f, bad, subs.Subtitle{FileID: 7}); err != ErrSubtitleLanguage {
+		if err := svc.ChooseSubtitle(ctx, f, bad, subs.Subtitle{Provider: "fake", ID: "7"}); err != ErrSubtitleLanguage {
 			t.Fatalf("%q: %v", bad, err)
 		}
 	}
-	if err := svc.ChooseSubtitle(ctx, f, "nl", subs.Subtitle{FileID: 7}); err != nil {
+	if err := svc.ChooseSubtitle(ctx, f, "nl", subs.Subtitle{Provider: "fake", ID: "7"}); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := svc.Store.File(ctx, f.ID)
@@ -135,7 +142,7 @@ func TestChooseSubtitle(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Any language can be added, and checking the wanted ones keeps it.
-	if err := svc.ChooseSubtitle(ctx, f, "pt-br", subs.Subtitle{FileID: 7}); err != nil {
+	if err := svc.ChooseSubtitle(ctx, f, "pt-br", subs.Subtitle{Provider: "fake", ID: "7"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.ProcessSubtitles(ctx, f); err != nil {
@@ -146,7 +153,7 @@ func TestChooseSubtitle(t *testing.T) {
 	}
 	fs.downloads = 1
 	// An existing subtitle is never replaced.
-	if err := svc.ChooseSubtitle(ctx, f, "nl", subs.Subtitle{FileID: 7}); err != ErrSubtitleExists || fs.downloads != 1 {
+	if err := svc.ChooseSubtitle(ctx, f, "nl", subs.Subtitle{Provider: "fake", ID: "7"}); err != ErrSubtitleExists || fs.downloads != 1 {
 		t.Fatalf("second choice: %v, %d downloads", err, fs.downloads)
 	}
 }
@@ -163,5 +170,55 @@ func TestSweepChecksNewLanguage(t *testing.T) {
 		if got, err := svc.Store.FilesMissingSubs(ctx, svc.Now().Add(-1e9), []string{lang}); err != nil || len(got) != want {
 			t.Fatalf("%s: %d files, %v", lang, len(got), err)
 		}
+	}
+}
+
+// stubProvider returns what it is given.
+type stubProvider struct {
+	name string
+	list []subs.Subtitle
+	serr error
+	derr error
+}
+
+func (p stubProvider) Name() string           { return p.name }
+func (p stubProvider) Configured() bool       { return true }
+func (p stubProvider) Covers(subs.Query) bool { return true }
+func (p stubProvider) Search(context.Context, subs.Query) ([]subs.Subtitle, error) {
+	return p.list, p.serr
+}
+func (p stubProvider) Download(context.Context, subs.Subtitle) ([]byte, error) {
+	return []byte("1\n00:00:01,000 --> 00:00:02,000\n" + p.name + "\n"), p.derr
+}
+
+func TestSubtitleFallsBackToNextProvider(t *testing.T) {
+	good := []subs.Subtitle{{ID: "1", Release: "Dune.2021.1080p.BluRay.x264-AAA"}, {ID: "2", Release: "Dune.2021.1080p.BluRay.x264-AAA"}}
+	weaker := []subs.Subtitle{{ID: "1", Release: "Dune.2021.1080p.BluRay"}}
+	svc, _ := newService(t, nil)
+	svc.NewSubs = func(config.Settings) SubtitleSearcher {
+		return subs.Providers{stubProvider{name: "quota", list: good, derr: subs.ErrQuota}, stubProvider{name: "down", serr: subs.ErrBusy},
+			stubProvider{name: "works", list: weaker}}
+	}
+	st := svc.Settings()
+	st.Subtitles.Enabled, st.Subtitles.Languages = true, []string{"en"}
+	ctx := context.Background()
+	_ = svc.SaveSettings(ctx, st)
+	m := store.Media{Type: "movie", TMDBID: 1, Title: "Dune", Year: 2021}
+	_ = svc.Store.UpsertMedia(ctx, &m)
+	video := filepath.Join(t.TempDir(), "Dune.2021.1080p.BluRay.x264-AAA.mp4")
+	write(t, video, 200<<10)
+	f := store.File{MediaID: m.ID, Path: video}
+	if err := svc.Store.AddFile(ctx, &f); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.ProcessSubtitles(ctx, f); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(sidecarFor(video, "en"))
+	if err != nil || !strings.Contains(string(b), "works") {
+		t.Fatalf("srt = %q %v", b, err)
+	}
+	if found, err := svc.FindSubtitles(ctx, f, "en"); err != nil || len(found) != 3 || found[2].Provider != "works" {
+		t.Fatalf("find: %v %+v", err, found)
 	}
 }

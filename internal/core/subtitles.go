@@ -23,11 +23,12 @@ const (
 	SubMissing    = "missing"
 )
 
-// SubtitleSearcher is the OpenSubtitles part seer uses (an interface for tests).
+// SubtitleSearcher finds subtitles on every provider that is switched on (an
+// interface for tests).
 type SubtitleSearcher interface {
 	Configured() bool
 	Search(ctx context.Context, q subs.Query) ([]subs.Subtitle, error)
-	Download(ctx context.Context, fileID int64) ([]byte, error)
+	Download(ctx context.Context, sub subs.Subtitle) ([]byte, error)
 }
 
 // sidecarFor returns an existing "<video>.<lang>.srt" style file, if any.
@@ -82,7 +83,7 @@ func (s *Service) SubtitleLanguages() []string {
 }
 
 // CanFindSubtitles reports whether missing subtitles can be downloaded, which
-// takes an OpenSubtitles API key.
+// takes at least one provider that is switched on.
 func (s *Service) CanFindSubtitles() bool {
 	os := s.Subtitles()
 	return len(s.SubtitleLanguages()) > 0 && os != nil && os.Configured()
@@ -90,7 +91,7 @@ func (s *Service) CanFindSubtitles() bool {
 
 // ProcessSubtitles makes sure a library file has subtitles in every wanted
 // language: a sidecar or embedded track counts; otherwise one is fetched
-// from OpenSubtitles.
+// from the subtitle providers.
 func (s *Service) ProcessSubtitles(ctx context.Context, f store.File) error {
 	// f may have waited in a list while its subtitles were changed.
 	if now, err := s.Store.File(ctx, f.ID); err == nil {
@@ -112,7 +113,6 @@ func (s *Service) ProcessSubtitles(ctx context.Context, f store.File) error {
 		return err
 	}
 	result, hi := map[string]string{}, map[string]bool{}
-	var quotaErr error
 	for _, lang := range langs {
 		side := sidecarFor(f.Path, lang)
 		if side == "" {
@@ -134,13 +134,8 @@ func (s *Service) ProcessSubtitles(ctx context.Context, f store.File) error {
 			continue
 		}
 		result[lang] = SubMissing
-		if quotaErr != nil {
-			continue
-		}
 		ok, err := s.downloadSubtitle(ctx, m, f, lang)
 		switch {
-		case errors.Is(err, subs.ErrQuota):
-			quotaErr = err
 		case err != nil:
 			s.Log.Warn("subtitle download", "file", filepath.Base(f.Path), "lang", lang, "err", err)
 		case ok:
@@ -168,26 +163,39 @@ func (s *Service) downloadSubtitle(ctx context.Context, m store.Media, f store.F
 	if os == nil || !os.Configured() {
 		return false, nil
 	}
-	cands, err := os.Search(ctx, subtitleQuery(m, f, lang))
-	if err != nil {
-		return false, err
-	}
-	best, ok := subs.Pick(cands, subtitleVideo(f))
-	if !ok {
+	// One provider failing doesn't keep the others from supplying it.
+	cands, err := os.Search(ctx, s.subtitleQuery(ctx, m, f, lang))
+	good := subs.Pick(cands, subtitleVideo(f))
+	if len(good) == 0 {
 		s.Log.Debug("no subtitle matches well enough", "file", filepath.Base(f.Path), "lang", lang, "found", len(cands))
-		return false, nil
-	}
-	data, err := os.Download(ctx, best.FileID)
-	if err != nil {
 		return false, err
 	}
-	return true, s.writeSubtitle(ctx, f, lang, data, best)
+	tried := map[string]bool{}
+	for _, sub := range good {
+		if tried[sub.Provider] {
+			continue // one download per provider, to be gentle on them
+		}
+		tried[sub.Provider] = true
+		data, derr := os.Download(ctx, sub)
+		if derr != nil {
+			err = errors.Join(err, derr)
+			continue
+		}
+		return true, s.writeSubtitle(ctx, f, lang, data, sub)
+	}
+	return false, err
 }
 
-func subtitleQuery(m store.Media, f store.File, lang string) subs.Query {
-	q := subs.Query{Language: lang, IMDBID: m.IMDBID, TMDBID: m.TMDBID}
+func (s *Service) subtitleQuery(ctx context.Context, m store.Media, f store.File, lang string) subs.Query {
+	q := subs.Query{Language: lang, IMDBID: m.IMDBID, TMDBID: m.TMDBID, TVDBID: m.TVDBID}
 	if f.Season != nil && f.Episode != nil {
 		q.Season, q.Episode = *f.Season, *f.Episode
+		eps, _ := s.Store.Episodes(ctx, m.ID)
+		for _, e := range eps {
+			if e.Season == q.Season && e.Episode == q.Episode {
+				q.EpisodeTitle = e.Title
+			}
+		}
 	}
 	if h, err := subs.Hash(f.Path); err == nil {
 		q.Hash = h
@@ -221,7 +229,7 @@ func (s *Service) writeSubtitle(ctx context.Context, f store.File, lang string, 
 	if err := writeFileAtomic(dst, data); err != nil {
 		return err
 	}
-	s.Log.Info("subtitle downloaded", "file", filepath.Base(f.Path), "lang", lang, "release", sub.Release,
+	s.Log.Info("subtitle downloaded", "file", filepath.Base(f.Path), "lang", lang, "provider", sub.Provider, "release", sub.Release,
 		"score", sub.Score, "hashMatch", sub.HashMatch)
 	s.mediaEvent(ctx, EventSubtitle, f.MediaID, lang+" · "+filepath.Base(dst))
 	return nil
@@ -230,7 +238,7 @@ func (s *Service) writeSubtitle(ctx context.Context, f store.File, lang string, 
 // Errors of choosing a subtitle by hand.
 var (
 	ErrSubtitleLanguage = errors.New("seer doesn't know this language")
-	ErrSubtitleKey      = errors.New("add an OpenSubtitles API key in Settings first")
+	ErrNoProvider       = errors.New("turn on a subtitle provider in Settings first")
 	ErrSubtitleExists   = errors.New("this file already has a subtitle in this language next to it")
 )
 
@@ -242,13 +250,13 @@ func (s *Service) subtitleChoice(lang string) (SubtitleSearcher, error) {
 	}
 	os := s.Subtitles()
 	if os == nil || !os.Configured() {
-		return nil, ErrSubtitleKey
+		return nil, ErrNoProvider
 	}
 	return os, nil
 }
 
-// FindSubtitles lists the subtitles OpenSubtitles has for a file, best match
-// first.
+// FindSubtitles lists the subtitles the providers have for a file, best match
+// first. It fails only when none of them had any.
 func (s *Service) FindSubtitles(ctx context.Context, f store.File, lang string) ([]subs.Subtitle, error) {
 	os, err := s.subtitleChoice(lang)
 	if err != nil {
@@ -258,9 +266,12 @@ func (s *Service) FindSubtitles(ctx context.Context, f store.File, lang string) 
 	if err != nil {
 		return nil, err
 	}
-	found, err := os.Search(ctx, subtitleQuery(m, f, lang))
+	found, err := os.Search(ctx, s.subtitleQuery(ctx, m, f, lang))
 	if err != nil {
-		return nil, err
+		if len(found) == 0 {
+			return nil, err
+		}
+		s.Log.Warn("subtitle search", "file", filepath.Base(f.Path), "lang", lang, "err", err)
 	}
 	return subs.Rank(found, subtitleVideo(f)), nil
 }
@@ -276,7 +287,7 @@ func (s *Service) ChooseSubtitle(ctx context.Context, f store.File, lang string,
 		_ = s.setSubtitle(ctx, f.ID, lang, SubSidecar)
 		return ErrSubtitleExists
 	}
-	data, err := os.Download(ctx, sub.FileID)
+	data, err := os.Download(ctx, sub)
 	if err != nil {
 		return err
 	}
