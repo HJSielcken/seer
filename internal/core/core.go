@@ -1373,31 +1373,6 @@ func (s *Service) checkContent(ctx context.Context, hash string) string {
 	return ""
 }
 
-// RemoveDownload removes a download from qBittorrent and optionally
-// blocklists the release so it is not grabbed again.
-func (s *Service) RemoveDownload(ctx context.Context, id int64, blocklist, deleteFiles bool) error {
-	d, err := s.Store.Download(ctx, id)
-	if err != nil {
-		return err
-	}
-	if err := s.Torrent().Delete(ctx, deleteFiles, d.QbitID()); err != nil {
-		s.Log.Warn("qbittorrent delete failed", "err", err)
-	}
-	if blocklist {
-		if err := s.Store.Block(ctx, d.InfoHash, d.MediaID, d.Title, "removed by user"); err != nil {
-			return err
-		}
-	}
-	d.Status = store.DownloadRemoved
-	if err := s.Store.UpdateDownload(ctx, &d); err != nil {
-		return err
-	}
-	if blocklist {
-		s.Enqueue(d.MediaID)
-	}
-	return nil
-}
-
 // ---------------------------------------------------------------- loop
 
 // Run runs the background jobs until ctx is cancelled.

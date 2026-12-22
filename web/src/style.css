@@ -390,6 +390,29 @@ button.release-toggle:hover { background: none; text-decoration: underline; }
 .kind.video { color: var(--link); font-weight: 600; }
 .kind.blocked { color: var(--bad); font-weight: 600; }
 
+/* Downloads of one series, in seasons you open. */
+.group > .download-head { align-items: center; align-self: start; }
+.group-actions { display: flex; flex: none; margin-right: -10px; }
+button.plain.danger { border-color: transparent; }
+.group .track { margin-bottom: 10px; }
+.group-season { border-top: 1px solid var(--line); }
+.group-season:first-child { border-top: 0; }
+.group-line { display: flex; align-items: center; gap: 4px; }
+.group-line > button:last-child:not(.group-open) { flex: none; margin-right: -10px; }
+.group-open { flex: 1; min-width: 0; border: 0; padding: 6px 0; justify-content: flex-start; text-align: left; gap: 10px; min-height: var(--c2); }
+.group-open:hover { background: none; }
+.group-season > .group-line .group-open { min-height: 60px; }
+.group-season strong { display: block; font: 700 var(--h4)/1 var(--head); }
+.group-season .group-open .small { font-weight: 400; margin-top: 4px; }
+.group-open > span > .small { display: block; }
+.group-open:hover strong, .group-open:hover .ep-num { text-decoration: underline; }
+.group-rows { padding: 0 0 10px 26px; }
+.group-row { border-top: 1px solid var(--line); }
+.group-row > .download { border: 0; padding: 0 0 6px; }
+.group-row .track { flex: 1; min-width: 0; margin: 0; }
+.group .track.low .bar { height: 34px; }
+.track.low .bar b { font-size: var(--h4); padding: 4px 7px 5px; right: 5px; }
+
 .history { list-style: none; padding: 0; margin: 18px 0; }
 .history li { display: flex; gap: 14px; align-items: flex-start; padding: 11px 0; border-top: 1px solid var(--line); }
 .history a { color: inherit; text-decoration: none; }

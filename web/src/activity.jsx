@@ -4,12 +4,13 @@ import { useState } from 'preact/hooks';
 import { api, bytes, eta } from './api.js';
 import { useFetch, useList, useParam, usePatience, useWide } from './hooks.js';
 import { Drawer, Error, Filters, Progress, Skeleton, Spinner, Thumb } from './components.jsx';
-import { allDownloads } from './commands.js';
-import { ask, toast } from './dialog.jsx';
+import { useCancel } from './cancel.jsx';
+import { allDownloads, eachDownload } from './commands.js';
+import { toast } from './dialog.jsx';
 import { History, kindLabels as historyKinds } from './more.jsx';
 import { Icon } from './icons.jsx';
 import { Menu } from './menu.jsx';
-import { clock, dateTime, dlEpisodes, finish, finishAt, finishText, inTrouble, isLive, isPaused, isRunning, plural } from './format.js';
+import { clock, dateTime, dlEpisodes, epNumbers, finish, finishAt, finishLabel, finishText, inTrouble, isLive, isPack, isPaused, isRunning, plural, seasonName } from './format.js';
 
 const speed = (b) => (b ? `${bytes(b)}/s` : '0 B/s');
 const stateLabels = {
@@ -69,19 +70,16 @@ function TorrentDetails({ d }) {
   );
 }
 
-// Track draws a download on the time axis: filled to its progress, ending
-// where it finishes. Without an axis (span 0) it takes the whole width. The
+// Track draws progress on the time axis: filled to pct, ending where it
+// finishes. Without an axis (span 0) or an end it takes the whole width. The
 // label stands beside a bar that is too short for it.
-function Track({ d, span }) {
-  const t = finish(d);
-  const width = span && t && !isPaused(d) ? Math.max(0.5, Math.min(100, ((t - Date.now()) / span) * 100)) : 100;
+function Track({ pct, end, label, name, span, low }) {
+  const width = span && end ? Math.max(0.5, Math.min(100, ((end - Date.now()) / span) * 100)) : 100;
   const short = width < 30;
-  const pct = Math.floor(d.progress * 100);
-  const label = finishText(d);
   const text = <><span class="pct">{pct}%</span><b>{label}</b></>;
   return (
-    <div class={`track ${short ? 'short' : ''}`}>
-      <div class={`bar ${t && !isPaused(d) ? '' : 'waiting'}`} style={{ width: `${width}%` }} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${d.mediaTitle || d.title}, ${label}`}>
+    <div class={`track ${short ? 'short' : ''} ${low ? 'low' : ''}`}>
+      <div class={`bar ${end ? '' : 'waiting'}`} style={{ width: `${width}%` }} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${name}, ${label}`}>
         <div class="fill" style={{ width: `${pct}%` }} />
         {!short && text}
       </div>
@@ -89,85 +87,213 @@ function Track({ d, span }) {
     </div>
   );
 }
+const trackOf = (d) => ({ pct: Math.floor(d.progress * 100), end: isPaused(d) ? null : finish(d), label: finishText(d), name: `${d.mediaTitle || d.title}${dlEpisodes(d) ? ` ${dlEpisodes(d)}` : ''}` });
 
-export function DownloadList({ items, reload, compact, span = 0 }) {
-  const [busy, setBusy] = useState(null);
-  const [open, setOpen] = useState({});
-  const act = async (d, action) => {
-    setBusy(d.id);
+const forget = async (items, reload) => {
+  try { await api.post('/downloads/forget', { ids: items.map((d) => d.id) }); } catch (e) { toast(e.message, true); }
+  reload();
+};
+
+// Download is one download. In a group, inGroup leaves out what its row says.
+function Download({ d, reload, cancel, compact, inGroup, span = 0 }) {
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const act = async (action) => {
+    setBusy(true);
     try { await api.post(`/downloads/${d.id}/${action}`); } catch (e) { toast(e.message, true); }
-    setBusy(null);
+    setBusy(false);
     reload();
   };
-  const del = async (d, query) => {
-    try { await api.del(`/downloads/${d.id}?${query}`); } catch (e) { toast(e.message, true); }
+  const t = d.live;
+  const active = d.status === 'downloading' || d.status === 'queued';
+  const live = isLive(d);
+  const btn = (action, icon, label) => <button disabled={busy} onClick={() => act(action)}><Icon name={icon} size={16} />{label}</button>;
+  return (
+    <article class={`download ${compact || inGroup ? 'compact' : ''} ${inTrouble(d) && !inGroup ? 'trouble' : ''} ${live ? '' : 'past'}`}>
+      {!compact && !inGroup && (
+        <div class="download-head">
+          <Thumb path={d.posterPath} />
+          <div>
+            <a href={`#/media/${d.mediaId}`}><strong>{d.mediaTitle || 'Unknown title'}</strong></a>
+            {d.season != null && <div class="small">{dlEpisodes(d)}</div>}
+          </div>
+        </div>
+      )}
+      <div class="download-body">
+        {live && !inGroup && <Track {...trackOf(d)} span={span} />}
+        <div class="stats small muted">
+          {compact && d.season != null && <span class="state">{dlEpisodes(d)}</span>}
+          <span class="state">{live ? stateLabels[t?.state] || t?.state || statusLabels[d.status] : statusLabels[d.status] || d.status}</span>
+          {active && finish(d) && <span>{eta(d.eta)} left</span>}
+          {t && active && <span>↓ {speed(t.dlspeed)}</span>}
+          {t && active && t.upspeed > 0 && <span>↑ {speed(t.upspeed)}</span>}
+          <span>{bytes(d.size)}</span>
+          {t && active && <span>{plural(t.num_seeds, 'seed')}, {plural(t.num_leechs, 'peer')}</span>}
+          {t?.force_start && <span>forced</span>}
+          {d.strikes ? <span class="bad">{plural(d.strikes, 'strike')}</span> : null}
+          <span>{d.indexer}</span>
+        </div>
+        {d.error && <div class="download-error small bad"><Icon name="warn" size={16} /><span class="wrap">{d.error}</span></div>}
+        <button class="release-toggle" title={d.title} aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Icon name={open ? 'open' : 'right'} size={14} /><span>{d.title}</span>
+        </button>
+        {open && <TorrentDetails d={d} />}
+        <div class="controls">
+          {active && (isPaused(d) ? btn('resume', 'play', 'Resume') : btn('pause', 'pause', 'Pause'))}
+          {d.status === 'completed' && btn('import', 'down', 'Import now')}
+          {!live && <button title="Takes it off this list" onClick={() => forget([d], reload)}><Icon name="x" size={16} />Clear</button>}
+          {live && !inGroup && <button class="danger" onClick={() => cancel(one(d))}><Icon name="x" size={16} />Cancel</button>}
+          {live && (
+            <Menu small label={`More for ${d.mediaTitle || d.title}`} items={[
+              active && (t?.force_start ? { label: 'Stop forcing', icon: 'fast', run: () => act('unforce') }
+                : { label: 'Force start', icon: 'fast', hint: "Ignores qBittorrent's queue limits", run: () => act('force') }),
+              active && { label: 'Top of queue', icon: 'top', run: () => act('top') },
+              active && { label: 'Reannounce', icon: 'refresh', hint: 'Asks trackers for more peers', run: () => act('reannounce') },
+              { label: 'Recheck', icon: 'check', hint: 'Checks the data on disk', run: () => act('recheck') },
+            ]} />
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+const counted = (items) => (items.length === 1 && isPack(items[0]) ? '1 season pack' : plural(items.length, 'download'));
+const epName = (d) => (d.episodes?.length === 1 ? `episode ${epNumbers(d)}` : `episodes ${epNumbers(d)}`);
+// one is what to ask when one download is cancelled.
+const one = (d) => (d.season == null ? { items: [d], title: `Cancel ${d.mediaTitle || 'this download'}?` }
+  : { items: [d], title: `Cancel ${isPack(d) ? seasonName(d.season).toLowerCase() : epName(d)}?`, about: `${d.mediaTitle}${isPack(d) ? ', 1 season pack' : `, ${seasonName(d.season).toLowerCase()}`}` });
+
+// groups puts the downloads of a series together, at the place of the first.
+// A movie, or a series with only one download, stays by itself.
+function groups(items) {
+  const byTitle = new Map();
+  items.forEach((d) => {
+    const key = d.mediaType === 'tv' && d.season != null ? `m${d.mediaId}` : `d${d.id}`;
+    byTitle.set(key, [...(byTitle.get(key) || []), d]);
+  });
+  return [...byTitle.values()];
+}
+
+const phase = (d) => {
+  if (!isLive(d)) return statusLabels[d.status].toLowerCase();
+  if (d.status === 'completed') return 'importing';
+  if (isPaused(d)) return 'paused';
+  if (inTrouble(d)) return d.live?.state === 'stalledDL' ? 'stalled' : 'in trouble';
+  return finish(d) || /^(downloading|forcedDL)$/.test(d.live?.state || '') ? 'downloading' : 'waiting';
+};
+const phases = ['downloading', 'importing', 'waiting', 'paused', 'stalled', 'in trouble', 'ready', 'failed', 'removed'];
+// Phases counts them: "2 downloading, 3 waiting, 1 stalled".
+function Phases({ items }) {
+  return phases.map((p) => [p, items.filter((d) => phase(d) === p).length]).filter(([, n]) => n).map(([p, n], i) => (
+    <Fragment key={p}>{i > 0 && ', '}<span class={['stalled', 'in trouble', 'failed'].includes(p) ? 'bad' : ''}>{n} {p}</span></Fragment>
+  ));
+}
+
+// Row is a download in an open season. Tapped, it shows the rest.
+function Row({ d, reload, cancel }) {
+  const [open, setOpen] = useState(false);
+  const live = isLive(d);
+  return (
+    <div class="group-row">
+      <div class="group-line">
+        <button class="group-open" aria-expanded={open} aria-label={`${d.season ? '' : 'Special, '}${epName(d)}, ${phase(d)}, details`} onClick={() => setOpen(!open)}>
+          <span class="ep-num">{epNumbers(d)}</span>
+          {live ? <Track low {...trackOf(d)} span={0} />
+            : <span class="stats small muted"><span class={d.status === 'failed' ? 'state bad' : 'state'}>{statusLabels[d.status]}</span><span>{bytes(d.size)}</span></span>}
+        </button>
+        {live
+          ? <button class="icon plain danger" title="Cancel" aria-label={`Cancel ${epName(d)}`} onClick={() => cancel(one(d))}><Icon name="x" /></button>
+          : <button class="icon plain" title="Clear" aria-label={`Clear ${epName(d)}`} onClick={() => forget([d], reload)}><Icon name="x" /></button>}
+      </div>
+      {open && <Download d={d} reload={reload} inGroup />}
+    </div>
+  );
+}
+
+function Season({ sn, items, only, reload, cancel }) {
+  const [open, setOpen] = useState(false);
+  const live = isLive(items[0]);
+  const pack = items.length === 1 && isPack(items[0]) ? items[0] : null;
+  const name = seasonName(sn);
+  const sorted = [...items].sort((a, b) => (a.episodes?.[0] || 0) - (b.episodes?.[0] || 0) || b.id - a.id);
+  const end = pack && live && !isPaused(pack) && finish(pack);
+  return (
+    <div class="group-season">
+      <div class="group-line">
+        <button class="group-open" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Icon name={open ? 'open' : 'right'} size={16} />
+          <span><strong>{name}</strong>
+            <span class="small muted">{pack ? <>Season pack{pack.episodes?.length ? `: ${plural(pack.episodes.length, 'episode')} in one download` : ''}, {end ? `ready ${finishAt(end)}` : phase(pack)}</> : <Phases items={items} />}</span>
+          </span>
+        </button>
+        {only ? null : live
+          ? <button class="plain small danger" aria-label={`Cancel ${name.toLowerCase()}`} onClick={() => cancel({ items, title: `Cancel ${name.toLowerCase()}?`, about: `${items[0].mediaTitle}, ${counted(items)}` })}><Icon name="x" size={16} />Cancel</button>
+          : <button class="plain small" aria-label={`Clear ${name.toLowerCase()}`} onClick={() => forget(items, reload)}><Icon name="x" size={16} />Clear</button>}
+      </div>
+      {open && <div class="group-rows">{sorted.map((d) => <Row key={d.id} d={d} reload={reload} cancel={cancel} />)}</div>}
+    </div>
+  );
+}
+
+// Series is every download of one series, with what you do to all of them in
+// its head and a season to open for the episodes.
+function Series({ items, reload, cancel, span }) {
+  const [busy, setBusy] = useState(false);
+  const { mediaId, mediaTitle, posterPath } = items[0];
+  const live = isLive(items[0]);
+  const seasons = [...new Set(items.map((d) => d.season))].sort((a, b) => b - a);
+  const names = [...seasons].reverse();
+  const numbered = names.filter(Boolean);
+  const seasonText = [numbered.length > 1 ? `Seasons ${numbered.length === 2 ? numbered.join(' and ') : numbered.at(-1) - numbered[0] === numbered.length - 1 ? `${numbered[0]} to ${numbered.at(-1)}` : numbered.join(', ')}` : numbered.length ? `Season ${numbered[0]}` : '', names.includes(0) ? 'specials' : ''].filter(Boolean).join(' and ');
+  const size = items.reduce((n, d) => n + d.size, 0);
+  const active = items.filter((d) => d.status !== 'completed');
+  const running = active.filter((d) => !isPaused(d));
+  const ends = running.map(finish).filter(Boolean).sort((a, b) => a - b);
+  // Next to the time axis a bar ends where the last one finishes.
+  const label = !ends.length ? (running.length || !active.length ? finishText(running[0] || items[0]) : 'Paused') : span ? finishLabel(ends.at(-1)) : `${ends.length > 1 || active.length > 1 ? 'Next ' : ''}${finishLabel(ends[0])}`;
+  const pct = Math.floor((size ? items.reduce((n, d) => n + d.progress * d.size, 0) / size : items.reduce((n, d) => n + d.progress, 0) / items.length) * 100);
+  const pause = async () => {
+    setBusy(true);
+    await eachDownload(running.length ? running : active, running.length ? 'pause' : 'resume');
+    setBusy(false);
     reload();
-  };
-  const remove = async (d) => {
-    const v = await ask({
-      title: 'Remove this download?', text: `${d.title} and its data are removed from qBittorrent.`,
-      options: [{ label: 'Block it and find another', value: 'block', kind: 'primary' }, { label: 'Just remove', value: 'remove', kind: 'delete' }],
-    });
-    if (v) del(d, `blocklist=${v === 'block' ? 1 : 0}&deleteFiles=1`);
   };
   return (
+    <article class={`download group ${live ? '' : 'past'}`}>
+      <div class="download-head">
+        <Thumb path={posterPath} />
+        <div class="grow">
+          <a href={`#/media/${mediaId}`}><strong>{mediaTitle}</strong></a>
+          <div class="small muted">{seasonText}, {plural(items.length, 'download')}{live && size ? `, ${bytes(size)}` : ''}</div>
+          {!live && seasons.length > 1 && <div class="small muted"><Phases items={items} /></div>}
+        </div>
+        <div class="group-actions">
+          {active.length > 0 && live && (
+            <button class="icon plain" disabled={busy} title={running.length ? 'Pause all' : 'Resume all'} aria-label={`${running.length ? 'Pause' : 'Resume'} all of ${mediaTitle}`} onClick={pause}><Icon name={running.length ? 'pause' : 'play'} /></button>
+          )}
+          {live
+            ? <button class="icon plain danger" title="Cancel all" aria-label={`Cancel all of ${mediaTitle}`} onClick={() => cancel({ items, title: `Cancel all of ${mediaTitle}?`, about: `${seasonText}, ${plural(items.length, 'download')}` })}><Icon name="x" /></button>
+            : <button class="plain small" aria-label={`Clear ${mediaTitle}`} onClick={() => forget(items, reload)}><Icon name="x" size={16} />Clear</button>}
+        </div>
+      </div>
+      <div class="download-body">
+        {live && <Track pct={pct} end={ends.at(-1)} label={label} name={mediaTitle} span={span} />}
+        {seasons.map((sn) => <Season key={sn} sn={sn} items={items.filter((d) => d.season === sn)} only={seasons.length === 1} reload={reload} cancel={cancel} />)}
+      </div>
+    </article>
+  );
+}
+
+// DownloadList groups by series, except on the page of one title (compact).
+export function DownloadList({ items, reload, compact, span = 0 }) {
+  const [cancel, dialog] = useCancel(reload);
+  return (
     <div class="downloads">
-      {items.map((d) => {
-        const t = d.live;
-        const active = d.status === 'downloading' || d.status === 'queued';
-        const live = isLive(d);
-        const trouble = inTrouble(d);
-        const btn = (action, icon, label, title) => <button disabled={busy === d.id} title={title} onClick={() => act(d, action)}><Icon name={icon} size={16} />{label}</button>;
-        return (
-          <article class={`download ${compact ? 'compact' : ''} ${trouble ? 'trouble' : ''} ${live ? '' : 'past'}`} key={d.id}>
-            {!compact && (
-              <div class="download-head">
-                <Thumb path={d.posterPath} />
-                <div>
-                  <a href={`#/media/${d.mediaId}`}><strong>{d.mediaTitle || 'Unknown title'}</strong></a>
-                  {d.season != null && <div class="small">{dlEpisodes(d)}</div>}
-                </div>
-              </div>
-            )}
-            <div class="download-body">
-              {live && <Track d={d} span={span} />}
-              <div class="stats small muted">
-                {compact && d.season != null && <span class="state">{dlEpisodes(d)}</span>}
-                <span class="state">{live ? stateLabels[t?.state] || t?.state || statusLabels[d.status] : statusLabels[d.status] || d.status}</span>
-                {active && finish(d) && <span>{eta(d.eta)} left</span>}
-                {t && active && <span>↓ {speed(t.dlspeed)}</span>}
-                {t && active && t.upspeed > 0 && <span>↑ {speed(t.upspeed)}</span>}
-                <span>{bytes(d.size)}</span>
-                {t && active && <span>{plural(t.num_seeds, 'seed')}, {plural(t.num_leechs, 'peer')}</span>}
-                {t?.force_start && <span>forced</span>}
-                {d.strikes ? <span class="bad">{plural(d.strikes, 'strike')}</span> : null}
-                <span>{d.indexer}</span>
-              </div>
-              {d.error && <div class="download-error small bad"><Icon name="warn" size={16} /><span class="wrap">{d.error}</span></div>}
-              <button class="release-toggle" title={d.title} aria-expanded={!!open[d.id]} onClick={() => setOpen({ ...open, [d.id]: !open[d.id] })}>
-                <Icon name={open[d.id] ? 'open' : 'right'} size={14} /><span>{d.title}</span>
-              </button>
-              {open[d.id] && <TorrentDetails d={d} />}
-              <div class="controls">
-                {active && (isPaused(d) ? btn('resume', 'play', 'Resume') : btn('pause', 'pause', 'Pause'))}
-                {d.status === 'completed' && btn('import', 'down', 'Import now')}
-                {live
-                  ? <button class="danger" disabled={busy === d.id} onClick={() => remove(d)}><Icon name="trash" size={16} />Remove</button>
-                  : <button title="Remove this entry from the list" onClick={() => del(d, 'forget=1')}><Icon name="x" size={16} />Remove entry</button>}
-                {live && (
-                  <Menu small label={`More for ${d.mediaTitle || d.title}`} items={[
-                    active && (t?.force_start ? { label: 'Stop forcing', icon: 'fast', run: () => act(d, 'unforce') }
-                      : { label: 'Force start', icon: 'fast', hint: "Ignores qBittorrent's queue limits", run: () => act(d, 'force') }),
-                    active && { label: 'Top of queue', icon: 'top', run: () => act(d, 'top') },
-                    active && { label: 'Reannounce', icon: 'refresh', hint: 'Asks trackers for more peers', run: () => act(d, 'reannounce') },
-                    { label: 'Recheck', icon: 'check', hint: 'Checks the data on disk', run: () => act(d, 'recheck') },
-                  ]} />
-                )}
-              </div>
-            </div>
-          </article>
-        );
-      })}
+      {(compact ? items.map((d) => [d]) : groups(items)).map((g) => (g.length > 1
+        ? <Series key={`m${g[0].mediaId}`} items={g} reload={reload} cancel={cancel} span={span} />
+        : <Download key={g[0].id} d={g[0]} reload={reload} cancel={cancel} compact={compact} span={span} />))}
+      {dialog}
     </div>
   );
 }
@@ -257,7 +383,7 @@ export function Activity() {
       <DownloadList items={list} reload={reload} span={span} />
       {done.length > 0 && (
         <Drawer title={`Finished, failed and removed downloads (${done.length})`} open={showDone} onToggle={() => setShowDone(!showDone)}>
-          <DownloadList items={done.slice(0, 100)} reload={reload} />
+          <DownloadList items={done} reload={reload} />
         </Drawer>
       )}
       {(data || error) && (
