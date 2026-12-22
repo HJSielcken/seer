@@ -1243,6 +1243,7 @@ func (s *Service) Run(ctx context.Context) {
 			}
 		case <-tick.C:
 			now := s.Now()
+			s.FillInfo(ctx)
 			if now.After(nextSearch) {
 				s.SearchWanted(ctx)
 				every := time.Duration(max(s.Settings().SearchIntervalMinutes, 15)) * time.Minute

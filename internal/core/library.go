@@ -149,18 +149,34 @@ func (s *Service) Summarize(ctx context.Context, m store.Media) (Summary, error)
 	return sum, nil
 }
 
-func (s *Service) Library(ctx context.Context) ([]Summary, error) {
+// LibraryItem is a Summary with what the library is sorted and filtered by.
+type LibraryItem struct {
+	Summary
+	store.MediaInfo
+	Size             int64 `json:"size"` // of the files seer knows
+	MissingSubtitles bool  `json:"missingSubtitles"`
+}
+
+func (s *Service) Library(ctx context.Context) ([]LibraryItem, error) {
 	media, err := s.Store.ListMedia(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Summary, 0, len(media))
+	infos, err := s.Store.MediaInfos(ctx)
+	if err != nil {
+		return nil, err
+	}
+	disk, err := s.Store.OnDisk(ctx, s.SubtitleLanguages())
+	if err != nil {
+		return nil, err
+	}
+	out := make([]LibraryItem, 0, len(media))
 	for _, m := range media {
 		sum, err := s.Summarize(ctx, m)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, sum)
+		out = append(out, LibraryItem{Summary: sum, MediaInfo: infos[m.ID], Size: disk[m.ID].Size, MissingSubtitles: disk[m.ID].MissingSubtitles})
 	}
 	return out, nil
 }

@@ -1,5 +1,6 @@
-// Settings: a short version in sentences, and every setting by section
-// (#/settings/{section}). Both edit the same draft, saved from one bar.
+// Settings: an overview of how everything is doing, and a page per section
+// (#/settings/{section}) that opens with a sentence about what it does now.
+// They edit one draft, saved from one bar.
 import { createContext } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { api } from './api.js';
@@ -10,6 +11,8 @@ import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { ArrImport } from './arr.jsx';
 import { SECTIONS } from './settings-sections.js';
+import { allLanguages } from './subtitle.jsx';
+import { languageName } from './format.js';
 
 const Draft = createContext(null); // {s, saved, set, save, dirty}
 const at = (o, path) => path.split('.').reduce((v, k) => v?.[k], o);
@@ -36,6 +39,23 @@ function Field({ path, label, type = 'text', hint, placeholder, unit }) {
           min={type === 'number' ? 0 : undefined}
           onInput={(e) => onChange(type === 'number' ? Number(e.currentTarget.value) : e.currentTarget.value)} />
         {unit && <span class="unit">{unit}</span>}
+      </span>
+      {hint && <small class="muted">{hint}</small>}
+    </label>
+  );
+}
+
+// SizeField is typed in GB and kept in MB.
+function SizeField({ path, label, hint }) {
+  const { value, onChange, changed } = useSetting(path);
+  const [text, setText] = useState(null); // what you are typing, else null
+  return (
+    <label class="field">
+      <Label changed={changed}>{label}</Label>
+      <span class="with-unit">
+        <input type="number" min={0} step="any" inputmode="decimal" autocomplete="off" value={text ?? (value || 0) / 1000}
+          onInput={(e) => { setText(e.currentTarget.value); onChange(Math.round(Number(e.currentTarget.value) * 1000)); }} onBlur={() => setText(null)} />
+        <span class="unit">GB</span>
       </span>
       {hint && <small class="muted">{hint}</small>}
     </label>
@@ -86,6 +106,26 @@ function Tags({ path, label, hint, placeholder = 'Add' }) {
             if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(); }
             else if (e.key === 'Backspace' && !text && list.length) onChange(list.slice(0, -1));
           }} />
+      </div>
+      {hint && <small class="muted">{hint}</small>}
+    </div>
+  );
+}
+
+// Languages picks languages by name; the settings keep their codes.
+function Languages({ path, label, hint }) {
+  const { value, onChange, changed } = useSetting(path);
+  const list = value || [];
+  const rest = allLanguages.filter((l) => !list.includes(l)).sort((a, b) => languageName(a).localeCompare(languageName(b)));
+  return (
+    <div class="field wide">
+      <Label changed={changed}>{label}</Label>
+      <div class="tags">
+        {list.map((l) => <button key={l} type="button" aria-label={`Remove ${languageName(l)}`} title={`Remove ${languageName(l)}`} onClick={() => onChange(list.filter((x) => x !== l))}>{languageName(l)}<Icon name="x" size={14} /></button>)}
+        <select aria-label={`Add to ${label}`} value="" onChange={(e) => e.currentTarget.value && onChange([...list, e.currentTarget.value])}>
+          <option value="">Add a language</option>
+          {rest.map((l) => <option key={l} value={l}>{languageName(l)}</option>)}
+        </select>
       </div>
       {hint && <small class="muted">{hint}</small>}
     </div>
@@ -171,13 +211,11 @@ const NotifyTest = ({ body, label }) => (
 );
 
 const Group = ({ title, children }) => <fieldset>{title && <legend>{title}</legend>}<div class="fields">{children}</div></fieldset>;
-const gb = (mb) => (mb ? `${+(mb / 1000).toFixed(1)} GB` : 'no limit');
+const gb = (mb) => `${+(mb / 1000).toFixed(1)} GB`;
 
 // ---------------------------------------------------------------- sections
 
 function Quality() {
-  const { s } = useContext(Draft);
-  const p = s.profile;
   return (
     <>
       <Group title="Resolution">
@@ -185,10 +223,10 @@ function Quality() {
         <Ladder path="profile.tvResolutions" label="Series resolutions, best first" hint="Empty uses the movie list." />
       </Group>
       <Group title="Size">
-        <Field path="profile.movieMinMB" label="Movie, at least" type="number" unit="MB" hint={gb(p.movieMinMB)} />
-        <Field path="profile.movieMaxMB" label="Movie, at most" type="number" unit="MB" hint={gb(p.movieMaxMB)} />
-        <Field path="profile.episodeMinMB" label="Episode, at least" type="number" unit="MB" hint={gb(p.episodeMinMB)} />
-        <Field path="profile.episodeMaxMB" label="Episode, at most" type="number" unit="MB" hint={gb(p.episodeMaxMB)} />
+        <SizeField path="profile.movieMinMB" label="Movie, at least" />
+        <SizeField path="profile.movieMaxMB" label="Movie, at most" hint="0 is no limit" />
+        <SizeField path="profile.episodeMinMB" label="Episode, at least" />
+        <SizeField path="profile.episodeMaxMB" label="Episode, at most" hint="0 is no limit" />
       </Group>
       <Group title="Taste">
         <Field path="profile.minSeeders" label="Minimum seeders" type="number" />
@@ -199,7 +237,7 @@ function Quality() {
       <Group title="Timing">
         <Toggle path="profile.waitForDigital" label="Wait for the digital release before searching movies" />
         <Field path="profile.digitalFallbackDays" label="Without a known digital date, wait after the cinema release" type="number" unit="days" />
-        <Field path="searchIntervalMinutes" label="Search for missing items every" type="number" unit="minutes" />
+        <Field path="searchIntervalMinutes" label="Search for missing titles every" type="number" unit="minutes" />
       </Group>
     </>
   );
@@ -313,7 +351,7 @@ function Subtitles() {
       <Group title="What you want">
         <Toggle path="subtitles.enabled" label="Find subtitles after import" hint="Only close matches are added by themselves: 90% for episodes, 80% for movies" />
         <Toggle path="subtitles.preferNonHI" label="Prefer subtitles without hearing-impaired cues" hint="And strip them from downloads" />
-        <Tags path="subtitles.languages" label="Languages" placeholder="en" hint="ISO codes, e.g. en or nl. A subtitle track inside the video counts; the sites below are only the fallback." />
+        <Languages path="subtitles.languages" label="Languages" hint="A subtitle track inside the video counts; the sites below are only the fallback." />
       </Group>
       <Group title="Sites without an account">
         <Toggle path="subtitles.subVault" label="SubVault" hint="Series, from Addic7ed and SuperSubtitles. Formerly called Gestdown." />
@@ -350,10 +388,11 @@ function UsersSection() {
         <div class="field wide">
           <Label changed={changed}>New users can</Label>
           <div class="checks-inline">
-            {[['request', 'Request'], ['auto_approve', 'Auto-approve'], ['manage_requests', 'Manage requests'], ['manage_library', 'Manage library'], ['manage_downloads', 'Manage downloads']].map(([k, l]) => (
+            {[['request', 'Request'], ['auto_approve', 'Auto-approve'], ['manage_requests', 'Manage requests'], ['manage_library', 'Manage library'], ['manage_downloads', 'Manage downloads'], ['manage_settings', 'Manage settings'], ['manage_users', 'Manage users']].map(([k, l]) => (
               <Check key={k} label={l} checked={v.includes(k)} onChange={(on) => onChange(on ? [...v, k] : v.filter((x) => x !== k))} />
             ))}
           </div>
+          {v.some((x) => ['manage_settings', 'manage_users'].includes(x)) && <small class="warn"><Icon name="warn" size={16} />Everyone who signs in for the first time can then change {v.includes('manage_users') ? 'who may do what' : 'these settings'}.</small>}
         </div>
         <Tags path="users.allowed" label="Only these Jellyfin users may sign in" placeholder="User name" hint="Empty lets every Jellyfin user in. Jellyfin admins can always sign in." />
       </Group>
@@ -420,7 +459,7 @@ function Arr() {
 
 const bodies = { general: General, quality: Quality, indexers: Indexers, qbittorrent: QBittorrent, import: Import, jellyfin: Jellyfin, arr: Arr, subtitles: Subtitles, tmdb: TMDB, users: UsersSection, email: Email, webhooks: Webhooks };
 
-// ---------------------------------------------------------------- short version
+// ---------------------------------------------------------------- what a section does now
 
 // Choice is a select inside a sentence. A value set elsewhere that isn't one
 // of the options is added, so it is shown rather than replaced.
@@ -434,108 +473,181 @@ function Choice({ label, value, options, onChange }) {
   );
 }
 
-const languages = { en: 'English', nl: 'Dutch', de: 'German', fr: 'French', es: 'Spanish', it: 'Italian' };
-const named = (l) => l.map((x) => languages[x] || x).join(' and ');
+const listed = new Intl.ListFormat('en-GB');
+const named = (l) => listed.format(l.map(languageName));
+const count = (n, one) => `${n || 'no'} ${one}${n === 1 ? '' : 's'}`;
 
-function Short({ system }) {
+function QualitySummary() {
   const { s, set } = useContext(Draft);
   const p = s.profile;
   const movies = p.resolutions || [];
   const tv = p.tvResolutions || [];
-  const lang = s.subtitles.languages || [];
-  const size = (mb, list) => (list.includes(mb) ? list : [...list, mb].sort((a, b) => (a || Infinity) - (b || Infinity))).map((x) => [x, gb(x)]);
+  const size = (mb, list) => (list.includes(mb) ? list : [...list, mb].sort((a, b) => (a || Infinity) - (b || Infinity))).map((x) => [x, x ? `at most ${gb(x)}` : 'no size limit']);
   const first = (path, list) => (v) => set(path, [v, ...list.filter((x) => x !== v)]);
   const res = RESOLUTIONS.slice(0, 3).map((r) => [r, r]);
   const second = movies.slice(1);
-  const ix = system?.indexers || [];
-  const failing = ix.filter((x) => x.status === 'failing');
-  const on = (s.notify?.webhooks || []).length;
-  const checks = Object.fromEntries((system?.checks || []).map((c) => [c.name, c]));
-  const badDisk = (system?.disks || []).find((d) => d.error);
-  const line = (name) => { const c = checks[name]; return c ? [c.ok, c.problem || c.detail] : [true, 'Checking…']; };
-  const connections = [
-    ['Indexers', 'indexers', !failing.length, !system ? 'Checking…' : failing.length ? `${failing.map((x) => x.name).join(', ')} failing: ${failing[0].lastError}` : `${ix.length} in use`],
-    ['qBittorrent', 'qbittorrent', ...line('qBittorrent')],
-    ['Jellyfin', 'jellyfin', ...line('Jellyfin')],
-    ['TMDB', 'tmdb', ...line('TMDB')],
-    ['Subtitles', 'subtitles', ...line('Subtitles')],
-    ['Folders', 'import', !badDisk, badDisk ? `${badDisk.path}: ${badDisk.error}` : `${s.paths.moviesLibrary || 'no movies folder'}, ${s.paths.tvLibrary || 'no series folder'}`],
-    ['Public URL', 'general', true, s.notify?.seerUrl || 'Not set, so emails have no links'],
-    ['Email', 'email', true, s.notify?.email?.enabled ? `On, through ${s.notify.email.host || 'no server yet'}` : 'Off'],
-    ['Webhooks', 'webhooks', true, on ? `${on} set up` : 'None'],
-    ['New users', 'users', true, s.users?.weeklyLimit ? `${s.users.weeklyLimit} requests a week` : 'No weekly limit'],
-  ];
   return (
     <>
-      <div class="page-head">
-        <h1>What seer<br />does for you</h1>
-        <a class="button" href="#/settings/quality"><Icon name="settings" size={16} />Show every setting</a>
-      </div>
-      <div class="split settings-short">
-        <div class="sentences">
-          <p>Get movies in <Choice label="First choice for movies" value={movies[0] ?? 'nothing'} options={res} onChange={first('profile.resolutions', movies)} />, or{' '}
-            <Choice label="Second choice for movies" value={second} onChange={(v) => set('profile.resolutions', [movies[0], ...v].filter(Boolean))}
-              options={[...(second.length > 1 ? [[second, second.join(', then ')]] : []), ...RESOLUTIONS.slice(0, 3).filter((r) => r !== movies[0]).map((r) => [[r], r]), [[], 'nothing else']]} />{' '}
-            if that does not exist. Keep them under <Choice label="Largest movie" value={p.movieMaxMB} options={size(p.movieMaxMB, [15000, 30000, 50000, 100000])} onChange={(v) => set('profile.movieMaxMB', v)} /> and prefer{' '}
-            <Choice label="Preferred format" value={!!p.preferX265} options={[[true, 'smaller files'], [false, 'no format']]} onChange={(v) => set('profile.preferX265', v)} />.</p>
-          <p>Get series in <Choice label="First choice for series" value={tv[0] ?? 'the same order'} options={res} onChange={first('profile.tvResolutions', tv)} />{tv.length > 1 ? `, then ${tv.slice(1).join(', then ')}` : ''}, at most{' '}
-            <Choice label="Largest episode" value={p.episodeMaxMB} options={size(p.episodeMaxMB, [2000, 3000, 6000, 10000])} onChange={(v) => set('profile.episodeMaxMB', v)} /> an episode.</p>
-          <p>Look for movies <Choice label="When to start looking" value={!!p.waitForDigital} options={[[true, 'after the digital release'], [false, 'right away']]} onChange={(v) => set('profile.waitForDigital', v)} />. Replace a stuck download after{' '}
-            <Choice label="Checks before replacing" value={s.import.strikeLimit} onChange={(v) => set('import.strikeLimit', v)}
-              options={[...new Set([2, 3, 6, 12, s.import.strikeLimit])].filter(Boolean).sort((a, b) => a - b).map((n) => [n, `${n} checks`]).concat([[0, 'no number of checks']])} />.</p>
-          <p><Choice label="Subtitles" value={!!s.subtitles.enabled} options={[[true, 'Find subtitles'], [false, 'Leave subtitles alone']]} onChange={(v) => set('subtitles.enabled', v)} />
-            {s.subtitles.enabled && <> in <Choice label="Subtitle languages" value={lang} onChange={(v) => set('subtitles.languages', v)}
-              options={[...[['en'], ['nl'], ['en', 'nl']].filter((l) => !same(l, lang)), lang].filter((l) => l.length).map((l) => [l, named(l)])} /></>}.</p>
-        </div>
-        <div>
-          <h2>Connections</h2>
-          {connections.map(([name, key, ok, text]) => (
-            <a key={key} class={`connection ${ok ? '' : 'bad'}`} href={`#/settings/${key}`}>
-              <Icon name={ok ? 'check' : 'warn'} size={22} /><span class="grow"><strong>{name}</strong><span class="small wrap">{text}</span></span><Icon name="right" />
-            </a>
-          ))}
-        </div>
-      </div>
+      <p>seer gets movies in <Choice label="First choice for movies" value={movies[0] ?? 'nothing'} options={res} onChange={first('profile.resolutions', movies)} />, or{' '}
+        <Choice label="Second choice for movies" value={second} onChange={(v) => set('profile.resolutions', [movies[0], ...v].filter(Boolean))}
+          options={[...(second.length > 1 ? [[second, second.join(', then ')]] : []), ...RESOLUTIONS.slice(0, 3).filter((r) => r !== movies[0]).map((r) => [[r], r]), [[], 'nothing else']]} />{' '}
+        if that does not exist, with <Choice label="Largest movie" value={p.movieMaxMB} options={size(p.movieMaxMB, [15000, 30000, 50000, 100000, 0])} onChange={(v) => set('profile.movieMaxMB', v)} />.
+        It looks for them <Choice label="When to start looking" value={!!p.waitForDigital} options={[[true, 'after the digital release'], [false, 'right away']]} onChange={(v) => set('profile.waitForDigital', v)} />.</p>
+      <p>It gets series in <Choice label="First choice for series" value={tv[0] ?? 'the same order'} options={res} onChange={first('profile.tvResolutions', tv)} />{tv.length > 1 ? `, then ${tv.slice(1).join(', then ')}` : ''}, with{' '}
+        <Choice label="Largest episode" value={p.episodeMaxMB} options={size(p.episodeMaxMB, [2000, 3000, 6000, 10000, 0])} onChange={(v) => set('profile.episodeMaxMB', v)} /> per episode.</p>
     </>
+  );
+}
+
+function ImportSummary() {
+  const { s, set } = useContext(Draft);
+  const strikes = s.import.strikeLimit;
+  return (
+    <p>Finished downloads go to {s.paths.moviesLibrary || 'no movies folder yet'} and {s.paths.tvLibrary || 'no series folder yet'}. seer replaces a stuck download after{' '}
+      <Choice label="Checks before replacing" value={strikes} onChange={(v) => set('import.strikeLimit', v)}
+        options={[...new Set([2, 3, 6, 12, strikes])].filter(Boolean).sort((a, b) => a - b).map((n) => [n, `${n * 5} minutes`]).concat([[0, 'no time at all: it never does']])} />.</p>
+  );
+}
+
+function SubtitlesSummary() {
+  const { s, set } = useContext(Draft);
+  const lang = s.subtitles.languages || [];
+  return (
+    <p><Choice label="Subtitles" value={!!s.subtitles.enabled} options={[[true, 'seer finds subtitles'], [false, 'seer leaves subtitles alone']]} onChange={(v) => set('subtitles.enabled', v)} />
+      {s.subtitles.enabled && <> in <Choice label="Subtitle languages" value={lang} onChange={(v) => set('subtitles.languages', v)}
+        options={[...[['en'], ['nl'], ['en', 'nl']].filter((l) => !same(l, lang)), lang].map((l) => [l, l.length ? named(l) : 'no language yet'])} /></>}.</p>
+  );
+}
+
+// trouble says in a sentence what an error of an indexer means.
+export function trouble(raw = '') {
+  const e = raw.toLowerCase();
+  if (/timeout|timed out|deadline/.test(e)) return 'It did not answer in time.';
+  if (/no such host|lookup .* on|dial tcp: lookup/.test(e)) return 'The address does not exist, or seer can\'t find it.';
+  if (/connection refused|connection reset|no route|unreachable|eof\b/.test(e)) return 'seer can\'t connect to it.';
+  if (/certificate|x509|tls/.test(e)) return 'Its security certificate is not in order.';
+  if (/\b(401|unauthori[sz]ed)\b|api ?key/.test(e)) return 'It does not accept the API key.';
+  if (/\b(403|forbidden)\b|cloudflare|captcha/.test(e)) return 'It blocks seer.';
+  if (/\b429\b|too many requests/.test(e)) return 'It got too many searches. It usually works again later.';
+  if (/\b404\b/.test(e)) return 'There is nothing at this address.';
+  if (/\b5\d\d\b/.test(e)) return 'It has a problem of its own. It usually works again later.';
+  if (/invalid character|unmarshal|xml|parse|syntax/.test(e)) return 'It gave an answer that seer does not understand.';
+  return 'Its last search failed.';
+}
+
+const failingOf = (system) => (system?.indexers || []).filter((x) => x.status === 'failing');
+
+function IndexersSummary({ system }) {
+  const failing = failingOf(system);
+  const n = system?.indexers?.length;
+  return (
+    <>
+      <p>{system ? `seer searches ${count(n, 'site')}${failing.length ? `. ${failing.length === n ? 'None of them work' : `${failing.length} of them ${failing.length === 1 ? 'does' : 'do'} not work`} now` : n && system.indexers.every((x) => x.status === 'ok') ? ', and all of them work' : ''}.` : 'Checking the sites seer searches…'}</p>
+      {failing.map((x) => (
+        <div class="trouble" key={x.name}>
+          <Icon name="warn" /><div class="grow"><strong>{x.name}</strong> {trouble(x.lastError)}
+            <details class="small"><summary>Details</summary><code>{x.lastError}</code></details></div>
+        </div>
+      ))}
+    </>
+  );
+}
+
+// The others only tell; what they tell is set right below them.
+const summaries = {
+  quality: QualitySummary, import: ImportSummary, subtitles: SubtitlesSummary, indexers: IndexersSummary,
+  general: () => { const { s } = useContext(Draft); return <p>{s.notify?.seerUrl ? `Links in emails and webhooks go to ${s.notify.seerUrl}.` : 'Emails and webhooks have no links, because seer does not know its own address.'}</p>; },
+  qbittorrent: () => { const { s } = useContext(Draft); return <p>{s.qbittorrent.url ? `seer sends its downloads to qBittorrent at ${s.qbittorrent.url}, as ${s.qbittorrent.movieCategory} and ${s.qbittorrent.tvCategory}.` : 'seer can\'t download anything until it knows where qBittorrent is.'}</p>; },
+  jellyfin: () => { const { s } = useContext(Draft); return <p>{s.jellyfin.url ? `People sign in and watch with Jellyfin at ${s.jellyfin.publicUrl || s.jellyfin.url}. seer looks there every six hours for what you already have.` : 'Without Jellyfin only the fallback admin can sign in.'}</p>; },
+  tmdb: () => { const { s } = useContext(Draft); return <p>{s.tmdb.apiKey ? `Titles, posters and dates come from TMDB${s.tmdb.region ? `, with the dates of ${s.tmdb.region}` : ''}.` : 'seer can\'t find any title without an API key of TMDB.'}</p>; },
+  users: () => { const { s } = useContext(Draft); const u = s.users || {}; return <p>{u.allowed?.length ? `Only ${listed.format(u.allowed)} and Jellyfin admins can sign in` : 'Everyone with a Jellyfin account can sign in'}, and ask for {u.weeklyLimit ? `${count(u.weeklyLimit, 'title')} a week` : 'as much as they like'}.</p>; },
+  email: () => { const { s } = useContext(Draft); const e = s.notify?.email; return <p>{e?.enabled ? (e.host ? `seer sends emails through ${e.host}.` : 'Emails are on, but seer has no mail server yet.') : 'seer sends no emails.'}</p>; },
+  webhooks: () => { const { s } = useContext(Draft); const l = s.notify?.webhooks || []; return <p>{l.length ? `seer sends messages to ${listed.format(l.map((h) => h.name || 'a new webhook'))}.` : 'seer sends no messages to other apps.'}</p>; },
+  arr: () => <p>Copy your titles, quality and blocked releases from Sonarr and Radarr. Nothing changes there.</p>,
+};
+
+// ---------------------------------------------------------------- overview
+
+// stateOf says how a section is doing: [state, text]. Only what seer tested is
+// ok or bad; what is on but untested is 'on', the rest 'off'.
+function stateOf(key, s, system) {
+  const c = system?.checks?.find((x) => x.name === { qbittorrent: 'qBittorrent', jellyfin: 'Jellyfin', tmdb: 'TMDB', subtitles: 'Subtitles' }[key]);
+  const checked = c ? [c.ok ? 'ok' : 'bad', c.problem || c.detail] : ['off', 'Checking…'];
+  const failing = failingOf(system);
+  const disk = system?.disks?.find((d) => d.error);
+  const hooks = (s.notify?.webhooks || []).length;
+  switch (key) {
+    case 'general': return s.notify?.seerUrl ? ['on', s.notify.seerUrl] : ['off', 'Not set, so emails have no links'];
+    case 'quality': return ['on', `Movies in ${s.profile.resolutions?.[0] || 'nothing'}, series in ${s.profile.tvResolutions?.[0] || 'the same'}`];
+    case 'indexers': return !system ? ['off', 'Checking…'] : failing.length ? ['bad', failing.map((x) => `${x.name}: ${trouble(x.lastError)}`).join(' ')]
+      : system.indexers.length ? [system.indexers.every((x) => x.status === 'ok') ? 'ok' : 'on', `${system.indexers.length} in use`] : ['bad', 'None, so seer finds nothing'];
+    case 'import': return !system ? ['off', 'Checking…'] : disk ? ['bad', `${disk.path}: ${disk.error}`]
+      : system.disks?.length ? ['ok', `${s.paths.moviesLibrary || 'No movies folder'}, ${s.paths.tvLibrary || 'no series folder'}`] : ['bad', 'No folders yet'];
+    case 'subtitles': return s.subtitles.enabled ? checked : ['off', 'Off'];
+    case 'users': return ['on', s.users?.weeklyLimit ? `${count(s.users.weeklyLimit, 'request')} a week` : 'No weekly limit'];
+    case 'email': return s.notify?.email?.enabled ? ['on', `On, through ${s.notify.email.host || 'no server yet'}`] : ['off', 'Off'];
+    case 'webhooks': return hooks ? ['on', `${hooks} set up`] : ['off', 'None'];
+    case 'arr': return ['off', 'Move your library over'];
+    default: return checked;
+  }
+}
+
+const stateNames = { ok: 'Works', bad: 'Problem', on: 'Set up, not tested', off: 'Off' };
+
+function Overview({ system }) {
+  const { s } = useContext(Draft);
+  return (
+    <div class="connections">
+      {SECTIONS.map(({ key, label }) => {
+        const [state, text] = stateOf(key, s, system);
+        return (
+          <a key={key} class={`connection ${state === 'bad' ? 'bad' : ''}`} href={`#/settings/${key}`}>
+            {state === 'ok' || state === 'bad' ? <Icon name={state === 'ok' ? 'check' : 'warn'} size={22} /> : <i class={`state ${state}`} />}
+            <span class="grow"><strong>{label}<span class="sr">, {stateNames[state]}</span></strong><span class="small wrap">{text}</span></span><Icon name="right" />
+          </a>
+        );
+      })}
+    </div>
   );
 }
 
 // ---------------------------------------------------------------- page
 
-function Every({ section, system }) {
+function Sections({ section, system }) {
   const [find, setFind] = useState('');
+  const { s } = useContext(Draft);
   const q = find.trim().toLowerCase();
-  const cur = SECTIONS.find((x) => x.key === section) || SECTIONS[0];
-  const Body = bodies[cur.key];
+  const cur = section && (SECTIONS.find((x) => x.key === section) || SECTIONS[0]);
+  const Body = cur && bodies[cur.key];
+  const Summary = cur && summaries[cur.key];
   const hits = SECTIONS.map((x) => ({ ...x, found: q ? x.terms.filter((t) => t.toLowerCase().includes(q)) : [], named: x.label.toLowerCase().includes(q) }))
     .filter((x) => !q || x.named || x.found.length);
-  const problem = (x) => (x.key === 'indexers' ? (system?.indexers || []).some((i) => i.status === 'failing') : system?.checks?.some((c) => c.name === x.check && !c.ok));
+  const link = (key, label, about, problem) => (
+    <a key={key} href={`#/settings${key && `/${key}`}`} class={key === (cur?.key || '') ? 'on' : ''} aria-current={key === (cur?.key || '') ? 'true' : undefined}>
+      <span class="grow"><strong>{label}</strong><span class="small">{about}</span></span>
+      {problem && <Icon name="warn" />}
+    </a>
+  );
   return (
     <>
-      <div class="page-head">
-        <h1>Every setting</h1>
-        <a class="button" href="#/settings"><Icon name="left" size={16} />Short version</a>
-      </div>
+      <div class="page-head"><h1>Settings</h1></div>
       <div class="every">
         <div class="every-nav">
           <input type="search" aria-label="Find a setting" placeholder="Find a setting" value={find} onInput={(e) => setFind(e.currentTarget.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && hits.length) location.hash = `#/settings/${hits[0].key}`; }} />
-          <select class="every-select" aria-label="Section" value={cur.key} onChange={(e) => { location.hash = `#/settings/${e.currentTarget.value}`; }}>
+            onKeyDown={(e) => { if (e.key === 'Enter' && hits.length) { setFind(''); location.hash = `#/settings/${hits[0].key}`; } }} />
+          <select class="every-select" aria-label="Section" value={cur?.key || ''} onChange={(e) => { location.hash = `#/settings${e.currentTarget.value && `/${e.currentTarget.value}`}`; }}>
+            <option value="">Overview</option>
             {SECTIONS.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
           </select>
           <nav aria-label="Sections" class={q ? 'finding' : ''}>
-            {hits.map((x) => (
-              <a key={x.key} href={`#/settings/${x.key}`} class={x.key === cur.key ? 'on' : ''} aria-current={x.key === cur.key ? 'true' : undefined}>
-                <span class="grow"><strong>{x.label}</strong><span class="small">{x.found.length ? x.found.slice(0, 3).join(', ') : x.about}</span></span>
-                {problem(x) && <Icon name="warn" />}
-              </a>
-            ))}
+            {!q && link('', 'Overview', 'How everything is doing')}
+            {hits.map((x) => link(x.key, x.label, x.found.length ? x.found.slice(0, 3).join(', ') : x.about, stateOf(x.key, s, system)[0] === 'bad'))}
             {!hits.length && <p class="muted">No setting is called that.</p>}
           </nav>
         </div>
-        <div class="every-body" key={cur.key}>
-          <h2>{cur.label}</h2>
-          <Body />
+        <div class="every-body" key={cur?.key || ''}>
+          <h2>{cur ? cur.label : 'Overview'}</h2>
+          {cur ? <>{Summary && <div class="sentences"><Summary system={system} /></div>}<Body /></> : <Overview system={system} />}
         </div>
       </div>
     </>
@@ -587,7 +699,7 @@ export function Settings({ section }) {
   return (
     <Draft.Provider value={{ s, saved, set, save, dirty }}>
       <section class="settings">
-        {section ? <Every section={section} system={system} /> : <Short system={system} />}
+        <Sections section={section} system={system} />
         <Error error={err} />
         {dirty && (
           <div class="savebar" role="region" aria-label="Unsaved changes">
