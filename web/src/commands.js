@@ -49,6 +49,7 @@ export function allCommands({ me, loginRequired, logout }) {
     ...[...context].flat().filter(Boolean).map((c) => ({ group: 'On this page', ...c })),
     ...visiblePages().map((p) => ({ group: 'Go to', label: p.label, icon: p.icon, words: p.words, run: go(p.path) })),
     loginRequired && { group: 'Go to', label: 'My settings', icon: 'user', words: `profile email notifications ${me.name}`, run: go('/profile') },
+    can('manage_downloads') && { group: 'Go to', label: 'Blocked releases', icon: 'x', words: 'blocklist unblock', run: go('/activity/blocked') },
     can('manage_downloads') && { group: 'Do', label: 'Pause all downloads', icon: 'pause', run: () => allDownloads('pause') },
     can('manage_downloads') && { group: 'Do', label: 'Resume all downloads', icon: 'play', run: () => allDownloads('resume') },
     settings && { group: 'Do', label: 'Import library from Jellyfin', icon: 'refresh', words: 'sync scan', run: async () => { await api.post('/jellyfin/sync'); toast('Jellyfin import started.'); } },

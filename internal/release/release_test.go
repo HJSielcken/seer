@@ -25,6 +25,7 @@ func TestParse(t *testing.T) {
 	}
 	for _, c := range cases {
 		got := Parse(c.name)
+		got.Group = "" // only for upgrades, see TestBetter
 		if !reflect.DeepEqual(got, c.want) {
 			t.Errorf("Parse(%q)\n got %+v\nwant %+v", c.name, got, c.want)
 		}

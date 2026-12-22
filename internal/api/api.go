@@ -23,11 +23,13 @@ import (
 )
 
 type Server struct {
-	Svc  *core.Service
-	Env  config.Env
-	Log  *slog.Logger
-	Web  fs.FS // built frontend (index.html at the root)
-	Base context.Context
+	// Restart ends seer and starts it again, after a backup was restored.
+	Restart func()
+	Svc     *core.Service
+	Env     config.Env
+	Log     *slog.Logger
+	Web     fs.FS // built frontend (index.html at the root)
+	Base    context.Context
 
 	limiter loginLimiter
 }
@@ -88,6 +90,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/downloads/{id}/{action}", s.downloadAction)
 	mux.HandleFunc("GET /api/downloads/{id}/files", s.downloadFiles)
 	mux.HandleFunc("GET /api/transfer", s.transfer)
+	mux.HandleFunc("GET /api/blocked", s.blocked)
+	mux.HandleFunc("DELETE /api/blocked", s.unblock)
+	mux.HandleFunc("GET /api/backup", s.backup)
+	mux.HandleFunc("POST /api/backup/restore", s.restore)
 	mux.HandleFunc("GET /api/settings", s.getSettings)
 	mux.HandleFunc("PUT /api/settings", s.putSettings)
 	mux.HandleFunc("POST /api/settings/test/{service}", s.testService)

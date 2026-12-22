@@ -47,8 +47,16 @@ func (y *YTS) Search(ctx context.Context, q Query) ([]release.Release, error) {
 	if term == "" {
 		term = cleanTitle(q.Title)
 	}
-	u := strings.TrimRight(y.BaseURL, "/") + "/api/v2/list_movies.json?limit=50&query_term=" + url.QueryEscape(term)
-	body, err := getBody(ctx, y.HTTP, u)
+	return y.list(ctx, "&query_term="+url.QueryEscape(term), q.IMDBID)
+}
+
+// Latest lists the movies that were added last.
+func (y *YTS) Latest(ctx context.Context) ([]release.Release, error) {
+	return y.list(ctx, "&sort_by=date_added", "")
+}
+
+func (y *YTS) list(ctx context.Context, query, imdbID string) ([]release.Release, error) {
+	body, err := getBody(ctx, y.HTTP, strings.TrimRight(y.BaseURL, "/")+"/api/v2/list_movies.json?limit=50"+query)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +69,7 @@ func (y *YTS) Search(ctx context.Context, q Query) ([]release.Release, error) {
 	}
 	var out []release.Release
 	for _, m := range r.Data.Movies {
-		if q.IMDBID != "" && !strings.EqualFold(m.IMDBCode, q.IMDBID) {
+		if imdbID != "" && !strings.EqualFold(m.IMDBCode, imdbID) {
 			continue
 		}
 		for _, t := range m.Torrents {

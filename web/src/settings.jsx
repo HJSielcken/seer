@@ -2,13 +2,14 @@
 // (#/settings/{section}). Both edit the same draft, saved from one bar.
 import { createContext } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
-import { api } from './api.js';
+import { api, can } from './api.js';
 import { useFetch, useRefresh } from './hooks.js';
 import { Check, Error, Skeleton } from './components.jsx';
 import { useCommands } from './commands.js';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { ArrImport } from './arr.jsx';
+import { Backup } from './backup.jsx';
 import { SECTIONS } from './settings-sections.js';
 
 const Draft = createContext(null); // {s, saved, set, save, dirty}
@@ -138,6 +139,7 @@ function Events({ path }) {
 const eventKinds = [
   ['requested', 'Requested'], ['approved', 'Approved'], ['declined', 'Declined'], ['withdrawn', 'Withdrawn'], ['grabbed', 'Download started'],
   ['imported', 'Ready to watch'], ['failed', 'Failed'], ['removed', 'Torrent gone'], ['subtitle', 'Subtitle added'], ['deleted', 'Removed from library'],
+  ['upgraded', 'Better version'], ['broken', 'Something breaks, and works again'],
 ];
 
 // RunTest saves first, because the server tests what is saved, then lists
@@ -190,6 +192,13 @@ function Quality() {
         <Field path="profile.episodeMinMB" label="Episode, at least" type="number" unit="MB" hint={gb(p.episodeMinMB)} />
         <Field path="profile.episodeMaxMB" label="Episode, at most" type="number" unit="MB" hint={gb(p.episodeMaxMB)} />
       </Group>
+      <Group title="Language">
+        <Tags path="profile.languages" label="Accepted languages" placeholder="nl" hint="ISO codes such as en or nl, original for the language a title was made in, and multi for several audio tracks. Dubs in other languages are rejected. Releases that name no language are always accepted; empty accepts everything." />
+      </Group>
+      <Group title="Better versions">
+        <Toggle path="profile.upgrades" label="Replace files when a better release appears" hint="For everything monitored that is below the quality you choose here, also what you have now. Two downloads at a time; the old file stays until the new one is in." />
+        {p.upgrades && <Select path="profile.upgradeUntil" label="Until a file is" options={[['webdl', 'Your first resolution, from WEB-DL or better'], ['any', 'Your first resolution, from any source'], ['bluray', 'Your first resolution, from Blu-ray'], ['remux', 'Your first resolution, as a remux']]} />}
+      </Group>
       <Group title="Taste">
         <Field path="profile.minSeeders" label="Minimum seeders" type="number" />
         <Toggle path="profile.preferX265" label="Prefer x265/HEVC" hint="Smaller files" />
@@ -200,6 +209,7 @@ function Quality() {
         <Toggle path="profile.waitForDigital" label="Wait for the digital release before searching movies" />
         <Field path="profile.digitalFallbackDays" label="Without a known digital date, wait after the cinema release" type="number" unit="days" />
         <Field path="searchIntervalMinutes" label="Search for missing items every" type="number" unit="minutes" />
+        <Field path="feedIntervalMinutes" label="Look at the indexers' newest releases every" type="number" unit="minutes" hint="Finds new episodes sooner, with one request per indexer. 0 = off, otherwise at least 10." />
       </Group>
     </>
   );
@@ -279,6 +289,7 @@ function Import() {
         <Toggle path="import.renameFiles" label="Rename files" hint="Off keeps the release file name" />
         <Toggle path="import.removeAfterImport" label="Remove torrent and its data after import" />
         <Field path="import.strikeLimit" label="Replace a stalled or unimportable download after" type="number" unit="strikes" hint="Checked every 5 minutes" />
+        <Field path="import.minFreeGB" label="Keep free on the disk" type="number" unit="GB" hint="A download that would go below this waits until there is space. 0 = no limit." />
         <Tags path="import.blockedExtensions" label="Blocked file extensions" placeholder=".exe" hint="A torrent containing any of these is removed and blocklisted." />
       </Group>
       <Test service="library" label="Test folders" />
@@ -288,9 +299,12 @@ function Import() {
 
 function General() {
   return (
-    <Group title="Address">
-      <Field path="notify.seerUrl" label="Public URL" placeholder="https://seer.example.com" hint="How people reach seer. Emails and webhooks link here; empty leaves the links out." />
-    </Group>
+    <>
+      <Group title="Address">
+        <Field path="notify.seerUrl" label="Public URL" placeholder="https://seer.example.com" hint="How people reach seer. Emails and webhooks link here; empty leaves the links out." />
+      </Group>
+      {can('admin') && <Group title="Backup"><Backup /></Group>}
+    </>
   );
 }
 
@@ -313,6 +327,7 @@ function Subtitles() {
       <Group title="What you want">
         <Toggle path="subtitles.enabled" label="Find subtitles after import" hint="Only close matches are added by themselves: 90% for episodes, 80% for movies" />
         <Toggle path="subtitles.preferNonHI" label="Prefer subtitles without hearing-impaired cues" hint="And strip them from downloads" />
+        <Toggle path="subtitles.upgrade" label="Replace subtitles when a better match appears" hint="Only subtitles seer picked itself, in the first two weeks" />
         <Tags path="subtitles.languages" label="Languages" placeholder="en" hint="ISO codes, e.g. en or nl. A subtitle track inside the video counts; the sites below are only the fallback." />
       </Group>
       <Group title="Sites without an account">

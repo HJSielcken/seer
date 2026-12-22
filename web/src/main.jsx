@@ -7,6 +7,7 @@ import { Search } from './search.jsx';
 import { Title } from './title.jsx';
 import { Library } from './library.jsx';
 import { Activity } from './activity.jsx';
+import { Blocked } from './blocked.jsx';
 import { Requests, Calendar, System, Login } from './more.jsx';
 import { Profile, Users, UserEdit } from './users.jsx';
 import { Settings } from './settings.jsx';
@@ -140,6 +141,7 @@ function App() {
   else if (route.startsWith('/profile')) page = <Profile me={me} onMe={setMe} />;
   else if ((m = route.match(/^\/users\/(.+)/)) && can('manage_users')) page = <UserEdit key={route} id={decodeURIComponent(m[1])} />;
   else if (route.startsWith('/users') && can('manage_users')) page = <Users />;
+  else if (route.startsWith('/activity/blocked') && can('manage_downloads')) page = <Blocked />;
   else if (route.startsWith('/activity') && can('manage_downloads')) page = <Activity />;
   else if (route.startsWith('/system') && can('manage_settings')) page = <System />;
   else if (route.startsWith('/settings') && can('manage_settings')) page = <Settings section={route.split('/')[2] || ''} />;

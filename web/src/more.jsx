@@ -222,6 +222,7 @@ export function Calendar() {
 export const kindLabels = {
   requested: ['Requested', 'plus'], approved: ['Approved', 'check'], declined: ['Declined', 'x'], withdrawn: ['Withdrawn', 'x'], grabbed: ['Download started', 'activity'],
   imported: ['Ready', 'play'], failed: ['Failed', 'warn'], removed: ['Torrent gone', 'trash'], subtitle: ['Subtitle', 'subtitle'], deleted: ['Deleted', 'trash'],
+  upgraded: ['Better version', 'up'], waiting: ['Waiting for disk space', 'warn'], broken: ['Something broke', 'warn'], solved: ['Works again', 'check'],
 };
 
 // History lists what happened, everywhere or to one title. onKind shows the
@@ -312,6 +313,7 @@ export function System() {
       {data.disks.map((d) => (
         <div key={d.path} class="disk">
           <div><strong>{d.path}</strong> {d.error ? <span class="bad">{d.error}</span> : <span class="muted">{bytes(d.free) || '0 B'} free of {bytes(d.total)}</span>}</div>
+          {d.low && <div class="small bad">Downloads wait until there is more than {bytes(d.minFree)} free.</div>}
           {!d.error && d.total > 0 && <Progress value={1 - d.free / d.total} />}
         </div>
       ))}

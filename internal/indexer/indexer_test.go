@@ -83,3 +83,40 @@ func TestTorznab(t *testing.T) {
 		t.Fatalf("unexpected: %+v", rs)
 	}
 }
+
+func TestLatest(t *testing.T) {
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.String())
+		switch r.URL.Path {
+		case "/api/v2/list_movies.json":
+			w.Write([]byte(`{"status":"ok","data":{"movies":[{"imdb_code":"tt1","title":"New","year":2026,"torrents":[{"hash":"AA","quality":"1080p","type":"web"}]}]}}`))
+		case "/api/get-torrents":
+			w.Write([]byte(`{"torrents_count":9000,"limit":100,"page":1,"torrents":[
+				{"hash":"bb","title":"Show S01E02 1080p WEB h264 EZTV","imdb_id":"903747","season":"1","episode":"2","seeds":4,"size_bytes":"5"},
+				{"hash":"cc","title":"Other S01E02 1080p WEB h264 EZTV","imdb_id":"0","season":"1","episode":"2","seeds":4,"size_bytes":"5"}]}`))
+		case "/precompiled/data_top100_recent.json":
+			w.Write([]byte(`[{"id":1,"name":"New.2026.1080p","info_hash":"DD","leechers":3,"seeders":9,"size":800,"category":207,"imdb":null},
+				{"id":2,"name":"An album","info_hash":"EE","leechers":3,"seeders":9,"size":800,"category":101}]`))
+		case "/api":
+			w.Write([]byte(`<rss><channel><item><title>New.2026.1080p</title><link>magnet:?xt=urn:btih:` + strings.Repeat("f", 40) + `</link></item></channel></rss>`))
+		}
+	}))
+	defer srv.Close()
+	for _, c := range []struct {
+		feed Feed
+		want int
+	}{{&YTS{BaseURL: srv.URL}, 1}, {&EZTV{BaseURL: srv.URL}, 2}, {&Apibay{BaseURL: srv.URL}, 1}, {&Torznab{URL: srv.URL}, 1}} {
+		asked = nil
+		rs, err := c.feed.Latest(context.Background())
+		if err != nil || len(rs) != c.want || len(asked) != 1 {
+			t.Errorf("%T: %+v %v, asked %v", c.feed, rs, err, asked)
+		}
+		if _, ok := c.feed.(*EZTV); ok && (rs[0].IMDBID != "tt0903747" || rs[1].IMDBID != "") {
+			t.Errorf("ids %q %q", rs[0].IMDBID, rs[1].IMDBID)
+		}
+		if _, ok := c.feed.(*Apibay); ok && rs[0].Seeders != 9 {
+			t.Errorf("%+v", rs[0])
+		}
+	}
+}

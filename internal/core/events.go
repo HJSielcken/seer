@@ -29,10 +29,15 @@ const (
 	EventRemoved   = "removed"
 	EventSubtitle  = "subtitle"
 	EventDeleted   = "deleted"
+	EventUpgraded  = "upgraded"
+	EventBroken    = "broken"
+	EventSolved    = "solved"
+	EventWaiting   = "waiting" // only in history
 )
 
 // EventKinds lists every kind, for the settings UI.
-var EventKinds = []string{EventRequested, EventApproved, EventDeclined, EventWithdrawn, EventGrabbed, EventImported, EventFailed, EventRemoved, EventSubtitle, EventDeleted}
+var EventKinds = []string{EventRequested, EventApproved, EventDeclined, EventWithdrawn, EventGrabbed, EventImported, EventFailed, EventRemoved, EventSubtitle, EventDeleted,
+	EventUpgraded, EventBroken, EventSolved}
 
 var eventTitles = map[string]string{
 	EventRequested: "Requested",
@@ -45,6 +50,10 @@ var eventTitles = map[string]string{
 	EventRemoved:   "Download removed",
 	EventSubtitle:  "Subtitle added",
 	EventDeleted:   "Removed from library",
+	EventUpgraded:  "Better version added",
+	EventBroken:    "Something broke",
+	EventSolved:    "Works again",
+	EventWaiting:   "Waiting for disk space",
 }
 
 // Removed records that someone removed an item from the library. The
@@ -62,14 +71,7 @@ func (s *Service) event(ctx context.Context, kind string, m store.Media, detail 
 // requestEvent is event for a request that waits for approval: who can decide
 // gets the choice in their email. Without one, pending is 0.
 func (s *Service) requestEvent(ctx context.Context, kind string, m store.Media, detail string, pending int64) {
-	title := m.Title
-	if m.Year > 0 {
-		title = fmt.Sprintf("%s (%d)", m.Title, m.Year)
-	}
-	e := store.Event{At: s.Now().UTC(), Kind: kind, MediaID: m.ID, Title: title, Detail: detail}
-	if err := s.Store.AddEvent(ctx, &e); err != nil {
-		s.Log.Warn("history", "err", err)
-	}
+	e := s.note(ctx, kind, m, detail)
 	n := s.Settings().Notify
 	poster := ""
 	if m.PosterPath != "" {
@@ -78,6 +80,8 @@ func (s *Service) requestEvent(ctx context.Context, kind string, m store.Media, 
 	link := ""
 	if e.MediaID != 0 {
 		link = SeerLink(n.SeerURL, "media/"+strconv.FormatInt(e.MediaID, 10))
+	} else if kind == EventBroken || kind == EventSolved {
+		link = SeerLink(n.SeerURL, "system")
 	}
 	if n.Email.Enabled {
 		s.mailEvent(ctx, n, e, poster, link, pending)
@@ -88,7 +92,7 @@ func (s *Service) requestEvent(ctx context.Context, kind string, m store.Media, 
 	}
 	go func() {
 		for _, h := range hooks {
-			if h.URL == "" || (len(h.Events) > 0 && !slices.Contains(h.Events, kind)) {
+			if h.URL == "" || (len(h.Events) > 0 && !wantsKind(h.Events, kind)) {
 				continue
 			}
 			cctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
@@ -98,6 +102,25 @@ func (s *Service) requestEvent(ctx context.Context, kind string, m store.Media, 
 			cancel()
 		}
 	}()
+}
+
+// note writes a line of history and tells nobody.
+func (s *Service) note(ctx context.Context, kind string, m store.Media, detail string) store.Event {
+	title := m.Title
+	if m.Year > 0 {
+		title = fmt.Sprintf("%s (%d)", m.Title, m.Year)
+	}
+	e := store.Event{At: s.Now().UTC(), Kind: kind, MediaID: m.ID, Title: title, Detail: detail}
+	if err := s.Store.AddEvent(ctx, &e); err != nil {
+		s.Log.Warn("history", "err", err)
+	}
+	return e
+}
+
+// wantsKind reports whether a list of chosen kinds has this one. Who hears
+// about a problem also hears that it is over.
+func wantsKind(kinds []string, kind string) bool {
+	return slices.Contains(kinds, kind) || kind == EventSolved && slices.Contains(kinds, EventBroken)
 }
 
 // CleanURL tidies the public URL: no spaces or slashes at the end, and
@@ -157,7 +180,7 @@ func SendWebhook(ctx context.Context, h config.Webhook, e store.Event, poster, l
 		body, ct = []byte(text), "text/plain; charset=utf-8"
 		headers["Title"] = head
 		headers["Click"] = link
-		headers["Tags"] = map[string]string{EventImported: "tv", EventFailed: "warning", EventGrabbed: "arrow_down"}[e.Kind]
+		headers["Tags"] = map[string]string{EventImported: "tv", EventFailed: "warning", EventBroken: "warning", EventGrabbed: "arrow_down"}[e.Kind]
 		if poster != "" {
 			headers["Attach"] = poster
 		}
@@ -214,7 +237,7 @@ func (s *Service) mailEvent(ctx context.Context, n config.Notify, e store.Event,
 		}
 	}
 	// Addresses in the email settings get everything they're set up for.
-	if len(n.Email.To) > 0 && (len(n.Email.Events) == 0 || slices.Contains(n.Email.Events, e.Kind)) {
+	if len(n.Email.To) > 0 && (len(n.Email.Events) == 0 || wantsKind(n.Email.Events, e.Kind)) {
 		for _, a := range n.Email.To {
 			add(a, true)
 		}

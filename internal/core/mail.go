@@ -183,6 +183,9 @@ var mailTones = map[string]string{
 	EventImported: "yellow",
 	EventSubtitle: "yellow",
 	EventGrabbed:  "blue",
+	EventUpgraded: "yellow",
+	EventSolved:   "yellow",
+	EventBroken:   "bad",
 	EventDeclined: "bad",
 	EventFailed:   "bad",
 }

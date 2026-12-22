@@ -252,6 +252,29 @@ var migrations = []string{
 		release TEXT NOT NULL,
 		PRIMARY KEY (provider, sub_id)
 	);`,
+	// What a title was made in, when seer last looked for a better version of
+	// it, and which downloads replace a file. subtitle_scores remembers how
+	// well a subtitle matched that seer picked by itself, outages what is
+	// broken and whether people were told.
+	`ALTER TABLE media ADD COLUMN original_language TEXT NOT NULL DEFAULT '';
+	ALTER TABLE media ADD COLUMN upgrade_checked_at TIMESTAMP;
+	ALTER TABLE downloads ADD COLUMN upgrade INTEGER NOT NULL DEFAULT 0;
+	CREATE TABLE subtitle_scores (
+		file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+		lang TEXT NOT NULL,
+		score REAL NOT NULL,
+		hash TEXT NOT NULL,
+		added_at TIMESTAMP NOT NULL,
+		checked_at TIMESTAMP NOT NULL,
+		PRIMARY KEY (file_id, lang)
+	);
+	CREATE TABLE outages (
+		key TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		detail TEXT NOT NULL,
+		since TIMESTAMP NOT NULL,
+		told INTEGER NOT NULL DEFAULT 0
+	);`,
 }
 
 func (s *Store) migrate() error {
@@ -319,23 +342,25 @@ func (s *Store) SaveSettings(ctx context.Context, st config.Settings) error {
 // ---- media ----
 
 type Media struct {
-	ID            int64      `json:"id"`
-	Type          string     `json:"type"`
-	TMDBID        int64      `json:"tmdbId"`
-	IMDBID        string     `json:"imdbId"`
-	TVDBID        int64      `json:"tvdbId"`
-	Title         string     `json:"title"`
-	OriginalTitle string     `json:"originalTitle"`
-	Year          int        `json:"year"`
-	Overview      string     `json:"overview"`
-	PosterPath    string     `json:"posterPath"`
-	BackdropPath  string     `json:"backdropPath"`
-	ReleaseDate   string     `json:"releaseDate"`
-	Monitored     bool       `json:"monitored"`
-	HasFile       bool       `json:"hasFile"`
-	JellyfinID    string     `json:"jellyfinId"`
-	AddedAt       time.Time  `json:"addedAt"`
-	LastSearchAt  *time.Time `json:"lastSearchAt"`
+	ID            int64  `json:"id"`
+	Type          string `json:"type"`
+	TMDBID        int64  `json:"tmdbId"`
+	IMDBID        string `json:"imdbId"`
+	TVDBID        int64  `json:"tvdbId"`
+	Title         string `json:"title"`
+	OriginalTitle string `json:"originalTitle"`
+	// OriginalLanguage is an ISO 639-1 code, "" when it isn't known yet.
+	OriginalLanguage string     `json:"originalLanguage"`
+	Year             int        `json:"year"`
+	Overview         string     `json:"overview"`
+	PosterPath       string     `json:"posterPath"`
+	BackdropPath     string     `json:"backdropPath"`
+	ReleaseDate      string     `json:"releaseDate"`
+	Monitored        bool       `json:"monitored"`
+	HasFile          bool       `json:"hasFile"`
+	JellyfinID       string     `json:"jellyfinId"`
+	AddedAt          time.Time  `json:"addedAt"`
+	LastSearchAt     *time.Time `json:"lastSearchAt"`
 	// Resolutions this title is wanted in, best first; empty follows the
 	// quality settings.
 	Resolutions []string `json:"resolutions"`
@@ -352,7 +377,7 @@ const (
 
 const mediaCols = `id, type, tmdb_id, imdb_id, tvdb_id, title, original_title, year, overview,
 	poster_path, backdrop_path, release_date, monitored, has_file, jellyfin_id, added_at, last_search_at,
-	resolutions, new_episodes`
+	resolutions, new_episodes, original_language`
 
 type scanner interface{ Scan(...any) error }
 
@@ -362,7 +387,7 @@ func scanMedia(r scanner) (Media, error) {
 	var resolutions string
 	err := r.Scan(&m.ID, &m.Type, &m.TMDBID, &m.IMDBID, &m.TVDBID, &m.Title, &m.OriginalTitle, &m.Year,
 		&m.Overview, &m.PosterPath, &m.BackdropPath, &m.ReleaseDate, &m.Monitored, &m.HasFile,
-		&m.JellyfinID, &m.AddedAt, &last, &resolutions, &m.NewEpisodes)
+		&m.JellyfinID, &m.AddedAt, &last, &resolutions, &m.NewEpisodes, &m.OriginalLanguage)
 	_ = json.Unmarshal([]byte(resolutions), &m.Resolutions)
 	m.Resolutions = nonNil(m.Resolutions)
 	if last.Valid {
@@ -378,16 +403,17 @@ func (s *Store) UpsertMedia(ctx context.Context, m *Media) error {
 		m.AddedAt = time.Now().UTC()
 	}
 	err := s.db.QueryRowContext(ctx, `INSERT INTO media (id, type, tmdb_id, imdb_id, tvdb_id, title, original_title,
-		year, overview, poster_path, backdrop_path, release_date, monitored, has_file, jellyfin_id, added_at)
+		year, overview, poster_path, backdrop_path, release_date, monitored, has_file, jellyfin_id, added_at, original_language)
 		VALUES ((SELECT MAX(COALESCE((SELECT MAX(id) FROM media), 0), last) + 1 FROM media_ids),
-			?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+			?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(type, tmdb_id) DO UPDATE SET imdb_id = excluded.imdb_id, tvdb_id = excluded.tvdb_id,
 			title = excluded.title, original_title = excluded.original_title, year = excluded.year,
 			overview = excluded.overview, poster_path = excluded.poster_path,
-			backdrop_path = excluded.backdrop_path, release_date = excluded.release_date
+			backdrop_path = excluded.backdrop_path, release_date = excluded.release_date,
+			original_language = CASE WHEN excluded.original_language = '' THEN original_language ELSE excluded.original_language END
 		RETURNING id`,
 		m.Type, m.TMDBID, m.IMDBID, m.TVDBID, m.Title, m.OriginalTitle, m.Year, m.Overview, m.PosterPath,
-		m.BackdropPath, m.ReleaseDate, m.Monitored, m.HasFile, m.JellyfinID, m.AddedAt).Scan(&m.ID)
+		m.BackdropPath, m.ReleaseDate, m.Monitored, m.HasFile, m.JellyfinID, m.AddedAt, m.OriginalLanguage).Scan(&m.ID)
 	return err
 }
 
@@ -433,6 +459,11 @@ func (s *Store) SetMonitored(ctx context.Context, id int64, monitored bool) erro
 func (s *Store) SetResolutions(ctx context.Context, id int64, resolutions []string) error {
 	b, _ := json.Marshal(nonNil(resolutions))
 	_, err := s.db.ExecContext(ctx, `UPDATE media SET resolutions = ? WHERE id = ?`, string(b), id)
+	return err
+}
+
+func (s *Store) SetOriginalLanguage(ctx context.Context, id int64, lang string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE media SET original_language = ? WHERE id = ?`, lang, id)
 	return err
 }
 
@@ -1009,6 +1040,8 @@ type Download struct {
 	// ClientHash is the id qBittorrent uses when it differs from InfoHash
 	// (hybrid v1+v2 torrents).
 	ClientHash string `json:"clientHash,omitempty"`
+	// Upgrade means it replaces files that are already in the library.
+	Upgrade bool `json:"upgrade"`
 }
 
 // QbitID is the hash to use in qBittorrent API calls.
@@ -1021,7 +1054,7 @@ func (d Download) QbitID() string {
 
 const downloadCols = `id, media_id, season, episodes, title, indexer, info_hash, size, resolution, score, status,
 	progress, eta, save_path, content_path, error, added_at, updated_at, files_checked, strikes, strike_progress,
-	strike_checked_at, client_hash`
+	strike_checked_at, client_hash, upgrade`
 
 func scanDownload(r scanner) (Download, error) {
 	var d Download
@@ -1030,7 +1063,7 @@ func scanDownload(r scanner) (Download, error) {
 	var checked sql.NullTime
 	err := r.Scan(&d.ID, &d.MediaID, &season, &eps, &d.Title, &d.Indexer, &d.InfoHash, &d.Size, &d.Resolution,
 		&d.Score, &d.Status, &d.Progress, &d.ETA, &d.SavePath, &d.ContentPath, &d.Error, &d.AddedAt, &d.UpdatedAt,
-		&d.FilesChecked, &d.Strikes, &d.StrikeProgress, &checked, &d.ClientHash)
+		&d.FilesChecked, &d.Strikes, &d.StrikeProgress, &checked, &d.ClientHash, &d.Upgrade)
 	if checked.Valid {
 		d.StrikeCheckedAt = &checked.Time
 	}
@@ -1053,9 +1086,9 @@ func (s *Store) AddDownload(ctx context.Context, d *Download) error {
 	}
 	eps, _ := json.Marshal(d.Episodes)
 	return s.db.QueryRowContext(ctx, `INSERT INTO downloads (media_id, season, episodes, title, indexer, info_hash, size,
-		resolution, score, status, save_path, added_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+		resolution, score, status, save_path, added_at, updated_at, upgrade) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
 		d.MediaID, d.Season, string(eps), d.Title, d.Indexer, d.InfoHash, d.Size, d.Resolution, d.Score, d.Status,
-		d.SavePath, d.AddedAt, d.UpdatedAt).Scan(&d.ID)
+		d.SavePath, d.AddedAt, d.UpdatedAt, d.Upgrade).Scan(&d.ID)
 }
 
 func (s *Store) UpdateDownload(ctx context.Context, d *Download) error {
