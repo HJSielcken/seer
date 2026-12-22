@@ -12,6 +12,8 @@ import { ManageFiles } from './files.jsx';
 import { Subtitles } from './subtitle.jsx';
 import { MonitorSeries, regularSeasons, RequestSeries, SeasonList, searchesFor } from './monitor.jsx';
 import { useMyRequests, WithdrawButtons } from './withdraw.jsx';
+import { Collection } from './collection.jsx';
+import { ReportProblem, TitleProblems } from './problems.jsx';
 import { ago, day, epCode, finish, finishAt, isLive, languageName, plural, today } from './format.js';
 
 const newTab = (href) => () => window.open(href, '_blank', 'noreferrer');
@@ -180,6 +182,7 @@ export function Details({ type, id }) {
       {type === 'tv' && regular.length > 0 && <><h2>Seasons</h2><SeasonList seasons={regular} episodes={lib?.episodes} /></>}
       {requesting && <RequestSeries tmdbId={id} title={title} onClose={() => setRequesting(false)} onDone={async (msg) => { await Promise.all([reload(), reloadMine()]); setReqMsg(msg); setRequesting(false); }} />}
 
+      {type === 'movie' && <Collection movieId={id} />}
       <People cast={r.cast} />
       {[['Recommended', r.recommendations], ['Similar', r.similar]].map(([h, list]) => list?.length > 0 && (
         <div key={h}><h2>{h}</h2><div class="scroller">{list.map((x) => <HitCard key={x.tmdbId} r={{ ...x, type: x.type || type }} />)}</div></div>
@@ -360,6 +363,7 @@ export function Media({ id }) {
             ? <span class="tag">Waiting for approval</span>
             : <button class="solid" disabled={asking} onClick={() => get([], m.title)}><Icon name="plus" size={16} />{getLabel} this movie</button>)}
           <a class="button" href={`#/tmdb/${m.type}/${m.tmdbId}`}><Icon name="info" size={16} />Cast, trailer and similar titles</a>
+          <ReportProblem media={m} episodes={episodes} />
           {!wide && controls}
         </div>
         {!wide && quality}
@@ -369,6 +373,7 @@ export function Media({ id }) {
         <Releases mediaId={id} {...manual} onClose={() => setManual(null)} onGrab={() => { setManual(null); reload(); }} />
       )}
 
+      <TitleProblems mediaId={id} />
       {can('manage_downloads') && active.length > 0 && (
         <><h2>Downloading</h2><DownloadList items={active} reload={reload} compact /></>
       )}
@@ -441,6 +446,7 @@ export function Media({ id }) {
           <DownloadList items={past} reload={reload} compact />
         </Drawer>
       )}
+      {m.type === 'movie' && <Collection movieId={m.tmdbId} />}
       <h2>History</h2>
       <History mediaId={id} />
     </TitlePage>

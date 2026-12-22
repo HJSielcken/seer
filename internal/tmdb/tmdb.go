@@ -312,6 +312,8 @@ type Movie struct {
 	Budget        int64       `json:"budget"`
 	Revenue       int64       `json:"revenue"`
 	OriginalLang  string      `json:"original_language"`
+	// Collection is the series of films it belongs to, or nil.
+	Collection *CollectionRef `json:"belongs_to_collection"`
 	Extras
 	ReleaseDates struct {
 		Results []struct {

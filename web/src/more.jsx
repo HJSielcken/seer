@@ -8,6 +8,7 @@ import { ask, toast } from './dialog.jsx';
 import { entryLabel } from './home.jsx';
 import { canWithdraw, requestPart, withdraw } from './withdraw.jsx';
 import { Icon } from './icons.jsx';
+import { askReason } from './note.jsx';
 import { addDays, ago, iso, plural } from './format.js';
 
 // ---------------------------------------------------------------- sign in
@@ -63,6 +64,7 @@ function useDecision(approver, decide) {
         toast(r?.decidedBy ? `This request is already ${r.status} by ${r.decidedBy}.` : 'This request is no longer waiting for approval.', true);
         return;
       }
+      if (declining) { if (await decide(r, 'decline')) toast('The request is declined.'); return; }
       const title = `${r.media?.title || 'this item'}${r.media?.year ? ` (${r.media.year})` : ''}`;
       const options = [{ label: 'Approve', value: 'approve', kind: 'primary' }, { label: 'Decline', value: 'decline', kind: 'danger' }];
       const v = await ask({
@@ -92,8 +94,10 @@ export function Requests() {
   const shown = (data || []).filter((r) => (!who || by(r) === who)
     && (!words || `${r.media?.title || ''}\n${by(r)}`.toLowerCase().includes(words)));
   const decide = async (r, d) => {
+    const body = d === 'decline' ? await askReason(r) : {};
+    if (!body) return false;
     let ok = true;
-    try { await api.post(`/requests/${r.id}/${d}`); } catch (e) { ok = false; toast(e.message, true); }
+    try { await api.post(`/requests/${r.id}/${d}`, body); } catch (e) { ok = false; toast(e.message, true); }
     reload();
     return ok;
   };
@@ -126,6 +130,7 @@ export function Requests() {
                   {requestPart(r) && ` · ${requestPart(r)}`} · {ago(r.createdAt)}
                   {r.decidedBy && r.status !== 'pending' ? ` · ${r.status} by ${r.decidedBy}` : ''}
                 </div>
+                {r.reason && <p class="note">{r.reason}</p>}
                 <div class="inline">
                   <span class={`tag req-${r.status}`}>{reqLabels[r.status] || r.status}</span>
                   {!r.mediaId && <span class="muted small">No longer in the library</span>}
@@ -208,6 +213,7 @@ export function Calendar() {
 export const kindLabels = {
   requested: ['Requested', 'plus'], approved: ['Approved', 'check'], declined: ['Declined', 'x'], withdrawn: ['Withdrawn', 'x'], grabbed: ['Download started', 'activity'],
   imported: ['Ready', 'play'], failed: ['Failed', 'warn'], removed: ['Torrent gone', 'trash'], subtitle: ['Subtitle', 'subtitle'], deleted: ['Deleted', 'trash'],
+  problem: ['Problem reported', 'warn'], answered: ['Problem answered', 'check'],
 };
 
 // History lists what happened, everywhere or to one title. onKind shows the

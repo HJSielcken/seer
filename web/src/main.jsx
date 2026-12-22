@@ -10,6 +10,9 @@ import { Activity } from './activity.jsx';
 import { Requests, Calendar, System, Login } from './more.jsx';
 import { Profile, Users, UserEdit } from './users.jsx';
 import { Settings } from './settings.jsx';
+import { Problems } from './problems.jsx';
+import { Cleanup } from './cleanup.jsx';
+import { Offline, startApp, turnOff } from './push.jsx';
 import { Spinner } from './components.jsx';
 import { Overlays, Modal } from './dialog.jsx';
 import { Icon } from './icons.jsx';
@@ -21,6 +24,7 @@ import './fonts.css';
 import './style.css';
 
 initTheme();
+startApp();
 
 function ThemeSwitch() {
   const { choice } = useTheme();
@@ -59,8 +63,10 @@ function Shell({ route, auth, logout, children }) {
   const closeMore = () => { setMore('leaving'); setTimeout(() => setMore((m) => (m === 'leaving' ? '' : m)), 200); };
   const { data: waiting } = useFetch(can('manage_requests') ? '/requests?status=pending' : null, 60000);
   const { data: dls } = useFetch(can('manage_downloads') ? '/downloads?status=downloading,queued' : null, 5000);
+  const { data: problems } = useFetch(can('manage_library') ? '/problems?status=open' : null, 60000);
   const downloads = (dls || []).filter(isLive);
   const count = (p) => (p.path === '/requests' ? [waiting?.length || 0, 'waiting for approval']
+    : p.path === '/problems' ? [problems?.length || 0, 'open']
     : p.path === '/activity' ? [downloads.length, 'downloading', true] : undefined);
   const pages = visiblePages();
   const tabs = ['/', '/search', '/library', can('manage_downloads') ? '/activity' : '/requests'].map((p) => pages.find((x) => x.path === p));
@@ -112,7 +118,7 @@ function App() {
   const [auth, setAuth] = useState(null); // {user, loginRequired, jellyfin} or {needLogin}
   const load = () => api.get('/auth/me').then(
     (a) => { session.user = a.user; setAuth(a.user ? a : { ...a, needLogin: true }); },
-    () => { session.user = null; setAuth({ needLogin: true }); },
+    (e) => { session.user = null; setAuth({ needLogin: true, offline: e instanceof TypeError }); }, // fetch throws one without a connection
   );
   useEffect(() => { session.onUnauthorized = () => { session.user = null; clearCache(); setAuth({ needLogin: true }); }; load(); }, []);
   // Permissions can change while seer is open.
@@ -125,10 +131,11 @@ function App() {
     }, () => {});
   });
   if (!auth) return <div class="boot"><Spinner /></div>;
+  if (auth.offline) return <Offline onRetry={load} />;
   if (auth.needLogin) return <Login jellyfin={auth.jellyfin !== false} onDone={() => load()} />;
   const me = auth.user;
   const setMe = (u) => { session.user = u; setAuth({ ...auth, user: u }); };
-  const logout = async () => { await api.post('/auth/logout'); session.user = null; clearCache(); setAuth({ needLogin: true }); };
+  const logout = async () => { await turnOff(); await api.post('/auth/logout'); session.user = null; clearCache(); setAuth({ needLogin: true }); };
 
   let page, m;
   if ((m = route.match(/^\/tmdb\/(movie|tv)\/(\d+)/))) page = <Details key={route} type={m[1]} id={m[2]} />;
@@ -136,6 +143,8 @@ function App() {
   else if (route.startsWith('/search')) page = <Search route={route} initial={new URLSearchParams(route.split('?')[1]).get('q')} />;
   else if (route.startsWith('/library')) page = <Library />;
   else if (route.startsWith('/requests')) page = <Requests />;
+  else if (route.startsWith('/problems')) page = <Problems />;
+  else if (route.startsWith('/cleanup') && can('manage_library')) page = <Cleanup />;
   else if (route.startsWith('/calendar')) page = <Calendar />;
   else if (route.startsWith('/profile')) page = <Profile me={me} onMe={setMe} />;
   else if ((m = route.match(/^\/users\/(.+)/)) && can('manage_users')) page = <UserEdit key={route} id={decodeURIComponent(m[1])} />;

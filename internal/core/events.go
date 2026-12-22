@@ -29,10 +29,12 @@ const (
 	EventRemoved   = "removed"
 	EventSubtitle  = "subtitle"
 	EventDeleted   = "deleted"
+	EventProblem   = "problem"  // someone reported a problem
+	EventAnswered  = "answered" // and got an answer
 )
 
 // EventKinds lists every kind, for the settings UI.
-var EventKinds = []string{EventRequested, EventApproved, EventDeclined, EventWithdrawn, EventGrabbed, EventImported, EventFailed, EventRemoved, EventSubtitle, EventDeleted}
+var EventKinds = []string{EventRequested, EventApproved, EventDeclined, EventWithdrawn, EventGrabbed, EventImported, EventFailed, EventRemoved, EventSubtitle, EventDeleted, EventProblem, EventAnswered}
 
 var eventTitles = map[string]string{
 	EventRequested: "Requested",
@@ -45,6 +47,8 @@ var eventTitles = map[string]string{
 	EventRemoved:   "Download removed",
 	EventSubtitle:  "Subtitle added",
 	EventDeleted:   "Removed from library",
+	EventProblem:   "Problem reported",
+	EventAnswered:  "Problem answered",
 }
 
 // Removed records that someone removed an item from the library. The
@@ -62,6 +66,21 @@ func (s *Service) event(ctx context.Context, kind string, m store.Media, detail 
 // requestEvent is event for a request that waits for approval: who can decide
 // gets the choice in their email. Without one, pending is 0.
 func (s *Service) requestEvent(ctx context.Context, kind string, m store.Media, detail string, pending int64) {
+	s.tell(ctx, kind, m, detail, telling{pending: pending})
+}
+
+// telling says who hears about an event, and what they get to read besides
+// what the history shows.
+type telling struct {
+	pending int64  // the request that waits for approval
+	note    string // what someone wrote; everyone can read the history, so it isn't in there
+	page    string // where links go; the title's page when empty
+	only    string // the user it is about, instead of everyone who requested the title
+	asked   bool   // that user wants this one, whatever they chose
+	except  string // the user who did it
+}
+
+func (s *Service) tell(ctx context.Context, kind string, m store.Media, detail string, t telling) {
 	title := m.Title
 	if m.Year > 0 {
 		title = fmt.Sprintf("%s (%d)", m.Title, m.Year)
@@ -70,18 +89,26 @@ func (s *Service) requestEvent(ctx context.Context, kind string, m store.Media, 
 	if err := s.Store.AddEvent(ctx, &e); err != nil {
 		s.Log.Warn("history", "err", err)
 	}
+	if t.note != "" {
+		e.Detail += "\n" + t.note
+	}
 	n := s.Settings().Notify
 	poster := ""
 	if m.PosterPath != "" {
 		poster = "https://image.tmdb.org/t/p/w342" + m.PosterPath
 	}
-	link := ""
-	if e.MediaID != 0 {
-		link = SeerLink(n.SeerURL, "media/"+strconv.FormatInt(e.MediaID, 10))
+	page, link := t.page, ""
+	if page == "" && e.MediaID != 0 {
+		page = "media/" + strconv.FormatInt(e.MediaID, 10)
 	}
+	if page != "" {
+		link = SeerLink(n.SeerURL, page)
+	}
+	users := s.recipients(ctx, kind, e.MediaID, t)
 	if n.Email.Enabled {
-		s.mailEvent(ctx, n, e, poster, link, pending)
+		s.mailEvent(n, e, users, poster, link, t.pending)
 	}
+	s.pushEvent(ctx, e, users, page, t.pending)
 	hooks := n.Webhooks
 	if len(hooks) == 0 {
 		return
@@ -199,7 +226,7 @@ func SendWebhook(ctx context.Context, h config.Webhook, e store.Event, poster, l
 	return nil
 }
 
-func (s *Service) mailEvent(ctx context.Context, n config.Notify, e store.Event, poster, link string, pending int64) {
+func (s *Service) mailEvent(n config.Notify, e store.Event, users []store.User, poster, link string, pending int64) {
 	seen := map[string]bool{}
 	var deciders, others []string
 	add := func(a string, decides bool) {
@@ -219,7 +246,7 @@ func (s *Service) mailEvent(ctx context.Context, n config.Notify, e store.Event,
 			add(a, true)
 		}
 	}
-	for _, u := range s.recipients(ctx, e.Kind, e.MediaID) {
+	for _, u := range users {
 		add(u.Email, u.Can(store.PermManageRequests))
 	}
 	head := eventTitles[e.Kind]

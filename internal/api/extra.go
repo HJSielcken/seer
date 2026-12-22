@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 	"time"
@@ -65,7 +66,24 @@ func (s *Server) decideRequest(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("approve or decline"))
 		return
 	}
-	req, err := s.Svc.DecideRequest(r.Context(), id, approve, currentUser(r).Name)
+	var req store.Request
+	if approve {
+		req, err = s.Svc.DecideRequest(r.Context(), id, true, currentUser(r).Name)
+	} else {
+		var body struct {
+			Reason string `json:"reason"`
+		}
+		// Without a body there is no reason.
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		if body.Reason, err = core.CleanNote(body.Reason); err != nil {
+			fail(w, err)
+			return
+		}
+		req, err = s.Svc.DeclineRequest(r.Context(), id, currentUser(r).Name, body.Reason)
+	}
 	if errors.Is(err, core.ErrDecided) {
 		writeErr(w, http.StatusConflict, err)
 		return

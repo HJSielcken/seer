@@ -690,3 +690,19 @@ legend + .steps { clear: both; }
 .ask { max-height: calc(100dvh - 32px); overflow-y: auto; }
 button.delete { background: var(--bad); border-color: var(--bad); color: var(--ground); }
 button.delete:hover { background: var(--bad); filter: brightness(1.1); }
+
+/* ---- problems, reasons, collections, clean-up and this device ---- */
+textarea { display: block; width: 100%; min-height: 96px; padding: 10px 12px; resize: vertical; font: inherit; color: var(--text); background: var(--card); border: 0; border-bottom: 2px solid var(--edge); border-radius: 3px 3px 0 0; }
+textarea::placeholder { color: var(--muted); opacity: 1; }
+.note-box { width: min(560px, calc(100vw - 32px)); }
+.note-box .manage-foot { justify-content: flex-end; }
+.note-field { margin: 14px 0 10px; }
+.problem-where { gap: 12px 16px; margin-bottom: 8px; }
+.note { margin: 8px 0 0; padding-left: 10px; border-left: 3px solid var(--line); white-space: pre-line; overflow-wrap: anywhere; }
+.answer { margin-top: 10px; }
+.answer .note { border-left-color: var(--blue); }
+.row-item > .actions:empty { display: none; }
+.collection .section-head p { margin: 4px 0 0; }
+.cleanup-size { font: 700 26px/1 var(--head); white-space: nowrap; }
+.devices { list-style: none; margin: 0; padding: 0; }
+.devices li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
