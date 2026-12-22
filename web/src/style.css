@@ -357,6 +357,11 @@ label.pick { cursor: pointer; }
 .download-head a:hover { text-decoration: underline; }
 .download-body { min-width: 0; }
 .download .stats { margin-top: 0; column-gap: 24px; font-variant-numeric: tabular-nums; }
+.download.past:not(.group):not(.compact) { row-gap: 2px; align-items: center; padding: 14px 0 8px; }
+.download.past:not(.group) > .download-head { align-items: center; }
+.download-head .stats { margin-top: 2px; }
+.past-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.past-line > button { flex: none; margin-right: -10px; }
 .download .track + .stats { margin-top: 10px; }
 button.release-toggle { max-width: 100%; border: 0; padding: 0; min-height: 32px; font-weight: 400; font-size: var(--t2); justify-content: flex-start; text-align: left; color: var(--muted); gap: 6px; }
 button.release-toggle:hover { background: none; text-decoration: underline; }

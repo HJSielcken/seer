@@ -160,39 +160,45 @@ function Download({ d, reload, cancel, compact, inGroup, span = 0 }) {
   // The bar says it all while it just downloads; the line names other states.
   const plain = active && t?.state === 'downloading' && !inTrouble(d);
   const btn = (action, icon, label) => <button disabled={busy} onClick={() => act(action)}><Icon name={icon} size={16} />{label}</button>;
+  const stats = (
+    <div class="stats small muted">
+      {compact && d.season != null && <span class="state">{dlEpisodes(d)}</span>}
+      {(!plain || !finish(d)) && <span class="state">{live ? stateLabels[t?.state] || t?.state || statusLabels[d.status] : statusLabels[d.status] || d.status}</span>}
+      {active && !isPaused(d) && finish(d) && <span>{eta(d.eta)} left</span>}
+      {active && t?.dlspeed > 0 && <span>↓ {speed(t.dlspeed)}</span>}
+      <span>{bytes(d.size)}</span>
+      {active && t && <span>{plural(t.num_seeds, 'seed')}</span>}
+      {d.strikes ? <span class="bad">{plural(d.strikes, 'strike')}</span> : null}
+    </div>
+  );
+  // What is over takes little room: its line and Clear stand beside the title.
+  const clear = <button class="plain small" title="Takes it off this list" aria-label={`Clear ${d.mediaTitle || d.title}${d.season != null ? ` ${dlEpisodes(d)}` : ''}`} onClick={() => forget([d], reload)}><Icon name="x" size={16} />Clear</button>;
   return (
     <article class={`download ${compact || inGroup ? 'compact' : ''} ${inTrouble(d) && !inGroup ? 'trouble' : ''} ${live ? '' : 'past'}`}>
       {!compact && !inGroup && (
         <div class="download-head">
           <Thumb path={d.posterPath} />
-          <div>
+          <div class="grow">
             <a href={`#/media/${d.mediaId}`}><strong>{d.mediaTitle || 'Unknown title'}</strong></a>
             {d.season != null && <div class="small">{dlEpisodes(d)}</div>}
+            {!live && stats}
           </div>
+          {!live && <div class="group-actions">{clear}</div>}
         </div>
       )}
       <div class="download-body">
         {live && !inGroup && <Track {...trackOf(d)} span={span} />}
-        <div class="stats small muted">
-          {compact && d.season != null && <span class="state">{dlEpisodes(d)}</span>}
-          {(!plain || !finish(d)) && <span class="state">{live ? stateLabels[t?.state] || t?.state || statusLabels[d.status] : statusLabels[d.status] || d.status}</span>}
-          {active && !isPaused(d) && finish(d) && <span>{eta(d.eta)} left</span>}
-          {active && t?.dlspeed > 0 && <span>↓ {speed(t.dlspeed)}</span>}
-          <span>{bytes(d.size)}</span>
-          {active && t && <span>{plural(t.num_seeds, 'seed')}</span>}
-          {d.strikes ? <span class="bad">{plural(d.strikes, 'strike')}</span> : null}
-        </div>
+        {live ? stats : compact && <div class="past-line">{stats}{clear}</div>}
         {d.error && <div class="download-error small bad"><Icon name="warn" size={16} /><span class="wrap">{d.error}</span></div>}
         <button class="release-toggle" title={d.title} aria-expanded={open} onClick={() => setOpen(!open)}>
           <Icon name={open ? 'open' : 'right'} size={14} /><span>{d.title}</span>
         </button>
         {open && <TorrentDetails d={d} rest={inGroup && isPack(d)} />}
-        <div class="controls">
-          {active && (isPaused(d) ? btn('resume', 'play', 'Resume') : btn('pause', 'pause', 'Pause'))}
-          {d.status === 'completed' && btn('import', 'down', 'Import now')}
-          {!live && <button title="Takes it off this list" onClick={() => forget([d], reload)}><Icon name="x" size={16} />Clear</button>}
-          {live && !inGroup && <button class="danger" onClick={() => cancel(one(d))}><Icon name="x" size={16} />Cancel</button>}
-          {live && (
+        {live && (
+          <div class="controls">
+            {active && (isPaused(d) ? btn('resume', 'play', 'Resume') : btn('pause', 'pause', 'Pause'))}
+            {d.status === 'completed' && btn('import', 'down', 'Import now')}
+            {!inGroup && <button class="danger" onClick={() => cancel(one(d))}><Icon name="x" size={16} />Cancel</button>}
             <Menu small label={`More for ${d.mediaTitle || d.title}`} items={[
               active && (t?.force_start ? { label: 'Stop forcing', icon: 'fast', run: () => act('unforce') }
                 : { label: 'Force start', icon: 'fast', hint: "Ignores qBittorrent's queue limits", run: () => act('force') }),
@@ -200,8 +206,8 @@ function Download({ d, reload, cancel, compact, inGroup, span = 0 }) {
               active && { label: 'Reannounce', icon: 'refresh', hint: 'Asks trackers for more peers', run: () => act('reannounce') },
               { label: 'Recheck', icon: 'check', hint: 'Checks the data on disk', run: () => act('recheck') },
             ]} />
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </article>
   );
