@@ -72,7 +72,9 @@ func New(st *store.Store, log *slog.Logger) *Service {
 			return qbit.New(s.QBittorrent.URL, s.QBittorrent.Username, s.QBittorrent.Password)
 		}, NewSubs: func(s config.Settings) SubtitleSearcher {
 			st := s.Subtitles
-			return subs.NewOpenSubtitles(st.OpenSubtitlesAPIKey, st.OpenSubtitlesUsername, st.OpenSubtitlesPassword)
+			return subs.Providers{
+				subs.NewOpenSubtitles(st.OpenSubtitlesAPIKey, st.OpenSubtitlesUsername, st.OpenSubtitlesPassword),
+				subs.NewSubVault(st.SubVault), subs.NewYIFY(st.YIFY)}
 		}}
 }
 

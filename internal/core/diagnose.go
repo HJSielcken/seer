@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -349,18 +350,43 @@ func (s *Service) diagSubtitles(ctx context.Context, out *steps) {
 	default:
 		out.ok("Languages", "%s. A track inside the video or an .srt next to it counts.", strings.Join(st.Languages, ", "))
 	}
-	if st.OpenSubtitlesAPIKey == "" {
-		out.warn("OpenSubtitles", "No API key: missing languages can't be downloaded. Create one at opensubtitles.com → API consumers.")
+	if !s.Subtitles().Configured() {
+		out.warn("Providers", "None is turned on: missing languages can't be downloaded.")
 		return
 	}
-	osc := subs.NewOpenSubtitles(st.OpenSubtitlesAPIKey, st.OpenSubtitlesUsername, st.OpenSubtitlesPassword)
-	acc, err := osc.Check(ctx)
+	var wg sync.WaitGroup
+	var acc subs.Account
+	var osErr, svErr, yErr error
+	if st.OpenSubtitlesAPIKey != "" {
+		wg.Go(func() {
+			acc, osErr = subs.NewOpenSubtitles(st.OpenSubtitlesAPIKey, st.OpenSubtitlesUsername, st.OpenSubtitlesPassword).Check(ctx)
+		})
+	}
+	if st.SubVault {
+		wg.Go(func() { svErr = subs.NewSubVault(true).Check(ctx) })
+	}
+	if st.YIFY {
+		wg.Go(func() { yErr = subs.NewYIFY(true).Check(ctx) })
+	}
+	wg.Wait()
 	switch {
-	case err != nil:
-		out.fail("OpenSubtitles", "%v", err)
+	case st.OpenSubtitlesAPIKey == "":
+		out.warn(subs.NameOpenSubtitles, "No API key, so it is not used. Create one at opensubtitles.com → API consumers.")
+	case osErr != nil:
+		out.fail(subs.NameOpenSubtitles, "%v", osErr)
 	case !acc.LoggedIn:
-		out.ok("OpenSubtitles", "API key works. Without an account you get only a few downloads a day; add your user name and password for more.")
+		out.ok(subs.NameOpenSubtitles, "API key works. Without an account you get only a few downloads a day; add your user name and password for more.")
 	default:
-		out.ok("OpenSubtitles", "Signed in (%s): %d of %d downloads left today.", acc.Level, acc.Remaining, acc.Allowed)
+		out.ok(subs.NameOpenSubtitles, "Signed in (%s): %d of %d downloads left today.", acc.Level, acc.Remaining, acc.Allowed)
+	}
+	if svErr != nil {
+		out.fail(subs.NameSubVault, "%v", svErr)
+	} else if st.SubVault {
+		out.ok(subs.NameSubVault, "Reachable. Used for series.")
+	}
+	if yErr != nil {
+		out.fail(subs.NameYIFY, "%v", yErr)
+	} else if st.YIFY {
+		out.ok(subs.NameYIFY, "Reachable. Used for movies.")
 	}
 }

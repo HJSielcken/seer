@@ -2,13 +2,14 @@ package subs
 
 import (
 	"slices"
+	"strconv"
 	"testing"
 )
 
 func releases(names ...string) []Subtitle {
 	var out []Subtitle
 	for i, n := range names {
-		out = append(out, Subtitle{FileID: int64(i + 1), Release: n})
+		out = append(out, Subtitle{ID: strconv.Itoa(i + 1), Release: n})
 	}
 	return out
 }
@@ -16,7 +17,8 @@ func releases(names ...string) []Subtitle {
 func ids(list []Subtitle) []int64 {
 	var out []int64
 	for _, s := range list {
-		out = append(out, s.FileID)
+		id, _ := strconv.ParseInt(s.ID, 10, 64)
+		out = append(out, id)
 	}
 	return out
 }
@@ -89,23 +91,23 @@ func TestRankMovie(t *testing.T) {
 
 func TestPickMinimum(t *testing.T) {
 	web := Video{Names: []string{"Ugly.Betty.S01E07.1080p.AMZN.WEBRip.DDP5.1.x264-NTb"}, Episode: true}
-	if s, ok := Pick(releases("Ugly.Betty.S01E07.DVDRip.XviD-TOPAZ"), web); ok {
+	if s := Pick(releases("Ugly.Betty.S01E07.DVDRip.XviD-TOPAZ"), web); len(s) != 0 {
 		t.Errorf("a DVD subtitle was picked for a web release: %+v", s)
 	}
-	if s, ok := Pick(releases("Ugly.Betty.S01E07.DVDRip.XviD-TOPAZ", "Ugly.Betty.S01E07.WEB-DL"), web); !ok || s.FileID != 2 {
-		t.Errorf("picked %+v %v", s, ok)
+	if s := Pick(releases("Ugly.Betty.S01E07.DVDRip.XviD-TOPAZ", "Ugly.Betty.S01E07.WEB-DL"), web); len(s) != 1 || s[0].ID != "2" {
+		t.Errorf("picked %+v", s)
 	}
 	movie := Video{Names: []string{"Dune.2021.1080p.BluRay.x264-GRP"}}
-	if _, ok := Pick(releases("Dune.2021.Extended.1080p.WEB.x264"), movie); ok {
+	if s := Pick(releases("Dune.2021.Extended.1080p.WEB.x264"), movie); len(s) != 0 {
 		t.Error("another edition from another source was picked")
 	}
-	if s, ok := Pick(releases("Dune.2021.1080p.AMZN.WEBRip.x264-AAA"), movie); ok {
+	if s := Pick(releases("Dune.2021.1080p.AMZN.WEBRip.x264-AAA"), movie); len(s) != 0 {
 		t.Errorf("a web subtitle was picked for a BluRay: %+v", s)
 	}
-	if _, ok := Pick(releases("Dune.2021.720p.BluRay"), movie); !ok {
+	if s := Pick(releases("Dune.2021.720p.BluRay"), movie); len(s) != 1 {
 		t.Error("the same source was not picked")
 	}
-	if _, ok := Pick(nil, movie); ok {
+	if s := Pick(nil, movie); len(s) != 0 {
 		t.Error("picked from nothing")
 	}
 }

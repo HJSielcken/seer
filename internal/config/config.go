@@ -182,6 +182,10 @@ type Subtitles struct {
 	OpenSubtitlesAPIKey   string `json:"openSubtitlesApiKey"`
 	OpenSubtitlesUsername string `json:"openSubtitlesUsername"`
 	OpenSubtitlesPassword string `json:"openSubtitlesPassword"`
+	// SubVault (formerly Gestdown) has series and YIFY has movies. Neither
+	// needs an account.
+	SubVault bool `json:"subVault"`
+	YIFY     bool `json:"yify"`
 	// PreferNonHI prefers subtitles without hearing-impaired cues and strips
 	// [SOUND] cues and SPEAKER: labels from downloads.
 	PreferNonHI bool `json:"preferNonHI"`
@@ -304,6 +308,8 @@ func Default() Settings {
 			OpenSubtitlesAPIKey:   os.Getenv("SEER_OPENSUBTITLES_API_KEY"),
 			OpenSubtitlesUsername: os.Getenv("SEER_OPENSUBTITLES_USERNAME"),
 			OpenSubtitlesPassword: os.Getenv("SEER_OPENSUBTITLES_PASSWORD"),
+			SubVault:              true,
+			YIFY:                  true,
 			PreferNonHI:           true,
 		},
 		Import: Import{
