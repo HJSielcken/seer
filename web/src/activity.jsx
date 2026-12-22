@@ -197,7 +197,13 @@ export function Activity() {
   const running = active.filter((d) => d.live?.dlspeed > 0).length;
   const wide = useWide();
   const [show, setShow] = useParam('show');
+  // History starts closed. Open, its kind is in the address, so Back from a
+  // title returns to it. Opening and closing is no step for Back.
   const [kind, setKind] = useParam('history');
+  const [, toggleHistory] = useParam('history', '', { replace: true });
+  const allKinds = 'all';
+  const historyKind = kind === allKinds ? '' : kind;
+  const pickKind = (k) => setKind(k || allKinds);
   const views = {
     '': () => true, running: (d) => !isPaused(d) && !inTrouble(d), paused: isPaused, trouble: inTrouble,
   };
@@ -231,7 +237,7 @@ export function Activity() {
           <Filters label="Downloads" value={view} onChange={setShow} options={[
             ['', 'All', n('')], ['running', 'Running', n('running')], ['paused', 'Paused', n('paused')], ['trouble', 'Needs attention', n('trouble')]]} />
         )}
-        {wide && <Filters label="History" value={kind} onChange={setKind} options={[['', 'All'], ...Object.entries(historyKinds).map(([k, [l]]) => [k, l])]} />}
+        {wide && kind && <Filters label="History" value={historyKind} onChange={pickKind} options={[['', 'All'], ...Object.entries(historyKinds).map(([k, [l]]) => [k, l])]} />}
       </aside>
       <div class="main-col" key={data ? 'list' : 'wait'}>
       <Error error={error} />
@@ -245,7 +251,11 @@ export function Activity() {
           <DownloadList items={done.slice(0, 100)} reload={reload} />
         </Drawer>
       )}
-      {(data || error) && <><h2>History</h2><History kind={kind} onKind={wide ? null : setKind} /></>}
+      {(data || error) && (
+        <Drawer title="History" open={!!kind} onToggle={() => toggleHistory(kind ? '' : allKinds)}>
+          <History kind={historyKind} onKind={wide ? null : pickKind} />
+        </Drawer>
+      )}
       </div>
     </section>
   );
