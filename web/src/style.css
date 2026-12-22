@@ -356,7 +356,7 @@ label.pick { cursor: pointer; }
 .download-head a { color: inherit; text-decoration: none; }
 .download-head a:hover { text-decoration: underline; }
 .download-body { min-width: 0; }
-.download .stats { margin-top: 0; font-variant-numeric: tabular-nums; }
+.download .stats { margin-top: 0; column-gap: 24px; font-variant-numeric: tabular-nums; }
 .download .track + .stats { margin-top: 10px; }
 button.release-toggle { max-width: 100%; border: 0; padding: 0; min-height: 32px; font-weight: 400; font-size: var(--t2); justify-content: flex-start; text-align: left; color: var(--muted); gap: 6px; }
 button.release-toggle:hover { background: none; text-decoration: underline; }
@@ -378,12 +378,23 @@ button.release-toggle:hover { background: none; text-decoration: underline; }
 .download.trouble { border-top: 6px solid var(--bad); padding-top: 13px; }
 .download-error { display: flex; gap: 8px; margin-top: 6px; font-weight: 600; }
 .torrent-details { margin: 6px 0 8px; background: var(--card); border-radius: 3px; padding: 16px 18px; }
-.torrent-details dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 20px; margin: 0; font-size: var(--t3); }
+.torrent-details dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 20px; margin: 0; font-size: var(--t2); }
+.small-drawer > dl { padding: 6px 0 4px; }
+.torrent-details .long { grid-column: 1 / -1; }
 .torrent-details dt { color: var(--muted); }
 .torrent-details dd { margin: 0; overflow-wrap: anywhere; }
-.tfile { padding: 10px 0; border-top: 1px solid var(--line); }
-.tfile.skipped > .wrap { color: var(--muted); text-decoration: line-through; }
-.kind.video { color: var(--link); font-weight: 600; }
+.tfile { padding: 8px 0; border-top: 1px solid var(--line); }
+.torrent-details > .tfile:first-child { border-top: 0; padding-top: 0; }
+.tfile-line { display: flex; align-items: baseline; gap: 12px; }
+.tfile-line > .wrap { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tfile-line > :not(.wrap) { flex: none; white-space: nowrap; }
+.tfile-pct { min-width: 34px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tfile-pct .ic { display: inline-block; vertical-align: -3px; }
+.tfile-dir { padding: 10px 0 4px; font-weight: 600; }
+.tfile-dir + .tfile, .torrent-details .small-drawer > .drawer-head + .tfile { border-top: 0; }
+.torrent-details > .small-drawer { margin-top: 4px; padding-bottom: 0; }
+.torrent-details > .small-drawer:first-child { border-top: 0; margin-top: 0; }
+.tfile.skipped .wrap { color: var(--muted); text-decoration: line-through; }
 .kind.blocked { color: var(--bad); font-weight: 600; }
 
 /* Downloads of one series, in seasons you open. */
@@ -660,8 +671,6 @@ html:has(dialog[open]) { overflow: hidden; }
   .row-item { flex-wrap: wrap; }
   .row-item > .actions { flex: 1 0 100%; }
   .row-item > .actions > * { flex: 1; }
-  .torrent-details dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .torrent-details dd { margin-bottom: 8px; }
   .panel { padding: 18px; }
   .sentences { padding: 14px 16px; font-size: var(--h4); }
   .every { grid-template-columns: minmax(0, 1fr); }
