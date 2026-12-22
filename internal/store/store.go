@@ -1118,6 +1118,26 @@ func (s *Store) Files(ctx context.Context, mediaID int64) ([]File, error) {
 	return s.queryFiles(ctx, `SELECT `+fileCols+` FROM files WHERE media_id = ? ORDER BY season, episode, path`, mediaID)
 }
 
+// DeleteFile forgets a file; the disk is not touched.
+func (s *Store) DeleteFile(ctx context.Context, id int64) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM files WHERE id = ?`, id)
+	return err
+}
+
+// MovieFileDeleted records that a movie's file was deleted on purpose. It
+// stops monitoring in the same step, so a search can't come in between.
+func (s *Store) MovieFileDeleted(ctx context.Context, id int64) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE media SET has_file = 0, monitored = 0, jellyfin_id = '' WHERE id = ?`, id)
+	return err
+}
+
+// EpisodeFileDeleted does the same for one episode.
+func (s *Store) EpisodeFileDeleted(ctx context.Context, mediaID int64, season, episode int) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE episodes SET has_file = 0, monitored = 0 WHERE media_id = ? AND season = ? AND episode = ?`,
+		mediaID, season, episode)
+	return err
+}
+
 // Event is one line of history: something seer did or noticed.
 type Event struct {
 	ID      int64     `json:"id"`

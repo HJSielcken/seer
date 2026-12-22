@@ -63,6 +63,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PATCH /api/media/{id}", s.patchMedia)
 	mux.HandleFunc("PATCH /api/media/{id}/seasons/{season}", s.patchSeason)
 	mux.HandleFunc("DELETE /api/media/{id}", s.deleteMedia)
+	mux.HandleFunc("GET /api/media/{id}/files", s.managedFiles)
+	mux.HandleFunc("POST /api/media/{id}/files/delete", s.deleteFiles)
 	mux.HandleFunc("POST /api/media/{id}/search", s.searchMedia)
 	mux.HandleFunc("GET /api/media/{id}/releases", s.releases)
 	mux.HandleFunc("POST /api/media/{id}/grab", s.grab)

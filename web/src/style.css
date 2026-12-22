@@ -122,6 +122,7 @@ select { width: auto; cursor: pointer; }
 input[type=checkbox] { appearance: none; -webkit-appearance: none; flex: none; width: 24px; height: 24px; padding: 0; margin: 0; border: 2px solid var(--edge); border-radius: 3px; background: var(--card); display: grid; place-items: center; cursor: pointer; }
 input[type=checkbox]:checked { background: var(--blue); border-color: var(--blue); }
 input[type=checkbox]:checked::before { content: ''; width: 12px; height: 6px; margin-top: -4px; border: solid var(--on-blue); border-width: 0 0 3px 3px; transform: rotate(-45deg); }
+input[type=checkbox]:indeterminate::before { content: ''; width: 12px; height: 3px; background: var(--text); }
 input[type=checkbox]:disabled { opacity: .55; cursor: default; }
 input[role=switch] { width: 54px; height: 30px; padding: 3px; justify-items: start; }
 input[role=switch]::before, input[role=switch]:checked::before { content: ''; width: 20px; height: 20px; margin: 0; background: var(--edge); border: 0; border-radius: 2px; transform: none; }
@@ -601,3 +602,22 @@ legend + .steps { clear: both; }
 .plain-list { margin: 6px 0 14px; padding-left: 20px; }
 .title-quality { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 10px; font-weight: 600; margin-bottom: 14px; }
 .title-quality select { font-weight: 400; }
+
+/* ---- manage files ---- */
+.files-section { position: relative; }
+.files-section > button { position: absolute; right: 0; top: 8px; z-index: 1; }
+.files-section > .drawer > .drawer-head { padding-right: 170px; }
+.manage-season { display: flex; align-items: center; gap: 14px; border-top: 2px solid var(--edge); }
+.manage-season button { flex: 1; min-width: 0; border: 0; padding: 6px 0; justify-content: flex-start; text-align: left; min-height: 56px; }
+.manage-season strong { font: 700 24px/1 var(--head); }
+.manage-file { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.manage-file strong, .manage-file .small { display: block; }
+.manage-episodes { padding-left: 38px; }
+.manage-size { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.manage-foot { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; padding: 14px 26px 20px; border-top: 1px solid var(--line); }
+.doomed { list-style: none; margin: 14px 0 0; padding: 0; }
+.doomed li { display: flex; gap: 14px; padding: 8px 0; border-top: 1px solid var(--line); }
+.doomed li > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.manage-option { display: flex; gap: 14px; align-items: flex-start; padding: 10px 0; cursor: pointer; }
+button.delete { background: var(--bad); border-color: var(--bad); color: var(--ground); }
+button.delete:hover { background: var(--bad); filter: brightness(1.1); }
