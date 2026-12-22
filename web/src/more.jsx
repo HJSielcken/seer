@@ -2,7 +2,7 @@
 import { useState } from 'preact/hooks';
 import { api, bytes, can, session } from './api.js';
 import { useFetch, useParam } from './hooks.js';
-import { Badge, Check, Error, Progress, Seg, Skeleton, Thumb } from './components.jsx';
+import { Badge, Check, Error, Filters, Progress, Seg, Skeleton, Thumb } from './components.jsx';
 import { useCommands } from './commands.js';
 import { ask, toast } from './dialog.jsx';
 import { entryLabel } from './home.jsx';
@@ -47,7 +47,15 @@ export function Requests() {
   const approver = can('manage_requests');
   const [show, setFilter] = useParam('show', approver ? 'pending' : 'all');
   const filter = reqFilters.some(([k]) => k === show) ? show : 'all';
-  const { data, error, reload } = useFetch(`/requests${filter !== 'all' ? `?status=${filter}` : ''}`, 15000, { keep: true });
+  const { data: found, error, reload } = useFetch(`/requests${filter !== 'all' ? `?status=${filter}` : ''}`, 15000, { keep: true });
+  // The totals and the list appear together.
+  const { data: all, error: allError } = useFetch('/requests', 15000);
+  const data = all || allError ? found : null;
+  const [who, setWho] = useParam('by');
+  const by = (r) => r.requestedBy || 'someone unknown';
+  const n = (k) => all?.filter((r) => k === 'all' || r.status === k).length;
+  const people = [...new Set((all || []).map(by))].sort((a, b) => a.localeCompare(b));
+  const shown = (data || []).filter((r) => !who || by(r) === who);
   const decide = async (r, d) => { try { await api.post(`/requests/${r.id}/${d}`); } catch (e) { toast(e.message, true); } reload(); };
   // Once everything is there, there is nothing left to stop.
   const withdrawable = (r) => (r.status === 'pending' ? approver || r.userId === session.user?.id
@@ -74,16 +82,21 @@ export function Requests() {
     reload();
   };
   return (
-    <section>
-      <div class="page-head">
-        <h1>{approver ? 'Requests' : 'My requests'}</h1>
-        <Seg label="Show" value={filter} onChange={setFilter} options={reqFilters} />
-      </div>
+    <section class="with-side">
+      <div class="page-head"><h1>{approver ? 'Requests' : 'My requests'}</h1></div>
+      <aside class="side-col" aria-label="Summary and filters">
+        <Filters label="Show" value={filter} onChange={setFilter} options={reqFilters.map(([k, l]) => [k, l, n(k)])} />
+        {approver && (people.length > 1 || who) && (
+          <Filters label="Requested by" value={who} onChange={setWho} options={[['', 'Everyone', n(filter)],
+            ...people.map((p) => [p, p, all.filter((r) => by(r) === p && (filter === 'all' || r.status === filter)).length])]} />
+        )}
+      </aside>
+      <div class="main-col" key={data ? 'list' : 'wait'}>
       <Error error={error} />
       {!data && !error && <Skeleton kind="rows" />}
-      {data && !data.length && <p class="muted">{filter === 'pending' ? 'No requests are waiting.' : filter === 'all' ? 'No requests yet.' : `No ${filter} requests.`} <a href="#/search">Find something to request.</a></p>}
-      <div class="rows" hidden={!data?.length}>
-        {(data || []).map((r) => {
+      {data && !shown.length && <p class="muted">{who ? `Nothing here from ${who}.` : filter === 'pending' ? 'No requests are waiting.' : filter === 'all' ? 'No requests yet.' : `No ${filter} requests.`} <a href="#/search">Find something to request.</a></p>}
+      <div class="rows" hidden={!shown.length}>
+        {shown.map((r) => {
           const m = r.media || {};
           return (
             <article class="row-item" key={r.id}>
@@ -91,7 +104,7 @@ export function Requests() {
               <div class="grow">
                 <div><a href={r.mediaId ? `#/media/${r.mediaId}` : `#/tmdb/${m.type}/${m.tmdbId}`}><strong>{m.title || 'Removed item'}</strong></a> <span class="muted">{m.year || ''}</span></div>
                 <div class="muted small">
-                  Requested by <strong class="who">{r.requestedBy || 'someone unknown'}</strong>
+                  Requested by <strong class="who">{by(r)}</strong>
                   {r.seasons?.length ? ` · ${seasonNames(r.seasons)}` : ''} · {ago(r.createdAt)}
                   {r.decidedBy && r.status !== 'pending' ? ` · ${r.status} by ${r.decidedBy}` : ''}
                 </div>
@@ -112,6 +125,7 @@ export function Requests() {
             </article>
           );
         })}
+      </div>
       </div>
     </section>
   );
