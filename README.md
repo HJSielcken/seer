@@ -133,7 +133,9 @@ separate file, or add your own `.srt`.
 
 - Adding never replaces a file; a second one gets a number in its name.
 - Once the last subtitle in one of your languages is deleted, seer looks for
-  another within a day.
+  another within a day. **Delete and blacklist** keeps it from downloading the
+  same one again, for any file and from any site. Choosing it yourself under
+  Find subtitles takes it off the blacklist.
 - When a download is imported, English and your languages come along from its
   `Subs` folder, for season packs too.
 

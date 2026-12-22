@@ -884,8 +884,11 @@ func (s *Server) restoreSubtitle(w http.ResponseWriter, r *http.Request) {
 	s.changeSubtitle(w, r, s.Svc.RestoreSubtitle)
 }
 
+// deleteSubtitle blacklists it too with ?block=1.
 func (s *Server) deleteSubtitle(w http.ResponseWriter, r *http.Request) {
-	s.changeSubtitle(w, r, s.Svc.DeleteSubtitle)
+	s.changeSubtitle(w, r, func(ctx context.Context, f store.File, key string) error {
+		return s.Svc.DeleteSubtitle(ctx, f, key, r.URL.Query().Get("block") == "1")
+	})
 }
 
 func (s *Server) changeSubtitle(w http.ResponseWriter, r *http.Request, change func(context.Context, store.File, string) error) {

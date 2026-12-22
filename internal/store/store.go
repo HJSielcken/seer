@@ -234,6 +234,16 @@ var migrations = []string{
 	// subtitles_hi is now about each track inside the video ("track:3")
 	// instead of each language; checking the files again fills it in.
 	`UPDATE files SET subs_checked_at = NULL, subtitles_hi = '{}' WHERE subtitles NOT LIKE '%"missing"%';`,
+	// Blacklisted subtitles, by their text: the same one can be on more than
+	// one site. subtitle_ids remembers which download had which text, so a
+	// blacklisted one isn't downloaded again to find out.
+	`CREATE TABLE subtitle_blocklist (hash TEXT PRIMARY KEY, name TEXT NOT NULL, blocked_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP);
+	CREATE TABLE subtitle_ids (
+		provider TEXT NOT NULL,
+		sub_id TEXT NOT NULL,
+		hash TEXT NOT NULL,
+		PRIMARY KEY (provider, sub_id)
+	);`,
 }
 
 func (s *Store) migrate() error {
@@ -1236,6 +1246,38 @@ type SubtitleOriginal struct {
 	Source string // where it came from, as in File.Subtitles
 	Path   string // empty for a track inside the video
 	Data   []byte
+}
+
+// SaveSubtitleID remembers which text (as a hash) a subtitle of a provider has.
+func (s *Store) SaveSubtitleID(ctx context.Context, provider, id, hash string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO subtitle_ids (provider, sub_id, hash) VALUES (?,?,?)`, provider, id, hash)
+	return err
+}
+
+// BlockSubtitle blacklists a subtitle; name is only there to recognise it.
+func (s *Store) BlockSubtitle(ctx context.Context, hash, name string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR IGNORE INTO subtitle_blocklist (hash, name) VALUES (?,?)`, hash, name)
+	return err
+}
+
+func (s *Store) UnblockSubtitle(ctx context.Context, hash string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM subtitle_blocklist WHERE hash = ?`, hash)
+	return err
+}
+
+func (s *Store) SubtitleBlocked(ctx context.Context, hash string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM subtitle_blocklist WHERE hash = ?`, hash).Scan(&n)
+	return n > 0, err
+}
+
+// SubtitleIDBlocked reports whether a subtitle of a provider is known to be a
+// blacklisted one.
+func (s *Store) SubtitleIDBlocked(ctx context.Context, provider, id string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM subtitle_ids i JOIN subtitle_blocklist b ON b.hash = i.hash
+		WHERE i.provider = ? AND i.sub_id = ?`, provider, id).Scan(&n)
+	return n > 0, err
 }
 
 // SaveSubtitleOriginal keeps the original of a cleaned subtitle. key (the lang

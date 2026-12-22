@@ -123,10 +123,17 @@ export function ManageSubtitles({ f, wanted, onClose, reload: reloadTitle }) {
   const remove = async (s) => {
     // seer looks for a language again once nothing is left in it.
     const last = wanted.includes(s.lang) && !data.some((x) => x !== s && x.lang === s.lang && !x.loose && !x.forced);
-    const text = `${s.name} is deleted from disk. This can't be undone.${last ? ` It is the last one in ${nameOf(s)}, so seer looks for another within a day.` : ''}`;
-    if (await ask({ title: `Delete these ${s.lang ? `${nameOf(s)} ` : ''}subtitles?`, text, options: [{ label: 'Delete', value: true, kind: 'danger' }] })) {
-      act(async () => { await api.del(subtitleURL(f, s.key)); toast('Subtitles deleted.'); });
-    }
+    const text = [`${s.name} is deleted from disk. This can't be undone.`,
+      last && `It is the last one in ${nameOf(s)}, so seer looks for another within a day${s.downloaded ? ' and may find the same one' : ''}.`,
+      s.downloaded && 'Blacklist it if it is a bad one: seer then never downloads it by itself again.'].filter(Boolean).join(' ');
+    const options = [{ label: 'Delete', value: 'delete', kind: 'danger' }];
+    if (s.downloaded) options.unshift({ label: 'Delete and blacklist', value: 'block', kind: 'danger' });
+    const how = await ask({ title: `Delete these ${s.lang ? `${nameOf(s)} ` : ''}subtitles?`, text, options });
+    if (!how) return;
+    act(async () => {
+      await api.del(`${subtitleURL(f, s.key)}${how === 'block' ? '&block=1' : ''}`);
+      toast(how === 'block' ? 'Subtitles deleted and blacklisted.' : 'Subtitles deleted.');
+    });
   };
   const add = (e) => {
     const file = e.currentTarget.files[0];

@@ -7,7 +7,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/HJSielcken/seer/internal/config"
 	"github.com/HJSielcken/seer/internal/store"
+	"github.com/HJSielcken/seer/internal/subs"
 )
 
 func subKeys(items []SubtitleItem) []string {
@@ -60,20 +62,20 @@ func TestDeleteSubtitle(t *testing.T) {
 		t.Fatalf("%q %v %s", key, err, state())
 	}
 	for _, bad := range []string{"", ".", "Dune.mkv", "Other.nfo", "../" + filepath.Base(dir) + "/Dune.en.srt", filepath.Join(dir, "Dune.en.srt")} {
-		if err := svc.DeleteSubtitle(ctx, f, bad); err != ErrNoSubtitle {
+		if err := svc.DeleteSubtitle(ctx, f, bad, false); err != ErrNoSubtitle {
 			t.Fatalf("%q: %v", bad, err)
 		}
 	}
-	if err := svc.DeleteSubtitle(ctx, f, "track:1"); err != ErrSubtitleInVideo {
+	if err := svc.DeleteSubtitle(ctx, f, "track:1", false); err != ErrSubtitleInVideo {
 		t.Fatal(err)
 	}
-	if err := svc.DeleteSubtitle(ctx, f, "Dune.en.srt"); err != nil || state() != SubSidecar {
+	if err := svc.DeleteSubtitle(ctx, f, "Dune.en.srt", false); err != nil || state() != SubSidecar {
 		t.Fatalf("%v %s", err, state())
 	}
 	if _, err := svc.Store.SubtitleOriginal(ctx, f.ID, "en"); err != store.ErrNotFound {
 		t.Fatalf("original: %v", err)
 	}
-	if err := svc.DeleteSubtitle(ctx, f, "Dune.2.en.srt"); err != nil || state() != SubMissing {
+	if err := svc.DeleteSubtitle(ctx, f, "Dune.2.en.srt", false); err != nil || state() != SubMissing {
 		t.Fatalf("%v %s", err, state())
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 2 {
@@ -126,5 +128,84 @@ func TestImportSubsOfSeasonPack(t *testing.T) {
 	want := []string{"Show - 1x01.2.en.srt", "Show - 1x01.en.forced.srt", "Show - 1x01.en.sdh.srt", "Show - 1x01.en.srt", "Show - 1x01.nl.srt"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got  %q\nwant %q", got, want)
+	}
+}
+
+// sites answers with the text of each subtitle, and counts the downloads.
+type sites struct {
+	list      []subs.Subtitle
+	text      map[string]string
+	downloads []string
+}
+
+func (s *sites) Configured() bool { return true }
+func (s *sites) Search(context.Context, subs.Query) ([]subs.Subtitle, error) {
+	return s.list, nil
+}
+func (s *sites) Download(_ context.Context, sub subs.Subtitle) ([]byte, error) {
+	s.downloads = append(s.downloads, sub.Provider+sub.ID)
+	return []byte(s.text[sub.Provider+sub.ID]), nil
+}
+
+func TestBlacklistSubtitle(t *testing.T) {
+	const name = "Dune.2021.1080p.BluRay.x264-AAA"
+	svc, f, dir := cleanSetup(t, name+".mp4", make([]byte, 200<<10), nil)
+	ctx := context.Background()
+	// a2 and b1 are the same subtitle as a1; a3 is another one.
+	web := &sites{text: map[string]string{"a1": hiSRT, "a2": hiSRT, "b1": hiSRT, "a3": cleanSRT}}
+	for _, s := range []string{"a1", "a2", "b1", "a3"} {
+		web.list = append(web.list, subs.Subtitle{Provider: s[:1], ID: s[1:], Release: name, HearingImpair: true})
+	}
+	svc.NewSubs = func(config.Settings) SubtitleSearcher { return web }
+	_ = svc.SaveSettings(ctx, svc.Settings())
+	check := func() string {
+		web.downloads = nil
+		if err := svc.ProcessSubtitles(ctx, f); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := os.ReadFile(filepath.Join(dir, name+".en.srt"))
+		f, _ = svc.Store.File(ctx, f.ID)
+		return string(b)
+	}
+	if got := check(); got != cleanSRT || !slices.Equal(web.downloads, []string{"a1"}) {
+		t.Fatalf("%q %v", got, web.downloads)
+	}
+	if items := svc.FileSubtitles(ctx, f); len(items) != 1 || !items[0].Downloaded || items[0].Source != SubCleaned {
+		t.Fatalf("%+v", items)
+	}
+	// Deleted only, the same one comes back.
+	del := func(block bool) {
+		if err := svc.DeleteSubtitle(ctx, f, name+".en.srt", block); err != nil {
+			t.Fatal(err)
+		}
+	}
+	del(false)
+	if check(); !slices.Equal(web.downloads, []string{"a1"}) {
+		t.Fatal(web.downloads)
+	}
+	// Blacklisted, its copies are skipped too.
+	del(true)
+	if check(); !slices.Contains(web.downloads, "a3") || slices.Contains(web.downloads, "a1") {
+		t.Fatal(web.downloads)
+	}
+	if o, err := svc.Store.SubtitleOriginal(ctx, f.ID, "en"); err == nil {
+		t.Fatalf("a blacklisted one is back: %+v", o)
+	}
+	found, err := svc.FindSubtitles(ctx, f, "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range found {
+		if s.Blocked != (s.ID != "3") {
+			t.Fatalf("%+v", s)
+		}
+	}
+	// Choosing it by hand takes it off the blacklist.
+	del(false)
+	if _, err := svc.ChooseSubtitle(ctx, f, "en", web.list[0]); err != nil {
+		t.Fatal(err)
+	}
+	if blocked, _ := svc.Store.SubtitleIDBlocked(ctx, "b", "1"); blocked {
+		t.Fatal("still blacklisted")
 	}
 }

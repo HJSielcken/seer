@@ -2,6 +2,8 @@ package core
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -35,8 +37,10 @@ type SubtitleItem struct {
 	Name   string `json:"name"`   // file name, or title of the track
 	HI     bool   `json:"hi"`
 	Forced bool   `json:"forced"`
-	Text   bool   `json:"text"`  // it can be opened
-	Loose  bool   `json:"loose"` // not named after the video, so players don't find it
+	Text   bool   `json:"text"` // it can be opened
+	// Downloaded is true for one seer downloaded, also after cleaning.
+	Downloaded bool `json:"downloaded"`
+	Loose      bool `json:"loose"` // not named after the video, so players don't find it
 }
 
 // sidecar is an .srt of a video.
@@ -168,10 +172,10 @@ func (s *Service) FileSubtitles(ctx context.Context, f store.File) []SubtitleIte
 	for _, c := range append(sidecars(f.Path), looseSubtitles(f.Path)...) {
 		it := SubtitleItem{Key: c.key, Lang: c.Lang, Source: SubSidecar, Name: c.key,
 			HI: s.hiFiles.is(c.path), Forced: c.Forced, Text: true, Loose: c.loose}
-		if _, err := s.Store.SubtitleOriginal(ctx, f.ID, originalKey(f, c.path, c.Lang)); err == nil {
-			it.Source = SubCleaned
+		if o, err := s.Store.SubtitleOriginal(ctx, f.ID, originalKey(f, c.path, c.Lang)); err == nil {
+			it.Source, it.Downloaded = SubCleaned, o.Source == SubDownloaded
 		} else if f.Subtitles[c.Lang] == SubDownloaded && c.path == subtitlePath(f, c.Lang) {
-			it.Source = SubDownloaded
+			it.Source, it.Downloaded = SubDownloaded, true
 		}
 		out = append(out, it)
 	}
@@ -234,9 +238,16 @@ func findSidecar(f store.File, key string) (sidecar, bool) {
 	return sidecar{}, false
 }
 
+// subtitleHash recognises a subtitle by its text as it was downloaded.
+func subtitleHash(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
 // DeleteSubtitle deletes a subtitle file next to a video, and what is kept of
-// it from before cleaning.
-func (s *Service) DeleteSubtitle(ctx context.Context, f store.File, key string) error {
+// it from before cleaning. With block it is blacklisted too: seer doesn't
+// download it by itself again, for any file or from any site.
+func (s *Service) DeleteSubtitle(ctx context.Context, f store.File, key string, block bool) error {
 	s.filesMu.Lock()
 	defer s.filesMu.Unlock()
 	if strings.HasPrefix(key, "track:") {
@@ -246,13 +257,22 @@ func (s *Service) DeleteSubtitle(ctx context.Context, f store.File, key string) 
 	if !ok {
 		return ErrNoSubtitle
 	}
+	if block {
+		t, err := s.subtitleText(ctx, f, key)
+		if err != nil {
+			return err
+		}
+		if err := s.Store.BlockSubtitle(ctx, subtitleHash(t.Data), key); err != nil {
+			return err
+		}
+	}
 	if err := os.Remove(c.path); err != nil {
 		return fmt.Errorf("delete the subtitle: %w", err)
 	}
 	if err := s.Store.DeleteSubtitleOriginal(ctx, f.ID, originalKey(f, c.path, c.Lang)); err != nil {
 		return err
 	}
-	s.Log.Info("subtitle deleted", "file", c.path)
+	s.Log.Info("subtitle deleted", "file", c.path, "blacklisted", block)
 	go s.jellyfinChanged([]string{filepath.Dir(f.Path)})
 	return s.updateSubtitle(ctx, f.ID, c.Lang, "")
 }

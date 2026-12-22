@@ -153,10 +153,25 @@ func (s *Service) downloadSubtitle(ctx context.Context, m store.Media, f store.F
 		if tried[sub.Provider] {
 			continue // one download per provider, to be gentle on them
 		}
+		if blocked, berr := s.Store.SubtitleIDBlocked(ctx, sub.Provider, sub.ID); berr != nil {
+			return false, berr
+		} else if blocked {
+			continue
+		}
 		tried[sub.Provider] = true
 		data, derr := os.Download(ctx, sub)
 		if derr != nil {
 			err = errors.Join(err, derr)
+			continue
+		}
+		hash := subtitleHash(subs.Clean(data, false))
+		if serr := s.Store.SaveSubtitleID(ctx, sub.Provider, sub.ID, hash); serr != nil {
+			return false, serr
+		}
+		if blocked, berr := s.Store.SubtitleBlocked(ctx, hash); berr != nil {
+			return false, berr
+		} else if blocked { // under another name than the one that was deleted
+			delete(tried, sub.Provider)
 			continue
 		}
 		return true, s.writeSubtitle(ctx, f, lang, data, sub)
@@ -251,11 +266,18 @@ func (s *Service) FindSubtitles(ctx context.Context, f store.File, lang string) 
 		}
 		s.Log.Warn("subtitle search", "file", filepath.Base(f.Path), "lang", lang, "err", err)
 	}
-	return subs.Rank(found, subtitleVideo(f)), nil
+	ranked := subs.Rank(found, subtitleVideo(f))
+	for i, sub := range ranked {
+		if ranked[i].Blocked, err = s.Store.SubtitleIDBlocked(ctx, sub.Provider, sub.ID); err != nil {
+			return nil, err
+		}
+	}
+	return ranked, nil
 }
 
 // ChooseSubtitle downloads the given subtitle for a file. It never replaces a
-// subtitle that is already there. It returns the key of the new one.
+// subtitle that is already there. A blacklisted one is no longer so when it is
+// chosen by hand. It returns the key of the new one.
 func (s *Service) ChooseSubtitle(ctx context.Context, f store.File, lang string, sub subs.Subtitle) (string, error) {
 	os, err := s.subtitleChoice(lang)
 	if err != nil {
@@ -267,6 +289,10 @@ func (s *Service) ChooseSubtitle(ctx context.Context, f store.File, lang string,
 	}
 	data, err := os.Download(ctx, sub)
 	if err != nil {
+		return "", err
+	}
+	hash := subtitleHash(subs.Clean(data, false))
+	if err := errors.Join(s.Store.SaveSubtitleID(ctx, sub.Provider, sub.ID, hash), s.Store.UnblockSubtitle(ctx, hash)); err != nil {
 		return "", err
 	}
 	if err := s.writeSubtitle(ctx, f, lang, data, sub); err != nil {

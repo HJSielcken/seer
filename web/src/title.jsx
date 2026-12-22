@@ -525,6 +525,7 @@ function SubtitlePicker({ f, first, wanted, canFind, onClose, onDone }) {
                 {s.hashMatch && <span class="good">Made for this file</span>}
                 {s.trusted && <span>Trusted uploader</span>}
                 {s.hearingImpaired && <span class="tag" title="For the hearing-impaired. You can take the tags out after downloading.">HI</span>}
+                {s.blocked && <span class="bad" title="seer doesn't download it by itself. Choosing it takes it off the blacklist.">Blacklisted</span>}
                 {s.uncertain && <span class="bad">Maybe another episode</span>}
                 {s.machineMade && <span class="bad">Machine translated</span>}
               </div>
