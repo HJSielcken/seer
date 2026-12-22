@@ -7,6 +7,8 @@
 package config
 
 import (
+	"fmt"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -18,15 +20,44 @@ type Env struct {
 	DataDir      string
 	AuthUser     string
 	AuthPassword string
+	// TrustedProxies are the reverse proxies whose X-Forwarded-For is believed.
+	TrustedProxies []netip.Prefix
 }
 
-func LoadEnv() Env {
-	return Env{
-		Listen:       getenv("SEER_LISTEN", ":8484"),
-		DataDir:      getenv("SEER_DATA_DIR", "/config"),
-		AuthUser:     getenv("SEER_AUTH_USER", "admin"),
-		AuthPassword: os.Getenv("SEER_AUTH_PASSWORD"),
+func LoadEnv() (Env, error) {
+	proxies, err := ParseProxies(os.Getenv("SEER_TRUSTED_PROXY"))
+	if err != nil {
+		return Env{}, fmt.Errorf("SEER_TRUSTED_PROXY: %w", err)
 	}
+	return Env{
+		Listen:         getenv("SEER_LISTEN", ":8484"),
+		DataDir:        getenv("SEER_DATA_DIR", "/config"),
+		AuthUser:       getenv("SEER_AUTH_USER", "admin"),
+		AuthPassword:   os.Getenv("SEER_AUTH_PASSWORD"),
+		TrustedProxies: proxies,
+	}, nil
+}
+
+// ParseProxies reads a comma separated list of addresses and CIDR ranges.
+func ParseProxies(list string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, v := range strings.Split(list, ",") {
+		v = strings.TrimSpace(v)
+		if v == "" {
+			continue
+		}
+		if a, err := netip.ParseAddr(v); err == nil {
+			a = a.Unmap()
+			out = append(out, netip.PrefixFrom(a, a.BitLen()))
+			continue
+		}
+		p, err := netip.ParsePrefix(v)
+		if err != nil {
+			return nil, fmt.Errorf("%q is not an IP address or range", v)
+		}
+		out = append(out, p)
+	}
+	return out, nil
 }
 
 // Settings is the user editable configuration, stored as JSON in the DB.

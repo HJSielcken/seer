@@ -1,0 +1,6 @@
+# Copy to cloudflare.local (which git ignores), fill in, and `chmod 600` it.
+[DEFAULT]
+# Cloudflare dashboard > your domain > Overview, at the bottom right: Zone ID.
+cfzone = YOUR_ZONE_ID
+# An API token with only Zone > Firewall Services > Edit, for this one domain.
+cftoken = YOUR_API_TOKEN

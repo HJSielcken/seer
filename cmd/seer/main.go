@@ -34,7 +34,10 @@ func main() {
 }
 
 func run(log *slog.Logger, logs *core.LogBuffer) error {
-	env := config.LoadEnv()
+	env, err := config.LoadEnv()
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(env.DataDir, 0o755); err != nil {
 		return err
 	}

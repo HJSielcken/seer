@@ -1,0 +1,17 @@
+# fail2ban for the sign-ins behind Nginx Proxy Manager, banning at Cloudflare.
+# See README.md. It only reads log files and calls Cloudflare's API, so it needs
+# no host network, no NET_ADMIN and no NET_RAW.
+services:
+  fail2ban:
+    image: crazymax/fail2ban:1.1.1
+    container_name: fail2ban
+    environment:
+      TZ: Europe/Amsterdam
+      F2B_DB_PURGE_AGE: 8d # longer than bantime, so a restart remembers every ban
+    volumes:
+      - ./data:/data
+      # Nginx Proxy Manager's log folder on the host, read-only.
+      - ${NPM_LOGS:?set NPM_LOGS in .env}:/npm-logs:ro
+    cap_drop: [NET_RAW] # Docker gives this one to every container by default
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped

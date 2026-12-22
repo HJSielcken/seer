@@ -31,6 +31,10 @@ services:
       # "admin", for when Jellyfin is down. Remove the line if you don't want it.
       SEER_AUTH_PASSWORD: change-me
 
+      # Behind a reverse proxy: the address it reaches seer from (or a range), so
+      # that the limit on wrong passwords counts per visitor.
+      SEER_TRUSTED_PROXY: ""
+
       SEER_TMDB_API_KEY: ""
 
       SEER_QBIT_URL: http://qbittorrent:8888
