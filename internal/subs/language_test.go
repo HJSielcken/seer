@@ -23,3 +23,22 @@ func TestLanguages(t *testing.T) {
 		t.Error("different languages")
 	}
 }
+
+func TestNameInfo(t *testing.T) {
+	for in, want := range map[string]NameInfo{
+		"": {}, ".en": {Lang: "en"}, ".eng": {Lang: "en"}, ".1.en": {Lang: "en"}, ".English": {Lang: "en"}, ".2_English": {Lang: "en"},
+		".en.hi": {Lang: "en", HI: true}, ".hi": {Lang: "hi"}, ".English (SDH)": {Lang: "en", HI: true}, ".pt-br": {Lang: "pt-br"},
+		".en.forced": {Lang: "en", Forced: true}, ".ger": {Lang: "de"}, ".whatever": {},
+	} {
+		if got := ParseSuffix(in); got != want {
+			t.Errorf("suffix %q: %+v", in, got)
+		}
+	}
+	for in, want := range map[string]NameInfo{
+		"2_English": {Lang: "en"}, "It.2017.1080p": {}, "It.2017.nl": {Lang: "nl"}, "Dutch": {Lang: "nl"}, "3_eng,SDH": {Lang: "en", HI: true},
+	} {
+		if got := ParseName(in); got != want {
+			t.Errorf("name %q: %+v", in, got)
+		}
+	}
+}

@@ -31,41 +31,6 @@ type SubtitleSearcher interface {
 	Download(ctx context.Context, sub subs.Subtitle) ([]byte, error)
 }
 
-// sidecarFor returns an existing "<video>.<lang>.srt" style file, if any.
-// Complete subtitles go before forced ones, and ordinary ones before those
-// named as being for the hearing-impaired.
-func sidecarFor(video, lang string) string {
-	base := strings.TrimSuffix(video, filepath.Ext(video))
-	matches, _ := filepath.Glob(globEscape(base) + ".*.srt")
-	best, bestRank := "", 0
-	for _, m := range matches {
-		parts := strings.Split(strings.ToLower(strings.TrimSuffix(filepath.Base(m), ".srt")), ".")
-		parts = parts[max(len(parts)-3, 0):] // e.g. ".en.srt", ".eng.forced.srt", ".en.hi.srt"
-		i := slices.IndexFunc(parts, func(p string) bool { return subs.SameLanguage(p, lang) })
-		if i < 0 {
-			continue
-		}
-		rank := 3
-		if isForced(m) {
-			rank = 1
-		} else if slices.ContainsFunc(parts[i+1:], func(p string) bool { return p == "hi" || p == "sdh" || p == "cc" }) {
-			rank = 2
-		}
-		if rank > bestRank {
-			best, bestRank = m, rank
-		}
-	}
-	return best
-}
-
-func isForced(sidecar string) bool {
-	return strings.Contains(strings.ToLower(filepath.Base(sidecar)), ".forced.")
-}
-
-func globEscape(s string) string {
-	return strings.NewReplacer(`[`, `\[`, `]`, `\]`, `*`, `\*`, `?`, `\?`).Replace(s)
-}
-
 // SubtitleLanguages lists the languages every file should have subtitles in.
 // It is empty when subtitles are switched off.
 func (s *Service) SubtitleLanguages() []string {
@@ -112,25 +77,30 @@ func (s *Service) ProcessSubtitles(ctx context.Context, f store.File) error {
 	if err != nil {
 		return err
 	}
-	result, hi := map[string]string{}, map[string]bool{}
+	s.forgetOriginals(ctx, f)
+	hi := map[string]bool{}
+	for _, t := range tracks {
+		if t.Text() && slices.ContainsFunc(langs, func(l string) bool { return subs.SameLanguage(t.Language, l) }) {
+			hi[trackKey(t)] = s.trackHI(ctx, f, t)
+		}
+	}
+	if err := s.Store.SetFileSubtitlesHI(ctx, f.ID, hi); err != nil {
+		return err
+	}
+	result := map[string]string{}
 	for _, lang := range langs {
 		side := sidecarFor(f.Path, lang)
-		if side == "" {
-			_ = s.Store.DeleteSubtitleOriginal(ctx, f.ID, lang)
-		}
-		track, embedded := pickTrack(tracks, lang)
+		_, embedded := pickTrack(tracks, lang)
 		// Players prefer the file next to the video.
-		if side != "" && (!isForced(side) || !embedded) {
+		if side != "" && (!isForced(f.Path, side) || !embedded) {
 			result[lang] = SubSidecar
 			if was := f.Subtitles[lang]; was == SubDownloaded || was == SubCleaned {
 				result[lang] = was
 			}
-			hi[lang] = sidecarHI(side)
 			continue
 		}
 		if embedded {
 			result[lang] = SubEmbedded
-			hi[lang] = s.trackHI(ctx, f, lang, track)
 			continue
 		}
 		result[lang] = SubMissing
@@ -140,22 +110,30 @@ func (s *Service) ProcessSubtitles(ctx context.Context, f store.File) error {
 			s.Log.Warn("subtitle download", "file", filepath.Base(f.Path), "lang", lang, "err", err)
 		case ok:
 			result[lang] = SubDownloaded
-			hi[lang] = sidecarHI(sidecarFor(f.Path, lang))
 		}
 	}
 	// Other languages were added by hand; they stay as long as their file does.
 	for lang, source := range f.Subtitles {
-		if _, checked := result[lang]; checked || source == SubMissing {
-			continue
+		if _, checked := result[lang]; !checked && source != SubMissing && sidecarFor(f.Path, lang) != "" {
+			result[lang] = source
 		}
-		if side := sidecarFor(f.Path, lang); side != "" {
-			result[lang], hi[lang] = source, sidecarHI(side)
-		}
-	}
-	if err := s.Store.SetFileSubtitlesHI(ctx, f.ID, hi); err != nil {
-		return err
 	}
 	return s.Store.SetFileSubtitles(ctx, f.ID, result)
+}
+
+// forgetOriginals drops what is kept from before cleaning for files that are
+// gone.
+func (s *Service) forgetOriginals(ctx context.Context, f store.File) {
+	keys, err := s.Store.SubtitleOriginalKeys(ctx, f.ID)
+	if err != nil {
+		return
+	}
+	for _, c := range append(sidecars(f.Path), looseSubtitles(f.Path)...) {
+		keys = slices.DeleteFunc(keys, func(k string) bool { return k == originalKey(f, c.path, c.Lang) })
+	}
+	for _, k := range keys {
+		_ = s.Store.DeleteSubtitleOriginal(ctx, f.ID, k)
+	}
 }
 
 func (s *Service) downloadSubtitle(ctx context.Context, m store.Media, f store.File, lang string) (bool, error) {
@@ -277,40 +255,24 @@ func (s *Service) FindSubtitles(ctx context.Context, f store.File, lang string) 
 }
 
 // ChooseSubtitle downloads the given subtitle for a file. It never replaces a
-// subtitle that is already there.
-func (s *Service) ChooseSubtitle(ctx context.Context, f store.File, lang string, sub subs.Subtitle) error {
+// subtitle that is already there. It returns the key of the new one.
+func (s *Service) ChooseSubtitle(ctx context.Context, f store.File, lang string, sub subs.Subtitle) (string, error) {
 	os, err := s.subtitleChoice(lang)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if sidecarFor(f.Path, lang) != "" {
-		_ = s.setSubtitle(ctx, f.ID, lang, SubSidecar)
-		return ErrSubtitleExists
+		_ = s.updateSubtitle(ctx, f.ID, lang, "")
+		return "", ErrSubtitleExists
 	}
 	data, err := os.Download(ctx, sub)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if err := s.writeSubtitle(ctx, f, lang, data, sub); err != nil {
-		return err
+		return "", err
 	}
-	return s.setSubtitle(ctx, f.ID, lang, SubDownloaded)
-}
-
-// setSubtitle records where one language comes from and keeps the others.
-func (s *Service) setSubtitle(ctx context.Context, fileID int64, lang, source string) error {
-	f, err := s.Store.File(ctx, fileID)
-	if err != nil {
-		return err
-	}
-	f.Subtitles[lang] = source
-	if side := sidecarFor(f.Path, lang); side != "" {
-		f.SubtitlesHI[lang] = sidecarHI(side)
-		if err := s.Store.SetFileSubtitlesHI(ctx, fileID, f.SubtitlesHI); err != nil {
-			return err
-		}
-	}
-	return s.Store.SetFileSubtitles(ctx, fileID, f.Subtitles)
+	return filepath.Base(subtitlePath(f, lang)), s.updateSubtitle(ctx, f.ID, lang, SubDownloaded)
 }
 
 func writeFileAtomic(path string, data []byte) error {

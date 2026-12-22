@@ -523,6 +523,7 @@ html:has(dialog[open]) { overflow: hidden; }
 .cue .after { grid-column: 2; padding-left: 10px; border-left: 3px solid var(--blue); }
 @media (max-width: 600px) { .cue { grid-template-columns: 1fr; } .cue .after { grid-column: 1; } }
 .picker > .error { margin: 0 26px 12px; }
+.file .subtitle .inline { flex-shrink: 0; margin: 0; }
 .ask { width: min(480px, calc(100vw - 32px)); padding: 26px; margin: auto; }
 .ask h2 { margin: 0 0 12px; overflow-wrap: anywhere; }
 .ask p { overflow-wrap: anywhere; }

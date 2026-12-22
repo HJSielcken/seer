@@ -9,11 +9,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/HJSielcken/seer/internal/release"
 	"github.com/HJSielcken/seer/internal/store"
+	"github.com/HJSielcken/seer/internal/subs"
 )
 
 var videoExts = map[string]bool{".mkv": true, ".mp4": true, ".avi": true, ".m4v": true, ".ts": true, ".m2ts": true,
@@ -282,28 +284,50 @@ func (s *Service) ImportDownload(ctx context.Context, d store.Download) ([]strin
 	return imported, nil
 }
 
-var reEnglish = regexp.MustCompile(`(?i)(^|[^a-z])(en|eng|english)([^a-z]|$)`)
+var reWordStart = regexp.MustCompile(`^[A-Za-z0-9]`)
 
 // importSubs brings along sidecar subtitles that belong to video v: files
-// named after the video, and (for single-video downloads) an English file in
-// a Subs folder.
-func (s *Service) importSubs(subs []sourceFile, v sourceFile, dst string, rename, single bool) {
-	vbase := strings.TrimSuffix(filepath.Base(v.path), filepath.Ext(v.path))
-	dstBase := strings.TrimSuffix(dst, filepath.Ext(dst))
-	tookEnglish := false
-	for _, sub := range subs {
+// named after the video, and those in English and your languages from a folder
+// named after it (Subs/<video>/2_English.srt) or, when the download has one
+// video, from anywhere in it.
+func (s *Service) importSubs(files []sourceFile, v sourceFile, dst string, rename, single bool) {
+	vbase := trimExt(filepath.Base(v.path))
+	dstBase := trimExt(dst)
+	langs := append(s.SubtitleLanguages(), "en")
+	taken := map[string]bool{}
+	for _, sub := range files {
 		sb := filepath.Base(sub.path)
+		rest, named := strings.CutPrefix(sb, vbase)
+		named = named && !reWordStart.MatchString(rest) // not E10 for E1
 		var target string
 		switch {
-		case strings.HasPrefix(sb, vbase) && rename:
+		case named && rename && strings.HasPrefix(rest, "."):
+			target = dstBase + rest
+		case named && rename:
 			target = dstBase + subtitleSuffix(sb)
-		case strings.HasPrefix(sb, vbase):
+		case named:
 			target = filepath.Join(filepath.Dir(dst), sb)
-		case single && !tookEnglish && reEnglish.MatchString(strings.TrimSuffix(sb, ".srt")):
-			target, tookEnglish = dstBase+".en.srt", true
+		case single || strings.EqualFold(filepath.Base(filepath.Dir(sub.path)), vbase):
+			info := subs.ParseName(trimExt(sb))
+			i := slices.IndexFunc(langs, func(l string) bool { return subs.SameLanguage(info.Lang, l) })
+			if info.Lang == "" || i < 0 {
+				continue
+			}
+			suffix := "." + langs[i]
+			if info.Forced {
+				suffix += ".forced"
+			}
+			if info.HI {
+				suffix += ".sdh"
+			}
+			target = dstBase + suffix + ".srt"
+			for n := 2; taken[target]; n++ {
+				target = fmt.Sprintf("%s.%d%s.srt", dstBase, n, suffix)
+			}
 		default:
 			continue
 		}
+		taken[target] = true
 		if err := linkOrCopy(sub.path, target); err != nil {
 			s.Log.Warn("import subtitle", "file", sub.rel, "err", err)
 		}

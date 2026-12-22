@@ -231,6 +231,9 @@ var migrations = []string{
 		PRIMARY KEY (file_id, lang)
 	);
 	UPDATE files SET subs_checked_at = NULL WHERE subtitles NOT LIKE '%"missing"%';`,
+	// subtitles_hi is now about each track inside the video ("track:3")
+	// instead of each language; checking the files again fills it in.
+	`UPDATE files SET subs_checked_at = NULL, subtitles_hi = '{}' WHERE subtitles NOT LIKE '%"missing"%';`,
 }
 
 func (s *Store) migrate() error {
@@ -1153,8 +1156,9 @@ type File struct {
 	// Subtitles maps a language to where it comes from: "embedded",
 	// "sidecar", "downloaded", "cleaned" or "missing".
 	Subtitles map[string]string `json:"subtitles"`
-	// SubtitlesHI tells which of those are for the hearing-impaired.
-	SubtitlesHI   map[string]bool `json:"subtitlesHI"`
+	// SubtitlesHI tells for each text track inside the video ("track:3")
+	// whether it is for the hearing-impaired.
+	SubtitlesHI   map[string]bool `json:"-"`
 	SubsCheckedAt *time.Time      `json:"subsCheckedAt"`
 }
 
@@ -1220,8 +1224,7 @@ func (s *Store) SetFileSubtitles(ctx context.Context, id int64, subs map[string]
 	return err
 }
 
-// SetFileSubtitlesHI records which languages have subtitles for the
-// hearing-impaired.
+// SetFileSubtitlesHI records which tracks are for the hearing-impaired.
 func (s *Store) SetFileSubtitlesHI(ctx context.Context, id int64, hi map[string]bool) error {
 	b, _ := json.Marshal(hi)
 	_, err := s.db.ExecContext(ctx, `UPDATE files SET subtitles_hi = ? WHERE id = ?`, string(b), id)
@@ -1235,25 +1238,45 @@ type SubtitleOriginal struct {
 	Data   []byte
 }
 
-func (s *Store) SaveSubtitleOriginal(ctx context.Context, fileID int64, lang string, o SubtitleOriginal) error {
+// SaveSubtitleOriginal keeps the original of a cleaned subtitle. key (the lang
+// column) is the language for "<video>.<lang>.srt", else the file name.
+func (s *Store) SaveSubtitleOriginal(ctx context.Context, fileID int64, key string, o SubtitleOriginal) error {
 	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO subtitle_originals (file_id, lang, source, path, data)
-		VALUES (?,?,?,?,?)`, fileID, lang, o.Source, o.Path, o.Data)
+		VALUES (?,?,?,?,?)`, fileID, key, o.Source, o.Path, o.Data)
 	return err
 }
 
 // SubtitleOriginal returns ErrNotFound for a subtitle that was not cleaned.
-func (s *Store) SubtitleOriginal(ctx context.Context, fileID int64, lang string) (SubtitleOriginal, error) {
+func (s *Store) SubtitleOriginal(ctx context.Context, fileID int64, key string) (SubtitleOriginal, error) {
 	var o SubtitleOriginal
 	err := s.db.QueryRowContext(ctx, `SELECT source, path, data FROM subtitle_originals WHERE file_id = ? AND lang = ?`,
-		fileID, lang).Scan(&o.Source, &o.Path, &o.Data)
+		fileID, key).Scan(&o.Source, &o.Path, &o.Data)
 	if errors.Is(err, sql.ErrNoRows) {
 		return o, ErrNotFound
 	}
 	return o, err
 }
 
-func (s *Store) DeleteSubtitleOriginal(ctx context.Context, fileID int64, lang string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM subtitle_originals WHERE file_id = ? AND lang = ?`, fileID, lang)
+// SubtitleOriginalKeys lists what is kept for a file.
+func (s *Store) SubtitleOriginalKeys(ctx context.Context, fileID int64) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT lang FROM subtitle_originals WHERE file_id = ?`, fileID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) DeleteSubtitleOriginal(ctx context.Context, fileID int64, key string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM subtitle_originals WHERE file_id = ? AND lang = ?`, fileID, key)
 	return err
 }
 

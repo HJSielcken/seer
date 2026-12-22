@@ -122,13 +122,29 @@ and asks before it deletes anything, because it can't be undone.
 ones in Settings, and adds the one you choose next to the video. A subtitle file
 that is already there in that language is never replaced.
 
+### Managing subtitles
+
+Under a title's Files, each file shows which of your languages it has subtitles
+in. **Manage subtitles** lists all of them, in any language: the tracks inside
+the video and every `.srt` that belongs to it, whether named after the video
+(`<video>.en.srt`, `<video>.2_English.srt`, `<video>.srt`) or left in a `Subs`
+folder. There you can open one, take out the hearing-impaired tags, delete a
+separate file, or add your own `.srt`.
+
+- Adding never replaces a file; a second one gets a number in its name.
+- Once the last subtitle in one of your languages is deleted, seer looks for
+  another within a day.
+- When a download is imported, English and your languages come along from its
+  `Subs` folder, for season packs too.
+
 ### Hearing-impaired subtitles
 
-A subtitle for the hearing-impaired says **HI** on its tag under Files. seer
+A subtitle for the hearing-impaired says **HI** under Manage subtitles. seer
 looks at the text for this, so it also works for tracks that aren't marked.
-Click the tag to see the sounds, names of speakers and song lyrics in it struck
-out, with what is left. **Use cleaned version** puts that next to the video as
-`<video>.<language>.srt`; **Restore original** goes back.
+**Remove HI tags** shows the sounds, names of speakers and song lyrics in it
+struck out, with what is left. **Use cleaned version** puts that in place of the
+file, or next to the video as `<video>.<language>.srt` for a track inside it;
+**Restore original** goes back.
 
 - For a track inside the video, the video itself is not changed. Players such as
   Jellyfin prefer the file next to it.
