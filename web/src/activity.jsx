@@ -3,14 +3,15 @@ import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
 import { api, bytes, eta } from './api.js';
 import { useFetch, useList, useParam, usePatience, useWide } from './hooks.js';
-import { Drawer, Error, Filters, Progress, Skeleton, Spinner, Thumb } from './components.jsx';
+import { Drawer, Error, Facts, Filters, Progress, Skeleton, Spinner, Thumb } from './components.jsx';
+import { Attention } from './attention.jsx';
 import { useCancel } from './cancel.jsx';
 import { allDownloads, eachDownload } from './commands.js';
 import { toast } from './dialog.jsx';
 import { History, historyFilters } from './history.jsx';
 import { Icon } from './icons.jsx';
 import { Menu } from './menu.jsx';
-import { clock, dateTime, dlEpisodes, epNumbers, finish, finishAt, finishLabel, finishText, inTrouble, isLive, isPack, isPaused, isRunning, plural, seasonName } from './format.js';
+import { clock, dateTime, dlEpisodes, epNumbers, finish, finishAt, finishLabel, finishText, inTrouble, isPack, isPaused, isRunning, plural, seasonName } from './format.js';
 
 const speed = (b) => (b ? `${bytes(b)}/s` : '0 B/s');
 const stateLabels = {
@@ -19,7 +20,7 @@ const stateLabels = {
   checkingResumeData: 'Checking', moving: 'Moving', uploading: 'Seeding', stalledUP: 'Seeding', pausedUP: 'Done',
   stoppedUP: 'Done', queuedUP: 'Done', forcedUP: 'Seeding', error: 'Error', missingFiles: 'Missing files',
 };
-const statusLabels = { queued: 'Queued', downloading: 'Downloading', completed: 'Downloaded', imported: 'Ready', failed: 'Failed', removed: 'Removed' };
+const statusLabels = { queued: 'Queued', downloading: 'Downloading', completed: 'Downloaded' };
 const kindLabels = { sample: 'sample, skipped', blocked: 'blocked' };
 
 const byName = (a, b) => a.localeCompare(b, 'en', { numeric: true });
@@ -91,9 +92,8 @@ function TorrentFiles({ d, rest }) {
 }
 
 // TorrentDetails opens under a release: its files, then what is only of use
-// when something is wrong. Without files that stands open.
+// when something is wrong.
 function TorrentDetails({ d, rest }) {
-  const live = isLive(d);
   const [open, setOpen] = useState(false);
   const t = d.live;
   const info = [
@@ -110,12 +110,11 @@ function TorrentDetails({ d, rest }) {
     ['Save path', d.savePath || t?.save_path, true],
     ['Content path', d.contentPath || t?.content_path, true],
     ['Info hash', d.infoHash + (d.clientHash ? ` (qBittorrent id ${d.clientHash})` : ''), true],
-  ].filter((x) => x && x[1] !== undefined && x[1] !== '');
-  const list = <dl>{info.map(([k, v, long]) => <div key={k} class={long ? 'long' : ''}><dt>{k}</dt><dd>{String(v)}</dd></div>)}</dl>;
+  ];
   return (
     <div class="torrent-details">
-      {live && <TorrentFiles d={d} rest={rest} />}
-      {live ? <Drawer small title="Technical details" open={open} onToggle={() => setOpen(!open)}>{list}</Drawer> : list}
+      <TorrentFiles d={d} rest={rest} />
+      <Drawer small title="Technical details" open={open} onToggle={() => setOpen(!open)}><Facts rows={info} /></Drawer>
     </div>
   );
 }
@@ -139,11 +138,6 @@ function Track({ pct, end, label, name, span, low }) {
 }
 const trackOf = (d) => ({ pct: Math.floor(d.progress * 100), end: isPaused(d) ? null : finish(d), label: finishText(d), name: `${d.mediaTitle || d.title}${dlEpisodes(d) ? ` ${dlEpisodes(d)}` : ''}` });
 
-const forget = async (items, reload) => {
-  try { await api.post('/downloads/forget', { ids: items.map((d) => d.id) }); } catch (e) { toast(e.message, true); }
-  reload();
-};
-
 // Download is one download. In a group, inGroup leaves out what its row says.
 function Download({ d, reload, cancel, compact, inGroup, span = 0 }) {
   const [busy, setBusy] = useState(false);
@@ -156,58 +150,48 @@ function Download({ d, reload, cancel, compact, inGroup, span = 0 }) {
   };
   const t = d.live;
   const active = d.status === 'downloading' || d.status === 'queued';
-  const live = isLive(d);
   // The bar says it all while it just downloads; the line names other states.
   const plain = active && t?.state === 'downloading' && !inTrouble(d);
   const btn = (action, icon, label) => <button disabled={busy} onClick={() => act(action)}><Icon name={icon} size={16} />{label}</button>;
-  const stats = (
-    <div class="stats small muted">
-      {compact && d.season != null && <span class="state">{dlEpisodes(d)}</span>}
-      {(!plain || !finish(d)) && <span class="state">{live ? stateLabels[t?.state] || t?.state || statusLabels[d.status] : statusLabels[d.status] || d.status}</span>}
-      {active && !isPaused(d) && finish(d) && <span>{eta(d.eta)} left</span>}
-      {active && t?.dlspeed > 0 && <span>↓ {speed(t.dlspeed)}</span>}
-      <span>{bytes(d.size)}</span>
-      {active && t && <span>{plural(t.num_seeds, 'seed')}</span>}
-      {d.strikes ? <span class="bad">{plural(d.strikes, 'strike')}</span> : null}
-    </div>
-  );
-  // What is over takes little room: its line and Clear stand beside the title.
-  const clear = <button class="plain small" title="Takes it off this list" aria-label={`Clear ${d.mediaTitle || d.title}${d.season != null ? ` ${dlEpisodes(d)}` : ''}`} onClick={() => forget([d], reload)}><Icon name="x" size={16} />Clear</button>;
   return (
-    <article class={`download ${compact || inGroup ? 'compact' : ''} ${inTrouble(d) && !inGroup ? 'trouble' : ''} ${live ? '' : 'past'}`}>
+    <article class={`download ${compact || inGroup ? 'compact' : ''} ${inTrouble(d) && !inGroup ? 'trouble' : ''}`}>
       {!compact && !inGroup && (
         <div class="download-head">
           <Thumb path={d.posterPath} />
-          <div class="grow">
+          <div>
             <a href={`#/media/${d.mediaId}`}><strong>{d.mediaTitle || 'Unknown title'}</strong></a>
             {d.season != null && <div class="small">{dlEpisodes(d)}</div>}
-            {!live && stats}
           </div>
-          {!live && <div class="group-actions">{clear}</div>}
         </div>
       )}
       <div class="download-body">
-        {live && !inGroup && <Track {...trackOf(d)} span={span} />}
-        {live ? stats : compact && <div class="past-line">{stats}{clear}</div>}
+        {!inGroup && <Track {...trackOf(d)} span={span} />}
+        <div class="stats small muted">
+          {compact && d.season != null && <span class="state">{dlEpisodes(d)}</span>}
+          {(!plain || !finish(d)) && <span class="state">{stateLabels[t?.state] || t?.state || statusLabels[d.status]}</span>}
+          {active && !isPaused(d) && finish(d) && <span>{eta(d.eta)} left</span>}
+          {active && t?.dlspeed > 0 && <span>↓ {speed(t.dlspeed)}</span>}
+          <span>{bytes(d.size)}</span>
+          {active && t && <span>{plural(t.num_seeds, 'seed')}</span>}
+          {d.strikes ? <span class="bad">{plural(d.strikes, 'strike')}</span> : null}
+        </div>
         {d.error && <div class="download-error small bad"><Icon name="warn" size={16} /><span class="wrap">{d.error}</span></div>}
         <button class="release-toggle" title={d.title} aria-expanded={open} onClick={() => setOpen(!open)}>
           <Icon name={open ? 'open' : 'right'} size={14} /><span>{d.title}</span>
         </button>
         {open && <TorrentDetails d={d} rest={inGroup && isPack(d)} />}
-        {live && (
-          <div class="controls">
-            {active && (isPaused(d) ? btn('resume', 'play', 'Resume') : btn('pause', 'pause', 'Pause'))}
-            {d.status === 'completed' && btn('import', 'down', 'Import now')}
-            {!inGroup && <button class="danger" onClick={() => cancel(one(d))}><Icon name="x" size={16} />Cancel</button>}
-            <Menu small label={`More for ${d.mediaTitle || d.title}`} items={[
-              active && (t?.force_start ? { label: 'Stop forcing', icon: 'fast', run: () => act('unforce') }
-                : { label: 'Force start', icon: 'fast', hint: "Ignores qBittorrent's queue limits", run: () => act('force') }),
-              active && { label: 'Top of queue', icon: 'top', run: () => act('top') },
-              active && { label: 'Reannounce', icon: 'refresh', hint: 'Asks trackers for more peers', run: () => act('reannounce') },
-              { label: 'Recheck', icon: 'check', hint: 'Checks the data on disk', run: () => act('recheck') },
-            ]} />
-          </div>
-        )}
+        <div class="controls">
+          {active && (isPaused(d) ? btn('resume', 'play', 'Resume') : btn('pause', 'pause', 'Pause'))}
+          {d.status === 'completed' && btn('import', 'down', 'Import now')}
+          {!inGroup && <button class="danger" onClick={() => cancel(one(d))}><Icon name="x" size={16} />Cancel</button>}
+          <Menu small label={`More for ${d.mediaTitle || d.title}`} items={[
+            active && (t?.force_start ? { label: 'Stop forcing', icon: 'fast', run: () => act('unforce') }
+              : { label: 'Force start', icon: 'fast', hint: "Ignores qBittorrent's queue limits", run: () => act('force') }),
+            active && { label: 'Top of queue', icon: 'top', run: () => act('top') },
+            active && { label: 'Reannounce', icon: 'refresh', hint: 'Asks trackers for more peers', run: () => act('reannounce') },
+            { label: 'Recheck', icon: 'check', hint: 'Checks the data on disk', run: () => act('recheck') },
+          ]} />
+        </div>
       </div>
     </article>
   );
@@ -232,14 +216,13 @@ function groups(items) {
 }
 
 const phase = (d) => {
-  if (!isLive(d)) return statusLabels[d.status].toLowerCase();
   if (d.status === 'completed') return 'importing';
   if (isPaused(d)) return 'paused';
   if (inTrouble(d)) return d.live?.state === 'stalledDL' ? 'stalled' : 'in trouble';
   return finish(d) || /^(downloading|forcedDL)$/.test(d.live?.state || '') ? 'downloading' : 'waiting';
 };
-const phases = ['downloading', 'importing', 'waiting', 'paused', 'stalled', 'in trouble', 'ready', 'failed', 'removed'];
-const Phase = ({ of, n }) => <span class={['stalled', 'in trouble', 'failed'].includes(of) ? 'bad' : ''}>{n} {of}</span>;
+const phases = ['downloading', 'importing', 'waiting', 'paused', 'stalled', 'in trouble'];
+const Phase = ({ of, n }) => <span class={['stalled', 'in trouble'].includes(of) ? 'bad' : ''}>{n} {of}</span>;
 // Phases counts them: "2 downloading, 3 waiting, 1 stalled".
 function Phases({ items }) {
   return phases.map((p) => [p, items.filter((d) => phase(d) === p).length]).filter(([, n]) => n).map(([p, n], i) => (
@@ -276,32 +259,27 @@ function PackEpisodes({ d }) {
 // Row is a download in an open season. Tapped, it shows the rest.
 function Row({ d, reload, cancel }) {
   const [open, setOpen] = useState(false);
-  const live = isLive(d);
   return (
     <div class="group-row">
       <div class="group-line">
         <button class="group-open" aria-expanded={open} aria-label={`${d.season ? '' : 'Special, '}${epName(d)}, ${phase(d)}, details`} onClick={() => setOpen(!open)}>
           <span class="ep-num">{epNumbers(d)}</span>
-          {live ? <Track low {...trackOf(d)} span={0} />
-            : <span class="stats small muted"><span class={d.status === 'failed' ? 'state bad' : 'state'}>{statusLabels[d.status]}</span><span>{bytes(d.size)}</span></span>}
+          <Track low {...trackOf(d)} span={0} />
         </button>
-        {live
-          ? <button class="icon plain danger" title="Cancel" aria-label={`Cancel ${epName(d)}`} onClick={() => cancel(one(d))}><Icon name="x" /></button>
-          : <button class="icon plain" title="Clear" aria-label={`Clear ${epName(d)}`} onClick={() => forget([d], reload)}><Icon name="x" /></button>}
+        <button class="icon plain danger" title="Cancel" aria-label={`Cancel ${epName(d)}`} onClick={() => cancel(one(d))}><Icon name="x" /></button>
       </div>
       {open && <Download d={d} reload={reload} inGroup />}
-      {open && live && isPack(d) && <PackEpisodes d={d} />}
+      {open && isPack(d) && <PackEpisodes d={d} />}
     </div>
   );
 }
 
 function Season({ sn, items, only, reload, cancel }) {
   const [open, setOpen] = useState(false);
-  const live = isLive(items[0]);
   const pack = items.length === 1 && isPack(items[0]) ? items[0] : null;
   const name = seasonName(sn);
   const sorted = [...items].sort((a, b) => (a.episodes?.[0] || 0) - (b.episodes?.[0] || 0) || b.id - a.id);
-  const end = pack && live && !isPaused(pack) && finish(pack);
+  const end = pack && !isPaused(pack) && finish(pack);
   return (
     <div class="group-season">
       <div class="group-line">
@@ -311,14 +289,14 @@ function Season({ sn, items, only, reload, cancel }) {
             <span class="small muted">{pack ? <>Season pack{pack.episodes?.length ? `: ${plural(pack.episodes.length, 'episode')} in one download` : ''}, {end ? `ready ${finishAt(end)}` : <Phase of={phase(pack)} />}</> : <Phases items={items} />}</span>
           </span>
         </button>
-        {only ? null : live
-          ? <button class="plain small danger" aria-label={`Cancel ${name.toLowerCase()}`} onClick={() => cancel({ items, title: `Cancel ${name.toLowerCase()}?`, about: `${items[0].mediaTitle}, ${counted(items)}` })}><Icon name="x" size={16} />Cancel</button>
-          : <button class="plain small" aria-label={`Clear ${name.toLowerCase()}`} onClick={() => forget(items, reload)}><Icon name="x" size={16} />Clear</button>}
+        {!only && (
+          <button class="plain small danger" aria-label={`Cancel ${name.toLowerCase()}`} onClick={() => cancel({ items, title: `Cancel ${name.toLowerCase()}?`, about: `${items[0].mediaTitle}, ${counted(items)}` })}><Icon name="x" size={16} />Cancel</button>
+        )}
       </div>
       {!open && pack?.error && <div class="download-error small bad"><Icon name="warn" size={16} /><span class="wrap">{pack.error}</span></div>}
       {open && (
         <div class="group-rows">
-          {pack && live
+          {pack
             ? <><Download d={pack} reload={reload} inGroup /><PackEpisodes d={pack} /></>
             : sorted.map((d) => <Row key={d.id} d={d} reload={reload} cancel={cancel} />)}
         </div>
@@ -332,7 +310,6 @@ function Season({ sn, items, only, reload, cancel }) {
 function Series({ items, reload, cancel, span }) {
   const [busy, setBusy] = useState(false);
   const { mediaId, mediaTitle, posterPath } = items[0];
-  const live = isLive(items[0]);
   const seasons = [...new Set(items.map((d) => d.season))].sort((a, b) => b - a);
   const names = [...seasons].reverse();
   const numbered = names.filter(Boolean);
@@ -351,25 +328,22 @@ function Series({ items, reload, cancel, span }) {
     reload();
   };
   return (
-    <article class={`download group ${live ? '' : 'past'}`}>
+    <article class="download group">
       <div class="download-head">
         <Thumb path={posterPath} />
         <div class="grow">
           <a href={`#/media/${mediaId}`}><strong>{mediaTitle}</strong></a>
-          <div class="small muted">{seasonText}{items.length > 1 ? `, ${plural(items.length, 'download')}` : ''}{live && size ? `, ${bytes(size)}` : ''}</div>
-          {!live && seasons.length > 1 && <div class="small muted"><Phases items={items} /></div>}
+          <div class="small muted">{seasonText}{items.length > 1 ? `, ${plural(items.length, 'download')}` : ''}{size ? `, ${bytes(size)}` : ''}</div>
         </div>
         <div class="group-actions">
-          {active.length > 0 && live && (
+          {active.length > 0 && (
             <button class="icon plain" disabled={busy} title={running.length ? 'Pause all' : 'Resume all'} aria-label={`${running.length ? 'Pause' : 'Resume'} all of ${mediaTitle}`} onClick={pause}><Icon name={running.length ? 'pause' : 'play'} /></button>
           )}
-          {live
-            ? <button class="icon plain danger" title="Cancel all" aria-label={`Cancel all of ${mediaTitle}`} onClick={() => cancel(items.length === 1 ? one(items[0]) : { items, title: `Cancel all of ${mediaTitle}?`, about: `${seasonText}, ${plural(items.length, 'download')}` })}><Icon name="x" /></button>
-            : <button class="plain small" aria-label={`Clear ${mediaTitle}`} onClick={() => forget(items, reload)}><Icon name="x" size={16} />Clear</button>}
+          <button class="icon plain danger" title="Cancel all" aria-label={`Cancel all of ${mediaTitle}`} onClick={() => cancel(items.length === 1 ? one(items[0]) : { items, title: `Cancel all of ${mediaTitle}?`, about: `${seasonText}, ${plural(items.length, 'download')}` })}><Icon name="x" /></button>
         </div>
       </div>
       <div class="download-body">
-        {live && <Track pct={pct} end={ends.at(-1)} label={label} name={mediaTitle} span={span} />}
+        <Track pct={pct} end={ends.at(-1)} label={label} name={mediaTitle} span={span} />
         {seasons.map((sn) => <Season key={sn} sn={sn} items={items.filter((d) => d.season === sn)} only={seasons.length === 1} reload={reload} cancel={cancel} />)}
       </div>
     </article>
@@ -381,7 +355,7 @@ export function DownloadList({ items, reload, compact, span = 0 }) {
   const [cancel, dialog] = useCancel(reload);
   return (
     <div class="downloads">
-      {(compact ? items.map((d) => [d]) : groups(items)).map((g) => (g.length > 1 || (!compact && isLive(g[0]) && isPack(g[0]))
+      {(compact ? items.map((d) => [d]) : groups(items)).map((g) => (g.length > 1 || (!compact && isPack(g[0]))
         ? <Series key={`m${g[0].mediaId}`} items={g} reload={reload} cancel={cancel} span={span} />
         : <Download key={g[0].id} d={g[0]} reload={reload} cancel={cancel} compact={compact} span={span} />))}
       {dialog}
@@ -405,15 +379,12 @@ function Axis({ span }) {
 }
 
 export function Activity() {
-  const { data: all, error, reload } = useFetch('/downloads', 3000);
+  const { data: all, error, reload } = useFetch('/downloads?status=queued,downloading,completed', 3000);
   const { data: tr, error: trError } = useFetch('/transfer', 3000);
   // Everything appears together; qBittorrent's speeds may take longer.
   const waited = usePatience();
   const data = waited || tr || trError ? all : null;
-  const [showDone, setShowDone] = useState(false);
-  const active = (data || []).filter(isLive)
-    .sort((a, b) => (finish(a) || Infinity) - (finish(b) || Infinity));
-  const done = (data || []).filter((d) => !isLive(d));
+  const active = [...(data || [])].sort((a, b) => (finish(a) || Infinity) - (finish(b) || Infinity));
   const times = active.filter((d) => !isPaused(d)).map(finish).filter(Boolean);
   // The axis ends just after the last download that finishes within a day.
   const narrow = useList(); // no room for the axis
@@ -421,13 +392,12 @@ export function Activity() {
   const span = near.length && !narrow ? Math.max(15 * 60000, (near.at(-1) - Date.now()) * 1.08) : 0;
   const wide = useWide();
   const [show, setShow] = useParam('show');
-  // History starts closed. Open, its filter is in the address, so Back from a
-  // title returns to it. Opening and closing is no step for Back.
+  // The browser remembers whether History is open. Its filter is in the
+  // address, so Back from a title returns to it.
+  const [showHistory, setShowHistory] = useState(localStorage.getItem('activityHistory') !== 'closed');
+  const toggleHistory = () => { setShowHistory(!showHistory); localStorage.setItem('activityHistory', showHistory ? 'closed' : 'open'); };
   const [kind, setKind] = useParam('history');
-  const [, toggleHistory] = useParam('history', '', { replace: true });
-  const allKinds = 'all';
   const historyKind = historyFilters.some(([k]) => k === kind) ? kind : '';
-  const pickKind = (k) => setKind(k || allKinds);
   const views = {
     '': () => true, running: isRunning, paused: isPaused, trouble: inTrouble,
   };
@@ -462,24 +432,20 @@ export function Activity() {
         )}
         {active.length > 1 && (
           <Filters label="Downloads" value={view} onChange={setShow} options={[
-            ['', 'All', n('')], ['running', 'Running', n('running')], ['paused', 'Paused', n('paused')], ['trouble', 'Needs attention', n('trouble')]]} />
+            ['', 'All', n('')], ['running', 'Running', n('running')], ['paused', 'Paused', n('paused')], ['trouble', 'Stuck', n('trouble')]]} />
         )}
-        {wide && kind && <Filters label="History" value={historyKind} onChange={pickKind} options={historyFilters} />}
+        {wide && showHistory && <Filters label="History" value={historyKind} onChange={setKind} options={historyFilters} />}
       </aside>
       <div class="main-col" key={data ? 'list' : 'wait'}>
       <Error error={error} />
       {!data && !error && <Skeleton kind="rows tall" n={5} />}
+      {data && <Attention />}
       <h2 class="sr">Downloading</h2>
       {span > 0 && <Axis span={span} />}
       <DownloadList items={list} reload={reload} span={span} />
-      {done.length > 0 && (
-        <Drawer title={`Finished, failed and removed (${done.length})`} open={showDone} onToggle={() => setShowDone(!showDone)}>
-          <DownloadList items={done} reload={reload} />
-        </Drawer>
-      )}
       {(data || error) && (
-        <Drawer title="History" open={!!kind} onToggle={() => toggleHistory(kind ? '' : allKinds)}>
-          <History filter={historyKind} onFilter={wide ? null : pickKind} />
+        <Drawer title="History" open={showHistory} onToggle={toggleHistory}>
+          <History filter={historyKind} onFilter={wide ? null : setKind} />
         </Drawer>
       )}
       </div>

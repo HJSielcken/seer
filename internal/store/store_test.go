@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"maps"
 	"path/filepath"
 	"testing"
 	"time"
@@ -65,7 +66,7 @@ func TestMigrationDetachesHistoryOfReusedIDs(t *testing.T) {
 	addEvent(t, s, betty.ID, "The Matrix (1999)")
 	addEvent(t, s, betty.ID, "Ugly Betty (2006)")
 	// Back to the schema before the fix.
-	if _, err := s.db.Exec(`DROP TABLE media_info; DROP TABLE problems; DROP TABLE push_subscriptions; DROP TABLE followed_collections; DROP TABLE kept_titles; ALTER TABLE requests DROP COLUMN reason; DROP TABLE subtitle_originals; DROP TABLE subtitle_blocklist; DROP TABLE subtitle_ids; DROP TABLE subtitle_scores; DROP TABLE outages; ALTER TABLE media DROP COLUMN runtime; ALTER TABLE episodes DROP COLUMN runtime; ALTER TABLE media DROP COLUMN original_language; ALTER TABLE media DROP COLUMN upgrade_checked_at; ALTER TABLE downloads DROP COLUMN upgrade; ALTER TABLE files DROP COLUMN subtitles_hi; DROP TABLE blocked_names; ALTER TABLE media DROP COLUMN new_episodes; ALTER TABLE media DROP COLUMN resolutions;
+	if _, err := s.db.Exec(`DROP TABLE media_info; DROP TABLE problems; DROP TABLE push_subscriptions; DROP TABLE followed_collections; DROP TABLE kept_titles; ALTER TABLE requests DROP COLUMN reason; DROP TABLE subtitle_originals; DROP TABLE subtitle_blocklist; DROP TABLE subtitle_ids; DROP TABLE subtitle_scores; DROP TABLE outages; ALTER TABLE media DROP COLUMN runtime; ALTER TABLE episodes DROP COLUMN runtime; ALTER TABLE media DROP COLUMN original_language; ALTER TABLE media DROP COLUMN upgrade_checked_at; ALTER TABLE downloads DROP COLUMN upgrade; ALTER TABLE downloads DROP COLUMN dismissed; ALTER TABLE files DROP COLUMN subtitles_hi; DROP TABLE blocked_names; ALTER TABLE media DROP COLUMN new_episodes; ALTER TABLE media DROP COLUMN resolutions;
 		DROP TRIGGER media_deleted; DROP TABLE media_ids; UPDATE schema_version SET version = 8`); err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +108,7 @@ func TestRequestsOutliveTheirTitle(t *testing.T) {
 			seasons TEXT NOT NULL DEFAULT '[]', requested_by TEXT NOT NULL DEFAULT '', created_at TIMESTAMP NOT NULL,
 			status TEXT NOT NULL DEFAULT 'approved', user_id TEXT NOT NULL DEFAULT '', decided_by TEXT NOT NULL DEFAULT '');
 		INSERT INTO old SELECT id, media_id, seasons, requested_by, created_at, status, user_id, decided_by FROM requests;
-		DROP TABLE requests; ALTER TABLE old RENAME TO requests; DROP TABLE media_info; DROP TABLE problems; DROP TABLE push_subscriptions; DROP TABLE followed_collections; DROP TABLE kept_titles; DROP TABLE subtitle_originals; DROP TABLE subtitle_blocklist; DROP TABLE subtitle_ids; DROP TABLE subtitle_scores; DROP TABLE outages; ALTER TABLE media DROP COLUMN runtime; ALTER TABLE episodes DROP COLUMN runtime; ALTER TABLE media DROP COLUMN original_language; ALTER TABLE media DROP COLUMN upgrade_checked_at; ALTER TABLE downloads DROP COLUMN upgrade; ALTER TABLE files DROP COLUMN subtitles_hi; ALTER TABLE media DROP COLUMN new_episodes; UPDATE schema_version SET version = 10`); err != nil {
+		DROP TABLE requests; ALTER TABLE old RENAME TO requests; DROP TABLE media_info; DROP TABLE problems; DROP TABLE push_subscriptions; DROP TABLE followed_collections; DROP TABLE kept_titles; DROP TABLE subtitle_originals; DROP TABLE subtitle_blocklist; DROP TABLE subtitle_ids; DROP TABLE subtitle_scores; DROP TABLE outages; ALTER TABLE media DROP COLUMN runtime; ALTER TABLE episodes DROP COLUMN runtime; ALTER TABLE media DROP COLUMN original_language; ALTER TABLE media DROP COLUMN upgrade_checked_at; ALTER TABLE downloads DROP COLUMN upgrade; ALTER TABLE downloads DROP COLUMN dismissed; ALTER TABLE files DROP COLUMN subtitles_hi; ALTER TABLE media DROP COLUMN new_episodes; UPDATE schema_version SET version = 10`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
@@ -148,8 +149,8 @@ func TestSizeLimitsBecomePerHour(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	before := len(migrations) - 1
-	if _, err := s.db.Exec(`ALTER TABLE media DROP COLUMN runtime; ALTER TABLE episodes DROP COLUMN runtime;
+	before := len(migrations) - 2
+	if _, err := s.db.Exec(`ALTER TABLE media DROP COLUMN runtime; ALTER TABLE episodes DROP COLUMN runtime; ALTER TABLE downloads DROP COLUMN dismissed;
 		INSERT INTO settings (id, data) VALUES (1, '{"profile":{"minSeeders":3,"movieMinMB":500,"movieMaxMB":30000,"episodeMinMB":10,"episodeMaxMB":0}}');
 		UPDATE schema_version SET version = ?`, before); err != nil {
 		t.Fatal(err)
@@ -166,5 +167,58 @@ func TestSizeLimitsBecomePerHour(t *testing.T) {
 	p := st.Profile
 	if p.MovieMinHour != 250 || p.MovieMaxHour != 15000 || p.EpisodeMinHour != 50 || p.EpisodeMaxHour != 0 || p.MinSeeders != 3 {
 		t.Errorf("limits: %+v", p)
+	}
+}
+
+func TestMigrationAddsMissingHistory(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "seer.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := addMedia(t, s, 4626, "Ugly Betty", 2006)
+	one := 1
+	for _, d := range []Download{
+		{Season: &one, Episodes: []int{2}, Title: "gone", Status: DownloadRemoved},
+		{Season: &one, Episodes: []int{1, 2}, Title: "pack", Status: DownloadImported},
+		{Title: "known", Status: DownloadImported},
+		{Title: "bad", Status: DownloadFailed},
+		{Title: "busy", Status: DownloadDownloading},
+	} {
+		d.MediaID, d.InfoHash = m.ID, d.Title
+		if err := s.AddDownload(ctx, &d); err != nil {
+			t.Fatal(err)
+		}
+		d.Error = "stalled for 5 checks"
+		if err := s.UpdateDownload(ctx, &d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.AddEvent(ctx, &Event{Kind: "upgraded", MediaID: m.ID, Title: "Ugly Betty (2006)", Detail: "known"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`ALTER TABLE downloads DROP COLUMN dismissed; UPDATE schema_version SET version = version - 1`); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if s, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	got := map[string]string{}
+	ev, err := s.Events(ctx, m.ID, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range ev {
+		if e.Title != "Ugly Betty (2006)" || time.Since(e.At) > time.Hour {
+			t.Errorf("event %+v", e)
+		}
+		got[e.Detail] = e.Kind
+	}
+	want := map[string]string{"S01E02 · gone": "cancelled", "S01 · pack": "imported", "known": "upgraded", "bad: stalled for 5 checks": "failed"}
+	if !maps.Equal(got, want) || len(ev) != len(want) {
+		t.Errorf("history = %v, want %v", got, want)
 	}
 }

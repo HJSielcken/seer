@@ -30,11 +30,12 @@ const (
 	EventSubtitle  = "subtitle"
 	EventDeleted   = "deleted"
 	EventUpgraded  = "upgraded"
-	EventBroken    = "broken"   // something seer needs doesn't work
-	EventSolved    = "solved"   // and works again
-	EventWaiting   = "waiting"  // only in history
-	EventProblem   = "problem"  // someone reported a problem with a title
-	EventAnswered  = "answered" // and got an answer
+	EventBroken    = "broken"    // something seer needs doesn't work
+	EventSolved    = "solved"    // and works again
+	EventWaiting   = "waiting"   // only in history
+	EventCancelled = "cancelled" // only in history
+	EventProblem   = "problem"   // someone reported a problem with a title
+	EventAnswered  = "answered"  // and got an answer
 )
 
 // EventKinds lists every kind, for the settings UI.

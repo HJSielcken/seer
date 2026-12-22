@@ -293,9 +293,9 @@ func (s *Service) DeleteFiles(ctx context.Context, mediaID int64, req DeleteFile
 	for _, d := range dirs {
 		s.cleanFolder(d)
 	}
-	s.deleteTorrents(ctx, mediaID, plan.Torrents, gone, &res)
+	s.deleteTorrents(ctx, mediaID, plan.Torrents, gone, by, &res)
 	if res.Deleted > 0 {
-		s.cancelUpgrades(ctx, mediaID, &res)
+		s.cancelUpgrades(ctx, mediaID, by, &res)
 	}
 	for _, sn := range req.StopSeasons {
 		if err := s.Store.SetSeasonMonitored(ctx, mediaID, sn, false); err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -314,7 +314,7 @@ func (s *Service) DeleteFiles(ctx context.Context, mediaID int64, req DeleteFile
 		}
 	}
 	if req.RemoveTitle && len(res.Problems) == 0 {
-		if err := s.cancelDownloads(ctx, mediaID); err != nil {
+		if err := s.cancelDownloads(ctx, mediaID, by); err != nil {
 			res.Problems = append(res.Problems, m.Title+" stays in seer, because its download could not be cancelled: "+err.Error())
 		} else {
 			if err := s.Store.DeleteMedia(ctx, mediaID, by); err != nil {
@@ -426,7 +426,7 @@ func isLeftover(e os.DirEntry) bool {
 }
 
 // deleteTorrents removes torrents of which every video was just deleted.
-func (s *Service) deleteTorrents(ctx context.Context, mediaID int64, ts []ManagedTorrent, gone map[int64]bool, res *DeletedFiles) {
+func (s *Service) deleteTorrents(ctx context.Context, mediaID int64, ts []ManagedTorrent, gone map[int64]bool, by string, res *DeletedFiles) {
 	for _, t := range ts {
 		if t.Shared || slices.ContainsFunc(t.FileIDs, func(id int64) bool { return !gone[id] }) {
 			continue
@@ -447,33 +447,34 @@ func (s *Service) deleteTorrents(ctx context.Context, mediaID int64, ts []Manage
 			if slices.Contains(t.ids, strings.ToLower(d.QbitID())) {
 				d.Status, d.Error = store.DownloadRemoved, ""
 				_ = s.Store.UpdateDownload(ctx, &d)
+				s.noteCancelled(ctx, d, by)
 			}
 		}
 	}
 }
 
 // cancelUpgrades stops downloads that would bring back what was just deleted.
-func (s *Service) cancelUpgrades(ctx context.Context, mediaID int64, res *DeletedFiles) {
+func (s *Service) cancelUpgrades(ctx context.Context, mediaID int64, by string, res *DeletedFiles) {
 	dls, err := s.Store.Downloads(ctx, mediaID, activeStatuses...)
 	if err != nil {
 		return
 	}
-	if err := s.cancel(ctx, slices.DeleteFunc(dls, func(d store.Download) bool { return !d.Upgrade })); err != nil {
+	if err := s.cancel(ctx, slices.DeleteFunc(dls, func(d store.Download) bool { return !d.Upgrade }), by); err != nil {
 		res.Problems = append(res.Problems, "The download of a better version was not cancelled: "+err.Error())
 	}
 }
 
 // cancelDownloads stops what is still coming in for a title.
-func (s *Service) cancelDownloads(ctx context.Context, mediaID int64) error {
+func (s *Service) cancelDownloads(ctx context.Context, mediaID int64, by string) error {
 	dls, err := s.Store.Downloads(ctx, mediaID, activeStatuses...)
 	if err != nil {
 		return err
 	}
-	return s.cancel(ctx, dls)
+	return s.cancel(ctx, dls, by)
 }
 
 // cancel removes downloads and their data from qBittorrent.
-func (s *Service) cancel(ctx context.Context, dls []store.Download) error {
+func (s *Service) cancel(ctx context.Context, dls []store.Download, by string) error {
 	for _, d := range dls {
 		if err := s.Torrent().Delete(ctx, true, d.QbitID()); err != nil {
 			return err
@@ -482,8 +483,22 @@ func (s *Service) cancel(ctx context.Context, dls []store.Download) error {
 		if err := s.Store.UpdateDownload(ctx, &d); err != nil {
 			return err
 		}
+		s.noteCancelled(ctx, d, by)
 	}
 	return nil
+}
+
+// noteCancelled writes a cancelled download in the history.
+func (s *Service) noteCancelled(ctx context.Context, d store.Download, by string) {
+	m, err := s.Store.Media(ctx, d.MediaID)
+	if err != nil {
+		return
+	}
+	detail := epLabel(d.Season, d.Episodes) + d.Title
+	if by != "" {
+		detail += noteBy + by
+	}
+	s.note(ctx, EventCancelled, m, detail)
 }
 
 // jellyfinChanged lets Jellyfin look at folders whose files changed.

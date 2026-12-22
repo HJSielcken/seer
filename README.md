@@ -133,8 +133,13 @@ are two or more, or a season pack: open its season to see how far each episode i
 Cancel an episode, a season or the whole series there. seer then
 either leaves those episodes alone (their auto-download goes off, the rest of the
 series stays as it is) or blocks these releases and looks for others. A season
-pack is one download, so its episodes can only be cancelled together. **Clear**
-takes finished, failed and removed downloads off the list; the files stay.
+pack is one download, so its episodes can only be cancelled together.
+
+Under the downloads, **History** has everything that happened, a row per title for
+each day. Open a title and then a step to see the release, its files in the library
+and the technical details. When a download failed and seer can't replace it, the
+title is on top under **Needs attention**, until something else comes in or you
+dismiss it.
 
 ### Blocked releases
 

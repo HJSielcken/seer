@@ -331,6 +331,21 @@ var migrations = []string{
 	`ALTER TABLE media ADD COLUMN runtime INTEGER NOT NULL DEFAULT 0;
 	ALTER TABLE episodes ADD COLUMN runtime INTEGER NOT NULL DEFAULT 0;
 	` + perHour("movieMinMB", 2) + perHour("movieMaxMB", 2) + perHour("episodeMinMB", 0.75) + perHour("episodeMaxMB", 0.75),
+	// History took the place of the list of old downloads. What it had no
+	// line for, such as a cancelled download, gets one. dismissed is for a
+	// failed download that no longer needs attention.
+	`ALTER TABLE downloads ADD COLUMN dismissed INTEGER NOT NULL DEFAULT 0;
+	INSERT INTO events (at, kind, media_id, title, detail)
+	SELECT d.updated_at,
+		CASE WHEN d.status = 'failed' THEN 'failed' WHEN d.status = 'removed' THEN 'cancelled' WHEN d.upgrade THEN 'upgraded' ELSE 'imported' END,
+		m.id, m.title || CASE WHEN m.year > 0 THEN ' (' || m.year || ')' ELSE '' END,
+		CASE WHEN d.season IS NULL THEN '' WHEN json_array_length(d.episodes) = 1
+			THEN printf('S%02dE%02d · ', d.season, json_extract(d.episodes, '$[0]')) ELSE printf('S%02d · ', d.season) END
+			|| d.title || CASE WHEN d.status = 'failed' THEN ': ' || d.error ELSE '' END
+	FROM downloads d JOIN media m ON m.id = d.media_id
+	WHERE d.status IN ('failed', 'imported', 'removed') AND NOT EXISTS (
+		SELECT 1 FROM events e WHERE e.media_id = d.media_id AND instr(e.detail, d.title) > 0 AND (
+			e.kind = d.status OR d.status = 'imported' AND e.kind = 'upgraded'));`,
 }
 
 // perHour turns a size limit in the settings into one per hour.
@@ -1217,7 +1232,10 @@ func (s *Store) Downloads(ctx context.Context, mediaID int64, statuses ...string
 			args = append(args, st)
 		}
 	}
-	q += ` ORDER BY added_at DESC, id DESC LIMIT 500`
+	return s.queryDownloads(ctx, q+` ORDER BY added_at DESC, id DESC LIMIT 500`, args...)
+}
+
+func (s *Store) queryDownloads(ctx context.Context, q string, args ...any) ([]Download, error) {
 	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, err
@@ -1234,12 +1252,24 @@ func (s *Store) Downloads(ctx context.Context, mediaID int64, statuses ...string
 	return out, rows.Err()
 }
 
-// ForgetDownloads removes the records of downloads that are over. Running
-// ones stay, and qBittorrent is not touched.
-func (s *Store) ForgetDownloads(ctx context.Context, ids []int64) error {
+// DownloadsOf lists every download of these titles, newest first.
+func (s *Store) DownloadsOf(ctx context.Context, mediaIDs []int64) ([]Download, error) {
+	ids, _ := json.Marshal(mediaIDs)
+	return s.queryDownloads(ctx, `SELECT `+downloadCols+` FROM downloads
+		WHERE media_id IN (SELECT value FROM json_each(?)) ORDER BY added_at DESC, id DESC`, string(ids))
+}
+
+// FailedDownloads lists the failed downloads nobody dismissed, newest first.
+func (s *Store) FailedDownloads(ctx context.Context) ([]Download, error) {
+	return s.queryDownloads(ctx, `SELECT `+downloadCols+` FROM downloads
+		WHERE status = ? AND NOT dismissed ORDER BY added_at DESC, id DESC`, DownloadFailed)
+}
+
+// DismissDownloads marks failed downloads as seen.
+func (s *Store) DismissDownloads(ctx context.Context, ids []int64) error {
 	b, _ := json.Marshal(ids)
-	_, err := s.db.ExecContext(ctx, `DELETE FROM downloads WHERE id IN (SELECT value FROM json_each(?)) AND status NOT IN (?,?,?)`,
-		string(b), DownloadQueued, DownloadDownloading, DownloadCompleted)
+	_, err := s.db.ExecContext(ctx, `UPDATE downloads SET dismissed = 1 WHERE status = ? AND id IN (SELECT value FROM json_each(?))`,
+		DownloadFailed, string(b))
 	return err
 }
 

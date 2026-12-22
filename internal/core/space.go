@@ -92,6 +92,14 @@ func (w *spaceWait) forget(mediaID int64) {
 	delete(w.m, mediaID)
 }
 
+// waits reports whether a title waits until there is room.
+func (w *spaceWait) waits(mediaID int64) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	t, ok := w.m[mediaID]
+	return ok && !t.tried
+}
+
 // waitForSpace puts a title aside until there is room for it.
 func (s *Service) waitForSpace(ctx context.Context, m store.Media, why *SpaceError) {
 	s.space.mu.Lock()
