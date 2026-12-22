@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api, img, bytes, can } from './api.js';
 import { clearCache, isTitle, useFetch, useWide } from './hooks.js';
-import { asInSettings, Badge, Drawer, Error, ExtLinks, HitCard, isLeftAlone, Poster, QualityDialog, qualityName, Skeleton, Spinner, Switch } from './components.jsx';
+import { asInSettings, Badge, Drawer, Error, ExtLinks, HitCard, isLeftAlone, Poster, QualityDialog, qualityName, Skeleton } from './components.jsx';
 import { pages, useCommands } from './commands.js';
-import { ask, Modal, toast } from './dialog.jsx';
+import { ask, toast } from './dialog.jsx';
 import { DownloadList } from './activity.jsx';
 import { History } from './more.jsx';
 import { Icon } from './icons.jsx';
@@ -15,6 +15,7 @@ import { Subtitles } from './subtitle.jsx';
 import { MonitorSeries, regularSeasons, RequestSeries, SeasonList, searchesFor } from './monitor.jsx';
 import { canReport, Report, TitleProblems } from './problems.jsx';
 import { Collection } from './collection.jsx';
+import { Releases } from './releases.jsx';
 import { requestPart, useMyRequests, withdraw } from './withdraw.jsx';
 import { ago, day, epCode, finish, finishAt, isLive, languageName, plural, today } from './format.js';
 
@@ -503,99 +504,5 @@ function FileRow({ f, wanted, canFind, reload }) {
       </div>
       {open && <Subtitles f={f} find={open.find} wanted={wanted} canFind={canFind} onClose={() => setOpen(null)} reload={reload} />}
     </div>
-  );
-}
-
-// ------------------------------------------------------------ Manual search
-
-const sorters = {
-  score: (a, b) => (a.rejected.length > 0) - (b.rejected.length > 0) || b.score - a.score,
-  seeders: (a, b) => b.seeders - a.seeders,
-  size: (a, b) => b.size - a.size,
-};
-
-function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
-  const [text, setText] = useState('');
-  const [q, setQ] = useState('');
-  const [sort, setSort] = useState('score');
-  const [filter, setFilter] = useState('');
-  const params = new URLSearchParams();
-  if (season || episode) { params.set('season', season); params.set('episode', episode); }
-  if (q) params.set('q', q);
-  const qs = params.toString() ? `?${params}` : '';
-  const { data, error, loading } = useFetch(`/media/${mediaId}/releases${qs}`, 0, { fresh: true });
-  const [showRejected, setShowRejected] = useState(false);
-  const [err, setErr] = useState(null);
-  const grab = async (r) => {
-    const current = data.current;
-    const rejection = r.rejected.length ? `This release was rejected: ${r.rejected.join(', ')}.` : '';
-    let replace = false;
-    if (current) {
-      replace = await ask({
-        title: current > 1 ? `You already have ${current} files` : 'You already have a file',
-        text: `${rejection} Replacing removes ${current > 1 ? 'them' : 'it'} once the new download is in the library. With both, you choose a version in Jellyfin.`.trim(),
-        options: [{ label: `Replace the current ${current > 1 ? 'files' : 'file'}`, value: true, kind: 'primary' }, { label: 'Keep both', value: false }],
-      });
-      if (replace === null) return;
-    } else if (rejection && !await ask({ title: 'Download this rejected release?', text: rejection, options: [{ label: 'Download anyway', value: true, kind: 'primary' }] })) return;
-    setErr(null);
-    try {
-      await api.post(`/media/${mediaId}/grab`, { release: r, season, episode, replace });
-      toast('Sent to qBittorrent.');
-      onGrab();
-    } catch (e) { setErr(e); }
-  };
-  const all = data?.releases || [];
-  const shown = all.filter((r) => showRejected || !r.rejected.length);
-  // Instant filter on the current results: every word must appear in the
-  // title, indexer or quality.
-  const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
-  const list = shown.filter((r) => {
-    const hay = [r.title, r.indexer, r.info.resolution, r.info.source, r.info.codec].join(' ').toLowerCase();
-    return words.every((w) => hay.includes(w));
-  }).sort(sorters[sort]);
-  const rejected = all.filter((r) => r.rejected.length).length;
-  const label = episode ? `, ${epCode(season, episode)}` : season ? `, season ${season}` : '';
-  return (
-    <Modal title="Pick download" about={`${title}${label}`} class="picker releases-picker" onClose={onClose}>
-      <div class="picker-list">
-      <form class="release-tools" onSubmit={(e) => { e.preventDefault(); setQ(text.trim()); }}>
-        <input type="search" aria-label="Custom search text" placeholder="Custom search text (optional)" value={text} onInput={(e) => setText(e.currentTarget.value)} />
-        <button type="submit">Search</button>
-        <select aria-label="Sort" value={sort} onChange={(e) => setSort(e.currentTarget.value)}>
-          <option value="score">Best first</option>
-          <option value="seeders">Most seeders</option>
-          <option value="size">Largest</option>
-        </select>
-        {data && <Switch label={`Show rejected (${rejected})`} checked={showRejected} onChange={setShowRejected} />}
-      </form>
-      {all.length > 0 && (
-        <div class="release-tools">
-          <input type="search" aria-label="Filter results" placeholder="Filter these results, e.g. 720p complete" value={filter} onInput={(e) => setFilter(e.currentTarget.value)} />
-          {words.length > 0 && <span class="muted small release-count">{list.length} of {shown.length}</span>}
-        </div>
-      )}
-      {loading && <Spinner />}
-      <Error error={error || err} />
-      {data?.errors?.map((e) => <div class="warn small" key={e}><Icon name="warn" size={16} />{e}</div>)}
-      <div class="releases">
-        {list.map((r) => (
-          <div class={`release ${r.rejected.length ? 'rejected' : ''}`} key={r.infoHash + r.indexer}>
-            <div>
-              <strong class="wrap">{r.title}</strong>
-              <div class="stats muted small">
-                <span>{[r.info.resolution || 'Unknown resolution', r.info.source, r.info.codec].filter(Boolean).join(' ')}</span>
-                <span>{bytes(r.size)}</span><span>{plural(r.seeders, 'seed')}</span><span>{r.indexer}</span><span>score {r.score}</span>
-              </div>
-              {r.rejected.length > 0 && <div class="small bad">{r.rejected.join(' · ')}</div>}
-            </div>
-            <button onClick={() => grab(r)}>Download</button>
-          </div>
-        ))}
-        {data && !list.length && words.length > 0 && shown.length > 0 && <p class="muted">No results match “{filter.trim()}”.</p>}
-        {data && !list.length && !(words.length > 0 && shown.length > 0) && <p class="muted">Nothing good enough found.{rejected > 0 && !showRejected ? ` ${rejected} were rejected; switch on “Show rejected” to see why.` : ''}</p>}
-      </div>
-      </div>
-    </Modal>
   );
 }

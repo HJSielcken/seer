@@ -49,8 +49,9 @@ Torznab feed from Jackett/Prowlarr in the meantime.
    takes what is missing. Jellyfin is read on start and every 6 hours to mark what
    you already have.
 
-Manual search on an item shows every release with its score and why it was
-rejected, and lets you download any of them.
+**Pick download** on a movie, season or episode shows what the indexers have, the
+best match first. What doesn't fit your settings is listed below it with the
+reason, and you can download any of them.
 
 ## Running
 
@@ -106,7 +107,7 @@ Running it again adds nothing twice.
 
 - **Accepted languages** (Settings → Quality): the original language of a title,
   English and multi by default. A release that says it is dubbed in another
-  language is rejected, with the reason in the manual search. Most releases name
+  language is rejected, with the reason in Pick download. Most releases name
   no language, and those are accepted.
 - **Better versions** (Settings → Quality, off by default): replaces a file when
   a better release appears, until it has the quality you choose. Better means a
