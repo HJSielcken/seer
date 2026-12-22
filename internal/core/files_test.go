@@ -157,6 +157,21 @@ func TestDeleteKeepsUnknownFiles(t *testing.T) {
 	}
 }
 
+func TestDeleteOneByOneRemovesOwnTorrent(t *testing.T) {
+	w := newWire(t)
+	if err := w.svc.Store.AddDownload(context.Background(), &store.Download{MediaID: w.id, InfoHash: "pack", Status: store.DownloadImported}); err != nil {
+		t.Fatal(err)
+	}
+	w.delete(t, DeleteFiles{Files: w.ids[:1]})
+	if len(w.ft.deleted) != 0 {
+		t.Fatalf("deleted too early: %v", w.ft.deleted)
+	}
+	w.delete(t, DeleteFiles{Files: w.ids[1:2]})
+	if !slices.Equal(w.ft.deleted, []string{"pack"}) {
+		t.Errorf("deleted torrents %v", w.ft.deleted)
+	}
+}
+
 func TestDeleteSeries(t *testing.T) {
 	w := newWire(t)
 	ctx := context.Background()

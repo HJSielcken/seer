@@ -213,6 +213,9 @@ func (s *Service) torrentsOf(ctx context.Context, mediaID int64, files []store.F
 		for h := range qbit.Index([]qbit.Torrent{t}) {
 			mt.ids = append(mt.ids, h)
 		}
+		// In a torrent seer added for this title, a video that is not in the
+		// library is an episode deleted before, or one that was never used.
+		own := slices.ContainsFunc(dls, func(d store.Download) bool { return slices.Contains(mt.ids, strings.ToLower(d.QbitID())) })
 		if src := downloadMap.Apply(t.ContentPath); src != "" {
 			videos, _, err := collect(src)
 			mt.Shared = err != nil // there may be more in it
@@ -220,7 +223,7 @@ func (s *Service) torrentsOf(ctx context.Context, mediaID int64, files []store.F
 				vi, err := os.Stat(v.path)
 				i := slices.IndexFunc(managed, func(f ManagedFile) bool { return err == nil && f.info != nil && os.SameFile(vi, f.info) })
 				if i < 0 {
-					mt.Shared = true
+					mt.Shared = mt.Shared || !own
 				} else if !slices.Contains(mt.FileIDs, managed[i].ID) {
 					mt.FileIDs = append(mt.FileIDs, managed[i].ID)
 				}
