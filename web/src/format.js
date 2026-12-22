@@ -12,7 +12,7 @@ export const ago = (t) => {
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
   if (s < 86400 * 7) return `${Math.floor(s / 86400)} d ago`;
-  return new Date(t).toLocaleDateString();
+  return day(iso(new Date(t)));
 };
 
 // day turns 2026-12-23 into "23 December" (with the year when it isn't this one).
@@ -22,6 +22,9 @@ export const day = (s) => {
   if (isNaN(d)) return s;
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) });
 };
+
+// dateTime is a moment in full: "23 December, 14:03".
+export const dateTime = (t) => (t ? `${day(iso(new Date(t)))}, ${clock(new Date(t))}` : undefined);
 
 export const epCode = (season, episode) => `S${pad(season)}${episode ? `E${pad(episode)}` : ''}`;
 
@@ -66,3 +69,16 @@ export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many
 
 const names = new Intl.DisplayNames('en', { type: 'language' });
 export const languageName = (code) => { try { return names.of(code); } catch { return code.toUpperCase(); } };
+
+// match ranks text against every word typed; 0 means no match.
+export function match(q, label, words = '') {
+  if (!q) return 1;
+  const l = label.toLowerCase();
+  const all = `${l} ${words.toLowerCase()}`;
+  if (!q.split(/\s+/).every((w) => all.includes(w))) return 0;
+  return l.startsWith(q) ? 4 : l.includes(q) ? 3 : 2;
+}
+
+// inLibrary finds the titles you have by what you type, best match first.
+export const inLibrary = (library, q) => (!q ? [] : library.map((m) => [match(q, m.title, m.originalTitle), m])
+  .filter(([s]) => s).sort((a, b) => b[0] - a[0]).map(([, m]) => m));

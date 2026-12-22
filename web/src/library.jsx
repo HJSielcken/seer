@@ -1,9 +1,8 @@
 import { useState } from 'preact/hooks';
 import { bytes, can } from './api.js';
 import { useFetch, useParam, useParams } from './hooks.js';
-import { Badge, Card, Check, Counts, Error, isLeftAlone, Rating, Seg, Skeleton, Thumb, typeName } from './components.jsx';
+import { Badge, Card, Error, Filters, isLeftAlone, Rating, SearchField, Seg, Skeleton, Switch, Thumb, typeName } from './components.jsx';
 import { Modal } from './dialog.jsx';
-import { Icon } from './icons.jsx';
 import { BulkBar } from './library-bulk.jsx';
 import { day, plural } from './format.js';
 
@@ -57,9 +56,8 @@ function FilterDialog({ items, value, onApply, onClose }) {
       <select value={f[k]} onChange={(e) => set(k, e.currentTarget.value)}><option value="">{any}</option>{children}</select></label>
   );
   return (
-    <Modal label="Filter the library" class="ask" onClose={onClose}>
+    <Modal title="Filter" label="Filter the library" class="ask" onClose={onClose}>
       <form onSubmit={(e) => { e.preventDefault(); onApply(f); }}>
-        <h2>Filter</h2>
         <div class="library-filters">
           {pick('type', 'Type', 'Movies and series', <><option value="movie">Movies</option><option value="tv">Series</option></>)}
           {pick('status', 'Status', 'Any', Object.entries(statuses).map(([k, [l]]) => <option key={k} value={k}>{l}</option>))}
@@ -68,13 +66,12 @@ function FilterDialog({ items, value, onApply, onClose }) {
             {pick('from', 'From year', 'Any', options(years.map(String), f.from))}
             {pick('to', 'Until year', 'Any', options(years.map(String), f.to))}
           </div>
-          <Check label="Only what is not monitored" checked={f.monitor} onChange={(on) => set('monitor', on ? 'off' : '')} />
-          <Check label="Only with missing subtitles" checked={f.subtitles} onChange={(on) => set('subtitles', on ? 'missing' : '')} />
+          <Switch label="Only what is not monitored" checked={f.monitor} onChange={(on) => set('monitor', on ? 'off' : '')} />
+          <Switch label="Only with missing subtitles" checked={f.subtitles} onChange={(on) => set('subtitles', on ? 'missing' : '')} />
         </div>
         <div class="actions">
-          <button type="submit" class="primary">Show {plural(n, 'title')}</button>
           <button type="button" class="plain" disabled={!describe(f).length} onClick={() => setF(none)}>Clear</button>
-          <button type="button" class="plain" onClick={onClose}>Cancel</button>
+          <button type="submit" class="primary">Show {plural(n, 'title')}</button>
         </div>
       </form>
     </Modal>
@@ -99,7 +96,7 @@ export function Library() {
   const chosen = describe(filter);
   const more = chosen.length - (filter.type ? 1 : 0) - (filter.status ? 1 : 0);
 
-  // The big numbers are the filters you need most.
+  // The filters you need most have a button.
   const quick = { all: none, movie: { ...none, type: 'movie' }, tv: { ...none, type: 'tv' }, missing: { ...none, status: 'missing' }, downloading: { ...none, status: 'downloading' } };
   const n = (k) => data?.filter(matches(quick[k])).length;
   const current = Object.keys(quick).find((k) => names.every((x) => quick[k][x] === filter[x]));
@@ -118,12 +115,12 @@ export function Library() {
       <div class="page-head">
         <h1>Library</h1>
         <Seg label="View" value={view} onChange={pickView} options={[['grid', 'Posters', 'grid'], ['list', 'List', 'list']]} />
+        <SearchField label="Search the library" placeholder="Search by title" value={q} onChange={setQ} />
       </div>
-      <Counts label="Quick filters" value={current} onChange={(k) => change(quick[k])} options={[
+      <div class="library-tools">
+      <Filters bare label="Quick filters" value={current} onChange={(k) => change(quick[k])} options={[
         ['all', 'All', n('all')], ['movie', 'Movies', n('movie')], ['tv', 'Series', n('tv')],
         ['missing', 'Missing', n('missing')], ['downloading', 'Downloading', n('downloading')]]} />
-      <div class="library-tools">
-        <input class="search" type="search" aria-label="Search the library" placeholder="Search by title" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
         <select aria-label="Sort by" value={sort} onChange={(e) => change({ sort: e.currentTarget.value === 'added' ? '' : e.currentTarget.value })}>
           {Object.entries(sorts).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}
         </select>

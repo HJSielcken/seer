@@ -6,12 +6,17 @@ import { Icon } from './icons.jsx';
 let show = () => {};
 let notify = () => {};
 
-// ask resolves to the value of the chosen option, or null when dismissed.
+// ask puts the first option at the far right, where the main button always is.
+// kind: primary, or delete for what can't be undone. It resolves to the value of the
+// chosen option, or null when dismissed.
 export const ask = ({ title, text, options }) => new Promise((resolve) => show({ title, text, options, resolve }));
 export const toast = (text, bad = false) => notify({ text, bad, id: Math.random() });
 
-export function Modal({ onClose, label, class: cls = '', children }) {
+// Modal is every dialog. With a title it gets the same head everywhere: the
+// title, what it is about, and a button to close it. busy keeps it open.
+export function Modal({ onClose, title, about, label = title, busy, class: cls = '', children }) {
   const ref = useRef();
+  const close = () => { if (!busy) onClose(); };
   // Before the next key press, so nothing typed after Ctrl+K is lost.
   useLayoutEffect(() => {
     const el = ref.current;
@@ -20,8 +25,14 @@ export function Modal({ onClose, label, class: cls = '', children }) {
     return () => { el.close(); before?.focus?.(); };
   }, []);
   return (
-    <dialog ref={ref} class={cls} aria-label={label} onCancel={(e) => { e.preventDefault(); onClose(); }}
-      onMouseDown={(e) => { if (e.target === ref.current) onClose(); }}>
+    <dialog ref={ref} class={cls} aria-label={label} onCancel={(e) => { e.preventDefault(); close(); }}
+      onMouseDown={(e) => { if (e.target === ref.current) close(); }}>
+      {title && (
+        <div class="picker-head">
+          <div><h2>{title}</h2>{about && <span class="muted small wrap">{about}</span>}</div>
+          <button type="button" class="icon plain" aria-label="Close" disabled={busy} onClick={close}><Icon name="x" /></button>
+        </div>
+      )}
       {children}
     </dialog>
   );
@@ -41,12 +52,11 @@ export function Overlays() {
   return (
     <>
       {q && (
-        <Modal key={q.title} label={q.title} class="ask" onClose={() => done(null)}>
-          <h2>{q.title}</h2>
+        <Modal key={q.title} title={q.title} class="ask" onClose={() => done(null)}>
           {q.text && <p>{q.text}</p>}
           <div class="actions">
-            {q.options.map((o) => <button key={o.label} class={o.kind || ''} onClick={() => done(o.value)}>{o.label}</button>)}
             <button class="plain" onClick={() => done(null)}>Cancel</button>
+            {[...q.options].reverse().map((o) => <button key={o.label} class={o.kind || ''} onClick={() => done(o.value)}>{o.label}</button>)}
           </div>
         </Modal>
       )}

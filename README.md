@@ -32,7 +32,7 @@ Torznab feed from Jackett/Prowlarr in the meantime.
    and preferred words, and the languages you accept. Cams are always rejected. A title can have its own
    resolutions instead.
 3. For a finished season with nothing on disk seer prefers a **season pack**,
-   otherwise it grabs single episodes. Unaired episodes are skipped.
+   otherwise it downloads single episodes. Unaired episodes are skipped.
 4. The best release is sent to **qBittorrent** (category `movies` or
    `series`, so qBittorrent's category save paths apply; tag `seer-<id>`), and progress is polled every 10 seconds. Torrents that error
    are blocklisted and searched again.
@@ -50,7 +50,7 @@ Torznab feed from Jackett/Prowlarr in the meantime.
    you already have.
 
 Manual search on an item shows every release with its score and why it was
-rejected, and lets you grab any of them.
+rejected, and lets you download any of them.
 
 ## Running
 
@@ -212,9 +212,9 @@ separate file, or add your own `.srt`.
   `<video>.SubVault.en.srt` or `<video>.Added.en.srt`, and Jellyfin shows that
   word.
 - Once the last subtitle in one of your languages is deleted, seer looks for
-  another within a day. **Delete and blacklist** keeps it from downloading the
+  another within a day. **Delete and block** keeps it from downloading the
   same one again, for any file and from any site. **Manage** lists what is
-  blacklisted for a movie or episode, to take it off again; choosing it yourself
+  blocked for a movie or episode, to unblock it; choosing it yourself
   under Search does that too.
 - When a download is imported, English and your languages come along from its
   `Subs` folder, for season packs too.
@@ -267,6 +267,7 @@ To block password guessing at Cloudflare with fail2ban, see
 - **Ctrl+K** searches your library and TMDB, **Ctrl+Shift+K** opens the
   commands (pages, actions, settings and whatever the open page can do). Use
   Cmd on a Mac. Typing `>` in search also switches to commands.
+- Search lists what you have first, then everything else on TMDB.
 - Before you type, search recommends titles you don't have yet, based on your
   latest requests and the newest titles in the library.
 - Light and dark theme, following the device unless you pick one. With the

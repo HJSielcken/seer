@@ -2,7 +2,6 @@
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Modal } from './dialog.jsx';
-import { Icon } from './icons.jsx';
 
 export function NoteField({ label, value, onInput, placeholder, focus }) {
   const ref = useRef();
@@ -16,11 +15,7 @@ export function NoteField({ label, value, onInput, placeholder, focus }) {
 // Note is a dialog around a form, with its buttons in the foot.
 export function Note({ title, about, onClose, busy, foot, children }) {
   return (
-    <Modal label={title} class="picker note-box" onClose={() => { if (!busy) onClose(); }}>
-      <div class="picker-head">
-        <div><h2>{title}</h2>{about && <span class="muted small wrap">{about}</span>}</div>
-        <button class="icon plain" aria-label="Close" disabled={busy} onClick={onClose}><Icon name="x" /></button>
-      </div>
+    <Modal title={title} about={about} class="picker note-box" busy={busy} onClose={onClose}>
       <div class="picker-list">{children}</div>
       <div class="manage-foot"><div class="actions">{foot}</div></div>
     </Modal>

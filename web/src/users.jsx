@@ -2,7 +2,7 @@
 import { useState } from 'preact/hooks';
 import { api, can, session } from './api.js';
 import { clearCache, useFetch, useParam } from './hooks.js';
-import { Check, Error, Filters, Skeleton } from './components.jsx';
+import { Error, Filters, SaveBar, Skeleton, Switch } from './components.jsx';
 import { ask, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { ago } from './format.js';
@@ -13,7 +13,7 @@ const permInfo = [
   ['request', 'Request', 'Ask for movies and series.'],
   ['auto_approve', 'Auto-approve', 'Their requests start downloading without review.'],
   ['manage_requests', 'Manage requests', 'See everyone\'s requests and approve, decline or withdraw them. No weekly limit.'],
-  ['manage_library', 'Manage library', 'Add, search, grab releases, monitor and remove items.'],
+  ['manage_library', 'Manage library', 'Add titles, search, choose releases, monitor and remove.'],
   ['manage_downloads', 'Manage downloads', 'See Activity and pause, resume or remove torrents.'],
   ['manage_settings', 'Manage settings', 'Change settings and see the System page.'],
   ['manage_users', 'Manage users', 'Give people permissions.'],
@@ -24,7 +24,7 @@ const notifyInfo = [
   ['approved', 'Approved', 'Your request was approved.'],
   ['declined', 'Declined', 'Your request was declined.'],
   ['grabbed', 'Download started', 'A release was found and is downloading.'],
-  ['imported', 'Ready to watch', 'It\'s in the library.'],
+  ['imported', 'Ready', 'You can watch it.'],
   ['failed', 'Failed', 'A download failed and seer is looking for another.'],
   ['subtitle', 'Subtitle added', 'A missing subtitle was downloaded.'],
   ['upgraded', 'New version', 'A file was replaced by another release.'],
@@ -44,27 +44,35 @@ function Option({ label, about, checked, onChange, disabled }) {
   );
 }
 
-function Prefs({ user, save, admin }) {
-  const [email, setEmail] = useState(user.email || '');
-  const [events, setEvents] = useState(user.notifyEvents || []);
-  const [all, setAll] = useState(!!user.notifyAll);
-  const [msg, setMsg] = useState('');
-  const mayAll = admin || (user.permissions || []).some((p) => ['admin', 'manage_requests', 'manage_downloads'].includes(p)) || user.admin;
+const prefsOf = (u) => ({ email: u.email || '', notifyEvents: u.notifyEvents || [], notifyAll: !!u.notifyAll });
+
+// useSaving keeps what you change until it is saved, and says how that went.
+// save gets the changes.
+function useSaving(save) {
+  const [draft, setDraft] = useState(null);
+  const [busy, setBusy] = useState(false);
   const submit = async () => {
-    setMsg('');
-    try { await save({ email, notifyEvents: events, notifyAll: all }); setMsg('Saved'); } catch (e) { setMsg(e.message); }
+    setBusy(true);
+    try { await save(draft); setDraft(null); toast('Settings saved.'); } catch (e) { toast(e.message, true); }
+    setBusy(false);
   };
+  return { draft: draft || {}, change: (part) => setDraft({ ...draft, ...part }),
+    bar: draft && <SaveBar busy={busy} onUndo={() => setDraft(null)} onSave={submit} /> };
+}
+
+function Prefs({ user, value, onChange, admin }) {
+  const { email, notifyEvents: events, notifyAll: all } = value;
+  const mayAll = admin || (user.permissions || []).some((p) => ['admin', 'manage_requests', 'manage_downloads'].includes(p)) || user.admin;
   return (
     <div class="panel">
       <h2>Notifications</h2>
       <label class="field"><span class="field-label">Email address</span>
-        <input type="email" value={email} placeholder="you@example.com" onInput={(e) => setEmail(e.currentTarget.value)} />
+        <input type="email" value={email} placeholder="you@example.com" onInput={(e) => onChange({ email: e.currentTarget.value })} />
         <small class="muted">Leave empty for no email.</small></label>
       <div class="options">
-        {notifyInfo.map(([k, l, d]) => <Option key={k} label={l} about={d} checked={events.includes(k)} onChange={() => setEvents(flip(events, k))} />)}
+        {notifyInfo.map(([k, l, d]) => <Option key={k} label={l} about={d} checked={events.includes(k)} onChange={() => onChange({ notifyEvents: flip(events, k) })} />)}
       </div>
-      {mayAll && <Check label={`About everything, not only ${user.id === session.user?.id ? 'my' : 'their'} own requests`} checked={all} onChange={setAll} />}
-      <div class="actions"><button class="primary" onClick={submit}>Save notifications</button><span role="status">{msg}</span></div>
+      {mayAll && <Switch label={`About everything, not only ${user.id === session.user?.id ? 'my' : 'their'} own requests`} checked={all} onChange={(v) => onChange({ notifyAll: v })} />}
     </div>
   );
 }
@@ -85,13 +93,14 @@ function UserHead({ u }) {
 
 export function Profile({ onMe }) {
   const { data: u, error, reload } = useFetch('/auth/me', 0, { fresh: true });
+  const { draft, change, bar } = useSaving(async (d) => { onMe(await api.patch('/me', { ...prefsOf(u.user), ...d })); await reload(); });
   if (error && !u) return <Error error={error} />;
   if (!u?.user) return <Skeleton kind="rows" n={5} />;
   const user = u.user;
   return (
     <section class="narrow">
       <UserHead u={user} />
-      <Prefs user={user} save={async (p) => { const nu = await api.patch('/me', p); onMe(nu); reload(); }} />
+      <Prefs user={user} value={{ ...prefsOf(user), ...draft }} onChange={change} />
       <PushPanel />
       <div class="panel">
         <h2>What you can do</h2>
@@ -99,6 +108,7 @@ export function Profile({ onMe }) {
           {permInfo.filter(([k]) => user.admin || (user.permissions || []).includes(k)).map(([k, l, d]) => <li key={k}><Icon name="check" /><span><strong>{l}</strong><span class="muted small">{d}</span></span></li>)}
         </ul>
       </div>
+      {bar}
     </section>
   );
 }
@@ -158,21 +168,19 @@ export function Users() {
 export function UserEdit({ id }) {
   const path = `/users/${encodeURIComponent(id)}`;
   const { data: u, error, reload } = useFetch(path, 0, { fresh: true });
-  const [perms, setPerms] = useState(null);
-  const [msg, setMsg] = useState('');
+  const { draft, change, bar } = useSaving(async ({ permissions, ...prefs }) => {
+    await api.patch(path, { ...(permissions && { permissions }), ...(Object.keys(prefs).length && { ...prefsOf(u), ...prefs, hasPrefs: true }) });
+    await reload();
+  });
   if (error && !u) return <Error error={error} />;
   if (!u) return <Skeleton kind="rows" n={5} />;
-  const cur = perms || u.permissions || [];
+  const cur = draft.permissions || u.permissions || [];
   const forced = u.jellyfinAdmin;
   // Without admin you can't change admins or yourself, nor give what you don't have.
   const lockedOut = !session.user?.admin && (u.admin || u.id === session.user?.id);
   const adminOn = forced || cur.includes('admin');
-  const savePerms = async () => {
-    setMsg('');
-    try { await api.patch(path, { permissions: cur }); setMsg('Saved'); setPerms(null); reload(); } catch (e) { setMsg(e.message); }
-  };
   const remove = async () => {
-    if (!await ask({ title: `Remove ${u.name} from seer?`, text: 'Their requests stay.', options: [{ label: 'Remove', value: true, kind: 'danger' }] })) return;
+    if (!await ask({ title: `Remove ${u.name} from seer?`, text: 'Their requests stay.', options: [{ label: 'Remove', value: true, kind: 'delete' }] })) return;
     try { await api.del(path); clearCache(); location.hash = '#/users'; } catch (e) { toast(e.message, true); }
   };
   return (
@@ -184,14 +192,13 @@ export function UserEdit({ id }) {
         {forced && <p class="muted small">Administrators in Jellyfin are always admins in seer.</p>}
         <div class="options">
           {permInfo.map(([k, l, d]) => (
-            <Option key={k} label={l} about={d} onChange={() => setPerms(flip(cur, k))}
+            <Option key={k} label={l} about={d} onChange={() => change({ permissions: flip(cur, k) })}
               disabled={(forced && k === 'admin') || (k !== 'admin' && adminOn) || lockedOut || !can(k)}
               checked={k === 'admin' ? adminOn : adminOn || cur.includes(k)} />
           ))}
         </div>
-        <div class="actions"><button class="primary" disabled={!perms} onClick={savePerms}>Save permissions</button><span role="status">{msg}</span></div>
       </div>
-      <Prefs user={u} admin save={async (p) => { await api.patch(path, { ...p, hasPrefs: true }); reload(); }} />
+      <Prefs user={u} admin value={{ ...prefsOf(u), ...draft }} onChange={change} />
       {u.id !== session.user?.id && (
         <div class="panel">
           <h2>Remove</h2>
@@ -199,6 +206,7 @@ export function UserEdit({ id }) {
           <button class="danger" onClick={remove}><Icon name="trash" size={16} />Remove from seer</button>
         </div>
       )}
+      {bar}
     </section>
   );
 }

@@ -22,7 +22,7 @@ export function Backup() {
     const ok = file && await ask({
       title: 'Restore this backup?',
       text: `Everything in seer now is replaced by what is in ${file.name} (${bytes(file.size)}): settings, library, requests, users and history. Your media files are not touched. seer restarts, and everyone has to sign in again.`,
-      options: [{ label: 'Replace everything', value: true, kind: 'danger' }],
+      options: [{ label: 'Replace everything', value: true, kind: 'delete' }],
     });
     if (!ok) return;
     setBusy('Checking the backup…');

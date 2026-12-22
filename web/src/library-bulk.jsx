@@ -21,8 +21,7 @@ function MonitorDialog({ titles, onChoose, onClose }) {
   const [choice, setChoice] = useState('future');
   const series = titles.filter((m) => m.type === 'tv').length;
   return (
-    <Modal label="Monitor titles" class="ask" onClose={onClose}>
-      <h2>Monitor {plural(titles.length, 'title')}?</h2>
+    <Modal title={`Monitor ${plural(titles.length, 'title')}?`} class="ask" onClose={onClose}>
       <p>seer looks for what is missing right away.{series > 0 ? ` What do you want of the ${series} series?` : ''}</p>
       {series > 0 && (
         <div role="radiogroup" aria-label="What to monitor of the series">
@@ -34,7 +33,7 @@ function MonitorDialog({ titles, onChoose, onClose }) {
           ))}
         </div>
       )}
-      <div class="actions"><button class="primary" onClick={() => onChoose(choice)}>Monitor</button><button class="plain" onClick={onClose}>Cancel</button></div>
+      <div class="actions"><button class="plain" onClick={onClose}>Cancel</button><button class="primary" onClick={() => onChoose(choice)}>Monitor</button></div>
     </Modal>
   );
 }
@@ -42,11 +41,10 @@ function MonitorDialog({ titles, onChoose, onClose }) {
 function QualityDialog({ titles, onChoose, onClose }) {
   const [resolutions, setResolutions] = useState([]);
   return (
-    <Modal label="Quality of titles" class="ask" onClose={onClose}>
-      <h2>Quality of {plural(titles.length, 'title')}</h2>
+    <Modal title={`Quality of ${plural(titles.length, 'title')}`} class="ask" onClose={onClose}>
       <p>This counts for what seer downloads from now on. Files you have stay.</p>
       <label class="field"><span class="field-label">Quality</span><QualitySelect value={resolutions} onChange={setResolutions} /></label>
-      <div class="actions"><button class="primary" onClick={() => onChoose(resolutions)}>Save</button><button class="plain" onClick={onClose}>Cancel</button></div>
+      <div class="actions"><button class="plain" onClick={onClose}>Cancel</button><button class="primary" onClick={() => onChoose(resolutions)}>Save</button></div>
     </Modal>
   );
 }
@@ -69,7 +67,7 @@ export function BulkBar({ titles, total, onAll, onNone, onDone }) {
   const remove = async () => {
     const v = await ask({ title: `Remove ${plural(titles.length, 'title')} from seer?`,
       text: `${titles.slice(0, 8).map((m) => m.title).join(', ')}${titles.length > 8 ? ` and ${titles.length - 8} more` : ''}. Files on disk are not touched.`,
-      options: [{ label: 'Remove', value: true, kind: 'danger' }] });
+      options: [{ label: 'Remove', value: true, kind: 'delete' }] });
     if (v) run(titles, (m) => api.del(`/media/${m.id}`), 'removed from seer');
   };
   return (

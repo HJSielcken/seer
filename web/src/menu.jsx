@@ -63,8 +63,7 @@ export function Menu({ label, items, small }) {
       <button ref={button} type="button" class={`icon ${small ? 'plain' : ''}`} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open}
         onClick={() => setOpen(!open)}><Icon name="more" size={20} /></button>
       {open && (phone ? (
-        <Modal label={label} class="menu-sheet" onClose={close}>
-          <div class="picker-head"><h2>{label}</h2><button class="icon plain" aria-label="Close" onClick={close}><Icon name="x" /></button></div>
+        <Modal title={label} class="menu-sheet" onClose={close}>
           {body}
         </Modal>
       ) : body)}

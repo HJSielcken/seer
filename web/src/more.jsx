@@ -1,8 +1,8 @@
 // Requests, calendar, history, system and sign-in pages.
 import { useEffect, useState } from 'preact/hooks';
 import { api, bytes, can } from './api.js';
-import { useFetch, useList, useParam, usePhone } from './hooks.js';
-import { Badge, Check, Error, Filters, Progress, Seg, Skeleton, Thumb } from './components.jsx';
+import { useFetch, useList, useParam } from './hooks.js';
+import { Badge, Error, Filters, Progress, SearchField, Skeleton, Switch, Thumb } from './components.jsx';
 import { useCommands } from './commands.js';
 import { ask, toast } from './dialog.jsx';
 import { entryLabel } from './home.jsx';
@@ -10,7 +10,7 @@ import { canWithdraw, requestPart, withdraw } from './withdraw.jsx';
 import { Icon } from './icons.jsx';
 import { askReason } from './note.jsx';
 import { Menu } from './menu.jsx';
-import { addDays, ago, iso, plural } from './format.js';
+import { addDays, ago, dateTime, iso, plural } from './format.js';
 
 // ---------------------------------------------------------------- sign in
 
@@ -66,7 +66,7 @@ function useDecision(approver, decide) {
         return;
       }
       if (declining) { if (await decide(r, 'decline')) toast('The request is declined.'); return; }
-      const title = `${r.media?.title || 'this item'}${r.media?.year ? ` (${r.media.year})` : ''}`;
+      const title = `${r.media?.title || 'this title'}${r.media?.year ? ` (${r.media.year})` : ''}`;
       const v = await ask({
         title: `Approve the request for ${title}?`,
         text: `Requested by ${r.requestedBy || 'someone unknown'}${requestPart(r) ? ` · ${requestPart(r)}` : ''} · ${ago(r.createdAt)}`,
@@ -102,7 +102,6 @@ export function Requests() {
     return ok;
   };
   useDecision(approver, decide);
-  const phone = usePhone();
   const shows = reqFilters.map(([k, l]) => [k, l, n(k)]);
   const askers = approver && (people.length > 1 || who) ? [['', 'Everyone', n(filter)],
     ...people.map((p) => [p, p, all.filter((r) => by(r) === p && (filter === 'all' || r.status === filter)).length])] : null;
@@ -116,7 +115,7 @@ export function Requests() {
       <article class="row-item request" key={r.id}>
         <Thumb path={m.posterPath} />
         <div class="grow">
-          <div><a href={r.mediaId ? `#/media/${r.mediaId}` : `#/tmdb/${m.type}/${m.tmdbId}`}><strong>{m.title || 'Removed item'}</strong></a> <span class="muted">{m.year || ''}</span></div>
+          <div><a href={r.mediaId ? `#/media/${r.mediaId}` : `#/tmdb/${m.type}/${m.tmdbId}`}><strong>{m.title || 'Removed title'}</strong></a> <span class="muted">{m.year || ''}</span></div>
           <div class="muted small">
             Requested by <strong class="who">{by(r)}</strong>
             {requestPart(r) && ` · ${requestPart(r)}`} · {ago(r.createdAt)}
@@ -139,24 +138,17 @@ export function Requests() {
       </article>
     );
   };
-  const choice = (label, value, onChange, options) => (
-    <select aria-label={label} value={value} onChange={(e) => onChange(e.currentTarget.value)}>
-      {options.map(([v, l, c]) => <option key={v} value={v}>{l}{c != null ? ` (${c})` : ''}</option>)}
-    </select>
-  );
   return (
     <section class="with-side">
-      <div class="page-head"><h1>{approver ? 'Requests' : 'My requests'}</h1></div>
+      <div class="page-head">
+        <h1>{approver ? 'Requests' : 'My requests'}</h1>
+        <SearchField label="Search requests" placeholder={approver ? 'Search by title or person' : 'Search by title'} value={q} onChange={setQ} />
+      </div>
       <aside class="side-col" aria-label="Summary and filters">
-        {phone
-          ? <div class="request-filters">{choice('Show', filter, setFilter, shows)}{askers && choice('Requested by', who, setWho, askers)}</div>
-          : <>
-            <Filters label="Show" value={filter} onChange={setFilter} options={shows} />
-            {askers && <Filters label="Requested by" value={who} onChange={setWho} options={askers} />}
-          </>}
+        <Filters label="Show" value={filter} onChange={setFilter} options={shows} />
+        {askers && <Filters label="Requested by" value={who} onChange={setWho} options={askers} />}
       </aside>
       <div class="main-col" key={data ? 'list' : 'wait'}>
-      <input class="search" type="search" aria-label="Search requests" placeholder={approver ? 'Search by title or person' : 'Search by title'} value={q} onInput={(e) => setQ(e.currentTarget.value)} />
       <Error error={error} />
       {!data && !error && <Skeleton kind="rows" />}
       {data && !shown.length && <p class="muted">{words ? `Nothing here matches “${q.trim()}”.` : who ? `Nothing here from ${who}.` : filter === 'pending' ? 'No requests are waiting.' : filter === 'all' ? 'No requests yet.' : `No ${filter} requests.`} <a href="#/search">Find something to request.</a></p>}
@@ -197,7 +189,7 @@ export function Calendar() {
         </div>
       </div>
       <p class="legend small">Episodes of series in your library and release dates of movies.
-        <span><i class="cell have" />Ready</span><span><i class="cell want" />Wanted</span><span><i class="cell skipped" />Not monitored</span></p>
+        <span><i class="cell have" />Ready</span><span><i class="cell want" />Missing or not out yet</span><span><i class="cell skipped" />Not monitored</span></p>
       <Error error={error} />
       <div class="calendar" aria-busy={!data && !error}>
         {days.map((d) => {
@@ -225,7 +217,7 @@ export function Calendar() {
 
 export const kindLabels = {
   requested: ['Requested', 'plus'], approved: ['Approved', 'check'], declined: ['Declined', 'x'], withdrawn: ['Withdrawn', 'x'], grabbed: ['Download started', 'activity'],
-  imported: ['Ready', 'play'], failed: ['Failed', 'warn'], removed: ['Torrent gone', 'trash'], subtitle: ['Subtitle', 'subtitle'], deleted: ['Deleted', 'trash'],
+  imported: ['Ready', 'play'], failed: ['Failed', 'warn'], removed: ['Torrent gone', 'trash'], subtitle: ['Subtitle', 'subtitle'], deleted: ['Removed', 'trash'],
   upgraded: ['New version', 'up'], waiting: ['Waiting for disk space', 'warn'], broken: ['Something broke', 'warn'], solved: ['Works again', 'check'],
   problem: ['Problem reported', 'warn'], answered: ['Problem answered', 'check'],
 };
@@ -241,7 +233,7 @@ export function History({ mediaId, kind = '', onKind }) {
   return (
     <div>
       {onKind && (
-        <Seg label="Kind" value={kind} onChange={onKind} options={[['', 'All'], ...Object.entries(kindLabels).map(([k, [l]]) => [k, l])]} />
+        <Filters label="Kind" bare value={kind} onChange={onKind} options={[['', 'All'], ...Object.entries(kindLabels).map(([k, [l]]) => [k, l])]} />
       )}
       <Error error={error} />
       {data && !data.length && <p class="muted">Nothing yet.</p>}
@@ -254,7 +246,7 @@ export function History({ mediaId, kind = '', onKind }) {
               <span class={mediaId ? '' : 'muted'}>{kindLabels[e.kind]?.[0] || e.kind}</span>
               {e.detail && <div class="muted small wrap">{e.detail}</div>}
             </div>
-            <time class="muted small" title={new Date(e.at).toLocaleString('en-GB')}>{ago(e.at)}</time>
+            <time class="muted small" title={dateTime(e.at)}>{ago(e.at)}</time>
           </li>
         ))}
       </ul>
@@ -280,10 +272,10 @@ export function System() {
   return (
     <section>
       <div class="page-head">
-        <h1>{data.problems ? <>{plural(data.problems, 'problem')}<br />to look at</> : <>Everything<br />works</>}</h1>
+        <h1>System</h1>
         <p class="lead">
-          {plural(c.movie || 0, 'movie')}, {c.tv || 0} series, {c.missing || 0} missing.<br />
-          {plural(c.pendingRequests || 0, 'request')} waiting.
+          {data.problems ? `${plural(data.problems, 'problem')} to look at.` : 'Everything works.'}<br />
+          {plural(c.movie || 0, 'movie')}, {c.tv || 0} series, {c.missing || 0} missing. {plural(c.pendingRequests || 0, 'request')} waiting.
         </p>
       </div>
       <div class="checks">
@@ -324,9 +316,9 @@ export function System() {
       ))}
 
       <h2>About</h2>
-      <p>seer {data.version}, {data.go}, up {data.uptime}, database {bytes(data.dbSize)}</p>
+      <p>seer {data.version}, {data.go}, running since {dateTime(data.started)}, database {bytes(data.dbSize)}</p>
 
-      <div class="section-head"><h2>Logs</h2><Check label="Only problems" checked={problems} onChange={setProblems} /></div>
+      <div class="section-head"><h2>Logs</h2><Switch label="Only problems" checked={problems} onChange={setProblems} /></div>
       <div class="logs" tabindex={0} role="log" aria-label="Logs">
         {(logs || []).map((l, i) => (
           <div key={i} class={`log lvl-${l.level.toLowerCase()}`}>

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api, img, bytes, can } from './api.js';
 import { clearCache, isTitle, useFetch, useWide } from './hooks.js';
-import { Badge, Check, Drawer, Error, ExtLinks, HitCard, isLeftAlone, Poster, QualitySelect, Skeleton, Spinner } from './components.jsx';
+import { Badge, Drawer, Error, ExtLinks, HitCard, isLeftAlone, Poster, QualitySelect, Skeleton, Spinner, Switch } from './components.jsx';
 import { pages, useCommands } from './commands.js';
 import { ask, Modal, toast } from './dialog.jsx';
 import { DownloadList } from './activity.jsx';
@@ -134,7 +134,7 @@ function summary(m, states, active, releases) {
   if (m.status === 'declined') return 'The request for this was declined, so seer is not looking for it.';
   if (m.type === 'movie') {
     if (active.length) return `Downloading now.${when}`;
-    if (m.status === 'available') return 'Ready to watch.';
+    if (m.status === 'available') return 'You can watch it.';
     if (m.monitored && releases?.searchFrom) {
       return `Not available at home yet. seer starts looking on ${day(releases.searchFrom)}${releases.estimated ? ', or earlier if a digital or disc date is announced' : ''}.`;
     }
@@ -231,7 +231,7 @@ export function Title({ from, ...at }) {
   });
   const setQuality = (resolutions) => run(async () => { await api.patch(`/media/${id}`, { resolutions }); return 'Quality saved.'; });
   const remove = async () => {
-    if (!await ask({ title: `Remove ${title} from seer?`, text: 'Files on disk are not touched.', options: [{ label: 'Remove', value: true, kind: 'danger' }] })) return;
+    if (!await ask({ title: `Remove ${title} from seer?`, text: 'Files on disk are not touched.', options: [{ label: 'Remove', value: true, kind: 'delete' }] })) return;
     try { await api.del(`/media/${id}`); clearCache(); location.hash = '#/library'; } catch (e) { toast(e.message, true); }
   };
   const addOnly = () => run(async () => { await api.post('/library', { type, tmdbId }); return `${title} is in the library. seer doesn't look for it yet.`; });
@@ -363,8 +363,7 @@ export function Title({ from, ...at }) {
         <Releases mediaId={id} title={title} {...manual} onClose={() => setManual(null)} onGrab={() => { setManual(null); reload(); }} />
       )}
       {settingQuality && (
-        <Modal label={`Quality of ${title}`} class="ask" onClose={() => setSettingQuality(false)}>
-          <h2>Quality of {title}</h2>
+        <Modal title={`Quality of ${title}`} class="ask" onClose={() => setSettingQuality(false)}>
           <p>Which resolution should seer get, and what if that does not exist?</p>
           <QualitySelect value={m.resolutions} disabled={busy} onChange={async (v) => { await setQuality(v); setSettingQuality(false); }} />
           <div class="actions"><button class="plain" onClick={() => setSettingQuality(false)}>Cancel</button></div>
@@ -534,14 +533,7 @@ function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
   const rejected = all.filter((r) => r.rejected.length).length;
   const label = episode ? `, ${epCode(season, episode)}` : season ? `, season ${season}` : '';
   return (
-    <Modal label={`Releases of ${title}`} class="picker releases-picker" onClose={onClose}>
-      <div class="picker-head">
-        <div>
-          <h2>Choose release</h2>
-          <span class="muted small wrap">{title}{label}</span>
-        </div>
-        <button class="icon plain" aria-label="Close" onClick={onClose}><Icon name="x" /></button>
-      </div>
+    <Modal title="Choose release" about={`${title}${label}`} class="picker releases-picker" onClose={onClose}>
       <div class="picker-list">
       <form class="release-tools" onSubmit={(e) => { e.preventDefault(); setQ(text.trim()); }}>
         <input type="search" aria-label="Custom search text" placeholder="Custom search text (optional)" value={text} onInput={(e) => setText(e.currentTarget.value)} />
@@ -551,7 +543,7 @@ function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
           <option value="seeders">Most seeders</option>
           <option value="size">Largest</option>
         </select>
-        {data && <Check label={`Show rejected (${rejected})`} checked={showRejected} onChange={setShowRejected} />}
+        {data && <Switch label={`Show rejected (${rejected})`} checked={showRejected} onChange={setShowRejected} />}
       </form>
       {all.length > 0 && (
         <div class="release-tools">
@@ -577,7 +569,7 @@ function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
           </div>
         ))}
         {data && !list.length && words.length > 0 && shown.length > 0 && <p class="muted">No results match “{filter.trim()}”.</p>}
-        {data && !list.length && !(words.length > 0 && shown.length > 0) && <p class="muted">No acceptable releases.{rejected > 0 && !showRejected ? ` ${rejected} were rejected; tick “Show rejected” to see why.` : ''}</p>}
+        {data && !list.length && !(words.length > 0 && shown.length > 0) && <p class="muted">No acceptable releases.{rejected > 0 && !showRejected ? ` ${rejected} were rejected; switch on “Show rejected” to see why.` : ''}</p>}
       </div>
       </div>
     </Modal>

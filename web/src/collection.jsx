@@ -37,11 +37,7 @@ function RequestMissing({ parts, name, onClose, reload }) {
     reload();
   };
   return (
-    <Modal label={`Request movies of ${name}`} class="picker" onClose={() => { if (!busy) onClose(); }}>
-      <div class="picker-head">
-        <div><h2>Request missing movies</h2><span class="muted small wrap">{name}</span></div>
-        <button class="icon plain" aria-label="Close" disabled={busy} onClick={onClose}><Icon name="x" /></button>
-      </div>
+    <Modal title="Request missing movies" about={name} class="picker" busy={busy} onClose={onClose}>
       <Error error={err} />
       <div class="picker-list">
         {parts.map((p) => (

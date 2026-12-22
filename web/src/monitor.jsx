@@ -3,7 +3,7 @@
 import { useState } from 'preact/hooks';
 import { api, can } from './api.js';
 import { useFetch } from './hooks.js';
-import { Badge, Error, Spinner } from './components.jsx';
+import { Error, Spinner } from './components.jsx';
 import { Modal } from './dialog.jsx';
 import { plural, today } from './format.js';
 
@@ -55,12 +55,11 @@ export function MonitorSeries({ media, episodes, onChoose, onClose }) {
   if (before.length) options.push(['before', 'As before', `Season${before.length > 1 ? 's' : ''} ${before.join(', ')}, as it was before you stopped monitoring. ${now('before')}`]);
   const go = async () => { setBusy(true); await onChoose(choice); setBusy(false); };
   return (
-    <Modal label={`Monitor ${media.title}`} class="ask" onClose={onClose}>
-      <h2>What do you want to monitor of {media.title}?</h2>
+    <Modal title={`What do you want to monitor of ${media.title}?`} class="ask" busy={busy} onClose={onClose}>
       <MonitorOptions value={choice} options={options} onChange={setChoice} />
       <div class="actions">
+        <button class="plain" disabled={busy} onClick={onClose}>Cancel</button>
         <button class="primary" disabled={busy} onClick={go}>Monitor</button>
-        <button class="plain" onClick={onClose}>Cancel</button>
       </div>
     </Modal>
   );
@@ -76,7 +75,7 @@ export function SeasonList({ seasons, episodes = [], picked, onToggle }) {
         <Row key={s.season_number} class="pick">
           {onToggle && <input type="checkbox" checked={picked.includes(s.season_number)} onChange={() => onToggle(s.season_number)} />}
           <span class="grow"><strong>{s.name}</strong><span class="muted small">{plural(s.episode_count, 'episode')}{s.air_date ? `, ${s.air_date.slice(0, 4)}` : ''}</span></span>
-          {monitored.has(s.season_number) && <Badge status="wanted" />}
+          {monitored.has(s.season_number) && <span class="tag">Monitored</span>}
         </Row>
       ))}
     </div>
@@ -108,8 +107,7 @@ export function RequestSeries({ tmdbId, title, onDone, onClose }) {
     } catch (e) { setErr(e); setBusy(false); }
   };
   return (
-    <Modal label={`Request ${title}`} class="ask" onClose={() => { if (!busy) onClose(); }}>
-      <h2>What do you want to request of {title}?</h2>
+    <Modal title={`What do you want to request of ${title}?`} class="ask" busy={busy} onClose={onClose}>
       <Error error={err || (!data && error)} />
       {!data && !error && <Spinner />}
       {show && (
@@ -120,8 +118,8 @@ export function RequestSeries({ tmdbId, title, onDone, onClose }) {
       )}
       {show && bySeason && <SeasonList seasons={regularSeasons(show)} episodes={data.library?.episodes} picked={picked} onToggle={toggle} />}
       <div class="actions">
-        <button class="primary" disabled={busy || !show || (bySeason && !picked.length)} onClick={request}>{busy ? 'Working…' : 'Request'}</button>
         <button class="plain" disabled={busy} onClick={onClose}>Cancel</button>
+        <button class="primary" disabled={busy || !show || (bySeason && !picked.length)} onClick={request}>{busy ? 'Working…' : 'Request'}</button>
       </div>
     </Modal>
   );

@@ -5,7 +5,7 @@ import { createContext } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { api, can } from './api.js';
 import { useFetch, useRefresh } from './hooks.js';
-import { Check, Error, Skeleton } from './components.jsx';
+import { Check, Error, SaveBar, Skeleton } from './components.jsx';
 import { useCommands } from './commands.js';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
@@ -179,7 +179,7 @@ function Events({ path }) {
 
 const eventKinds = [
   ['requested', 'Requested'], ['approved', 'Approved'], ['declined', 'Declined'], ['withdrawn', 'Withdrawn'], ['grabbed', 'Download started'],
-  ['imported', 'Ready to watch'], ['failed', 'Failed'], ['removed', 'Torrent gone'], ['subtitle', 'Subtitle added'], ['deleted', 'Removed from library'],
+  ['imported', 'Ready'], ['failed', 'Failed'], ['removed', 'Torrent gone'], ['subtitle', 'Subtitle added'], ['deleted', 'Removed'],
   ['upgraded', 'New version'], ['broken', 'Something breaks, and works again'],
   ['problem', 'Problem reported'], ['answered', 'Problem answered'],
 ];
@@ -220,6 +220,7 @@ const gb = (mb) => `${+(mb / 1000).toFixed(1)} GB`;
 // ---------------------------------------------------------------- sections
 
 function Quality() {
+  const { s } = useContext(Draft);
   return (
     <>
       <Group title="Resolution">
@@ -237,7 +238,7 @@ function Quality() {
       </Group>
       <Group title="Better versions">
         <Toggle path="profile.upgrades" label="Replace files when a better release appears" hint="For everything monitored that is below the quality you choose here, also what you have now. Two downloads at a time; the old file stays until the new one is in." />
-        {p.upgrades && <Select path="profile.upgradeUntil" label="Until a file is" options={[['webdl', 'Your first resolution, from WEB-DL or better'], ['any', 'Your first resolution, from any source'], ['bluray', 'Your first resolution, from Blu-ray'], ['remux', 'Your first resolution, as a remux']]} />}
+        {s.profile?.upgrades && <Select path="profile.upgradeUntil" label="Until a file is" options={[['webdl', 'Your first resolution, from WEB-DL or better'], ['any', 'Your first resolution, from any source'], ['bluray', 'Your first resolution, from Blu-ray'], ['remux', 'Your first resolution, as a remux']]} />}
       </Group>
       <Group title="Taste">
         <Field path="profile.minSeeders" label="Minimum seeders" type="number" />
@@ -620,7 +621,7 @@ function Overview({ system }) {
         const [state, text] = stateOf(key, s, system);
         return (
           <a key={key} class={`connection ${state === 'bad' ? 'bad' : ''}`} href={`#/settings/${key}`}>
-            {state === 'ok' || state === 'bad' ? <Icon name={state === 'ok' ? 'check' : 'warn'} size={22} /> : <i class={`state ${state}`} />}
+            {state === 'ok' || state === 'bad' ? <Icon name={state === 'ok' ? 'check' : 'warn'} size={22} /> : <i class={`light ${state}`} />}
             <span class="grow"><strong>{label}<span class="sr">, {stateNames[state]}</span></strong><span class="small wrap">{text}</span></span><Icon name="right" />
           </a>
         );
@@ -651,7 +652,7 @@ function Sections({ section, system }) {
       <div class="page-head"><h1>Settings</h1></div>
       <div class="every">
         <div class="every-nav">
-          <input type="search" aria-label="Find a setting" placeholder="Find a setting" value={find} onInput={(e) => setFind(e.currentTarget.value)}
+          <input class="search" type="search" aria-label="Find a setting" placeholder="Find a setting" value={find} onInput={(e) => setFind(e.currentTarget.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && hits.length) { setFind(''); location.hash = `#/settings/${hits[0].key}`; } }} />
           <select class="every-select" aria-label="Section" value={cur?.key || ''} onChange={(e) => { location.hash = `#/settings${e.currentTarget.value && `/${e.currentTarget.value}`}`; }}>
             <option value="">Overview</option>
@@ -689,14 +690,6 @@ export function Settings({ section }) {
     if (returned && s && !editing.current) api.get('/settings').then((x) => { if (!editing.current) load(x); }, () => {});
   });
 
-  // Closing the tab with unsaved changes asks first.
-  useEffect(() => {
-    if (!dirty) return;
-    const on = (e) => e.preventDefault();
-    addEventListener('beforeunload', on);
-    return () => removeEventListener('beforeunload', on);
-  }, [dirty]);
-
   const set = (path, v) => {
     const next = structuredClone(s);
     const keys = path.split('.');
@@ -719,13 +712,7 @@ export function Settings({ section }) {
       <section class="settings">
         <Sections section={section} system={system} />
         <Error error={err} />
-        {dirty && (
-          <div class="savebar" role="region" aria-label="Unsaved changes">
-            <span class="grow">You have unsaved changes.</span>
-            <button type="button" onClick={() => { setS(saved); setErr(null); }}>Undo</button>
-            <button type="button" class="primary" disabled={busy} onClick={submit}>{busy ? 'Saving…' : 'Save'}</button>
-          </div>
-        )}
+        {dirty && <SaveBar busy={busy} onUndo={() => { setS(saved); setErr(null); }} onSave={submit} />}
       </section>
     </Draft.Provider>
   );

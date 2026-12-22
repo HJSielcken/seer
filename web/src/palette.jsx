@@ -7,6 +7,7 @@ import { api } from './api.js';
 import { allCommands } from './commands.js';
 import { Badge, Thumb, recommendedTitle, typeName } from './components.jsx';
 import { Modal, toast } from './dialog.jsx';
+import { inLibrary, match } from './format.js';
 import { Icon } from './icons.jsx';
 
 export const mac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -40,15 +41,6 @@ export function PaletteHost(props) {
   );
 }
 
-// match ranks text against every word typed; 0 means no match.
-function match(q, label, words = '') {
-  if (!q) return 1;
-  const l = label.toLowerCase();
-  const all = `${l} ${words.toLowerCase()}`;
-  if (!q.split(/\s+/).every((w) => all.includes(w))) return 0;
-  return l.startsWith(q) ? 4 : l.includes(q) ? 3 : 2;
-}
-
 function Palette({ mode, setMode, close, ...ctx }) {
   const [text, setText] = useState('');
   const [sel, setSel] = useState(0);
@@ -75,8 +67,7 @@ function Palette({ mode, setMode, close, ...ctx }) {
   const go = (hash) => () => { location.hash = hash; };
   let items;
   if (search) {
-    const mine = q ? library.map((m) => [match(q, m.title, m.originalTitle), m]).filter(([s]) => s)
-      .sort((a, b) => b[0] - a[0]).slice(0, 6).map(([, m]) => m) : [];
+    const mine = inLibrary(library, q).slice(0, 6);
     const known = new Set(mine.map((m) => m.type + m.tmdbId));
     items = [
       ...(q ? [] : recommended?.results || []).slice(0, 6)

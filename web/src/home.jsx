@@ -46,7 +46,7 @@ function Week({ children }) {
   return (
     <>
       <div class="page-head">
-        <h1>{start.toLocaleDateString('en-GB', { weekday: 'long' })}<br />{start.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}</h1>
+        <h1>This week</h1>
         <p class="lead" style={ready ? undefined : { visibility: 'hidden' }}>
           {can('manage_downloads') && <>{busy ? `${plural(busy, 'download')} running` : 'Nothing is downloading'}{still ? `, ${still} paused or stuck.` : '.'}<br /></>}
           {data ? (later ? `${plural(later, 'release')} later this week.` : 'Nothing else is planned this week.') : ''}<br />
