@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>{{.Subject}}</title>
+<style>
+:root { color-scheme: light dark; supported-color-schemes: light dark; }
+@media (max-width: 480px) {
+  .outer { padding: 0 !important; }
+  .pad { padding: 20px 18px 24px !important; }
+  .bar { padding: 14px 18px !important; }
+  .poster { width: 96px !important; }
+  .title { font-size: 30px !important; }
+}
+@media (prefers-color-scheme: dark) {
+  .ground { background: #14171f !important; }
+  .card { background: #1f2430 !important; }
+  .bar { background: #0b0d12 !important; }
+  .title { color: #eef0f5 !important; }
+  .muted { color: #a9b1c2 !important; }
+  .plain { color: #eef0f5 !important; border-color: #8b94a8 !important; }
+  .bad { color: #ff9187 !important; border-color: #ff9187 !important; }
+  .link { color: #a3adff !important; }
+  .blue { background: #4152ff !important; border-color: #4152ff !important; }
+}
+</style>
+</head>
+<body class="ground" style="margin:0;padding:0;background:#e9edf3;-webkit-text-size-adjust:100%">
+<table role="presentation" class="ground" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#e9edf3">
+<tr><td class="outer" align="center" style="padding:28px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;text-align:left">
+<tr><td class="bar" bgcolor="#11141b" style="background:#11141b;padding:16px 28px;border-radius:3px 3px 0 0;{{template "head"}};font-weight:800;font-size:36px;line-height:36px;color:#ffffff">seer</td></tr>
+<tr><td class="card pad" bgcolor="#ffffff" style="background:#ffffff;padding:28px;border-radius:0 0 3px 3px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+{{- if .Poster}}
+<td valign="top" width="1" style="padding-right:20px"><img class="poster" src="{{.Poster}}" width="128" alt="" style="display:block;width:128px;height:auto;border-radius:3px"></td>
+{{- end}}
+<td valign="top">
+{{- if .Status}}
+<span class="{{.Tone}}" style="display:inline-block;margin:0 0 12px;padding:2px 8px;border-radius:2px;{{template "text"}};font-weight:600;font-size:13px;line-height:18px;
+{{- if eq .Tone "yellow"}}background:#ffe24a;border:1px solid #ffe24a;color:#11141b
+{{- else if eq .Tone "blue"}}background:#2a3cff;border:1px solid #2a3cff;color:#ffffff
+{{- else if eq .Tone "bad"}}border:1px solid #b3261e;color:#b3261e
+{{- else}}border:1px solid #11141b;color:#11141b{{end}}">{{.Status}}</span>
+{{- end}}
+<h1 class="title" style="margin:0 0 12px;{{template "head"}};font-weight:800;font-size:38px;line-height:1;letter-spacing:-.01em;color:#11141b;word-break:break-word">{{.Title}}</h1>
+{{- range .Lines}}
+<p class="muted" style="margin:0 0 6px;{{template "text"}};font-size:15px;line-height:1.45;color:#525a6a;word-break:break-word">{{.}}</p>
+{{- end}}
+{{- if .Actions}}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:18px"><tr>
+{{- range .Actions}}
+<td style="padding-right:8px">{{template "button" .}}</td>
+{{- end}}
+</tr></table>
+{{- if .Link}}
+<p style="margin:14px 0 0;{{template "text"}};font-size:15px;line-height:20px"><a class="link" href="{{.Link}}" style="color:#1f2fd6">Open in seer</a></p>
+{{- end}}
+{{- else if .Link}}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:18px"><tr>
+<td>{{template "button" .Open}}</td>
+</tr></table>
+{{- end}}
+</td></tr></table>
+</td></tr>
+<tr><td class="muted" align="center" style="padding:16px 28px;{{template "text"}};font-size:13px;line-height:18px;color:#525a6a">Sent by seer</td></tr>
+</table>
+</td></tr></table>
+</body>
+</html>
+{{- /* Mail clients don't load the website's fonts, so the headings name the
+condensed fonts that phones and computers have themselves. */ -}}
+{{define "head"}}font-family:'Barlow Condensed','HelveticaNeue-CondensedBlack','Avenir Next Condensed','Roboto Condensed','sans-serif-condensed','Arial Narrow',Arial,sans-serif{{end}}
+{{define "text"}}font-family:Inter,system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif{{end}}
+{{define "button"}}<a class="{{if .Danger}}bad{{else}}blue{{end}}" href="{{.URL}}" style="display:inline-block;padding:10px 16px;border-radius:3px;{{template "text"}};font-weight:600;font-size:15px;line-height:20px;text-decoration:none;
+{{- if .Danger}}border:2px solid #b3261e;color:#b3261e{{else}}background:#2a3cff;border:2px solid #2a3cff;color:#ffffff{{end}}">{{.Label}}</a>{{end}}

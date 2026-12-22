@@ -4,10 +4,11 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/tls"
+	_ "embed"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"html"
+	"html/template"
 	"mime"
 	"net"
 	"net/mail"
@@ -23,9 +24,18 @@ import (
 type Mail struct {
 	To      []string
 	Subject string
+	Kind    string // optional event kind, shown as a label
+	Title   string // heading of the HTML part; the subject when empty
 	Text    string
 	Poster  string // optional image URL for the HTML part
 	Link    string // optional link to the item
+	Actions []MailAction
+}
+
+// MailAction is a button in an email that opens a page of seer.
+type MailAction struct {
+	Label, URL string
+	Danger     bool
 }
 
 // SendMail delivers a message over SMTP: implicit TLS with SMTPS, otherwise
@@ -33,6 +43,10 @@ type Mail struct {
 func SendMail(ctx context.Context, c config.Email, m Mail) error {
 	if c.Host == "" || c.From == "" || len(m.To) == 0 {
 		return errors.New("email needs a host, a from address and a recipient")
+	}
+	page, err := mailHTML(m)
+	if err != nil {
+		return err
 	}
 	from, err := mail.ParseAddress(c.From)
 	if err != nil {
@@ -107,7 +121,7 @@ func SendMail(ctx context.Context, c config.Email, m Mail) error {
 	if err != nil {
 		return err
 	}
-	if _, err := w.Write(buildMessage(from, rcpts, m)); err != nil {
+	if _, err := w.Write(buildMessage(from, rcpts, m, page)); err != nil {
 		return err
 	}
 	if err := w.Close(); err != nil {
@@ -116,7 +130,7 @@ func SendMail(ctx context.Context, c config.Email, m Mail) error {
 	return cl.Quit()
 }
 
-func buildMessage(from *mail.Address, to []string, m Mail) []byte {
+func buildMessage(from *mail.Address, to []string, m Mail, page string) []byte {
 	b := make([]byte, 12)
 	_, _ = rand.Read(b)
 	boundary := "seer-" + hex.EncodeToString(b)
@@ -135,13 +149,19 @@ func buildMessage(from *mail.Address, to []string, m Mail) []byte {
 	h("Content-Type", `multipart/alternative; boundary="`+boundary+`"`)
 	sb.WriteString("\r\n")
 	text := m.Text
+	for i, a := range m.Actions {
+		if i == 0 {
+			text += "\n"
+		}
+		text += "\n" + a.Label + ": " + a.URL
+	}
 	if m.Link != "" {
 		text += "\n\n" + m.Link
 	}
 	sb.WriteString("--" + boundary + "\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n")
 	sb.WriteString(crlf(text) + "\r\n")
 	sb.WriteString("--" + boundary + "\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n")
-	sb.WriteString(crlf(mailHTML(m)) + "\r\n")
+	sb.WriteString(crlf(page) + "\r\n")
 	sb.WriteString("--" + boundary + "--\r\n")
 	return []byte(sb.String())
 }
@@ -151,20 +171,42 @@ func crlf(s string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(s, "\r\n", "\n"), "\n", "\r\n")
 }
 
-func mailHTML(m Mail) string {
-	var sb strings.Builder
-	sb.WriteString(`<div style="font-family:system-ui,sans-serif;max-width:520px;color:#1b1f24">`)
-	sb.WriteString(`<table cellpadding="0" cellspacing="0"><tr>`)
-	if m.Poster != "" {
-		sb.WriteString(`<td valign="top" style="padding-right:16px"><img src="` + html.EscapeString(m.Poster) + `" width="110" style="border-radius:6px" alt=""></td>`)
+//go:embed mail.html
+var mailPage string
+
+var mailTmpl = template.Must(template.New("mail").Parse(mailPage))
+
+// mailTones colours an event's label as the website's tags; the others
+// get the plain outlined one.
+var mailTones = map[string]string{
+	EventApproved: "yellow",
+	EventImported: "yellow",
+	EventSubtitle: "yellow",
+	EventGrabbed:  "blue",
+	EventDeclined: "bad",
+	EventFailed:   "bad",
+}
+
+// mailHTML draws the message in the website's style (web/src/style.css).
+func mailHTML(m Mail) (string, error) {
+	d := struct {
+		Mail
+		Status, Tone string
+		Lines        []string
+		Open         MailAction
+	}{Mail: m, Open: MailAction{Label: "Open in seer", URL: m.Link}, Status: eventTitles[m.Kind], Tone: mailTones[m.Kind]}
+	if d.Title == "" {
+		d.Title = m.Subject
 	}
-	sb.WriteString(`<td valign="top"><h2 style="margin:0 0 8px;font-size:18px">` + html.EscapeString(m.Subject) + `</h2>`)
+	if d.Tone == "" {
+		d.Tone = "plain"
+	}
 	for _, l := range strings.Split(m.Text, "\n") {
-		sb.WriteString(`<p style="margin:0 0 6px;color:#444">` + html.EscapeString(l) + `</p>`)
+		if l = strings.TrimSpace(l); l != "" {
+			d.Lines = append(d.Lines, l)
+		}
 	}
-	if m.Link != "" {
-		sb.WriteString(`<p style="margin-top:12px"><a href="` + html.EscapeString(m.Link) + `" style="color:#3b6fd8">Open in seer</a></p>`)
-	}
-	sb.WriteString(`</td></tr></table><p style="color:#999;font-size:12px;margin-top:20px">Sent by seer</p></div>`)
-	return sb.String()
+	var sb strings.Builder
+	err := mailTmpl.Execute(&sb, d)
+	return sb.String(), err
 }

@@ -37,7 +37,7 @@ func (s *Service) ImportJellyfinUsers(ctx context.Context) (int, error) {
 // recipients picks users who want mail about an event: requesters of the
 // item for events about their own requests, and users with notifyAll who
 // manage requests (or are admins) for everything.
-func (s *Service) recipients(ctx context.Context, kind string, mediaID int64) []string {
+func (s *Service) recipients(ctx context.Context, kind string, mediaID int64) []store.User {
 	users, err := s.Store.Users(ctx)
 	if err != nil {
 		return nil
@@ -46,7 +46,7 @@ func (s *Service) recipients(ctx context.Context, kind string, mediaID int64) []
 	if mediaID != 0 {
 		requesters, _ = s.Store.Requesters(ctx, mediaID)
 	}
-	var out []string
+	var out []store.User
 	for _, u := range users {
 		if u.Email == "" || u.Disabled || u.Gone || !slices.Contains(u.NotifyEvents, kind) {
 			continue
@@ -58,7 +58,7 @@ func (s *Service) recipients(ctx context.Context, kind string, mediaID int64) []
 			everything = true
 		}
 		if mine || everything {
-			out = append(out, u.Email)
+			out = append(out, u)
 		}
 	}
 	return out
