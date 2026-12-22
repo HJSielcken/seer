@@ -12,9 +12,9 @@ Jellyfin. Torrents only.
 | 2 | Discover/search, request movies or seasons, library, Jellyfin import | done |
 | 3 | Indexers (YTS, EZTV, The Pirate Bay via apibay, Torznab), release scoring, qBittorrent | done |
 | 4 | Hardlink into `/data/Movies/Title (Year)` and `/data/Series/Title/Season N` (renaming optional, off), Jellyfin path refresh, remove after import, content blocking, 3-strike stall/import handling | done |
-| 5 | RSS polling, retries, smarter backfill | partly (periodic search, blocklist on failure) |
+| 5 | Newest releases of the indexers, retries, blocked releases, free disk space | done |
 | 6 | Subtitles (embedded English first, then OpenSubtitles, SubVault for series and YIFY Subtitles for movies) | done |
-| 7 | Notifications, upgrades | todo |
+| 7 | Notifications (also when something breaks), better versions, release languages, backup and restore | done |
 
 Not planned: FlareSolverr. Cloudflare-protected sites (1337x, ExtraTorrent,
 LimeTorrents, RuTracker) are not supported natively yet; add them through a
@@ -29,7 +29,7 @@ Torznab feed from Jackett/Prowlarr in the meantime.
    the site supports it). Each release is parsed (resolution, source, codec,
    season/episode) and checked against the quality profile: resolutions in
    order of preference (default 2160p then 1080p for movies, 1080p then 720p for TV), size limits, minimum seeders, blocked
-   and preferred words. Cams are always rejected. A title can have its own
+   and preferred words, and the languages you accept. Cams are always rejected. A title can have its own
    resolutions instead.
 3. For a finished season with nothing on disk seer prefers a **season pack**,
    otherwise it grabs single episodes. Unaired episodes are skipped.
@@ -44,7 +44,9 @@ Torznab feed from Jackett/Prowlarr in the meantime.
    blocklisted as soon as their file list is known; torrents stalled for 3
    checks (5 min apart) or that fail to import 3 times are replaced.
 6. Every few hours (configurable) everything monitored and missing is
-   searched again. Jellyfin is read on start and every 6 hours to mark what
+   searched again. In between, every 30 minutes, seer reads the newest releases
+   of each indexer that has such a list (not LimeTorrents) in one request and
+   takes what is missing. Jellyfin is read on start and every 6 hours to mark what
    you already have.
 
 Manual search on an item shows every release with its score and why it was
@@ -99,6 +101,48 @@ the keys. You first see what was found and confirm before anything is added:
   find still count as present, so nothing is downloaded again.
 
 Running it again adds nothing twice.
+
+### Languages, better versions and disk space
+
+- **Accepted languages** (Settings → Quality): the original language of a title,
+  English and multi by default. A release that says it is dubbed in another
+  language is rejected, with the reason in the manual search. Most releases name
+  no language, and those are accepted.
+- **Better versions** (Settings → Quality, off by default): replaces a file when
+  a better release appears, until it has the quality you choose. Better means a
+  higher resolution on your list, then a better source, then a proper or repack
+  of the same release. The old file is only replaced once the new one is
+  imported. Turning it on also counts for what you already have, so it can
+  download a lot over time.
+- **Keep free on the disk** (Settings → Library and import, 10 GB): a download
+  that would go below it waits, and starts once there is space. System and the
+  history say so.
+- **Subtitles** that seer picked itself are replaced when a clearly better match
+  appears in the first two weeks. Files you added, chose or changed, and tracks
+  inside the video, are left alone.
+
+### Blocked releases
+
+Activity → **Blocked releases** lists what failed or was turned down, by title and
+with the reason. seer skips these until you unblock them, one at a time or all of
+a title.
+
+### When something breaks
+
+seer can send a message when an indexer, qBittorrent or Jellyfin has not worked
+for a while or the disk is nearly full, and another when it works again. People
+who manage settings turn on **Something breaks** for their emails under their own
+account; for a webhook, tick it under Settings → Webhooks. A webhook without any
+event ticked gets everything, so this too.
+
+### Backup and restore
+
+Settings → General → **Download a backup** gives a zip with a consistent copy of
+seer's database: settings, library, requests, users and history. It holds your
+passwords and API keys as plain text, so keep it somewhere safe. **Restore a
+backup** checks the file, replaces everything and restarts seer; everyone signs in
+again. What was there before stays in the data folder as
+`seer.db.before-restore`. Media files are not part of it.
 
 ### Deleting files
 

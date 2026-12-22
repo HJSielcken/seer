@@ -42,6 +42,11 @@ type Info struct {
 	Complete   bool   `json:"complete"` // "complete series" style packs
 	Proper     bool   `json:"proper"`
 	Cam        bool   `json:"cam"`
+	Group      string `json:"-"` // who made it, lower case
+	// Languages of the sound, when the name tells (ISO 639-1).
+	Languages []string `json:"languages"`
+	Multi     bool     `json:"multi"`  // several audio tracks
+	Dubbed    bool     `json:"dubbed"` // the name says so
 }
 
 var (
@@ -55,6 +60,7 @@ var (
 	reProper     = regexp.MustCompile(`(?i)\b(proper|repack)\b`)
 	rePack       = regexp.MustCompile(`(?i)\b(collection|pack|trilogy|duology|quadrilogy|anthology|saga|box ?set)\b`)
 	reCam        = regexp.MustCompile(`(?i)\b(cam|camrip|hdcam|ts|hdts|telesync|tc|telecine|hdtc|scr|screener|dvdscr)\b`)
+	reGroup      = regexp.MustCompile(`-([A-Za-z0-9]{3,})(?:\[[^\]]*\])?$`)
 	reNonWord    = regexp.MustCompile(`[^a-z0-9]+`)
 	sources      = []struct {
 		re   *regexp.Regexp
@@ -104,6 +110,9 @@ func Parse(name string) Info {
 			in.Codec = c.name
 			break
 		}
+	}
+	if m := reGroup.FindStringSubmatch(strings.TrimSpace(name)); m != nil {
+		in.Group = strings.ToLower(m[1])
 	}
 	in.Proper = reProper.MatchString(s)
 	in.Cam = reCam.MatchString(s)
@@ -175,6 +184,7 @@ func Parse(name string) Info {
 	}
 	mark(reResolution.FindStringIndex(s))
 	in.Title = Normalize(s[:cut])
+	in.Languages, in.Multi, in.Dubbed = parseLanguages(s[cut:])
 	return in
 }
 
@@ -209,6 +219,9 @@ type Target struct {
 	EpisodeCount int
 	// Resolutions wanted for this title, best first; empty uses the profile.
 	Resolutions []string
+	// OriginalLanguage is the ISO 639-1 code of what it was made in, "" when
+	// that isn't known.
+	OriginalLanguage string
 }
 
 // Scored is a release with its evaluation.
@@ -277,21 +290,13 @@ func Evaluate(r Release, t Target, p config.Profile) Scored {
 	if in.Cam {
 		reject("cam/telesync")
 	}
+	if why := wrongLanguage(in, t.OriginalLanguage, p.Languages); why != "" {
+		reject(why)
+	}
 
 	// Resolution preference.
-	resolutions := p.Resolutions
-	if t.Type == "tv" && len(p.TVResolutions) > 0 {
-		resolutions = p.TVResolutions
-	}
-	if len(t.Resolutions) > 0 {
-		resolutions = t.Resolutions
-	}
-	idx := -1
-	for i, res := range resolutions {
-		if strings.EqualFold(res, in.Resolution) {
-			idx = i
-		}
-	}
+	resolutions := wanted(t, p)
+	idx := place(resolutions, in.Resolution)
 	if idx < 0 {
 		if in.Resolution == "" {
 			reject("unknown resolution")
@@ -363,6 +368,9 @@ func Evaluate(r Release, t Target, p config.Profile) Scored {
 	s.Score += int(math.Min(150, 15*math.Log2(float64(r.Seeders)+1)))
 	return s
 }
+
+// TitleKey is what a title is compared by, so releases can be looked up by it.
+func TitleKey(title string) string { return stripArticles(Normalize(title)) }
 
 func titleMatches(got string, want []string) bool {
 	if got == "" {

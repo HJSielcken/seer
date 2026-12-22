@@ -215,6 +215,7 @@ export function Activity() {
     <section class="with-side">
       <div class="page-head">
         <h1>{!data ? <>Activity<br />&nbsp;</> : times.length ? <>Next up<br />{finishAt(times[0])}</> : active.length ? <>Nothing<br />finishing yet</> : <>All<br />quiet</>}</h1>
+        <a class="button" href="#/activity/blocked">Blocked releases</a>
       </div>
       <aside class="side-col" aria-label="Summary and filters">
         <div class="lead">

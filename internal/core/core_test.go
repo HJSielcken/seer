@@ -64,6 +64,7 @@ func newService(t *testing.T, rs []release.Release) (*Service, *fakeTorrent) {
 	ft := &fakeTorrent{}
 	svc.NewIndexers = func(config.Settings) []indexer.Indexer { return []indexer.Indexer{&fakeIndexer{rs: rs}} }
 	svc.NewTorrent = func(config.Settings) TorrentClient { return ft }
+	svc.DiskSpace = func(string) (uint64, uint64, error) { return 1 << 45, 1 << 46, nil }
 	svc.Now = func() time.Time { return time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC) }
 	if err := svc.Load(context.Background()); err != nil {
 		t.Fatal(err)

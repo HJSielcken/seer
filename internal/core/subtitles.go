@@ -153,28 +153,20 @@ func (s *Service) downloadSubtitle(ctx context.Context, m store.Media, f store.F
 		if tried[sub.Provider] {
 			continue // one download per provider, to be gentle on them
 		}
-		if blocked, berr := s.Store.SubtitleIDBlocked(ctx, sub.Provider, sub.ID); berr != nil {
-			return false, berr
-		} else if blocked {
-			continue
-		}
-		tried[sub.Provider] = true
-		data, derr := os.Download(ctx, sub)
+		data, hash, derr := s.fetchSubtitle(ctx, os, sub)
 		if derr != nil {
+			tried[sub.Provider] = true
 			err = errors.Join(err, derr)
 			continue
 		}
-		hash := subtitleHash(subs.Clean(data, false))
-		if serr := s.Store.SaveSubtitleID(ctx, sub.Provider, sub.ID, hash, sub.Release); serr != nil {
-			return false, serr
-		}
-		if blocked, berr := s.Store.SubtitleBlocked(ctx, hash); berr != nil {
-			return false, berr
-		} else if blocked { // under another name than the one that was deleted
-			delete(tried, sub.Provider)
+		if hash == "" {
 			continue
 		}
-		return true, s.writeSubtitle(ctx, f, lang, subtitlePath(f, lang), data, sub)
+		if err := s.writeSubtitle(ctx, f, lang, subtitlePath(f, lang), data, sub); err != nil {
+			return true, err
+		}
+		s.rememberScore(ctx, f, lang, subtitlePath(f, lang), sub, s.Now())
+		return true, nil
 	}
 	return false, err
 }
@@ -209,6 +201,7 @@ func (s *Service) writeSubtitle(ctx context.Context, f store.File, lang, dst str
 	original := subs.Clean(data, false)
 	data = original
 	_ = s.Store.DeleteSubtitleOriginal(ctx, f.ID, key)
+	_ = s.Store.DeleteSubtitleScore(ctx, f.ID, lang) // one chosen by hand stays
 	if s.Settings().Subtitles.PreferNonHI && sub.HearingImpair {
 		if data = subs.Clean(original, true); len(data) == 0 {
 			data = original

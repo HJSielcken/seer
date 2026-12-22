@@ -690,3 +690,13 @@ legend + .steps { clear: both; }
 .ask { max-height: calc(100dvh - 32px); overflow-y: auto; }
 button.delete { background: var(--bad); border-color: var(--bad); color: var(--ground); }
 button.delete:hover { background: var(--bad); filter: brightness(1.1); }
+
+/* ---- blocked releases ---- */
+.rows > .blocked-title { align-items: flex-start; }
+.blocked-list { list-style: none; margin: 0; padding: 0; }
+.blocked-list li { display: flex; gap: 14px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.blocked-list .grow { min-width: 0; }
+@media (max-width: 599px) {
+  .rows > .blocked-title { flex-wrap: wrap; }
+  .blocked-title > .grow { flex-basis: calc(100% - 80px); }
+}
