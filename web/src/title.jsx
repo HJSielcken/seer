@@ -9,6 +9,7 @@ import { DownloadList } from './activity.jsx';
 import { History } from './more.jsx';
 import { Icon } from './icons.jsx';
 import { ManageFiles } from './files.jsx';
+import { SubtitleView } from './subtitle.jsx';
 import { MonitorSeries, regularSeasons, RequestSeries, SeasonList, searchesFor } from './monitor.jsx';
 import { useMyRequests, WithdrawButtons } from './withdraw.jsx';
 import { ago, day, epCode, finish, finishAt, isLive, languageName, plural, today } from './format.js';
@@ -446,12 +447,13 @@ export function Media({ id }) {
   );
 }
 
-const subLabels = { embedded: 'in the file', sidecar: '.srt', downloaded: 'downloaded', missing: 'missing' };
+const subLabels = { embedded: 'in the file', sidecar: '.srt', downloaded: 'downloaded', cleaned: 'cleaned', missing: 'missing' };
 
 // FileRow shows a file and where its subtitles come from. A missing language
-// opens the picker.
+// opens the picker, one that is there opens its text.
 function FileRow({ f, wanted, canFind, reload }) {
   const [lang, setLang] = useState(null);
+  const [viewing, setViewing] = useState(null);
   const langs = Object.entries(f.subtitles || {}).filter(([l, st]) => st !== 'missing' || wanted.includes(l));
   return (
     <div class="file">
@@ -460,10 +462,13 @@ function FileRow({ f, wanted, canFind, reload }) {
         <span class="muted small">{bytes(f.size)}</span>
         {langs.map(([l, st]) => (st === 'missing' && can('manage_library')
           ? <button key={l} class="tag missing" title={`Choose ${languageName(l)} subtitles`} onClick={() => setLang(l)}>{l.toUpperCase()} missing<Icon name="right" size={14} /></button>
-          : <span key={l} class={`tag ${st === 'missing' ? 'missing' : 'have'}`}>{l.toUpperCase()} {subLabels[st] || st}</span>))}
+          : st !== 'missing' && can('manage_library')
+            ? <button key={l} class="tag have" title={`Open ${languageName(l)} subtitles`} onClick={() => setViewing(l)}>{l.toUpperCase()} {f.subtitlesHI?.[l] && 'HI '}{subLabels[st] || st}<Icon name="right" size={14} /></button>
+            : <span key={l} class={`tag ${st === 'missing' ? 'missing' : 'have'}`}>{l.toUpperCase()} {f.subtitlesHI?.[l] && 'HI '}{subLabels[st] || st}</span>))}
         {!langs.length && wanted.length > 0 && <span class="muted small">Subtitles not checked yet</span>}
       </div>
-      {lang && <SubtitlePicker f={f} lang={lang} canFind={canFind} onClose={() => setLang(null)} onDone={() => { setLang(null); reload(); }} />}
+      {lang && <SubtitlePicker f={f} lang={lang} canFind={canFind} onClose={() => setLang(null)} onDone={(open) => { setLang(null); if (open) setViewing(lang); reload(); }} />}
+      {viewing && <SubtitleView f={f} lang={viewing} onClose={() => setViewing(null)} />}
     </div>
   );
 }
@@ -476,7 +481,10 @@ function SubtitlePicker({ f, lang, canFind, onClose, onDone }) {
   const [err, setErr] = useState(null);
   const choose = async (s) => {
     setBusy(s.fileId); setErr(null);
-    try { await api.post(`/files/${f.id}/subtitles/${lang}`, s); toast(`${name} subtitles added.`); onDone(); } catch (e) { setErr(e); setBusy(null); }
+    try { await api.post(`/files/${f.id}/subtitles/${lang}`, s); toast(`${name} subtitles added.`); } catch (e) { setErr(e); setBusy(null); return; }
+    // With hearing-impaired tags, show them right away.
+    const v = await api.get(`/files/${f.id}/subtitles/${lang}/content`).catch(() => null);
+    onDone(!!v && (v.hi || v.cleaned));
   };
   return (
     <Modal label={`${name} subtitles`} class="picker" onClose={onClose}>
@@ -502,7 +510,7 @@ function SubtitlePicker({ f, lang, canFind, onClose, onDone }) {
                 <span>{plural(s.downloads, 'download')}</span>
                 {s.hashMatch && <span class="good">Made for this file</span>}
                 {s.trusted && <span>Trusted uploader</span>}
-                {s.hearingImpaired && <span>For hearing-impaired</span>}
+                {s.hearingImpaired && <span class="tag" title="For the hearing-impaired. You can take the tags out after downloading.">HI</span>}
                 {s.machineMade && <span class="bad">Machine translated</span>}
               </div>
             </div>

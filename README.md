@@ -116,6 +116,24 @@ and asks before it deletes anything, because it can't be undone.
 
 **Remove** only takes a title out of seer and leaves its files alone.
 
+### Hearing-impaired subtitles
+
+A subtitle for the hearing-impaired says **HI** on its tag under Files. seer
+looks at the text for this, so it also works for tracks that aren't marked.
+Click the tag to see the sounds, names of speakers and song lyrics in it struck
+out, with what is left. **Use cleaned version** puts that next to the video as
+`<video>.<language>.srt`; **Restore original** goes back.
+
+- For a track inside the video, the video itself is not changed. Players such as
+  Jellyfin prefer the file next to it.
+- Pictures (PGS, VobSub) and styled subtitles (ASS) can't be cleaned.
+- Only downloads that OpenSubtitles marks as hearing-impaired are cleaned by
+  themselves, and only while **Prefer subtitles without hearing-impaired cues**
+  is on. Their original is kept too.
+
+`go run ./dev/subscan /data/Movies /data/Series` tries the rules on a whole
+library without changing anything.
+
 ### Environment
 
 | Variable | Default | |

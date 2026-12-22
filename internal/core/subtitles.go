@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -18,6 +19,7 @@ const (
 	SubEmbedded   = "embedded"
 	SubSidecar    = "sidecar"
 	SubDownloaded = "downloaded"
+	SubCleaned    = "cleaned" // without what is for the hearing-impaired
 	SubMissing    = "missing"
 )
 
@@ -29,18 +31,34 @@ type SubtitleSearcher interface {
 }
 
 // sidecarFor returns an existing "<video>.<lang>.srt" style file, if any.
+// Complete subtitles go before forced ones, and ordinary ones before those
+// named as being for the hearing-impaired.
 func sidecarFor(video, lang string) string {
 	base := strings.TrimSuffix(video, filepath.Ext(video))
 	matches, _ := filepath.Glob(globEscape(base) + ".*.srt")
+	best, bestRank := "", 0
 	for _, m := range matches {
-		parts := strings.Split(strings.TrimSuffix(filepath.Base(m), ".srt"), ".")
-		for _, p := range parts[max(len(parts)-3, 0):] { // e.g. ".en.srt", ".eng.forced.srt", ".en.hi.srt"
-			if subs.SameLanguage(p, lang) {
-				return m
-			}
+		parts := strings.Split(strings.ToLower(strings.TrimSuffix(filepath.Base(m), ".srt")), ".")
+		parts = parts[max(len(parts)-3, 0):] // e.g. ".en.srt", ".eng.forced.srt", ".en.hi.srt"
+		i := slices.IndexFunc(parts, func(p string) bool { return subs.SameLanguage(p, lang) })
+		if i < 0 {
+			continue
+		}
+		rank := 3
+		if isForced(m) {
+			rank = 1
+		} else if slices.ContainsFunc(parts[i+1:], func(p string) bool { return p == "hi" || p == "sdh" || p == "cc" }) {
+			rank = 2
+		}
+		if rank > bestRank {
+			best, bestRank = m, rank
 		}
 	}
-	return ""
+	return best
+}
+
+func isForced(sidecar string) bool {
+	return strings.Contains(strings.ToLower(filepath.Base(sidecar)), ".forced.")
 }
 
 func globEscape(s string) string {
@@ -71,9 +89,13 @@ func (s *Service) CanFindSubtitles() bool {
 }
 
 // ProcessSubtitles makes sure a library file has subtitles in every wanted
-// language: an embedded track or sidecar counts; otherwise one is fetched
+// language: a sidecar or embedded track counts; otherwise one is fetched
 // from OpenSubtitles.
 func (s *Service) ProcessSubtitles(ctx context.Context, f store.File) error {
+	// f may have waited in a list while its subtitles were changed.
+	if now, err := s.Store.File(ctx, f.ID); err == nil {
+		f = now
+	}
 	langs := s.SubtitleLanguages()
 	if len(langs) == 0 {
 		return nil
@@ -81,14 +103,7 @@ func (s *Service) ProcessSubtitles(ctx context.Context, f store.File) error {
 	if _, err := os.Stat(f.Path); err != nil {
 		return err
 	}
-	var tracks []subs.Track
-	var terr error
-	switch strings.ToLower(filepath.Ext(f.Path)) {
-	case ".mkv", ".webm":
-		tracks, terr = subs.MKVSubtitleTracks(f.Path)
-	case ".mp4", ".m4v", ".mov":
-		tracks, terr = subs.MP4SubtitleTracks(f.Path)
-	}
+	tracks, terr := subtitleTracks(f.Path)
 	if terr != nil {
 		s.Log.Debug("read subtitle tracks", "file", f.Path, "err", terr)
 	}
@@ -96,15 +111,26 @@ func (s *Service) ProcessSubtitles(ctx context.Context, f store.File) error {
 	if err != nil {
 		return err
 	}
-	result := map[string]string{}
+	result, hi := map[string]string{}, map[string]bool{}
 	var quotaErr error
 	for _, lang := range langs {
-		if hasTrack(tracks, lang) {
-			result[lang] = SubEmbedded
+		side := sidecarFor(f.Path, lang)
+		if side == "" {
+			_ = s.Store.DeleteSubtitleOriginal(ctx, f.ID, lang)
+		}
+		track, embedded := pickTrack(tracks, lang)
+		// Players prefer the file next to the video.
+		if side != "" && (!isForced(side) || !embedded) {
+			result[lang] = SubSidecar
+			if was := f.Subtitles[lang]; was == SubDownloaded || was == SubCleaned {
+				result[lang] = was
+			}
+			hi[lang] = sidecarHI(side)
 			continue
 		}
-		if sidecarFor(f.Path, lang) != "" {
-			result[lang] = SubSidecar
+		if embedded {
+			result[lang] = SubEmbedded
+			hi[lang] = s.trackHI(ctx, f, lang, track)
 			continue
 		}
 		result[lang] = SubMissing
@@ -119,18 +145,13 @@ func (s *Service) ProcessSubtitles(ctx context.Context, f store.File) error {
 			s.Log.Warn("subtitle download", "file", filepath.Base(f.Path), "lang", lang, "err", err)
 		case ok:
 			result[lang] = SubDownloaded
+			hi[lang] = sidecarHI(sidecarFor(f.Path, lang))
 		}
+	}
+	if err := s.Store.SetFileSubtitlesHI(ctx, f.ID, hi); err != nil {
+		return err
 	}
 	return s.Store.SetFileSubtitles(ctx, f.ID, result)
-}
-
-func hasTrack(tracks []subs.Track, lang string) bool {
-	for _, t := range tracks {
-		if !t.Forced && subs.SameLanguage(t.Language, lang) {
-			return true
-		}
-	}
-	return false
 }
 
 func (s *Service) downloadSubtitle(ctx context.Context, m store.Media, f store.File, lang string) (bool, error) {
@@ -171,10 +192,23 @@ func subtitleVideo(f store.File) subs.Video {
 		Episode: f.Episode != nil, Special: f.Season != nil && *f.Season == 0}
 }
 
-// writeSubtitle cleans a downloaded subtitle and puts it next to the video.
+// writeSubtitle puts a downloaded subtitle next to the video, without what is
+// for the hearing-impaired if the settings say so. The original is kept then.
 func (s *Service) writeSubtitle(ctx context.Context, f store.File, lang string, data []byte, sub subs.Subtitle) error {
-	data = subs.Clean(data, s.Settings().Subtitles.PreferNonHI && sub.HearingImpair)
-	dst := strings.TrimSuffix(f.Path, filepath.Ext(f.Path)) + "." + lang + ".srt"
+	dst := subtitlePath(f, lang)
+	original := subs.Clean(data, false)
+	data = original
+	_ = s.Store.DeleteSubtitleOriginal(ctx, f.ID, lang)
+	if s.Settings().Subtitles.PreferNonHI && sub.HearingImpair {
+		if data = subs.Clean(original, true); len(data) == 0 {
+			data = original
+		} else if !bytes.Equal(data, original) {
+			o := store.SubtitleOriginal{Source: SubDownloaded, Path: dst, Data: original}
+			if err := s.Store.SaveSubtitleOriginal(ctx, f.ID, lang, o); err != nil {
+				return err
+			}
+		}
+	}
 	if err := writeFileAtomic(dst, data); err != nil {
 		return err
 	}
@@ -250,6 +284,12 @@ func (s *Service) setSubtitle(ctx context.Context, fileID int64, lang, source st
 		return err
 	}
 	f.Subtitles[lang] = source
+	if side := sidecarFor(f.Path, lang); side != "" {
+		f.SubtitlesHI[lang] = sidecarHI(side)
+		if err := s.Store.SetFileSubtitlesHI(ctx, fileID, f.SubtitlesHI); err != nil {
+			return err
+		}
+	}
 	return s.Store.SetFileSubtitles(ctx, fileID, f.Subtitles)
 }
 

@@ -1,0 +1,168 @@
+package core
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/HJSielcken/seer/internal/config"
+	"github.com/HJSielcken/seer/internal/store"
+	"github.com/HJSielcken/seer/internal/subs"
+)
+
+const hiSRT = "1\n00:00:01,000 --> 00:00:02,000\n[DOOR CREAKS]\nHello\n\n2\n00:00:03,000 --> 00:00:04,000\n[THUNDER]\n"
+const cleanSRT = "1\n00:00:01,000 --> 00:00:02,000\nHello\n"
+
+// cleanSetup adds a movie file with the content of video, and what else is in
+// files next to it.
+func cleanSetup(t *testing.T, name string, video []byte, files map[string]string) (*Service, store.File, string) {
+	t.Helper()
+	svc, _ := newService(t, nil)
+	ctx := context.Background()
+	st := svc.Settings()
+	st.Subtitles.Enabled, st.Subtitles.PreferNonHI, st.Subtitles.Languages = true, true, []string{"en"}
+	_ = svc.SaveSettings(ctx, st)
+	m := store.Media{Type: "movie", TMDBID: 1, Title: "Dune", Year: 2021}
+	_ = svc.Store.UpsertMedia(ctx, &m)
+	dir := t.TempDir()
+	path := filepath.Join(dir, name)
+	if err := os.WriteFile(path, video, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for n, text := range files {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f := store.File{MediaID: m.ID, Path: path}
+	if err := svc.Store.AddFile(ctx, &f); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.ProcessSubtitles(ctx, f); err != nil {
+		t.Fatal(err)
+	}
+	f, _ = svc.Store.File(ctx, f.ID)
+	return svc, f, dir
+}
+
+func TestCleanSidecar(t *testing.T) {
+	svc, f, dir := cleanSetup(t, "Dune.mkv", make([]byte, 200<<10), map[string]string{"Dune.en.sdh.srt": hiSRT})
+	ctx := context.Background()
+	if f.Subtitles["en"] != SubSidecar || !f.SubtitlesHI["en"] {
+		t.Fatalf("before: %v %v", f.Subtitles, f.SubtitlesHI)
+	}
+	v, err := svc.ViewSubtitle(ctx, f, "en")
+	if err != nil || !v.HI || v.Tagged != 2 || len(v.Cues) != 2 || v.Cleaned || v.Cues[0].Clean != "Hello" || v.Cues[1].Clean != "" {
+		t.Fatalf("view: %+v %v", v, err)
+	}
+	if err := svc.CleanSubtitle(ctx, f, "en"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "Dune.en.srt")); string(b) != cleanSRT {
+		t.Fatalf("cleaned = %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "Dune.en.sdh.srt")); !os.IsNotExist(err) {
+		t.Fatal("the uncleaned file is still there")
+	}
+	// Checking again keeps it, and the view still shows what went.
+	if err := svc.ProcessSubtitles(ctx, f); err != nil {
+		t.Fatal(err)
+	}
+	f, _ = svc.Store.File(ctx, f.ID)
+	if f.Subtitles["en"] != SubCleaned || f.SubtitlesHI["en"] {
+		t.Fatalf("after: %v %v", f.Subtitles, f.SubtitlesHI)
+	}
+	if v, err = svc.ViewSubtitle(ctx, f, "en"); err != nil || !v.Cleaned || v.Tagged != 2 {
+		t.Fatalf("view after: %+v %v", v, err)
+	}
+	if err := svc.CleanSubtitle(ctx, f, "en"); err != ErrNothingToClean {
+		t.Fatalf("again: %v", err)
+	}
+	if err := svc.RestoreSubtitle(ctx, f, "en"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "Dune.en.sdh.srt")); string(b) != hiSRT {
+		t.Fatalf("restored = %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "Dune.en.srt")); !os.IsNotExist(err) {
+		t.Fatal("the cleaned file is still there")
+	}
+	f, _ = svc.Store.File(ctx, f.ID)
+	if f.Subtitles["en"] != SubSidecar || !f.SubtitlesHI["en"] {
+		t.Fatalf("restored: %v %v", f.Subtitles, f.SubtitlesHI)
+	}
+	if err := svc.RestoreSubtitle(ctx, f, "en"); err != ErrNotCleaned {
+		t.Fatalf("again: %v", err)
+	}
+	for _, bad := range []string{"nl", "../x"} {
+		if err := svc.CleanSubtitle(ctx, f, bad); err != ErrSubtitleLanguage {
+			t.Fatalf("%q: %v", bad, err)
+		}
+	}
+}
+
+func TestCleanEmbedded(t *testing.T) {
+	video, err := os.ReadFile("../subs/testdata/indexed.mkv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, f, dir := cleanSetup(t, "Dune.mkv", video, nil)
+	ctx := context.Background()
+	if f.Subtitles["en"] != SubEmbedded || !f.SubtitlesHI["en"] {
+		t.Fatalf("before: %v %v", f.Subtitles, f.SubtitlesHI)
+	}
+	if err := svc.CleanSubtitle(ctx, f, "en"); err != nil {
+		t.Fatal(err)
+	}
+	srt := filepath.Join(dir, "Dune.en.srt")
+	want := "1\n00:00:01,000 --> 00:00:02,000\nHello é\n\n2\n00:00:03,500 --> 00:00:04,000\nHi.\n"
+	if b, _ := os.ReadFile(srt); string(b) != want {
+		t.Fatalf("cleaned = %q", b)
+	}
+	f, _ = svc.Store.File(ctx, f.ID)
+	if f.Subtitles["en"] != SubCleaned || f.SubtitlesHI["en"] {
+		t.Fatalf("after: %v %v", f.Subtitles, f.SubtitlesHI)
+	}
+	if err := svc.RestoreSubtitle(ctx, f, "en"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(srt); !os.IsNotExist(err) {
+		t.Fatal("the cleaned file is still there")
+	}
+	f, _ = svc.Store.File(ctx, f.ID)
+	if f.Subtitles["en"] != SubEmbedded || !f.SubtitlesHI["en"] {
+		t.Fatalf("restored: %v %v", f.Subtitles, f.SubtitlesHI)
+	}
+}
+
+func TestDownloadedKeepsOriginal(t *testing.T) {
+	svc, f, dir := cleanSetup(t, "Dune.mp4", make([]byte, 200<<10), nil)
+	ctx := context.Background()
+	if err := svc.writeSubtitle(ctx, f, "en", []byte(hiSRT), subs.Subtitle{HearingImpair: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.setSubtitle(ctx, f.ID, "en", SubDownloaded); err != nil {
+		t.Fatal(err)
+	}
+	f, _ = svc.Store.File(ctx, f.ID)
+	v, err := svc.ViewSubtitle(ctx, f, "en")
+	if b, _ := os.ReadFile(filepath.Join(dir, "Dune.en.srt")); string(b) != cleanSRT || err != nil || !v.Cleaned || v.Tagged != 2 {
+		t.Fatalf("%q %+v %v", b, v, err)
+	}
+	// Without the file the original means nothing any more.
+	_ = os.Remove(filepath.Join(dir, "Dune.en.srt"))
+	svc.NewSubs = func(config.Settings) SubtitleSearcher { return nil }
+	_ = svc.SaveSettings(ctx, svc.Settings())
+	if err := svc.ProcessSubtitles(ctx, f); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Store.SubtitleOriginal(ctx, f.ID, "en"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("original: %v", err)
+	}
+	f, _ = svc.Store.File(ctx, f.ID)
+	if _, err := svc.ViewSubtitle(ctx, f, "en"); err == nil {
+		t.Fatal("view of a missing subtitle")
+	}
+}

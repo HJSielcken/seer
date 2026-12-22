@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"regexp"
 	"strings"
 )
 
@@ -16,6 +17,30 @@ type Track struct {
 	Codec    string
 	Name     string
 	Forced   bool
+	HI       bool // marked as made for the hearing-impaired
+
+	number   int64 // Matroska track number, or place among the MP4's tracks
+	encoding contentEncoding
+}
+
+var (
+	reHIName    = regexp.MustCompile(`(?i)\b(sdh|hi|cc)\b|hearing|closed caption`)
+	reNotHIName = regexp.MustCompile(`(?i)strip|remov|\b(no|non|without)\b`)
+)
+
+// MarkedHI reports whether the track says it is for the hearing-impaired, in
+// its flag or its name. A name like "SDH Stripped" says the opposite.
+func (t Track) MarkedHI() bool {
+	if reNotHIName.MatchString(t.Name) {
+		return false
+	}
+	return t.HI || reHIName.MatchString(t.Name)
+}
+
+// Text reports whether the track holds text that can be read, and not
+// pictures or styled subtitles.
+func (t Track) Text() bool {
+	return t.Codec == "S_TEXT/UTF8" || t.Codec == "S_TEXT/ASCII" || t.Codec == "tx3g"
 }
 
 // EBML/Matroska element ids we care about.
@@ -30,6 +55,9 @@ const (
 	idCodecID       = 0x86
 	idName          = 0x536E
 	idFlagForced    = 0x55AA
+	idFlagHI        = 0x55AB
+	idTrackNumber   = 0xD7
+	idEncodings     = 0x6D80
 	idCluster       = 0x1F43B675
 	trackTypeSub    = 17
 	unknownSize     = -1
@@ -50,6 +78,7 @@ func MKVSubtitleTracks(path string) ([]Track, error) {
 
 type ebmlReader struct {
 	r   *bufio.Reader
+	s   io.Seeker // when set, long skips seek instead of read
 	pos int64
 }
 
@@ -107,9 +136,21 @@ func (e *ebmlReader) skip(n int64) error {
 	if n < 0 {
 		return errNotMKV
 	}
+	if e.s != nil && n > int64(e.r.Buffered()) {
+		return e.seek(e.pos + n)
+	}
 	d, err := e.r.Discard(int(n))
 	e.pos += int64(d)
 	return err
+}
+
+func (e *ebmlReader) seek(pos int64) error {
+	if _, err := e.s.Seek(pos, io.SeekStart); err != nil {
+		return err
+	}
+	e.r.Reset(e.s.(io.Reader))
+	e.pos = pos
+	return nil
 }
 
 func (e *ebmlReader) bytes(n int64) ([]byte, error) {
@@ -120,6 +161,15 @@ func (e *ebmlReader) bytes(n int64) ([]byte, error) {
 	k, err := io.ReadFull(e.r, b)
 	e.pos += int64(k)
 	return b, err
+}
+
+func (e *ebmlReader) uint(n int64) (int64, error) {
+	b, err := e.bytes(n)
+	var v int64
+	for _, x := range b {
+		v = v<<8 | int64(x)
+	}
+	return v, err
 }
 
 func parseMKV(r *bufio.Reader) ([]Track, error) {
@@ -194,19 +244,24 @@ func (e *ebmlReader) trackEntry(end int64) (Track, int64, error) {
 			return t, 0, err
 		}
 		switch id {
-		case idTrackType, idFlagForced:
-			b, err := e.bytes(size)
+		case idTrackType, idFlagForced, idFlagHI, idTrackNumber:
+			v, err := e.uint(size)
 			if err != nil {
 				return t, 0, err
 			}
-			var v int64
-			for _, x := range b {
-				v = v<<8 | int64(x)
-			}
-			if id == idTrackType {
+			switch id {
+			case idTrackType:
 				typ = v
-			} else {
+			case idFlagForced:
 				t.Forced = v == 1
+			case idFlagHI:
+				t.HI = v == 1
+			case idTrackNumber:
+				t.number = v
+			}
+		case idEncodings:
+			if t.encoding, err = e.contentEncodings(e.pos + size); err != nil {
+				return t, 0, err
 			}
 		case idLanguage, idLanguageBCP47, idCodecID, idName:
 			b, err := e.bytes(size)

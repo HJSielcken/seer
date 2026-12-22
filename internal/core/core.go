@@ -53,8 +53,12 @@ type Service struct {
 	// Logs holds recent log lines for the system page (may be nil).
 	Logs *LogBuffer
 
-	searchMu sync.Mutex // one automatic search at a time keeps grabs consistent
-	filesMu  sync.Mutex // one deletion at a time
+	searchMu  sync.Mutex // one automatic search at a time keeps grabs consistent
+	filesMu   sync.Mutex // one deletion at a time
+	tracksMu  sync.Mutex
+	tracks    []*trackRead  // subtitle tracks read from videos, latest last
+	trackSlot chan struct{} // one is read at a time
+
 	queue    chan int64 // media ids to search soon
 	subsKick chan struct{}
 
@@ -68,6 +72,7 @@ type Service struct {
 
 func New(st *store.Store, log *slog.Logger) *Service {
 	return &Service{Store: st, Log: log, Now: time.Now, queue: make(chan int64, 256), subsKick: make(chan struct{}, 1),
+		trackSlot:   make(chan struct{}, 1),
 		NewIndexers: BuildIndexers, NewTorrent: func(s config.Settings) TorrentClient {
 			return qbit.New(s.QBittorrent.URL, s.QBittorrent.Username, s.QBittorrent.Password)
 		}, NewSubs: func(s config.Settings) SubtitleSearcher {

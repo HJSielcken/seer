@@ -159,9 +159,9 @@ func TestMP4SubtitleTracks(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Track{
-		{Language: "eng", Codec: "tx3g", Name: "English"},
-		{Language: "ita", Codec: "tx3g", Name: "Italian Forced", Forced: true},
-		{Language: "nl-NL", Codec: "tx3g", Name: "Nederlands"},
+		{Language: "eng", Codec: "tx3g", Name: "English", number: 2},
+		{Language: "ita", Codec: "tx3g", Name: "Italian Forced", Forced: true, number: 3},
+		{Language: "nl-NL", Codec: "tx3g", Name: "Nederlands", number: 4},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v\nwant %+v", got, want)

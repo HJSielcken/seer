@@ -76,6 +76,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/files/{id}/subtitles", s.fileSubtitles)
 	mux.HandleFunc("GET /api/files/{id}/subtitles/{lang}", s.findSubtitles)
 	mux.HandleFunc("POST /api/files/{id}/subtitles/{lang}", s.chooseSubtitle)
+	mux.HandleFunc("GET /api/files/{id}/subtitles/{lang}/content", s.viewSubtitle)
+	mux.HandleFunc("POST /api/files/{id}/subtitles/{lang}/clean", s.cleanSubtitle)
+	mux.HandleFunc("POST /api/files/{id}/subtitles/{lang}/restore", s.restoreSubtitle)
 	mux.HandleFunc("GET /api/downloads", s.downloads)
 	mux.HandleFunc("DELETE /api/downloads/{id}", s.deleteDownload)
 	mux.HandleFunc("POST /api/downloads/{id}/{action}", s.downloadAction)
@@ -830,6 +833,40 @@ func (s *Server) chooseSubtitle(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// viewSubtitle shows what a subtitle says and what cleaning takes out.
+func (s *Server) viewSubtitle(w http.ResponseWriter, r *http.Request) {
+	f, ok := s.pathFile(w, r)
+	if !ok {
+		return
+	}
+	v, err := s.Svc.ViewSubtitle(r.Context(), f, r.PathValue("lang"))
+	if err != nil {
+		subtitleFail(w, err)
+		return
+	}
+	writeJSON(w, v)
+}
+
+func (s *Server) cleanSubtitle(w http.ResponseWriter, r *http.Request) {
+	s.changeSubtitle(w, r, s.Svc.CleanSubtitle)
+}
+
+func (s *Server) restoreSubtitle(w http.ResponseWriter, r *http.Request) {
+	s.changeSubtitle(w, r, s.Svc.RestoreSubtitle)
+}
+
+func (s *Server) changeSubtitle(w http.ResponseWriter, r *http.Request, change func(context.Context, store.File, string) error) {
+	f, ok := s.pathFile(w, r)
+	if !ok {
+		return
+	}
+	if err := change(r.Context(), f, r.PathValue("lang")); err != nil {
+		subtitleFail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) pathFile(w http.ResponseWriter, r *http.Request) (store.File, bool) {
 	id, err := pathID(r)
 	if err != nil {
@@ -850,7 +887,11 @@ func subtitleFail(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusBadRequest, err)
 	case errors.Is(err, core.ErrSubtitleKey):
 		writeErr(w, http.StatusPreconditionFailed, err)
-	case errors.Is(err, core.ErrSubtitleExists):
+	case errors.Is(err, core.ErrNoSubtitle):
+		writeErr(w, http.StatusNotFound, err)
+	case errors.Is(err, subs.ErrNotText):
+		writeErr(w, http.StatusUnprocessableEntity, err)
+	case errors.Is(err, core.ErrSubtitleExists), errors.Is(err, core.ErrNothingToClean), errors.Is(err, core.ErrNotCleaned), errors.Is(err, core.ErrSubtitleReading):
 		writeErr(w, http.StatusConflict, err)
 	case errors.Is(err, subs.ErrQuota):
 		writeErr(w, http.StatusTooManyRequests, errors.New("you have used all of today's OpenSubtitles downloads"))

@@ -25,6 +25,14 @@ func MP4SubtitleTracks(path string) ([]Track, error) {
 const moovLimit = 64 << 20
 
 func parseMP4(r io.ReadSeeker) ([]Track, error) {
+	moov, err := readMoov(r)
+	if err != nil {
+		return nil, err
+	}
+	return moovTracks(moov), nil
+}
+
+func readMoov(r io.ReadSeeker) ([]byte, error) {
 	first := true
 	for {
 		typ, size, hdr, err := boxHeader(r)
@@ -48,7 +56,7 @@ func parseMP4(r io.ReadSeeker) ([]Track, error) {
 			if _, err := io.ReadFull(r, buf); err != nil {
 				return nil, err
 			}
-			return moovTracks(buf), nil
+			return buf, nil
 		}
 		if size < 0 { // box runs to end of file
 			return nil, errNotMP4
@@ -110,10 +118,12 @@ var subtitleHandlers = map[string]bool{"sbtl": true, "text": true, "subt": true,
 
 func moovTracks(moov []byte) []Track {
 	var out []Track
+	n := int64(-1)
 	children(moov, func(typ string, trak []byte) {
 		if typ != "trak" {
 			return
 		}
+		n++
 		var (
 			handler, lang, bcp, codec, name string
 			forced                          bool
@@ -159,7 +169,7 @@ func moovTracks(moov []byte) []Track {
 		if bytes.Contains(bytes.ToLower([]byte(name)), []byte("forced")) {
 			forced = true
 		}
-		out = append(out, Track{Language: lang, Codec: codec, Name: name, Forced: forced})
+		out = append(out, Track{Language: lang, Codec: codec, Name: name, Forced: forced, number: n})
 	})
 	return out
 }
