@@ -153,6 +153,7 @@ input.search { max-width: 420px; margin: 4px 0 20px; }
 .tag.missing, .tag.partial, .tag.req-declined { color: var(--bad); box-shadow: inset 0 0 0 1.5px var(--bad); }
 button.tag { display: inline-flex; min-height: 0; border: 0; gap: 4px; font: 600 13px/1.4 Inter, system-ui, sans-serif; }
 button.tag.missing:hover { background: var(--bad-soft); }
+button.tag.have:hover { text-decoration: underline; }
 .tag.future, .tag.tba, .tag.skipped { color: var(--muted); box-shadow: none; padding-inline: 0; }
 
 .thumb { width: 44px; aspect-ratio: 2/3; flex: none; object-fit: cover; border-radius: 2px; background: var(--sunk); display: block; }
@@ -509,6 +510,18 @@ html:has(dialog[open]) { overflow: hidden; }
 .picker-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 22px 16px 14px 26px; }
 .picker-head h2 { margin: 0 0 4px; }
 .picker-list { overflow-y: auto; padding: 0 26px 18px; }
+.picker-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 0 26px 14px; }
+.picker-bar p { margin: 0; }
+.picker-bar button { padding-inline: 0; }
+.picker-language { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.picker-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding: 14px 26px 20px; border-top: 1px solid var(--line); }
+.cue { display: grid; grid-template-columns: 74px 1fr; gap: 2px 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.cue:first-child { border-top: 0; }
+.cue time { font-size: 13px; line-height: 1.6; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cue p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.cue del { background: var(--bad-soft); color: var(--bad); }
+.cue .after { grid-column: 2; padding-left: 10px; border-left: 3px solid var(--blue); }
+@media (max-width: 600px) { .cue { grid-template-columns: 1fr; } .cue .after { grid-column: 1; } }
 .picker > .error { margin: 0 26px 12px; }
 .ask { width: min(480px, calc(100vw - 32px)); padding: 26px; margin: auto; }
 .ask h2 { margin: 0 0 12px; overflow-wrap: anywhere; }

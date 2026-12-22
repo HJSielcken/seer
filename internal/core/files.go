@@ -300,7 +300,7 @@ func (s *Service) DeleteFiles(ctx context.Context, mediaID int64, req DeleteFile
 		}
 	}
 	if len(dirs) > 0 {
-		go s.jellyfinDeleted(dirs)
+		go s.jellyfinChanged(dirs)
 	}
 
 	detail := "by " + by
@@ -472,8 +472,8 @@ func (s *Service) cancel(ctx context.Context, dls []store.Download) error {
 	return nil
 }
 
-// jellyfinDeleted lets Jellyfin look at folders that lost files.
-func (s *Service) jellyfinDeleted(dirs []string) {
+// jellyfinChanged lets Jellyfin look at folders whose files changed.
+func (s *Service) jellyfinChanged(dirs []string) {
 	j := s.Jellyfin()
 	if !j.Configured() {
 		return
