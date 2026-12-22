@@ -796,7 +796,7 @@ func (s *Server) fileSubtitles(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, f)
 }
 
-// findSubtitles lists what OpenSubtitles has for a file, best match first.
+// findSubtitles lists what the subtitle providers have for a file, best match first.
 func (s *Server) findSubtitles(w http.ResponseWriter, r *http.Request) {
 	f, ok := s.pathFile(w, r)
 	if !ok {
@@ -819,7 +819,7 @@ func (s *Server) chooseSubtitle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var sub subs.Subtitle
-	if err := json.NewDecoder(r.Body).Decode(&sub); err != nil || sub.FileID <= 0 {
+	if err := json.NewDecoder(r.Body).Decode(&sub); err != nil || sub.ID == "" || sub.Provider == "" {
 		writeErr(w, http.StatusBadRequest, errors.New("choose a subtitle"))
 		return
 	}
@@ -848,12 +848,16 @@ func subtitleFail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, core.ErrSubtitleLanguage):
 		writeErr(w, http.StatusBadRequest, err)
-	case errors.Is(err, core.ErrSubtitleKey):
+	case errors.Is(err, core.ErrNoProvider):
 		writeErr(w, http.StatusPreconditionFailed, err)
 	case errors.Is(err, core.ErrSubtitleExists):
 		writeErr(w, http.StatusConflict, err)
 	case errors.Is(err, subs.ErrQuota):
-		writeErr(w, http.StatusTooManyRequests, errors.New("you have used all of today's OpenSubtitles downloads"))
+		writeErr(w, http.StatusTooManyRequests, errors.New("you have used all of today's OpenSubtitles downloads; pick one from another site or try again tomorrow"))
+	case errors.Is(err, subs.ErrBusy):
+		writeErr(w, http.StatusTooManyRequests, err)
+	case errors.Is(err, subs.ErrUnknown):
+		writeErr(w, http.StatusBadRequest, err)
 	default:
 		fail(w, err)
 	}

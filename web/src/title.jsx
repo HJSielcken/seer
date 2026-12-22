@@ -468,14 +468,14 @@ function FileRow({ f, wanted, canFind, reload }) {
   );
 }
 
-// SubtitlePicker lists what OpenSubtitles has for a file, best match first.
+// SubtitlePicker lists what the subtitle sites have for a file, best match first.
 function SubtitlePicker({ f, lang, canFind, onClose, onDone }) {
   const name = languageName(lang);
   const { data, error, loading } = useFetch(canFind ? `/files/${f.id}/subtitles/${lang}` : null, 0, { fresh: true });
   const [busy, setBusy] = useState(null);
   const [err, setErr] = useState(null);
   const choose = async (s) => {
-    setBusy(s.fileId); setErr(null);
+    setBusy(s); setErr(null);
     try { await api.post(`/files/${f.id}/subtitles/${lang}`, s); toast(`${name} subtitles added.`); onDone(); } catch (e) { setErr(e); setBusy(null); }
   };
   return (
@@ -487,26 +487,28 @@ function SubtitlePicker({ f, lang, canFind, onClose, onDone }) {
       <Error error={error || err} />
       <div class="picker-list">
         {!canFind && (
-          <p>seer needs an OpenSubtitles API key to look for subtitles. {can('manage_settings')
-            ? <a href="#/settings/subtitles" onClick={onClose}>Add it in Settings</a> : 'Ask your administrator to add one.'}</p>
+          <p>No subtitle site is turned on. {can('manage_settings')
+            ? <a href="#/settings/subtitles" onClick={onClose}>Turn one on in Settings</a> : 'Ask your administrator to turn one on.'}</p>
         )}
         {canFind && loading && <Spinner />}
-        {data && !data.length && <p class="muted">OpenSubtitles has no {name} subtitles for this file.</p>}
+        {data && !data.length && <p class="muted">No {name} subtitles found for this file.</p>}
         {data?.map((s) => (
-          <div class="release" key={s.fileId}>
+          <div class="release" key={`${s.provider} ${s.id}`}>
             <div>
               <strong class="wrap">{s.release || 'Unknown release'}</strong>
               <div class="stats muted small">
+                <span>{s.provider}</span>
                 <span>{Math.floor(s.score)}% match</span>
-                <span>{s.rating > 0 ? `★ ${s.rating.toFixed(1)}${s.votes ? ` (${plural(s.votes, 'vote')})` : ''}` : 'Not rated'}</span>
-                <span>{plural(s.downloads, 'download')}</span>
+                {s.rating > 0 && <span>{`★ ${s.rating.toFixed(1)}${s.votes ? ` (${plural(s.votes, 'vote')})` : ''}`}</span>}
+                {s.downloads > 0 && <span>{plural(s.downloads, 'download')}</span>}
                 {s.hashMatch && <span class="good">Made for this file</span>}
                 {s.trusted && <span>Trusted uploader</span>}
                 {s.hearingImpaired && <span>For hearing-impaired</span>}
+                {s.uncertain && <span class="bad">Maybe another episode</span>}
                 {s.machineMade && <span class="bad">Machine translated</span>}
               </div>
             </div>
-            <button disabled={busy != null} onClick={() => choose(s)}>{busy === s.fileId ? 'Adding…' : 'Choose'}</button>
+            <button disabled={busy != null} onClick={() => choose(s)}>{busy === s ? 'Adding…' : 'Choose'}</button>
           </div>
         ))}
       </div>

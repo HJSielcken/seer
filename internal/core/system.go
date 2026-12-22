@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/HJSielcken/seer/internal/indexer"
+	"github.com/HJSielcken/seer/internal/subs"
 )
 
 // Version is set at build time with -ldflags "-X .../core.Version=...".
@@ -296,15 +297,25 @@ func (s *Service) System(ctx context.Context, dataDir string) SystemStatus {
 		add(c)
 	}()
 	wg.Wait()
-	sub := Check{Name: "OpenSubtitles", OK: true, Detail: "no API key: only subtitles already in the file or next to it count, nothing is downloaded"}
+	sub := Check{Name: "Subtitles", OK: true, Detail: "no provider: only subtitles already in the file or next to it count, nothing is downloaded"}
+	var from []string
 	if st.Subtitles.OpenSubtitlesAPIKey != "" {
-		sub.Detail = "API key set: missing languages are downloaded"
+		from = append(from, subs.NameOpenSubtitles)
+	}
+	if st.Subtitles.SubVault {
+		from = append(from, subs.NameSubVault)
+	}
+	if st.Subtitles.YIFY {
+		from = append(from, subs.NameYIFY)
+	}
+	if len(from) > 0 {
+		sub.Detail = "missing languages come from " + strings.Join(from, ", ")
 	}
 	if !st.Subtitles.Enabled {
 		sub.Detail = "subtitles off"
 	}
 	out.Checks = append(out.Checks, sub)
-	order := map[string]int{"qBittorrent": 0, "Jellyfin": 1, "TMDB": 2, "OpenSubtitles": 3}
+	order := map[string]int{"qBittorrent": 0, "Jellyfin": 1, "TMDB": 2, "Subtitles": 3}
 	for i := 1; i < len(out.Checks); i++ {
 		for j := i; j > 0 && order[out.Checks[j].Name] < order[out.Checks[j-1].Name]; j-- {
 			out.Checks[j], out.Checks[j-1] = out.Checks[j-1], out.Checks[j]

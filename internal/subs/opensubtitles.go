@@ -39,7 +39,9 @@ func NewOpenSubtitles(apiKey, user, pass string) *OpenSubtitles {
 		HTTP: &http.Client{Timeout: 30 * time.Second}}
 }
 
-func (o *OpenSubtitles) Configured() bool { return o.APIKey != "" }
+func (o *OpenSubtitles) Name() string      { return NameOpenSubtitles }
+func (o *OpenSubtitles) Configured() bool  { return o.APIKey != "" }
+func (o *OpenSubtitles) Covers(Query) bool { return true }
 
 func (o *OpenSubtitles) do(ctx context.Context, method, path string, q url.Values, body, out any, auth bool) (*http.Response, error) {
 	u := strings.TrimRight(o.BaseURL, "/") + path
@@ -103,12 +105,19 @@ type Query struct {
 	Hash     string
 	IMDBID   string // movie, or the show for episodes
 	TMDBID   int64
+	TVDBID   int64 // the show, for episodes
 	Season   int
 	Episode  int
+	// EpisodeTitle is compared with the title a provider has for the episode.
+	EpisodeTitle string
 }
 
+// IsEpisode reports whether the video is an episode rather than a movie.
+func (q Query) IsEpisode() bool { return q.Season > 0 || q.Episode > 0 }
+
 type Subtitle struct {
-	FileID        int64   `json:"fileId"`
+	Provider      string  `json:"provider"`
+	ID            string  `json:"id"` // the provider's own id
 	Release       string  `json:"release"`
 	Language      string  `json:"language"`
 	HearingImpair bool    `json:"hearingImpaired"`
@@ -118,7 +127,8 @@ type Subtitle struct {
 	Downloads     int     `json:"downloads"`
 	Trusted       bool    `json:"trusted"`
 	MachineMade   bool    `json:"machineMade"`
-	Score         float64 `json:"score"` // how well it matches the video, 0-100
+	Uncertain     bool    `json:"uncertain"` // may be for another episode
+	Score         float64 `json:"score"`     // how well it matches the video, 0-100
 }
 
 type searchResp struct {
@@ -150,7 +160,7 @@ func (o *OpenSubtitles) Search(ctx context.Context, q Query) ([]Subtitle, error)
 	}
 	imdb := strings.TrimPrefix(strings.ToLower(q.IMDBID), "tt")
 	imdb = strings.TrimLeft(imdb, "0")
-	if q.Season > 0 || q.Episode > 0 {
+	if q.IsEpisode() {
 		v.Set("type", "episode")
 		if imdb != "" {
 			v.Set("parent_imdb_id", imdb)
@@ -181,7 +191,7 @@ func (o *OpenSubtitles) Search(ctx context.Context, q Query) ([]Subtitle, error)
 		if release == "" {
 			release = a.Files[0].FileName
 		}
-		out = append(out, Subtitle{FileID: a.Files[0].FileID, Release: release, Language: a.Language,
+		out = append(out, Subtitle{ID: strconv.FormatInt(a.Files[0].FileID, 10), Release: release, Language: a.Language,
 			HearingImpair: a.HearingImpaired, HashMatch: a.MovieHashMatch,
 			Rating: a.Ratings, Votes: a.Votes, Downloads: a.DownloadCount,
 			Trusted: a.FromTrusted, MachineMade: a.AITranslated || a.MachineTranslated})
@@ -191,7 +201,11 @@ func (o *OpenSubtitles) Search(ctx context.Context, q Query) ([]Subtitle, error)
 
 // Download fetches the subtitle file. It returns ErrQuota when the daily
 // quota is exhausted (and until it resets).
-func (o *OpenSubtitles) Download(ctx context.Context, fileID int64) ([]byte, error) {
+func (o *OpenSubtitles) Download(ctx context.Context, sub Subtitle) ([]byte, error) {
+	fileID, err := strconv.ParseInt(sub.ID, 10, 64)
+	if err != nil || fileID <= 0 {
+		return nil, ErrUnknown
+	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if time.Now().Before(o.quotaResets) {
