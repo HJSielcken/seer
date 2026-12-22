@@ -191,8 +191,7 @@ export function QualityDialog({ about, value, inSettings, confirm, onSave, onClo
     <Modal title="Quality" about={about} class="ask" busy={busy} onClose={onClose}>
       <div class="choices" role="group" aria-label="Quality">
         {option([], 'As in Settings', inSettings)}
-        {qualitiesWith(value || []).map((l) => (l.length === 1 ? option(l, `Only ${l[0]}`, `Waits when there is no ${l[0]}.`)
-          : option(l, qualityName(l), `${l.slice(1).join(' or ')} when there is no ${l[0]}.`)))}
+        {qualitiesWith(value || []).map((l) => option(l, l.length === 1 ? `Only ${l[0]}` : qualityName(l)))}
       </div>
       {confirm && (
         <div class="actions">
