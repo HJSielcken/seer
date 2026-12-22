@@ -13,6 +13,7 @@ export function Search({ route, initial }) {
   const [type, setType] = useParam('type');
   const [sel, setSel] = useState(0);
   const [, setParam] = useParam('q', '', { replace: true });
+  const [, setClears] = useState(0);
   const field = useRef();
   const list = useRef();
   useEffect(() => {
@@ -50,6 +51,8 @@ export function Search({ route, initial }) {
     } else if (e.key === 'Enter' && cur && !loading && term === q.trim()) open(cur);
   };
 
+  const searches = recent();
+  const clearRecent = () => { localStorage.removeItem('recentSearches'); setClears((n) => n + 1); field.current.focus(); };
   return (
     <section class="search-page full">
       <h1 class="sr">Search</h1>
@@ -66,10 +69,13 @@ export function Search({ route, initial }) {
       <Error error={error} />
       {!term && (
         <div class="recent">
-          {recent().length > 0 ? (
+          {searches.length > 0 ? (
             <>
-              <h2>Recent searches</h2>
-              {recent().map((r) => <button key={r} class="line" onClick={() => setQ(r)}>{r}<Icon name="up" /></button>)}
+              <div class="section-head">
+                <h2>Recent searches</h2>
+                <button class="plain" aria-label="Clear recent searches" onClick={clearRecent}>Clear</button>
+              </div>
+              {searches.map((r) => <button key={r} class="line" onClick={() => setQ(r)}>{r}<Icon name="up" /></button>)}
             </>
           ) : <p class="muted">Type a title to find something to request, or something you already have.</p>}
         </div>
