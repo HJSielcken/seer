@@ -146,7 +146,7 @@ func (s *Service) WithdrawRequest(ctx context.Context, id int64, deleteDownloads
 		}
 	}
 	if deleteDownloads {
-		if err := s.cancel(ctx, w.downloads); err != nil {
+		if err := s.cancel(ctx, w.downloads, by); err != nil {
 			return w, fmt.Errorf("seer stopped looking, but could not remove the download: %w", err)
 		}
 	}

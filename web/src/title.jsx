@@ -194,7 +194,6 @@ export function Title({ from, ...at }) {
   const [requesting, setRequesting] = useState(false); // what to request of a series
   const [settingQuality, setSettingQuality] = useState(false);
   const [reporting, setReporting] = useState(false);
-  const [showPast, setShowPast] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [trailer, setTrailer] = useState(false);
   const [open, setOpen] = useState({});
@@ -265,7 +264,6 @@ export function Title({ from, ...at }) {
   const seasons = [...new Set(episodes.map((e) => e.season))].sort((a, b) => (a === 0) - (b === 0) || a - b);
   const now = today();
   const active = downloads.filter(isLive);
-  const past = downloads.filter((d) => !isLive(d));
   const downloading = new Set(active.flatMap((d) => (d.episodes || []).map((e) => `${d.season}/${e}`)));
   const epState = (e) => {
     if (e.hasFile) return 'have';
@@ -461,11 +459,6 @@ export function Title({ from, ...at }) {
             <div class="files">{files.map((f) => <FileRow key={f.id} f={f} wanted={subtitleLanguages} canFind={canFindSubtitles} reload={reload} />)}</div>
           </Drawer>
         </div>
-      )}
-      {can('manage_downloads') && past.length > 0 && (
-        <Drawer title={`Earlier downloads (${past.length})`} open={showPast} onToggle={() => setShowPast(!showPast)}>
-          <DownloadList items={past} reload={reload} compact />
-        </Drawer>
       )}
       {m && <Drawer title="History" open={showHistory} onToggle={() => setShowHistory(!showHistory)}><History mediaId={id} /></Drawer>}
 

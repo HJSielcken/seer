@@ -13,7 +13,7 @@ import (
 // releases (another), with these blocked, or no longer looks for the movies
 // and episodes these downloads were for; the rest of a series stays as it is.
 // It returns how many it cancelled: one that finished meanwhile is left alone.
-func (s *Service) CancelDownloads(ctx context.Context, ids []int64, another bool) (int, error) {
+func (s *Service) CancelDownloads(ctx context.Context, ids []int64, another bool, by string) (int, error) {
 	var dls []store.Download
 	for _, id := range ids {
 		d, err := s.Store.Download(ctx, id)
@@ -27,7 +27,7 @@ func (s *Service) CancelDownloads(ctx context.Context, ids []int64, another bool
 			dls = append(dls, d)
 		}
 	}
-	if err := s.cancel(ctx, dls); err != nil {
+	if err := s.cancel(ctx, dls, by); err != nil {
 		return 0, err
 	}
 	media := map[int64][]store.Download{}

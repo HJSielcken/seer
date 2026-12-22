@@ -155,7 +155,7 @@ func (s *Server) history(w http.ResponseWriter, r *http.Request) {
 		kinds = strings.Split(k, ",")
 	}
 	mediaID, _ := strconv.ParseInt(q.Get("media"), 10, 64)
-	ev, err := s.Svc.History(r.Context(), mediaID, queryInt(r, "limit"), queryInt(r, "offset"), kinds...)
+	ev, err := s.Svc.History(r.Context(), currentUser(r).Can(store.PermManageDownloads), mediaID, queryInt(r, "limit"), queryInt(r, "offset"), kinds...)
 	if err != nil {
 		fail(w, err)
 		return

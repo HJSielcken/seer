@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/HJSielcken/seer/internal/qbit"
 	"github.com/HJSielcken/seer/internal/store"
@@ -61,7 +62,7 @@ func monitoredEpisodes(t *testing.T, svc *Service, mediaID int64) string {
 func TestCancelStopsLookingForOnlyThose(t *testing.T) {
 	svc, ft, m, ids := cancelSetup(t)
 	ctx := context.Background()
-	n, err := svc.CancelDownloads(ctx, []int64{ids[0], ids[1], ids[1], 999}, false)
+	n, err := svc.CancelDownloads(ctx, []int64{ids[0], ids[1], ids[1], 999}, false, "harmen")
 	if err != nil || n != 2 || len(ft.deleted) != 2 {
 		t.Fatalf("cancelled %d, %v, deleted %v", n, err, ft.deleted)
 	}
@@ -75,7 +76,7 @@ func TestCancelStopsLookingForOnlyThose(t *testing.T) {
 		t.Error("the release is blocked")
 	}
 	// A pack takes all its episodes along, and nothing is left after it.
-	if n, err := svc.CancelDownloads(ctx, ids, false); err != nil || n != 2 {
+	if n, err := svc.CancelDownloads(ctx, ids, false, "harmen"); err != nil || n != 2 {
 		t.Fatalf("the rest: %d, %v", n, err)
 	}
 	if got := monitoredEpisodes(t, svc, m.ID); got != "" {
@@ -90,7 +91,7 @@ func TestCancelKeepsNewEpisodes(t *testing.T) {
 	svc, _, m, ids := cancelSetup(t)
 	ctx := context.Background()
 	_ = svc.Store.SetNewEpisodes(ctx, m.ID, store.NewEpisodes)
-	if _, err := svc.CancelDownloads(ctx, ids, false); err != nil {
+	if _, err := svc.CancelDownloads(ctx, ids, false, "harmen"); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := svc.Store.Media(ctx, m.ID); !got.Monitored || got.NewEpisodes != store.NewEpisodes {
@@ -101,7 +102,7 @@ func TestCancelKeepsNewEpisodes(t *testing.T) {
 func TestCancelAndFindAnother(t *testing.T) {
 	svc, _, m, ids := cancelSetup(t)
 	ctx := context.Background()
-	if n, err := svc.CancelDownloads(ctx, ids[3:], true); err != nil || n != 1 {
+	if n, err := svc.CancelDownloads(ctx, ids[3:], true, "harmen"); err != nil || n != 1 {
 		t.Fatalf("%d, %v", n, err)
 	}
 	if b, _ := svc.Store.Blocked(ctx, "h21"); !b {
@@ -123,12 +124,13 @@ func TestCancelAndFindAnother(t *testing.T) {
 func TestCancelMovieAndAuto(t *testing.T) {
 	svc, _, m, ids := cancelSetup(t)
 	ctx, st := context.Background(), svc.Store
+	svc.Now = time.Now // as the store does
 	film := store.Media{Type: "movie", TMDBID: 2, Title: "The Odyssey"}
 	if err := st.UpsertMedia(ctx, &film); err != nil {
 		t.Fatal(err)
 	}
 	_ = st.SetMonitored(ctx, film.ID, true)
-	d := store.Download{MediaID: film.ID, InfoHash: "film", Status: store.DownloadQueued}
+	d := store.Download{MediaID: film.ID, InfoHash: "film", Title: "The.Odyssey.2026", Status: store.DownloadQueued}
 	done := store.Download{MediaID: film.ID, InfoHash: "done", Status: store.DownloadImported}
 	for _, x := range []*store.Download{&d, &done} {
 		if err := st.AddDownload(ctx, x); err != nil {
@@ -144,7 +146,7 @@ func TestCancelMovieAndAuto(t *testing.T) {
 	if !auto[d.ID] || auto[done.ID] || auto[ids[0]] || !auto[ids[1]] || !auto[ids[3]] {
 		t.Errorf("auto = %v", auto)
 	}
-	if n, err := svc.CancelDownloads(ctx, []int64{d.ID, done.ID}, false); err != nil || n != 1 {
+	if n, err := svc.CancelDownloads(ctx, []int64{d.ID, done.ID}, false, "harmen"); err != nil || n != 1 {
 		t.Fatalf("%d, %v", n, err)
 	}
 	if got, _ := st.Media(ctx, film.ID); got.Monitored {
@@ -153,12 +155,12 @@ func TestCancelMovieAndAuto(t *testing.T) {
 	if got, _ := st.Download(ctx, done.ID); got.Status != store.DownloadImported {
 		t.Errorf("the finished one is %s", got.Status)
 	}
-	// Only what is over leaves the list.
-	if err := st.ForgetDownloads(ctx, []int64{d.ID, done.ID, ids[0]}); err != nil {
-		t.Fatal(err)
+	lines, err := svc.History(ctx, true, film.ID, 0, 0, EventCancelled)
+	if err != nil || len(lines) != 1 || lines[0].Release.Name != "The.Odyssey.2026" || lines[0].Release.Note != "by harmen" || lines[0].Download == nil || lines[0].Download.ID != d.ID {
+		t.Errorf("history %+v, %v", lines, err)
 	}
-	if left, _ := st.Downloads(ctx, 0); len(left) != 4 {
-		t.Errorf("%d downloads left", len(left))
+	if lines, _ := svc.History(ctx, false, film.ID, 0, 0); lines[0].Download != nil {
+		t.Error("the download is for who manages them")
 	}
 }
 
