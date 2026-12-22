@@ -32,6 +32,18 @@ export const epCode = (season, episode) => `S${pad(season)}${episode ? `E${pad(e
 export const dlEpisodes = (d) => d.season == null ? '' :
   d.episodes?.length === 1 ? epCode(d.season, d.episodes[0]) : `${epCode(d.season)} (${d.episodes?.length || 0} ep)`;
 
+// isPack is a whole season in one download, not a double episode.
+export const isPack = (d) => d.season != null && d.episodes?.length !== 1 && !/s\d+[ ._-]*e\d+/i.test(d.title);
+
+// epNumbers is the number of the episode in a download, or "1–6".
+export const epNumbers = (d) => {
+  const e = [...(d.episodes || [])].sort((a, b) => a - b);
+  if (!e.length) return 'All';
+  if (e.length === 1) return String(e[0]);
+  return e.at(-1) - e[0] === e.length - 1 ? `${e[0]}–${e.at(-1)}` : e.join(', ');
+};
+export const seasonName = (n) => (n ? `Season ${n}` : 'Specials');
+
 // finish is when a download is done, or null when unknown (qBittorrent
 // reports 100 days for "never").
 export const finish = (d) => (d.eta > 0 && d.eta < 8640000 ? new Date(Date.now() + d.eta * 1000) : null);

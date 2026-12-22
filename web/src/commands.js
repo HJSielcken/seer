@@ -24,9 +24,8 @@ export const visiblePages = () => pages.filter((p) => !p.perm || can(p.perm));
 
 const go = (path) => () => { location.hash = '#' + path; };
 
-// all runs one torrent action on every download that still needs it.
-export async function allDownloads(action) {
-  const list = (await api.get('/downloads')).filter((d) => isLive(d) && d.status !== 'completed');
+// eachDownload runs one torrent action on every download of a list.
+export async function eachDownload(list, action) {
   const res = await Promise.allSettled(list.map((d) => api.post(`/downloads/${d.id}/${action}`)));
   const failed = res.filter((r) => r.status === 'rejected').length;
   const verb = action === 'pause' ? 'paused' : 'resumed';
@@ -34,6 +33,7 @@ export async function allDownloads(action) {
   else if (failed) toast(`${failed} of ${list.length} downloads could not be ${verb}.`, true);
   else toast(`${list.length} download${list.length === 1 ? '' : 's'} ${verb}.`);
 }
+export const allDownloads = async (action) => eachDownload((await api.get('/downloads')).filter((d) => isLive(d) && d.status !== 'completed'), action);
 
 const context = new Set();
 

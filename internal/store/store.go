@@ -651,6 +651,14 @@ func (s *Store) MonitorEpisodes(ctx context.Context, mediaID int64, ids []int64,
 	return tx.Commit()
 }
 
+// UnmonitorEpisodes switches monitoring of these episodes off, whatever the
+// rest of their series does.
+func (s *Store) UnmonitorEpisodes(ctx context.Context, ids []int64) error {
+	b, _ := json.Marshal(ids) // null matches nothing
+	_, err := s.db.ExecContext(ctx, `UPDATE episodes SET monitored = 0 WHERE id IN (SELECT value FROM json_each(?))`, string(b))
+	return err
+}
+
 // SetNewEpisodes sets which episodes that appear later are monitored.
 func (s *Store) SetNewEpisodes(ctx context.Context, mediaID int64, follow string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE media SET new_episodes = ? WHERE id = ?`, follow, mediaID)
@@ -1201,10 +1209,12 @@ func (s *Store) Downloads(ctx context.Context, mediaID int64, statuses ...string
 	return out, rows.Err()
 }
 
-// DeleteDownload removes a download record (history only; qBittorrent is
-// not touched).
-func (s *Store) DeleteDownload(ctx context.Context, id int64) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM downloads WHERE id = ?`, id)
+// ForgetDownloads removes the records of downloads that are over. Running
+// ones stay, and qBittorrent is not touched.
+func (s *Store) ForgetDownloads(ctx context.Context, ids []int64) error {
+	b, _ := json.Marshal(ids)
+	_, err := s.db.ExecContext(ctx, `DELETE FROM downloads WHERE id IN (SELECT value FROM json_each(?)) AND status NOT IN (?,?,?)`,
+		string(b), DownloadQueued, DownloadDownloading, DownloadCompleted)
 	return err
 }
 

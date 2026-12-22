@@ -86,7 +86,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/files/{id}/subtitle/clean", s.cleanSubtitle)
 	mux.HandleFunc("POST /api/files/{id}/subtitle/restore", s.restoreSubtitle)
 	mux.HandleFunc("GET /api/downloads", s.downloads)
-	mux.HandleFunc("DELETE /api/downloads/{id}", s.deleteDownload)
+	mux.HandleFunc("POST /api/downloads/cancel", s.cancelDownloads)
+	mux.HandleFunc("POST /api/downloads/forget", s.forgetDownloads)
 	mux.HandleFunc("POST /api/downloads/{id}/{action}", s.downloadAction)
 	mux.HandleFunc("GET /api/downloads/{id}/files", s.downloadFiles)
 	mux.HandleFunc("GET /api/transfer", s.transfer)
@@ -611,6 +612,7 @@ type downloadView struct {
 	MediaTitle string        `json:"mediaTitle"`
 	MediaType  string        `json:"mediaType"`
 	PosterPath string        `json:"posterPath"`
+	Auto       bool          `json:"auto"`           // seer would look for it again
 	Live       *qbit.Torrent `json:"live,omitempty"` // current qBittorrent state
 }
 
@@ -646,6 +648,7 @@ const liveTimeout = 3 * time.Second
 // paused) to download records.
 func (s *Server) downloadViews(ctx context.Context, dls []store.Download) []downloadView {
 	cache := map[int64]store.Media{}
+	auto := s.Svc.AutoDownload(ctx, dls)
 	out := make([]downloadView, 0, len(dls))
 	for _, d := range dls {
 		m, ok := cache[d.MediaID]
@@ -653,7 +656,7 @@ func (s *Server) downloadViews(ctx context.Context, dls []store.Download) []down
 			m, _ = s.Svc.Store.Media(ctx, d.MediaID)
 			cache[d.MediaID] = m
 		}
-		out = append(out, downloadView{Download: d, MediaTitle: m.Title, MediaType: m.Type, PosterPath: m.PosterPath})
+		out = append(out, downloadView{Download: d, MediaTitle: m.Title, MediaType: m.Type, PosterPath: m.PosterPath, Auto: auto[d.ID]})
 	}
 	// Merge live state (speed, peers, paused) for active torrents.
 	if qc, ok := s.Svc.Torrent().(qbitControls); ok {
@@ -684,23 +687,35 @@ func (s *Server) downloadViews(ctx context.Context, dls []store.Download) []down
 	return out
 }
 
-func (s *Server) deleteDownload(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r)
+// cancelDownloads stops running downloads, one or a whole group. With another
+// seer looks for other releases, otherwise it leaves them be from now on.
+func (s *Server) cancelDownloads(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		IDs     []int64 `json:"ids"`
+		Another bool    `json:"another"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.IDs) == 0 {
+		writeErr(w, http.StatusBadRequest, errors.New("need ids"))
+		return
+	}
+	n, err := s.Svc.CancelDownloads(r.Context(), body.IDs, body.Another)
 	if err != nil {
-		writeErr(w, http.StatusBadRequest, err)
+		fail(w, err)
 		return
 	}
-	q := r.URL.Query()
-	if truthy(q.Get("forget")) {
-		// Drop a finished/failed/removed entry from the history.
-		if err := s.Svc.Store.DeleteDownload(r.Context(), id); err != nil {
-			fail(w, err)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
+	writeJSON(w, map[string]int{"cancelled": n})
+}
+
+// forgetDownloads takes finished, failed and removed downloads off the list.
+func (s *Server) forgetDownloads(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		IDs []int64 `json:"ids"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.IDs) == 0 {
+		writeErr(w, http.StatusBadRequest, errors.New("need ids"))
 		return
 	}
-	if err := s.Svc.RemoveDownload(r.Context(), id, truthy(q.Get("blocklist")), truthy(q.Get("deleteFiles"))); err != nil {
+	if err := s.Svc.Store.ForgetDownloads(r.Context(), body.IDs); err != nil {
 		fail(w, err)
 		return
 	}

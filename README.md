@@ -127,6 +127,13 @@ Running it again adds nothing twice.
 
 ### Blocked releases
 
+**Activity** puts the downloads of one series together, by season, once there
+are two or more. Cancel an episode, a season or the whole series there. seer then
+either leaves those episodes alone (their auto-download goes off, the rest of the
+series stays as it is) or blocks these releases and looks for others. A season
+pack is one download, so its episodes can only be cancelled together. **Clear**
+takes finished, failed and removed downloads off the list; the files stay.
+
 Activity → **Blocked releases** lists what failed or was turned down, by title and
 with the reason. seer skips these until you unblock them, one at a time or all of
 a title.
