@@ -230,7 +230,7 @@ button.tag.missing:hover { background: var(--bad-soft); }
 .info .dates, .info .facts { gap: 0; margin: 0 0 18px; border-top: 2px solid var(--edge); }
 .info dt { color: var(--muted); font-size: 14px; }
 .info dd { margin: 0; font-weight: 600; text-align: right; }
-.info .actions .button { flex: 1 1 auto; padding: 0 12px; }
+.info .actions > * { flex: 1 1 auto; padding: 0 12px; }
 .info .title-quality { display: flex; justify-content: space-between; }
 
 /* ---- this week ---- */

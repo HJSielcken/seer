@@ -2,7 +2,7 @@
 import { useState } from 'preact/hooks';
 import { api, img, bytes, can } from './api.js';
 import { clearCache, useFetch, useWide } from './hooks.js';
-import { Badge, Check, Drawer, Error, ExtLinks, HitCard, Poster, QualitySelect, Skeleton, Spinner, typeName } from './components.jsx';
+import { Badge, Check, Drawer, Error, ExtLinks, HitCard, Poster, QualitySelect, Skeleton, Spinner } from './components.jsx';
 import { useCommands } from './commands.js';
 import { ask, Modal, toast } from './dialog.jsx';
 import { DownloadList } from './activity.jsx';
@@ -320,7 +320,14 @@ export function Media({ id }) {
   // Until you choose, the season with something going on is open.
   const lively = [...seasons].reverse().find((sn) => episodes.some((e) => e.season === sn && ['downloading', 'missing'].includes(epState(e))));
   const quality = manage && <label class="title-quality"><span>Quality</span><QualitySelect value={m.resolutions} onChange={setQuality} /></label>;
-  const more = <a class="button" href={`#/tmdb/${m.type}/${m.tmdbId}`}><Icon name="info" size={16} />Cast, trailer and similar titles</a>;
+  // What you do to the title in seer. On a wide screen it stays in view, in the side column.
+  const controls = manage && (
+    <>
+      <button class={!m.monitored && m.status !== 'available' ? 'solid' : ''} onClick={monitor}>{m.monitored ? 'Unmonitor' : 'Monitor'}</button>
+      {canManageFiles && <button onClick={() => setManaging(true)}><Icon name="trash" size={16} />Manage files</button>}
+      <button class="danger" onClick={remove}>Remove</button>
+    </>
+  );
   const openByDefault = lively ?? (seasons.length === 1 ? seasons[0] : null);
 
   return (
@@ -328,17 +335,15 @@ export function Media({ id }) {
       side={wide && (
         <>
           <dl class="info-list">
-            <div><dt>Type</dt><dd>{typeName(m.type)}</dd></div>
             {m.type === 'tv' && m.episodeCount > 0 && <div><dt>Episodes</dt><dd>{m.episodeFiles} of {m.episodeCount}</dd></div>}
             {files.length > 0 && <div><dt>On disk</dt><dd>{bytes(files.reduce((n, f) => n + f.size, 0))} in {plural(files.length, 'file')}</dd></div>}
             {files.some((f) => f.resolution) && <div><dt>Quality on disk</dt><dd>{[...new Set(files.map((f) => f.resolution).filter(Boolean))].join(', ')}</dd></div>}
-            {m.type === 'tv' && m.releaseDate && <div><dt>First aired</dt><dd>{day(m.releaseDate)}</dd></div>}
             <div><dt>Added</dt><dd>{day(m.addedAt)}</dd></div>
             {m.lastSearchAt && <div><dt>Last search</dt><dd>{ago(m.lastSearchAt)}</dd></div>}
           </dl>
           {releases && <><h3>Release dates</h3><ReleaseDates {...releases} /></>}
           {quality}
-          <div class="actions"><ExtLinks links={m.links} />{more}</div>
+          {manage && <div class="actions">{controls}</div>}
         </>
       )}
       head={<>
@@ -347,20 +352,18 @@ export function Media({ id }) {
         {!wide && releases && <ReleaseDates {...releases} />}
         <p class="overview">{m.overview}</p>
         <div class="actions">
-          {!wide && <ExtLinks links={m.links} />}
+          <ExtLinks links={m.links} />
           {manage && (
             <>
               {searchable && <button class="solid" onClick={search}><Icon name="search" size={16} />Search now</button>}
               {m.type === 'movie' && <button onClick={() => pick(0, 0)}>Choose release</button>}
-              <button class={!m.monitored && m.status !== 'available' ? 'solid' : ''} onClick={monitor}>{m.monitored ? 'Unmonitor' : 'Monitor'}</button>
             </>
           )}
           {m.type === 'movie' && !manage && can('request') && !m.monitored && m.status !== 'available' && (isWaiting()
             ? <span class="tag">Waiting for approval</span>
             : <button class="solid" disabled={asking} onClick={() => get([], m.title)}><Icon name="plus" size={16} />{getLabel} this movie</button>)}
-          {!wide && more}
-          {canManageFiles && <button onClick={() => setManaging(true)}><Icon name="trash" size={16} />Manage files</button>}
-          {manage && <button class="danger" onClick={remove}>Remove</button>}
+          <a class="button" href={`#/tmdb/${m.type}/${m.tmdbId}`}><Icon name="info" size={16} />Cast, trailer and similar titles</a>
+          {!wide && controls}
         </div>
         {!wide && quality}
       </>}>
