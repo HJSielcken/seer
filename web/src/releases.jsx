@@ -82,6 +82,7 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   const [other, setOther] = useState(''); // one of its other titles, searched with instead
+  const [moreTitles, setMoreTitles] = useState(false);
   const [searching, setSearching] = useState(false);
   const [only, setOnly] = useState('');
   const [sort, setSort] = useState('score');
@@ -188,7 +189,8 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
             {!unfit.length && !searching && <button type="button" onClick={() => setSearching(true)}><Icon name="search" size={16} />Search with other words</button>}
             {titles.length > 0 && (
               <div class="other-titles"><span class="muted small">Search with another title</span>
-                {titles.map((t) => <button type="button" key={t} onClick={() => search('', t)}><Icon name="search" size={16} /><span class="wrap">{t}</span></button>)}</div>
+                {(moreTitles || titles.length <= 3 ? titles : titles.slice(0, 3)).map((t) => <button type="button" key={t} onClick={() => search('', t)}><Icon name="search" size={16} /><span class="wrap">{t}</span></button>)}
+                {titles.length > 3 && !moreTitles && <button type="button" class="link" onClick={() => setMoreTitles(true)}>More titles</button>}</div>
             )}
           </div>
         )}
