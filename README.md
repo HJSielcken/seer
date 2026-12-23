@@ -228,7 +228,7 @@ only claude.ai, claude.com and apps on your own computer can connect.
 - "seer isn't open to Claude": turn it on in Settings.
 - seer's own page: this seer is older than the MCP server. Update it.
 - A line with `"resource":"https://<your seer>/mcp"`: seer is ready. If it says
-  `http://`, or another address, set seer's address in Settings → Notifications.
+  `http://`, or another address, set the Public URL in Settings → General.
 - If that is right, the log shows `mcp: turned away` when Claude tries. Nothing
   there means that something in front of seer stops Claude, such as Cloudflare's
   bot protection or an access list. Let
