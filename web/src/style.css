@@ -676,14 +676,23 @@ html:has(dialog[open]) { overflow: hidden; }
   .fields { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 760px) {
-  :root { --h1: 40px; --h2: 30px; --h3: 24px; --h4: 20px; --c1: 40px; }
+  /* --under is the strip of the phone's own at the bottom, such as its gesture bar. */
+  :root { --under: env(safe-area-inset-bottom, 0px); --h1: 40px; --h2: 30px; --h3: 24px; --h4: 20px; --c1: 40px; }
+  /* Firefox on Android doesn't draw a page there, but does count it, and
+     changes its mind each time its own bar hides. */
+  @supports (-moz-appearance: none) { @media (display-mode: browser) { :root { --under: 0px; } } }
   .side { display: none; }
-  .shell { display: block; }
-  main { padding: 24px 18px calc(104px + env(safe-area-inset-bottom)); }
-  .tabbar { position: fixed; z-index: 10; inset: auto 0 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); background: var(--side); color: var(--side-muted); padding: 6px 6px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--side-line); }
+  .shell { display: block; overflow-x: clip; }
+  main { padding: 24px 18px calc(104px + var(--under)); }
+  .tabbar { position: fixed; z-index: 10; inset: auto 0 var(--under); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); background: var(--side); color: var(--side-muted); padding: 6px 6px 8px; border-top: 1px solid var(--side-line); transition: bottom .2s, opacity .15s, visibility .15s; }
+  /* While the browser's own bar hides or comes back, the menu can be a moment
+     behind the edge of the screen. Its colour goes on below it, so the page
+     never shows through there. */
+  .tabbar::after { content: ''; position: absolute; inset: 100% 0 auto; height: 50vh; background: inherit; }
+  .typing .tabbar { opacity: 0; visibility: hidden; }
+  .typing .savebar { bottom: 12px; }
   .tabbar a, .tabbar button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: var(--c3); padding: 0; font-size: var(--t1); font-weight: 600; }
   .tabbar .label { white-space: nowrap; padding: 0 2px; }
-  @media (max-width: 350px) { .tabbar { padding-inline: 0; } .tabbar .label { padding: 0; } }
   .tabbar button:hover { background: none; }
   .tabbar .on { color: var(--side-text); box-shadow: inset 0 3px 0 var(--side-text); }
   .tabbar .count { position: absolute; top: 0; left: calc(50% + 6px); font-size: var(--t1); min-width: 18px; padding: 0 4px; }
@@ -733,7 +742,7 @@ html:has(dialog[open]) { overflow: hidden; }
   .every-select { display: block; width: 100%; font-weight: 600; }
   .every-nav nav:not(.finding) { display: none; }
   .every-body > h2 { font-size: var(--h2); margin-bottom: 14px; }
-  .savebar { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .savebar { bottom: calc(76px + var(--under)); }
   .toasts { left: 18px; top: calc(12px + env(safe-area-inset-top)); bottom: auto; max-width: none; }
   .palette { margin-top: 12px; }
   .palette kbd { display: none; }
