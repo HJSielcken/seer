@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -27,16 +28,18 @@ type eztvResponse struct {
 	Limit         int `json:"limit"`
 	Page          int `json:"page"`
 	Torrents      []struct {
-		Hash      string `json:"hash"`
-		Filename  string `json:"filename"`
-		MagnetURL string `json:"magnet_url"`
-		Title     string `json:"title"`
-		IMDBID    string `json:"imdb_id"`
-		Season    string `json:"season"`
-		Episode   string `json:"episode"`
-		Seeds     int    `json:"seeds"`
-		Peers     int    `json:"peers"`
-		SizeBytes string `json:"size_bytes"`
+		ID         int    `json:"id"`
+		Hash       string `json:"hash"`
+		EpisodeURL string `json:"episode_url"`
+		Filename   string `json:"filename"`
+		MagnetURL  string `json:"magnet_url"`
+		Title      string `json:"title"`
+		IMDBID     string `json:"imdb_id"`
+		Season     string `json:"season"`
+		Episode    string `json:"episode"`
+		Seeds      int    `json:"seeds"`
+		Peers      int    `json:"peers"`
+		SizeBytes  string `json:"size_bytes"`
 	} `json:"torrents"`
 }
 
@@ -93,7 +96,19 @@ func (e *EZTV) page(ctx context.Context, query string, page int) ([]release.Rele
 		if magnet == "" {
 			magnet = Magnet(t.Hash, t.Title)
 		}
+		// The address in the answer can be of a domain they no longer have.
+		path := ""
+		if at, err := url.Parse(t.EpisodeURL); err == nil && strings.HasPrefix(at.Path, "/ep/") {
+			path = at.EscapedPath()
+		} else if t.ID > 0 {
+			path = fmt.Sprintf("/ep/%d/%s/", t.ID, strings.ToLower(strings.ReplaceAll(cleanTitle(t.Title), " ", "-")))
+		}
+		link := ""
+		if path != "" {
+			link = webPage(strings.TrimRight(e.BaseURL, "/") + path)
+		}
 		out = append(out, release.Release{
+			InfoURL:  link,
 			Title:    strings.TrimSuffix(t.Title, " EZTV"),
 			Indexer:  e.Name(),
 			InfoHash: strings.ToLower(t.Hash),

@@ -193,3 +193,13 @@ func resolve(ctx context.Context, s *Site, base string, r release.Release) (rele
 	r.Magnet, r.InfoHash = html.UnescapeString(m[1]), strings.ToLower(m[2])
 	return r, nil
 }
+
+// webPage is u when a browser can open it as a normal page, or "". It comes
+// from outside, and could just as well be a script.
+func webPage(u string) string {
+	p, err := url.Parse(strings.TrimSpace(u))
+	if err != nil || p.Scheme != "http" && p.Scheme != "https" || p.Host == "" || p.User != nil {
+		return ""
+	}
+	return p.String()
+}

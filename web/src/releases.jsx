@@ -50,6 +50,11 @@ const why = (r) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
+// Site is where a release is from, as a link to its page there.
+const Site = ({ r }) => r.infoUrl
+  ? <a class="site" href={r.infoUrl} target="_blank" rel="noreferrer" title={`Open on ${r.indexer}`}>{r.indexer}<Icon name="link" size={14} /></a>
+  : r.indexer;
+
 function Get({ r, busy, onGrab }) {
   return <button class="primary" disabled={busy} onClick={() => onGrab(r)}><Icon name="activity" size={16} />Download</button>;
 }
@@ -63,7 +68,7 @@ function Row({ r, open, onToggle, ...get }) {
           {r.rejected.length > 0 && <span class="bad small block">{why(r)}</span>}</span>
         <Icon name={open ? 'open' : 'right'} />
       </button>
-      {open && <div class="offer-more"><p class="muted small wrap">{r.title}<br />From {r.indexer}</p><Get r={r} {...get} /></div>}
+      {open && <div class="offer-more"><p class="muted small wrap">{r.title}<br />From <Site r={r} /></p><Get r={r} {...get} /></div>}
     </div>
   );
 }
@@ -150,7 +155,7 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
         {best && (
           <div class="best">
             <div class="best-head"><b>{quality(best)}</b><span class="tag have">{only ? `Best in ${only}` : 'Best match'}</span></div>
-            <div><strong>{kind(best)}</strong><span class="muted small block">{size(best)} · {best.indexer}</span></div>
+            <div><strong>{kind(best)}</strong><span class="muted small block">{size(best)} · <Site r={best} /></span></div>
             <span class="muted small wrap">{best.title}</span>
             <Get r={best} busy={busy} onGrab={grab} />
           </div>

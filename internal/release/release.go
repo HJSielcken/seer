@@ -26,7 +26,9 @@ type Release struct {
 	TorrentURL string `json:"torrentUrl,omitempty"`
 	// PageURL is where the magnet and info hash are when the list of the
 	// indexer doesn't have them (indexer.Resolver).
-	PageURL  string `json:"pageUrl,omitempty"`
+	PageURL string `json:"pageUrl,omitempty"`
+	// InfoURL is the page of the release on the site, for people to open.
+	InfoURL  string `json:"infoUrl,omitempty"`
 	Size     int64  `json:"size"`
 	Seeders  int    `json:"seeders"`
 	Leechers int    `json:"leechers"`

@@ -25,7 +25,7 @@ func (l *LimeTorrents) TextOnly() bool       { return true }
 var (
 	limeRow   = regexp.MustCompile(`(?s)<tr[^>]*>\s*<td class="tdleft">(.*?)</tr>`)
 	limeHash  = regexp.MustCompile(`(?i)/torrent/([0-9a-f]{40})\.torrent(?:\?title=([^"&]+))?`)
-	limeName  = regexp.MustCompile(`(?s)<a href="/[^"]+-torrent-\d+\.html"[^>]*>(.*?)</a>`)
+	limeName  = regexp.MustCompile(`(?s)<a href="(/[^"]+-torrent-\d+\.html)"[^>]*>(.*?)</a>`)
 	limeCells = regexp.MustCompile(`(?s)<td class="(tdnormal|tdseed|tdleech)">(.*?)</td>`)
 	limeSize  = regexp.MustCompile(`(?i)([\d.,]+)\s*(KB|MB|GB|TB)`)
 )
@@ -41,19 +41,20 @@ func (l *LimeTorrents) Search(ctx context.Context, q Query) ([]release.Release, 
 	if err != nil {
 		return nil, err
 	}
-	return parseLime(page, l.Name()), nil
+	return parseLime(page, l.Name(), l.BaseURL), nil
 }
 
-func parseLime(page, indexer string) []release.Release {
+func parseLime(page, indexer, base string) []release.Release {
 	var out []release.Release
 	for _, row := range limeRow.FindAllStringSubmatch(page, -1) {
 		h := limeHash.FindStringSubmatch(row[1])
 		if h == nil {
 			continue
 		}
-		title := ""
+		title, link := "", ""
 		if m := limeName.FindStringSubmatch(row[1]); m != nil {
-			title = strings.TrimSpace(html.UnescapeString(stripTags(m[1])))
+			title = strings.TrimSpace(html.UnescapeString(stripTags(m[2])))
+			link = webPage(strings.TrimRight(base, "/") + html.UnescapeString(m[1]))
 		}
 		// The visible name is sometimes mangled ("the -matrix -1999"); the
 		// slug on the .torrent link is cleaner.
@@ -81,7 +82,7 @@ func parseLime(page, indexer string) []release.Release {
 			}
 		}
 		hash := strings.ToLower(h[1])
-		out = append(out, release.Release{Title: title, Indexer: indexer, InfoHash: hash, Magnet: Magnet(hash, title),
+		out = append(out, release.Release{Title: title, Indexer: indexer, InfoHash: hash, Magnet: Magnet(hash, title), InfoURL: link,
 			Size: size, Seeders: seeds, Leechers: leech})
 	}
 	return out
