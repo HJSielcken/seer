@@ -23,7 +23,7 @@ function show(data) {
   };
   const events = data.history || [];
   add(events);
-  app.replaceChildren(h('div', { class: 'head' }, h('h1', {}, 'Activity')), events.length ? box : h('p', { class: 'empty' }, 'Nothing happened yet.'));
+  app.replaceChildren(h('div', { class: 'head' }, h('h1', {}, 'History')), events.length ? box : h('p', { class: 'empty' }, 'Nothing happened yet.'));
   if (events.length) {
     let offset = (data.offset || 0) + events.length;
     const acts = h('div', { class: 'acts' });

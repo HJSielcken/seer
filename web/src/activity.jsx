@@ -395,11 +395,19 @@ export function Activity() {
   const span = near.length && !narrow ? Math.max(15 * 60000, (near.at(-1) - Date.now()) * 1.08) : 0;
   const wide = useWide();
   const [show, setShow] = useParam('show');
-  // The browser remembers whether History is open. Its filter is in the
-  // address, so Back from a title returns to it.
-  const [showHistory, setShowHistory] = useState(localStorage.getItem('activityHistory') !== 'closed');
-  const toggleHistory = () => { setShowHistory(!showHistory); localStorage.setItem('activityHistory', showHistory ? 'closed' : 'open'); };
+  // History starts closed. Open, it is in the address with its filter, so Back
+  // from a title returns to it. Opening it is no step for Back.
   const [kind, setKind] = useParam('history');
+  const [, redraw] = useState(0);
+  const toggleHistory = () => {
+    const [path, query] = location.hash.split('?');
+    const params = new URLSearchParams(query);
+    if (kind) params.delete('history');
+    else params.set('history', 'all');
+    history.replaceState(history.state, '', `${path}${params.size ? `?${params}` : ''}`);
+    redraw((n) => n + 1);
+  };
+  const setHistoryKind = (k) => setKind(k || 'all');
   const historyKind = historyFilters.some(([k]) => k === kind) ? kind : '';
   const views = {
     '': () => true, running: isRunning, paused: isPaused, trouble: inTrouble,
@@ -411,9 +419,9 @@ export function Activity() {
   return (
     <section class="with-side">
       <div class="page-head">
-        <h1>Activity</h1>
+        <h1>Downloads</h1>
         {data && !active.length && <p class="lead">Nothing is downloading.</p>}
-        <a class="button" href="#/activity/blocked">Blocked downloads</a>
+        <a class="button" href="#/downloads/blocked">Blocked downloads</a>
       </div>
       <aside class="side-col" aria-label="Summary and filters">
         <div class="lead">
@@ -438,7 +446,7 @@ export function Activity() {
           <Filters label="Downloads" value={view} onChange={setShow} options={[
             ['', 'All', n('')], ['running', 'Running', n('running')], ['paused', 'Paused', n('paused')], ['trouble', 'Stuck', n('trouble')]]} />
         )}
-        {wide && showHistory && <Filters label="History" value={historyKind} onChange={setKind} options={historyFilters} />}
+        {wide && kind && <Filters label="History" value={historyKind} onChange={setHistoryKind} options={historyFilters} />}
       </aside>
       <div class="main-col" key={data ? 'list' : 'wait'}>
       <Error error={error} />
@@ -448,8 +456,8 @@ export function Activity() {
       {span > 0 && <Axis span={span} />}
       <DownloadList items={list} reload={reload} span={span} />
       {(data || error) && (
-        <Drawer title="History" open={showHistory} onToggle={toggleHistory}>
-          <History filter={historyKind} onFilter={wide ? null : setKind} />
+        <Drawer title="History" open={!!kind} onToggle={toggleHistory}>
+          <History filter={historyKind} onFilter={wide ? null : setHistoryKind} />
         </Drawer>
       )}
       </div>

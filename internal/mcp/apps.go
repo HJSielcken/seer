@@ -36,7 +36,7 @@ var componentOf = map[string]string{
 }
 
 var components = []struct{ name, title string }{
-	{"titles", "Movies and series"}, {"releases", "Downloads to pick from"}, {"downloads", "Downloads"}, {"title", "A title"}, {"activity", "Activity"}, {"torrents", "Torrents"}, {"speed", "Search performance"}, {"status", "Status of seer"},
+	{"titles", "Movies and series"}, {"releases", "Downloads to pick from"}, {"downloads", "Downloads"}, {"title", "A title"}, {"activity", "History"}, {"torrents", "Torrents"}, {"speed", "Search performance"}, {"status", "Status of seer"},
 }
 
 func componentURI(name string) string { return "ui://seer/" + name }
