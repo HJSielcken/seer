@@ -92,12 +92,15 @@ export function Progress({ value }) {
 }
 
 // Seg is a switch between a few views of the same page. What narrows a list is
-// a Filters. options: [value, label, icon?][]
-export function Seg({ value, options, onChange, label }) {
+// a Filters. icons shows only the icons, with the labels as their names.
+// options: [value, label, icon?, n?][]
+export function Seg({ value, options, onChange, label, icons }) {
   return (
-    <div class="seg" role="group" aria-label={label}>
-      {options.map(([v, l, i]) => (
-        <button key={v} aria-pressed={value === v} onClick={() => onChange(v)}>{i && <Icon name={i} size={16} />}{l}</button>
+    <div class={`seg ${icons ? 'icons' : ''}`} role="group" aria-label={label}>
+      {options.map(([v, l, i, n]) => (
+        <button key={v} aria-pressed={value === v} aria-label={icons ? l : undefined} title={icons ? l : undefined} onClick={() => onChange(v)}>
+          {i && <Icon name={i} size={icons ? 20 : 16} />}{!icons && l}{n != null && <b>{n}</b>}
+        </button>
       ))}
     </div>
   );
