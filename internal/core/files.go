@@ -63,6 +63,9 @@ type ManagedFiles struct {
 	Unknown      []EpisodeKey     `json:"unknown"`
 	Torrents     []ManagedTorrent `json:"torrents"`
 	TorrentError string           `json:"torrentError,omitempty"`
+	// Elsewhere is set when the file Jellyfin has for this movie belongs to
+	// another title in seer.
+	Elsewhere *Elsewhere `json:"elsewhere,omitempty"`
 }
 
 // DeleteFiles says what to delete.
@@ -149,7 +152,8 @@ func fileEpisodes(f store.File, known map[EpisodeKey]bool) []EpisodeKey {
 // ManagedFiles lists the files of a title and what hangs on them.
 func (s *Service) ManagedFiles(ctx context.Context, mediaID int64) (ManagedFiles, error) {
 	out := ManagedFiles{Files: []ManagedFile{}, Unknown: []EpisodeKey{}, Torrents: []ManagedTorrent{}}
-	if _, err := s.Store.Media(ctx, mediaID); err != nil {
+	m, err := s.Store.Media(ctx, mediaID)
+	if err != nil {
 		return out, err
 	}
 	files, err := s.Store.Files(ctx, mediaID)
@@ -182,7 +186,9 @@ func (s *Service) ManagedFiles(ctx context.Context, mediaID int64) (ManagedFiles
 			out.Unknown = append(out.Unknown, k)
 		}
 	}
-	if len(out.Files) > 0 {
+	if len(out.Files) == 0 {
+		out.Elsewhere = s.elsewhere(ctx, m)
+	} else {
 		out.Torrents, err = s.torrentsOf(ctx, mediaID, files, out.Files)
 		if err != nil {
 			s.Log.Warn("manage files: qbittorrent", "err", err)
