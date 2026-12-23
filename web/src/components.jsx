@@ -73,13 +73,18 @@ export function Spinner() {
   return <div class="spinner" role="status" aria-label="Loading" />;
 }
 
+// BackButton leads to the page before this one. Over a banner it stands on the picture.
+export function BackButton({ label, ...link }) {
+  return <a class="button icon back" aria-label={label} title={label} {...link}><Icon name="left" size={20} /></a>;
+}
+
 // Skeleton takes the place of a page or list while it loads for the first
 // time. kind: grid, rows, ranked or title (a title page).
 export function Skeleton({ kind, n = 8 }) {
   if (kind === 'title') {
     return (
       <div role="status" aria-label="Loading">
-        <div class="backdrop skel" />
+        <div class="banner"><div class="backdrop skel" /></div>
         <div class="hero over"><div class="poster skel" /><div class="hero-main"><h1 class="skel">&nbsp;</h1><p class="skel" /><p class="skel" /><p class="skel" /></div></div>
       </div>
     );
