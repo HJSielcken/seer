@@ -190,6 +190,9 @@ func (m PathMap) Apply(p string) string {
 	return m.To + strings.TrimPrefix(p, m.From)
 }
 
+// Back is the map the other way around.
+func (m PathMap) Back() PathMap { return PathMap{From: m.To, To: m.From} }
+
 type Subtitles struct {
 	Enabled bool `json:"enabled"`
 	// Languages as ISO 639-1 codes, e.g. ["en"] or ["en","nl"].

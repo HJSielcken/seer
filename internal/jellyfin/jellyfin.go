@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -80,6 +81,25 @@ type Item struct {
 	LocationType      string            `json:"LocationType"`
 	DateCreated       Time              `json:"DateCreated"` // when Jellyfin first saw it
 	UserData          UserData          `json:"UserData"`    // only from Watched
+	Path              string            `json:"Path"`
+	MediaSources      []struct {
+		Path string `json:"Path"`
+	} `json:"MediaSources"` // every version of a movie
+}
+
+// Paths are the files of an item, as Jellyfin sees them.
+func (i Item) Paths() []string {
+	var out []string
+	add := func(p string) {
+		if p != "" && !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	add(i.Path)
+	for _, v := range i.MediaSources {
+		add(v.Path)
+	}
+	return out
 }
 
 // UserData is what one user did with an item.
@@ -116,7 +136,20 @@ func (i Item) Provider(name string) string {
 
 // Items lists all items of the given type ("Movie", "Series", "Episode").
 func (c *Client) Items(ctx context.Context, itemType string) ([]Item, error) {
-	return c.items(ctx, url.Values{"IncludeItemTypes": {itemType}, "Fields": {"ProviderIds,DateCreated"}, "IsMissing": {"false"}})
+	fields := "ProviderIds,DateCreated,Path"
+	if itemType == "Movie" {
+		fields += ",MediaSources"
+	}
+	return c.items(ctx, url.Values{"IncludeItemTypes": {itemType}, "Fields": {fields}, "IsMissing": {"false"}})
+}
+
+// ItemPaths are the files of one item.
+func (c *Client) ItemPaths(ctx context.Context, id string) ([]string, error) {
+	items, err := c.items(ctx, url.Values{"Ids": {id}, "Fields": {"Path,MediaSources"}})
+	if err != nil || len(items) == 0 {
+		return nil, err
+	}
+	return items[0].Paths(), nil
 }
 
 // Watched lists the movies and episodes a user finished or stopped halfway.
