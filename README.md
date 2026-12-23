@@ -161,7 +161,7 @@ Both are off until you turn them on under Settings → **Indexers**.
 
 ### Downloads per series
 
-**Activity** puts the downloads of one series together, by season, once there
+**Downloads** puts the downloads of one series together, by season, once there
 are two or more, or a season pack: open its season to see how far each episode is.
 Cancel an episode, a season or the whole series there. seer then
 either leaves those episodes alone (their auto-download goes off, the rest of the
@@ -176,7 +176,7 @@ dismiss it.
 
 ### Blocked releases
 
-Activity → **Blocked releases** lists what failed or was turned down, by title and
+Downloads → **Blocked downloads** lists what failed or was turned down, by title and
 with the reason. seer skips these until you unblock them, one at a time or all of
 a title.
 
@@ -297,7 +297,7 @@ and asks before it deletes anything, because it can't be undone.
 
 A download that turns out to be another movie, series or episode can be moved to
 where it belongs: **Manage files** → **Move…** for files in the library, or the ⋯
-menu of a download in **Activity** while it still runs. A title that isn't in the
+menu of a download in **Downloads** while it still runs. A title that isn't in the
 library yet is added, with auto-download off.
 
 - For a series you pick the episode. seer matches the files of a season pack by the

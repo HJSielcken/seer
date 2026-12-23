@@ -14,7 +14,7 @@ const permInfo = [
   ['auto_approve', 'Auto-approve', 'Requests start without review'],
   ['manage_requests', 'Manage requests', 'No weekly limit'],
   ['manage_library', 'Manage library'],
-  ['manage_downloads', 'Manage downloads', 'Shows Activity'],
+  ['manage_downloads', 'Manage downloads', 'Shows Downloads'],
   ['manage_settings', 'Manage settings'],
   ['manage_users', 'Manage users'],
 ];

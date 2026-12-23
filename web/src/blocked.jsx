@@ -1,4 +1,4 @@
-// Blocked downloads (#/activity/blocked): what seer won't download by itself,
+// Blocked downloads (#/downloads/blocked): what seer won't download by itself,
 // and why, by title.
 import { useState } from 'preact/hooks';
 import { api } from './api.js';
@@ -38,7 +38,7 @@ export function Blocked() {
     <section class="narrow">
       <div class="page-head">
         <h1>Blocked downloads</h1>
-        <div class="actions"><a class="button" href="#/activity"><Icon name="left" size={16} />Activity</a></div>
+        <div class="actions"><a class="button" href="#/downloads"><Icon name="left" size={16} />Downloads</a></div>
         {data?.length > 0 && <SearchField label="Search blocked downloads" placeholder="Search by title, name or reason" value={q} onChange={setQ} />}
       </div>
       <Error error={error} />

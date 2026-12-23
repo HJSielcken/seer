@@ -138,7 +138,11 @@ const scrolls = new Map();
 let entries = 0;
 
 export function useRoute() {
-  const get = () => location.hash.replace(/^#/, '') || '/';
+  const get = () => {
+    // Downloads was called Activity, and links to it may still say so.
+    if (/^#\/activity\b/.test(location.hash)) history.replaceState(history.state, '', location.hash.replace('activity', 'downloads'));
+    return location.hash.replace(/^#/, '') || '/';
+  };
   const [at, setAt] = useState({ route: get(), top: null });
   const { from, root } = history.state || {};
   useEffect(() => {

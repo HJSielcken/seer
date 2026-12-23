@@ -57,7 +57,7 @@ function Week({ children }) {
                 <Slot key={'d' + x.id} live held={isPaused(x) || (inTrouble(x) && !finish(x))} href={`#/media/${x.mediaId}`} poster={(j < 2 || (list && i > 0)) && x.posterPath} time={finishText(x).replace('Tomorrow ', '')}
                   title={x.mediaTitle || x.title} sub={[dlEpisodes(x), `${Math.floor(x.progress * 100)}%`].filter(Boolean).join(', ')} />
               ))}
-              {live.length > 4 && <a class="small" href="#/activity">{live.length - 4} more in Activity</a>}
+              {live.length > 4 && <a class="small" href="#/downloads">{live.length - 4} more in Downloads</a>}
               {shown.map((e, j) => (
                 <Slot key={j} href={`#/media/${e.mediaId}`} poster={e.posterPath} title={e.title} sub={entryLabel(e)}
                   state={e.hasFile ? <Badge status="available" /> : !e.monitored ? <span class="small muted">Auto-download off</span> : null} />
