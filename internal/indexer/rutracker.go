@@ -49,14 +49,9 @@ var (
 func (t *RuTracker) Search(ctx context.Context, q Query) ([]release.Release, error) {
 	// Series are there as "Сезон: 1 / Серии: 1-7 из 7", so an episode is
 	// found by its season.
-	text := q.Text
-	if text == "" {
-		text = cleanTitle(q.Title)
-		if q.Type == "movie" && q.Year > 0 {
-			text = SearchText(q)
-		} else if q.Season > 0 {
-			text += fmt.Sprintf(" Сезон: %d", q.Season)
-		}
+	text := SearchText(q)
+	if q.Text == "" && q.Type == "tv" && q.Season > 0 {
+		text = fmt.Sprintf("%s Сезон: %d", searchWords(q.Title), q.Season)
 	}
 	nm, err := encoding.ReplaceUnsupported(charmap.Windows1251.NewEncoder()).String(text)
 	if err != nil {

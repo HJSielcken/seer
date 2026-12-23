@@ -590,14 +590,20 @@ func (s *Service) SearchReleases(ctx context.Context, q indexer.Query) ([]releas
 		all  []release.Release
 		errs []error
 	)
-	// Season packs are often named "Season 1" instead of "S01"; text-only
-	// indexers and Torznab get that phrasing as a second query. Results of
-	// both queries are merged and duplicates (same info hash) removed.
-	var alt *indexer.Query
+	// Season packs are often named "Season 1" or "Season 01" instead of "S01".
+	// Text-only indexers and Torznab look for whole words, so they get those as
+	// extra queries. Duplicates (same info hash) are removed.
+	var alt []indexer.Query
 	if q.Type == "tv" && q.Season > 0 && q.Episode == 0 && q.Text == "" {
-		a := q
-		a.Text = fmt.Sprintf("%s Season %d", indexer.SearchText(indexer.Query{Type: "tv", Title: q.Title}), q.Season)
-		alt = &a
+		formats := []string{"%s Season %d"}
+		if q.Season < 10 {
+			formats = append(formats, "%s Season %02d")
+		}
+		for _, f := range formats {
+			a := q
+			a.Text = fmt.Sprintf(f, indexer.SearchText(indexer.Query{Type: "tv", Title: q.Title}), q.Season)
+			alt = append(alt, a)
+		}
 	}
 	for _, ix := range s.Indexers() {
 		if !ix.Supports(q.Type) {
@@ -605,8 +611,8 @@ func (s *Service) SearchReleases(ctx context.Context, q indexer.Query) ([]releas
 		}
 		queries := []indexer.Query{q}
 		_, torznab := ix.(*indexer.Torznab)
-		if t, ok := ix.(indexer.TextOnly); alt != nil && (torznab || ok && t.TextOnly()) {
-			queries = append(queries, *alt)
+		if t, ok := ix.(indexer.TextOnly); torznab || ok && t.TextOnly() {
+			queries = append(queries, alt...)
 		}
 		for _, q := range queries {
 			wg.Add(1)

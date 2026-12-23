@@ -51,7 +51,7 @@ func (t *Torznab) Search(ctx context.Context, q Query) ([]release.Release, error
 	switch {
 	case q.Text != "":
 		v.Set("t", "search")
-		v.Set("q", q.Text)
+		v.Set("q", SearchText(q))
 		if q.Type == "movie" {
 			v.Set("cat", "2000")
 		} else if q.Type == "tv" {
@@ -68,7 +68,7 @@ func (t *Torznab) Search(ctx context.Context, q Query) ([]release.Release, error
 	case q.Type == "tv":
 		v.Set("t", "tvsearch")
 		v.Set("cat", "5000")
-		v.Set("q", cleanTitle(q.Title))
+		v.Set("q", searchWords(q.Title))
 		if q.Season > 0 {
 			v.Set("season", strconv.Itoa(q.Season))
 		}

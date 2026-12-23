@@ -2,6 +2,7 @@ package release
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/HJSielcken/seer/internal/config"
@@ -18,7 +19,7 @@ func TestParse(t *testing.T) {
 		{"Breaking.Bad.S05E14.Ozymandias.720p.HDTV.x264", Info{Title: "breaking bad", Resolution: "720p", Source: "hdtv", Codec: "x264", Seasons: []int{5}, Episodes: []int{14}}},
 		{"Severance S02E01E02 1080p ATVP WEB-DL DDP5.1 H.264", Info{Title: "severance", Resolution: "1080p", Source: "webdl", Codec: "x264", Seasons: []int{2}, Episodes: []int{1, 2}}},
 		{"The Office (US) S03 1080p BluRay x265", Info{Title: "the office us", Resolution: "1080p", Source: "bluray", Codec: "x265", Seasons: []int{3}}},
-		{"Friends Season 1-10 Complete 1080p", Info{Title: "friends", Resolution: "1080p", Seasons: []int{1}, Complete: true}},
+		{"Friends Season 1-10 Complete 1080p", Info{Title: "friends", Resolution: "1080p", Seasons: []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, Complete: true}},
 		{"Dark S01-S03 1080p NF WEB-DL", Info{Title: "dark", Resolution: "1080p", Source: "webdl", Seasons: []int{1, 2, 3}}},
 		{"Some.Movie.2023.HDCAM.x264", Info{Title: "some movie", Year: 2023, Codec: "x264", Cam: true}},
 		{"Show.Name.3x07.HDTV", Info{Title: "show name", Source: "hdtv", Seasons: []int{3}, Episodes: []int{7}}},
@@ -212,5 +213,44 @@ func TestSmallReleasesLosePoints(t *testing.T) {
 	pack.Runtime = 600
 	if s := Evaluate(r, pack, p); s.PerHour != 204 {
 		t.Errorf("season of 10 hours: %d MB per hour", s.PerHour)
+	}
+}
+
+func TestSeasonNames(t *testing.T) {
+	for name, want := range map[string][]int{
+		"Breaking Bad Season 1-5 1080p BluRay":                    {1, 2, 3, 4, 5},
+		"Breaking.Bad.Season.1.-.Season.3.1080p":                  {1, 2, 3},
+		"Breaking Bad Seasons 1 to 5 1080p BluRay":                {1, 2, 3, 4, 5},
+		"Breaking Bad Season 1 & 2 720p":                          {1, 2},
+		"Breaking Bad Season 01 1080p":                            {1},
+		"Breaking Bad Season 1 - 10bit 1080p":                     {1},
+		"Breaking.Bad.Season.2.2009.1080p":                        {2},
+		"Breaking Bad The Complete First Season 1080p BluRay":     {1},
+		"Breaking.Bad.Complete.2nd.Season.1080p":                  {2},
+		"Breaking Bad Season Three 1080p":                         {3},
+		"Breaking Bad The Complete Season 4 1080p":                {4},
+		"Breaking Bad S01-S05 1080p":                              {1, 2, 3, 4, 5},
+		"Breaking Bad (2008) Season 1 S01 (1080p BluRay x265 GH)": {1},
+	} {
+		if in := Parse(name); in.Title != "breaking bad" || !slices.Equal(in.Seasons, want) || len(in.Episodes) > 0 {
+			t.Errorf("%s: %q %v %v", name, in.Title, in.Seasons, in.Episodes)
+		}
+	}
+}
+
+func TestTitleSpellings(t *testing.T) {
+	for title, names := range map[string][]string{
+		"Law & Order: Special Victims Unit": {"Law & Order Special Victims Unit S16 1080p", "Law.and.Order.Special.Victims.Unit.S16.1080p", "Law Order Special Victims Unit S16 1080p"},
+		"Pokémon":                           {"Pokemon.S16.1080p", "Pokémon S16 1080p"},
+		"Grey’s Anatomy":                    {"Greys.Anatomy.S16.1080p", "Grey's Anatomy S16 1080p"},
+	} {
+		for _, n := range names {
+			if !titleMatches(Parse(n).Title, []string{title}) {
+				t.Errorf("%s is not %s", n, title)
+			}
+		}
+	}
+	if got := Fold("Žižek Łódź Čapek Свой"); got != "Zizek Lodz Capek Свой" {
+		t.Errorf("Fold = %q", got)
 	}
 }

@@ -9,8 +9,10 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/HJSielcken/seer/internal/release"
 )
@@ -129,9 +131,9 @@ func redact(u string) string {
 // SearchText is the text query used by indexers without id search.
 func SearchText(q Query) string {
 	if q.Text != "" {
-		return q.Text
+		return searchWords(q.Text)
 	}
-	t := cleanTitle(q.Title)
+	t := searchWords(q.Title)
 	switch {
 	case q.Type == "movie" && q.Year > 0:
 		return fmt.Sprintf("%s %d", t, q.Year)
@@ -143,9 +145,32 @@ func SearchText(q Query) string {
 	return t
 }
 
+// cleanTitle writes a title as releases are named: without accents, and
+// without punctuation but the dash inside a word.
 func cleanTitle(t string) string {
-	t = strings.NewReplacer(":", " ", "'", "", "&", "and", "!", "", "?", "", ",", "", ".", " ").Replace(t)
-	return strings.Join(strings.Fields(t), " ")
+	t = strings.NewReplacer("'", "", ",", "", "*", "", "&", " and ").Replace(release.Fold(t))
+	t = strings.Map(func(r rune) rune {
+		if r == '-' || unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) {
+			return r
+		}
+		return ' '
+	}, t)
+	words := strings.Fields(t)
+	for i := range words {
+		words[i] = strings.Trim(words[i], "-")
+	}
+	return strings.Join(strings.Fields(strings.Join(words, " ")), " ")
+}
+
+// searchWords is cleanTitle for sites that look for every word. It leaves out
+// "and", so that names with "&", with "and" and with neither are all found.
+func searchWords(t string) string {
+	clean := cleanTitle(t)
+	words := slices.DeleteFunc(strings.Fields(clean), func(w string) bool { return strings.EqualFold(w, "and") })
+	if len(words) == 0 {
+		return clean
+	}
+	return strings.Join(words, " ")
 }
 
 var pageMagnet = regexp.MustCompile(`(?i)href="(magnet:\?[^"]*urn:btih:([a-z0-9]{32,40})[^"]*)"`)

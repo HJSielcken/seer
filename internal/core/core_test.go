@@ -5,7 +5,9 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -285,5 +287,44 @@ func TestReleaseWithoutHashIsLookedUp(t *testing.T) {
 	// Someone picking one gets it as well.
 	if d, err := svc.GrabRelease(ctx, m.ID, ix.rs[3], 0, 0, false); err != nil || d.InfoHash != "ok2" {
 		t.Errorf("%+v %v", d, err)
+	}
+}
+
+// textIndexer keeps what was searched for.
+type textIndexer struct {
+	mu    sync.Mutex
+	asked []string
+}
+
+func (x *textIndexer) Name() string         { return "text" }
+func (x *textIndexer) Supports(string) bool { return true }
+func (x *textIndexer) TextOnly() bool       { return true }
+func (x *textIndexer) Search(_ context.Context, q indexer.Query) ([]release.Release, error) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	x.asked = append(x.asked, indexer.SearchText(q))
+	return nil, nil
+}
+
+func TestSeasonSearches(t *testing.T) {
+	for _, c := range []struct {
+		season, episode int
+		want            []string
+	}{
+		{1, 0, []string{"Law Order S01", "Law Order Season 01", "Law Order Season 1"}},
+		{16, 0, []string{"Law Order S16", "Law Order Season 16"}},
+		{1, 3, []string{"Law Order S01E03"}},
+	} {
+		x := &textIndexer{}
+		svc, _ := newService(t, nil)
+		svc.NewIndexers = func(config.Settings) []indexer.Indexer { return []indexer.Indexer{x} }
+		if err := svc.Load(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		svc.SearchReleases(context.Background(), indexer.Query{Type: "tv", Title: "Law & Order", Season: c.season, Episode: c.episode})
+		slices.Sort(x.asked)
+		if !slices.Equal(x.asked, c.want) {
+			t.Errorf("season %d episode %d: asked %q", c.season, c.episode, x.asked)
+		}
 	}
 }
