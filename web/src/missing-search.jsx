@@ -38,17 +38,17 @@ function summary({ found, reasons }) {
 }
 
 // onPick opens Pick download; without it there is no button.
-export function SearchState({ state, outcome, onPick }) {
+export function MissingSearch({ state, outcome, onPick }) {
   if (!state) return null;
   if (state.busy) {
-    return <div class="search-state busy" role="status"><div class="spinner" /><div><strong>Searching…</strong><span class="muted small block">This can take a minute.</span></div></div>;
+    return <div class="missing-search busy" role="status"><div class="spinner" /><div><strong>Searching…</strong><span class="muted small block">This can take a minute.</span></div></div>;
   }
-  if (state.space) return <div class="search-state"><h3>Not enough disk space</h3><span class="muted">It downloads once there is room.</span></div>;
+  if (state.space) return <div class="missing-search"><h3>Not enough disk space</h3><span class="muted">It downloads once there is room.</span></div>;
   const next = state.next && <span class="muted">Next search {finishAt(new Date(state.next))}.</span>;
-  if (!outcome) return next ? <div class="search-state">{next}</div> : null;
+  if (!outcome) return next ? <div class="missing-search">{next}</div> : null;
   const { found, failed } = outcome;
   return (
-    <div class="search-state">
+    <div class="missing-search">
       <h3>{found ? 'Nothing fits your settings' : failed.length ? 'Nothing found' : 'No site has this yet'}</h3>
       {found > 0 ? <span>{summary(outcome)}</span> : failed.length > 0 && <span>No answer from {failed.join(' and ')}.</span>}
       {next}

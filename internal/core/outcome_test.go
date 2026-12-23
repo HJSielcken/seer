@@ -41,13 +41,13 @@ func TestMovieNotFound(t *testing.T) {
 		t.Fatal(err)
 	}
 	status(StatusNotFound)
-	st := svc.SearchState(m.ID)
+	st := svc.MissingSearch(m.ID)
 	if st.Busy || len(st.Outcomes) != 1 || st.Outcomes[0].Found != 1 || st.Outcomes[0].Reasons[0].Reason != "cam/telesync" {
 		t.Errorf("%+v", st)
 	}
 	// In the queue it is searched again.
 	svc.Enqueue(m.ID)
-	if !svc.SearchState(m.ID).Busy {
+	if !svc.MissingSearch(m.ID).Busy {
 		t.Error("not busy while it is queued")
 	}
 	status(StatusWanted)
@@ -92,7 +92,7 @@ func TestSeasonNotFound(t *testing.T) {
 	}
 	// The pack fits, but the season isn't complete yet.
 	want := "[{1 [2] 2 [{whole season 1} {resolution 480p not allowed 1}] []}]"
-	if got := fmt.Sprint(svc.SearchState(m.ID).Outcomes); got != want || len(ft.added) != 1 {
+	if got := fmt.Sprint(svc.MissingSearch(m.ID).Outcomes); got != want || len(ft.added) != 1 {
 		t.Errorf("%s, added %v, want %s", got, ft.added, want)
 	}
 	// What isn't looked for any more is forgotten.
@@ -102,7 +102,7 @@ func TestSeasonNotFound(t *testing.T) {
 	if err := svc.SearchMedia(ctx, m.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got := svc.SearchState(m.ID).Outcomes; len(got) != 0 {
+	if got := svc.MissingSearch(m.ID).Outcomes; len(got) != 0 {
 		t.Errorf("still has %+v", got)
 	}
 }

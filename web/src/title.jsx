@@ -16,7 +16,7 @@ import { MonitorSeries, regularSeasons, requested, RequestSeries, SeasonList } f
 import { canReport, Report, TitleProblems } from './problems.jsx';
 import { Collection } from './collection.jsx';
 import { Releases } from './releases.jsx';
-import { SearchState } from './search-state.jsx';
+import { MissingSearch } from './missing-search.jsx';
 import { requestPart, useMyRequests, withdraw } from './withdraw.jsx';
 import { ago, day, epCode, finish, finishAt, isLive, languageName, plural, today } from './format.js';
 
@@ -360,7 +360,7 @@ export function Title({ from, ...at }) {
       head={<>
         {m && <p class="inline"><Badge status={m.status} />{isLeftAlone(m) && <span class="muted">Auto-download off</span>}</p>}
         {m ? lead && <p class="lead">{lead}</p> : item.tagline && <p class="tagline">{item.tagline}</p>}
-        {type === 'movie' && missing && <SearchState state={state} outcome={outcome(0)} onPick={manage && (() => pick(0, 0))} />}
+        {type === 'movie' && missing && <MissingSearch state={state} outcome={outcome(0)} onPick={manage && (() => pick(0, 0))} />}
         <p class="overview">{item?.overview || m?.overview}</p>
         <div class={`actions ${type}`}>
           {buttons.map((a, i) => (a.trailer
@@ -425,7 +425,7 @@ export function Title({ from, ...at }) {
               {manage && <Menu small label={`More for ${name.toLowerCase()}`} items={seasonActions(sn, eps)} />}
             </div>
             {isOpen && seasonMissing(sn) && (
-              <SearchState state={state} outcome={outcome(sn)}
+              <MissingSearch state={state} outcome={outcome(sn)}
                 onPick={manage && (() => pick(sn, outcome(sn).episodes.length === 1 ? outcome(sn).episodes[0] : 0))} />
             )}
             {isOpen && (

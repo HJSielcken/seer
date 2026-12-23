@@ -12,8 +12,8 @@ import (
 	"github.com/HJSielcken/seer/internal/store"
 )
 
-// SearchState tells where the search for a title stands, for its page.
-type SearchState struct {
+// MissingSearch tells where the search for a title stands, for its page.
+type MissingSearch struct {
 	Busy  bool       `json:"busy"`  // it is searched now, or next in line
 	Space bool       `json:"space"` // it waits for disk space
 	Next  *time.Time `json:"next"`  // when everything missing is searched again
@@ -191,9 +191,9 @@ func (b *outcomeBook) setNext(t time.Time) {
 	b.next = t
 }
 
-// SearchState tells where the search for a title stands.
-func (s *Service) SearchState(mediaID int64) SearchState {
-	out := SearchState{Space: s.space.waits(mediaID)}
+// MissingSearch tells where the search for a title stands.
+func (s *Service) MissingSearch(mediaID int64) MissingSearch {
+	out := MissingSearch{Space: s.space.waits(mediaID)}
 	b := &s.outcomes
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -208,7 +208,7 @@ func (s *Service) SearchState(mediaID int64) SearchState {
 
 // wantedStatus is the status of a title that is out, missing and looked for.
 func (s *Service) wantedStatus(mediaID int64) string {
-	st := s.SearchState(mediaID)
+	st := s.MissingSearch(mediaID)
 	switch {
 	case st.Busy:
 		return StatusWanted
