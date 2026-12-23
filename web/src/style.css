@@ -780,7 +780,17 @@ legend + .steps { clear: both; }
 .manage-season strong { font: 700 var(--h4)/1 var(--head); }
 .manage-file { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; }
 .manage-file strong, .manage-file .small { display: block; }
+.manage-row { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--line); }
+.manage-row > .manage-file { flex: 1; min-width: 0; border-top: 0; }
+.manage-row > button { margin-right: -12px; }
 .manage-episodes { padding-left: 38px; }
+.file-details h3 { font-size: var(--h4); margin: 22px 0 8px; }
+.file-details .picker-list > :first-child, .file-details section:first-child > h3 { margin-top: 0; }
+.tracks { list-style: none; margin: 0; padding: 0; }
+.tracks li { padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.tracks li:first-child { border-top: 0; padding-top: 0; }
+.tracks strong, .tracks .small { display: block; }
+.tracks strong > .muted { font-weight: 400; }
 .manage-size { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .manage-foot { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; padding: 14px 26px 20px; border-top: 1px solid var(--line); }
 .doomed { list-style: none; margin: 14px 0 0; padding: 0; }

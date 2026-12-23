@@ -1,5 +1,5 @@
 // Manage files: choose files of a title, and move them to another or delete
-// them from disk.
+// them from disk. The button at the end of a file shows what is in it.
 import { useState } from 'preact/hooks';
 import { api, bytes } from './api.js';
 import { clearCache, useFetch } from './hooks.js';
@@ -7,6 +7,7 @@ import { Error, Spinner } from './components.jsx';
 import { Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { epCode, plural } from './format.js';
+import { FileDetails } from './file-details.jsx';
 import { MoveTo } from './move.jsx';
 
 const fileName = (path) => path.split('/').pop();
@@ -39,6 +40,7 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
   const [open, setOpen] = useState({});
   const [confirming, setConfirming] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [looking, setLooking] = useState(null); // the file whose details are open
   const [stop, setStop] = useState([]); // seasons to turn auto-download off for
   const [removeTitle, setRemoveTitle] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -78,12 +80,15 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
   };
 
   const row = (f) => (
-    <label class="manage-file" key={f.id}>
-      <input type="checkbox" checked={has(f)} onChange={() => toggle([f])} />
-      <span class="grow"><strong class="wrap">{label(f)}</strong>
-        {(f.missing || (!isMovie && f.extras.length > 0)) && <span class="muted small">{f.missing ? 'No longer on disk' : `with ${plural(f.extras.length, 'extra file')}`}</span>}</span>
-      <span class="manage-size muted small">{f.missing ? '' : bytes(f.size)}</span>
-    </label>
+    <div class="manage-row" key={f.id}>
+      <label class="manage-file">
+        <input type="checkbox" checked={has(f)} onChange={() => toggle([f])} />
+        <span class="grow"><strong class="wrap">{label(f)}</strong>
+          {(f.missing || (!isMovie && f.extras.length > 0)) && <span class="muted small">{f.missing ? 'No longer on disk' : `with ${plural(f.extras.length, 'extra file')}`}</span>}</span>
+        <span class="manage-size muted small">{f.missing ? '' : bytes(f.size)}</span>
+      </label>
+      {!f.missing && <button type="button" class="icon plain" aria-label={`Details of ${label(f)}`} title="File details" onClick={() => setLooking(f)}><Icon name="info" size={20} /></button>}
+    </div>
   );
 
   if (moving && data.jellyfin) return <MoveHere media={media} f={data.jellyfin} onClose={onClose} onDone={() => { onClose(); reload(); }} />;
@@ -168,6 +173,7 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
           </div>
         </div>
       )}
+      {looking && <FileDetails file={looking} title={isMovie || !looking.episodes.length ? media.title : `${media.title} ${looking.episodes.map((e) => epCode(e.season, e.episode)).join(' and ')}`} onClose={() => setLooking(null)} />}
     </Modal>
   );
 }

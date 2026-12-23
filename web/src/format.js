@@ -84,6 +84,16 @@ const sources = { bluray: 'Blu-ray', webdl: 'WEB-DL', webrip: 'WEBRip', remux: '
 export const sourceName = (r) => sources[r.source] || r.source;
 export const releaseKind = (r) => [sourceName(r), r.codec === 'av1' ? 'AV1' : r.codec].filter(Boolean).join(', ');
 
+// bitRate turns bits per second into "8.2 Mb/s", or '' when unknown.
+export const bitRate = (b) => (!b ? '' : b < 1e6 ? `${Math.round(b / 1000)} kb/s` : `${(b / 1e6).toFixed(1)} Mb/s`);
+// playTime turns seconds into "2 h 50 min".
+export const playTime = (s) => {
+  if (!s) return '';
+  const m = Math.round(s / 60);
+  if (!m) return `${Math.round(s)} s`;
+  return [m >= 60 && `${Math.floor(m / 60)} h`, m % 60 > 0 && `${m % 60} min`].filter(Boolean).join(' ');
+};
+
 export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
 const names = new Intl.DisplayNames('en', { type: 'language' });
