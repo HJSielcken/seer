@@ -51,9 +51,8 @@ func TestAlternativeTitles(t *testing.T) {
 	if rs, _, err := svc.ManualSearch(ctx, m.ID, 0, 0, "", ""); err != nil || len(rs) != 0 {
 		t.Fatalf("%v %v", rs, err)
 	}
-	m, _ = svc.Store.Media(ctx, m.ID)
-	if got := svc.SearchTitles(m); !slices.Equal(got, []string{"All You Need Is Kill", "Naeil", "Edge of Tomorrow"}) {
-		t.Errorf("titles %q", got)
+	if got, err := svc.SearchTitles(ctx, m.ID); err != nil || !slices.Equal(got, []string{"All You Need Is Kill", "Naeil", "Edge of Tomorrow"}) {
+		t.Errorf("titles %q %v", got, err)
 	}
 	rs, _, err := svc.ManualSearch(ctx, m.ID, 0, 0, "", "Edge of Tomorrow")
 	if err != nil || len(rs) != 1 || !rs[0].Accepted() {

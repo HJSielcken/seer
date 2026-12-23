@@ -82,6 +82,7 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   const [other, setOther] = useState(''); // one of its other titles, searched with instead
+  const [suggest, setSuggest] = useState(false); // the other titles under the search field
   const [moreTitles, setMoreTitles] = useState(false);
   const [searching, setSearching] = useState(false);
   const [only, setOnly] = useState('');
@@ -97,10 +98,11 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
   if (other) params.set('title', other);
   const qs = params.toString() ? `?${params}` : '';
   const { data, error, loading } = useFetch(`/media/${mediaId}/releases${qs}`, 0, { fresh: true });
+  const { data: alternate } = useFetch(`/media/${mediaId}/titles`);
 
   const search = (words, title = '') => {
     setText(words); setQ(words); setOther(title); setSearching(false);
-    setOnly(''); setOpen(''); setShowUnfit(false); setErr(null);
+    setSuggest(false); setMoreTitles(false); setOnly(''); setOpen(''); setShowUnfit(false); setErr(null);
     // The field or button that had the focus goes away.
     toggle.current?.focus();
   };
@@ -134,7 +136,7 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
   const row = (r) => <Row key={keyOf(r)} r={r} open={open === keyOf(r)} onToggle={() => setOpen(open === keyOf(r) ? '' : keyOf(r))} busy={busy} onGrab={grab} />;
   const failed = (data?.errors || []).map((e) => e.split(': ')[0]);
   const asked = q || other;
-  const titles = (data?.titles || []).filter((t) => t !== other);
+  const titles = (alternate || []).filter((t) => t !== other);
   const unfitOpen = showUnfit || !fit.length;
   const label = episode ? `, ${epCode(season, episode)}` : season ? `, season ${season}` : '';
 
@@ -146,6 +148,13 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
           <label for="release-words">Search with other words</label>
           <input id="release-words" type="search" ref={(el) => el && !el.dataset.met && (el.dataset.met = '1', el.focus())} placeholder={`${title} 1080p`} value={text} onInput={(e) => setText(e.currentTarget.value)} />
           <button type="submit">Search</button>
+          {titles.length > 0 && (
+            <div class="suggestions">
+              <button type="button" class="suggestions-head" aria-expanded={suggest} onClick={() => setSuggest(!suggest)}>
+                <span class="grow">Alternate titles <span class="muted">({titles.length})</span></span><Icon name={suggest ? 'open' : 'right'} /></button>
+              {suggest && titles.map((t) => <button type="button" class="suggestion" key={t} onClick={() => search('', t)}><Icon name="search" size={16} /><span class="wrap">{t}{label && <span class="muted">{label}</span>}</span></button>)}
+            </div>
+          )}
         </form>
       )}
       {asked && !searching && (
@@ -187,8 +196,8 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
             <h3 class="wrap">{unfit.length ? 'Nothing fits your settings' : asked ? `Nothing for ${asked}` : 'No indexer has this yet'}</h3>
             {!unfit.length && q && <span class="muted">Try fewer words.</span>}
             {!unfit.length && !searching && <button type="button" onClick={() => setSearching(true)}><Icon name="search" size={16} />Search with other words</button>}
-            {titles.length > 0 && (
-              <div class="other-titles"><span class="muted small">Search with another title</span>
+            {titles.length > 0 && !searching && (
+              <div class="other-titles"><span class="muted small">Search with an alternate title</span>
                 {(moreTitles || titles.length <= 3 ? titles : titles.slice(0, 3)).map((t) => <button type="button" key={t} onClick={() => search('', t)}><Icon name="search" size={16} /><span class="wrap">{t}</span></button>)}
                 {titles.length > 3 && !moreTitles && <button type="button" class="link" onClick={() => setMoreTitles(true)}>More titles</button>}</div>
             )}
