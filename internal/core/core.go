@@ -813,12 +813,7 @@ func (s *Service) ManualSearch(ctx context.Context, mediaID int64, season, episo
 		q.Text = text
 	}
 	rs, errs := s.SearchReleases(ctx, q)
-	t := s.target(m, season, episode)
-	scored := s.evaluate(ctx, rs, m.ID, t)
-	if found := s.lookUpTwins(ctx, scored); found != nil {
-		scored = s.evaluate(ctx, dedupe(found), m.ID, t)
-	}
-	return scored, errStrings(errs), nil
+	return s.evaluate(ctx, rs, m.ID, s.target(m, season, episode)), errStrings(errs), nil
 }
 
 func errStrings(errs []error) []string {

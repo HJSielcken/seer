@@ -51,8 +51,7 @@ Other sites can be added through a Torznab feed from Jackett or Prowlarr.
    fetches subtitles for them by itself.
 
 **Pick download** on a movie, season or episode shows what the indexers have, the
-best match first, with links to the sites that have it. A torrent found on
-several sites is listed once. What doesn't fit your settings is listed below it with the
+best match first, with a link to its page on the site. What doesn't fit your settings is listed below it with the
 reason, and you can download any of them.
 
 ## Running
