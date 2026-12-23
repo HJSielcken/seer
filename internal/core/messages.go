@@ -169,6 +169,8 @@ var troubles = []struct {
 	re   *regexp.Regexp
 	text string
 }{
+	{regexp.MustCompile(`without a list of results`), "Gave another page than the search results. Usually works again later."},
+	{regexp.MustCompile(`no results for a test search`), "Found nothing in a test search."},
 	{regexp.MustCompile(`flaresolverr could not pass|error solving the challenge`), "FlareSolverr can't get past the Cloudflare check."},
 	{regexp.MustCompile(`flaresolverr:`), "seer can't reach FlareSolverr."},
 	{regexp.MustCompile(`cloudflare check`), "Blocks seer. FlareSolverr can help."},

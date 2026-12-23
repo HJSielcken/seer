@@ -483,6 +483,13 @@ button.history-step:hover { background: none; }
 .check-card { background: var(--card); border-radius: 3px; padding: 14px 16px; overflow-wrap: anywhere; }
 .check-card strong { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 .check-card.bad { background: var(--bad-soft); color: var(--bad); }
+.indexers { margin: 0; padding: 0; list-style: none; background: var(--card); border-radius: 3px; }
+.indexers li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 12px 16px; }
+.indexers li + li { border-top: 1px solid var(--line); }
+.indexers .why { flex: 0 0 100%; padding-left: 28px; }
+.indexers .when { flex: none; color: var(--muted); }
+.indexers .failing strong, .indexers .failing .when, .indexers .failing > svg { color: var(--bad); }
+.indexers summary { cursor: pointer; }
 .disk { max-width: 620px; margin-bottom: 16px; }
 .logs { background: var(--card); border-radius: 3px; padding: 14px 16px; font: var(--t1)/1.6 ui-monospace, Menlo, Consolas, monospace; max-height: 460px; overflow: auto; }
 .log { white-space: pre-wrap; overflow-wrap: anywhere; }
