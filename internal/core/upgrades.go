@@ -124,7 +124,7 @@ func (s *Service) upgradeMedia(ctx context.Context, m store.Media, found []relea
 	}
 	if m.Type == "movie" {
 		// With several files someone keeps more versions on purpose.
-		if len(files) != 1 || len(active) > 0 {
+		if len(files) != 1 || files[0].Found || len(active) > 0 {
 			return false, nil
 		}
 		have, t := fileQuality(files[0]), s.target(m, 0, 0)
@@ -197,7 +197,7 @@ func ignoreFull(err error) error {
 }
 
 // upgradableEpisodes lists by season the files that may be replaced: each the
-// only one of its episodes, all of them monitored and none on its way. whole
+// only one of its episodes, not just known from Jellyfin, all of them monitored and none on its way. whole
 // tells for which seasons those are all episodes, and all have aired.
 func (s *Service) upgradableEpisodes(files []store.File, eps []store.Episode, active []store.Download) (map[int][]upgradable, map[int]bool) {
 	known, usable := map[EpisodeKey]bool{}, map[EpisodeKey]bool{}
@@ -228,7 +228,7 @@ func (s *Service) upgradableEpisodes(files []store.File, eps []store.Episode, ac
 	out, count := map[int][]upgradable{}, map[int]int{}
 	for _, f := range files {
 		keys := fileEpisodes(f, known)
-		if len(keys) == 0 || slices.ContainsFunc(keys, func(k EpisodeKey) bool { return !usable[k] || held[k] != 1 }) {
+		if f.Found || len(keys) == 0 || slices.ContainsFunc(keys, func(k EpisodeKey) bool { return !usable[k] || held[k] != 1 }) {
 			continue
 		}
 		u := upgradable{have: fileQuality(f)}

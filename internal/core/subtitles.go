@@ -58,6 +58,10 @@ func (s *Service) CanFindSubtitles() bool {
 // language: a sidecar or embedded track counts; otherwise one is fetched
 // from the subtitle providers.
 func (s *Service) ProcessSubtitles(ctx context.Context, f store.File) error {
+	return s.processSubtitles(ctx, f, true)
+}
+
+func (s *Service) processSubtitles(ctx context.Context, f store.File, fetch bool) error {
 	// f may have waited in a list while its subtitles were changed.
 	if now, err := s.Store.File(ctx, f.ID); err == nil {
 		f = now
@@ -104,6 +108,9 @@ func (s *Service) ProcessSubtitles(ctx context.Context, f store.File) error {
 			continue
 		}
 		result[lang] = SubMissing
+		if !fetch {
+			continue
+		}
 		ok, err := s.downloadSubtitle(ctx, m, f, lang)
 		switch {
 		case err != nil:
@@ -310,7 +317,8 @@ func writeFileAtomic(path string, data []byte) error {
 	return os.Rename(tmp, path)
 }
 
-// SubtitleSweep checks new files and newly added languages, and retries missing subtitles once a day.
+// SubtitleSweep checks new files and newly added languages, and retries missing
+// subtitles once a day. For files seer only found it just looks what is there.
 func (s *Service) SubtitleSweep(ctx context.Context) {
 	files, err := s.Store.FilesMissingSubs(ctx, s.Now().Add(-24*time.Hour), s.SubtitleLanguages())
 	if err != nil {
@@ -321,7 +329,7 @@ func (s *Service) SubtitleSweep(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if err := s.ProcessSubtitles(ctx, f); err != nil {
+		if err := s.processSubtitles(ctx, f, !f.Found); err != nil {
 			s.Log.Debug("subtitles", "file", f.Path, "err", err)
 		}
 	}

@@ -47,7 +47,9 @@ Torznab feed from Jackett/Prowlarr in the meantime.
    is missing is searched again. In between, every 30 minutes, seer reads the newest releases
    of each indexer that has such a list (not LimeTorrents) in one request and
    takes what is missing. Jellyfin is read on start and every 6 hours to mark what
-   you already have.
+   you already have. Files it has that seer didn't download are listed too, so
+   you can delete or move them and add subtitles, but seer never replaces them or
+   fetches subtitles for them by itself.
 
 **Pick download** on a movie, season or episode shows what the indexers have, the
 best match first. What doesn't fit your settings is listed below it with the

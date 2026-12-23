@@ -80,7 +80,8 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
       <Error error={error || err} />
       <div class="picker-list" key={confirming ? 'confirm' : 'choose'}>
         {!data && !error && <Spinner />}
-        {data && !files.length && <p>seer can't find the files of {media.title}. Delete them in Jellyfin.</p>}
+        {data?.elsewhere && <p>This file is listed under <a href={`#/media/${data.elsewhere.mediaId}`} onClick={onClose}>{data.elsewhere.title}{data.elsewhere.year ? ` (${data.elsewhere.year})` : ''}</a>. Open that title to move it here.</p>}
+        {data && !files.length && !data.elsewhere && <p>seer can't find the files of {media.title}. Delete them in Jellyfin.</p>}
 
         {!confirming && isMovie && files.map(row)}
         {!confirming && !isMovie && files.length > 0 && (

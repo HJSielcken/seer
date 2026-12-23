@@ -357,6 +357,8 @@ var migrations = []string{
 		PRIMARY KEY (info_hash, media_id)
 	);
 	ALTER TABLE downloads ADD COLUMN file_map TEXT NOT NULL DEFAULT '[]';`,
+	// Files that were there already, which seer learned of from Jellyfin.
+	`ALTER TABLE files ADD COLUMN found INTEGER NOT NULL DEFAULT 0;`,
 }
 
 // perHour turns a size limit in the settings into one per hour.
@@ -1394,9 +1396,12 @@ type File struct {
 	// whether it is for the hearing-impaired.
 	SubtitlesHI   map[string]bool `json:"-"`
 	SubsCheckedAt *time.Time      `json:"subsCheckedAt"`
+	// Found is a file seer only knows from Jellyfin. It is there to manage by
+	// hand: seer doesn't replace it or fetch subtitles for it by itself.
+	Found bool `json:"found"`
 }
 
-const fileCols = `id, media_id, season, episode, path, size, release, resolution, download_id, added_at, subtitles, subtitles_hi, subs_checked_at`
+const fileCols = `id, media_id, season, episode, path, size, release, resolution, download_id, added_at, subtitles, subtitles_hi, subs_checked_at, found`
 
 func scanFile(r scanner) (File, error) {
 	var f File
@@ -1404,7 +1409,7 @@ func scanFile(r scanner) (File, error) {
 	var subs, hi string
 	var checked sql.NullTime
 	if err := r.Scan(&f.ID, &f.MediaID, &sn, &ep, &f.Path, &f.Size, &f.Release, &f.Resolution, &dl, &f.AddedAt,
-		&subs, &hi, &checked); err != nil {
+		&subs, &hi, &checked, &f.Found); err != nil {
 		return f, err
 	}
 	if sn.Valid {
@@ -1607,9 +1612,37 @@ func (s *Store) AddFile(ctx context.Context, f *File) error {
 	return s.db.QueryRowContext(ctx, `INSERT INTO files (media_id, season, episode, path, size, release, resolution,
 		download_id, added_at) VALUES (?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(path) DO UPDATE SET size = excluded.size, release = excluded.release,
-			resolution = excluded.resolution, download_id = excluded.download_id
+			resolution = excluded.resolution, download_id = excluded.download_id, found = 0
 		RETURNING id`, f.MediaID, f.Season, f.Episode, f.Path, f.Size, f.Release, f.Resolution, f.DownloadID,
 		f.AddedAt).Scan(&f.ID)
+}
+
+// AddFoundFile records a file seer only knows from Jellyfin. One that it has
+// already stays as it is.
+func (s *Store) AddFoundFile(ctx context.Context, f File) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO files (media_id, season, episode, path, size, release, resolution, added_at, found)
+		VALUES (?,?,?,?,?,?,?,?,1) ON CONFLICT(path) DO NOTHING`,
+		f.MediaID, f.Season, f.Episode, f.Path, f.Size, f.Release, f.Resolution, time.Now().UTC())
+	return err
+}
+
+// FileOwners tells which title every file belongs to, by its path.
+func (s *Store) FileOwners(ctx context.Context) (map[string]int64, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT path, media_id FROM files`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int64{}
+	for rows.Next() {
+		var path string
+		var id int64
+		if err := rows.Scan(&path, &id); err != nil {
+			return nil, err
+		}
+		out[path] = id
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) Files(ctx context.Context, mediaID int64) ([]File, error) {

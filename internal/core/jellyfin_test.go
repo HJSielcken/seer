@@ -1,0 +1,160 @@
+package core
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/HJSielcken/seer/internal/config"
+	"github.com/HJSielcken/seer/internal/release"
+	"github.com/HJSielcken/seer/internal/store"
+)
+
+// withJellyfin serves these items by type. It sees the library in /media.
+func withJellyfin(t *testing.T, svc *Service, lib string, items map[string][]map[string]any) {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q, out := r.URL.Query(), []map[string]any{}
+		for typ, list := range items {
+			for _, it := range list {
+				if typ == q.Get("IncludeItemTypes") || it["Id"] == q.Get("Ids") {
+					out = append(out, it)
+				}
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"Items": out, "TotalRecordCount": len(out)})
+	}))
+	t.Cleanup(srv.Close)
+	st := svc.Settings()
+	st.Jellyfin.URL, st.Jellyfin.APIKey = srv.URL, "k"
+	st.Paths.JellyfinMap = config.PathMap{From: lib, To: "/media"}
+	if err := svc.SaveSettings(context.Background(), st); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSyncJellyfinFindsFiles(t *testing.T) {
+	svc, ft := newService(t, []release.Release{rel("Heat.1995.1080p.BluRay.x264", 9, 80)})
+	_, lib := withLibrary(t, svc)
+	ctx := context.Background()
+	p := svc.Settings().Paths
+	in := func(path string) string { return "/media" + path[len(lib):] }
+
+	heat, _ := movie(t, svc, 949, "Heat", 1995, "")
+	one, two := filepath.Join(p.MoviesLibrary, "Heat (1995)/Heat 720p WEB.mkv"), filepath.Join(p.MoviesLibrary, "Heat (1995)/Heat 1080p.mkv")
+	write(t, one, 500)
+	write(t, two, 700)
+	// Two movies with one name: the file is with one in seer, and with the
+	// other in Jellyfin.
+	emma, _ := movie(t, svc, 3573, "Emma", 1996, "")
+	other, file := movie(t, svc, 12254, "Emma", 1996, "Emma.1996.1080p.mkv")
+
+	show := store.Media{Type: "tv", TMDBID: 5, Title: "Show", Year: 2020}
+	if err := svc.Store.UpsertMedia(ctx, &show); err != nil {
+		t.Fatal(err)
+	}
+	for ep := 1; ep <= 2; ep++ {
+		if err := svc.Store.UpsertEpisode(ctx, &store.Episode{MediaID: show.ID, Season: 1, Episode: ep}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	double := filepath.Join(p.TVLibrary, "Show/Season 1/Show.S01E01E02.mkv")
+	write(t, double, 900)
+
+	tmdb := func(id string) map[string]string { return map[string]string{"Tmdb": id} }
+	withJellyfin(t, svc, lib, map[string][]map[string]any{
+		"Movie": {
+			{"Id": "heat", "ProviderIds": tmdb("949"), "Path": in(one), "MediaSources": []map[string]string{{"Path": in(one)}, {"Path": in(two)}, {"Path": "/media/gone.mkv"}}},
+			{"Id": "emma", "ProviderIds": tmdb("3573"), "Path": in(file.Path)},
+		},
+		"Series":  {{"Id": "show", "ProviderIds": tmdb("5")}},
+		"Episode": {{"Id": "ep", "SeriesId": "show", "ParentIndexNumber": 1, "IndexNumber": 1, "IndexNumberEnd": 2, "Path": in(double)}},
+	})
+	for range 2 { // again changes nothing
+		if _, err := svc.SyncJellyfin(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	files, _ := svc.Store.Files(ctx, heat.ID)
+	if len(files) != 2 || files[0].Path != two || files[0].Size != 700 || files[0].Resolution != "1080p" || !files[0].Found {
+		t.Fatalf("files = %+v", files)
+	}
+	managed, err := svc.ManagedFiles(ctx, show.ID)
+	if err != nil || len(managed.Files) != 1 || len(managed.Files[0].Episodes) != 2 || len(managed.Unknown) != 0 {
+		t.Fatalf("show = %+v, %v", managed, err)
+	}
+	if managed, err = svc.ManagedFiles(ctx, emma.ID); err != nil || len(managed.Files) != 0 || managed.Elsewhere == nil || managed.Elsewhere.MediaID != other.ID {
+		t.Fatalf("emma = %+v, %v", managed, err)
+	}
+	if f, _ := svc.Store.File(ctx, file.ID); f.MediaID != other.ID || f.Found {
+		t.Fatalf("the other Emma lost its file: %+v", f)
+	}
+
+	// Deleting one version leaves the other, and it doesn't come back.
+	if _, err := svc.DeleteFiles(ctx, heat.ID, DeleteFiles{Files: []int64{files[0].ID}}, "harmen"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(two); !os.IsNotExist(err) {
+		t.Fatal("the file is still there")
+	}
+	if _, err := svc.SyncJellyfin(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if files, _ = svc.Store.Files(ctx, heat.ID); len(files) != 1 || files[0].Path != one {
+		t.Fatalf("files = %+v", files)
+	}
+
+	// seer doesn't replace it by itself, also not with something better.
+	st := svc.Settings()
+	st.Profile.Upgrades = true
+	if err := svc.SaveSettings(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	_ = svc.Store.SetMonitored(ctx, heat.ID, true)
+	svc.SearchUpgrades(ctx)
+	if len(ft.added) != 0 {
+		t.Fatalf("replaces a file it didn't download: %v", ft.added)
+	}
+
+	// The file of the wrong Emma can go to the right one.
+	if _, err := svc.MoveFiles(ctx, other.ID, Move{Type: "movie", TMDBID: 3573, Files: []MoveFile{{ID: file.ID}}}, "harmen"); err != nil {
+		t.Fatal(err)
+	}
+	if files, _ = svc.Store.Files(ctx, emma.ID); len(files) != 1 {
+		t.Fatalf("emma has %d files", len(files))
+	}
+}
+
+func TestSubtitleSweepLeavesFoundFiles(t *testing.T) {
+	svc, _ := newService(t, nil)
+	svc.NewSubs = func(config.Settings) SubtitleSearcher { return &fakeSubs{} }
+	withLibrary(t, svc)
+	ctx := context.Background()
+	m, _ := movie(t, svc, 438631, "Dune", 2021, "")
+	path := filepath.Join(svc.Settings().Paths.MoviesLibrary, "Dune (2021)/Dune.2021.1080p.BluRay.mkv")
+	write(t, path, 500)
+	if err := svc.Store.AddFoundFile(ctx, store.File{MediaID: m.ID, Path: path, Release: "Dune.2021.1080p.BluRay"}); err != nil {
+		t.Fatal(err)
+	}
+	st := svc.Settings()
+	st.Subtitles.Enabled, st.Subtitles.Languages = true, []string{"en"}
+	if err := svc.SaveSettings(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	svc.SubtitleSweep(ctx)
+	files, _ := svc.Store.Files(ctx, m.ID)
+	if files[0].Subtitles["en"] != SubMissing {
+		t.Fatalf("subtitles = %v", files[0].Subtitles)
+	}
+	if err := svc.ProcessSubtitles(ctx, files[0]); err != nil { // asked for
+		t.Fatal(err)
+	}
+	if files, _ = svc.Store.Files(ctx, m.ID); files[0].Subtitles["en"] != SubDownloaded {
+		t.Fatalf("subtitles = %v", files[0].Subtitles)
+	}
+}
