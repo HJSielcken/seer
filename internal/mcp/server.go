@@ -10,9 +10,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
@@ -37,6 +40,9 @@ type Server struct {
 
 	oauth oauth
 	found found
+
+	away   sync.Mutex
+	awayAt time.Time
 }
 
 // Routes adds the MCP server to seer's.
@@ -53,6 +59,9 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	})
 	mux.Handle("/mcp", s.on(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Accel-Buffering", "no") // nginx would hold the stream back
+		if r.Header.Get("Authorization") == "" {
+			s.turnedAway(r, "not signed in yet, which is how connecting starts")
+		}
 		auth.RequireBearerToken(s.verify, &auth.RequireBearerTokenOptions{
 			ResourceMetadataURL: s.origin(r) + "/.well-known/oauth-protected-resource/mcp", Scopes: []string{scope},
 		})(tools).ServeHTTP(w, r)
@@ -74,6 +83,7 @@ func (s *Server) Routes(mux *http.ServeMux) {
 func (s *Server) on(next http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.Svc.Settings().MCP.Enabled {
+			s.turnedAway(r, "Let Claude use seer is off in Settings")
 			http.Error(w, "seer isn't open to Claude: turn it on under Settings, Claude", http.StatusNotFound)
 			return
 		}
@@ -82,14 +92,47 @@ func (s *Server) on(next http.HandlerFunc) http.Handler {
 	})
 }
 
-// origin is the address this request came in on, as Claude knows it.
+// origin is the address this request came in on, as Claude knows it. Claude
+// turns an address with http down, so a proxy that talks http to seer, or
+// doesn't say what it was asked with, must not lead to one.
 func (s *Server) origin(r *http.Request) string {
 	scheme := "http"
 	public, err := url.Parse(s.Svc.Settings().Notify.SeerURL)
-	if r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https" || err == nil && public.Scheme == "https" && public.Host == r.Host {
+	switch {
+	case r.TLS != nil:
+		scheme = "https"
+	case err == nil && public.Host == r.Host && public.Scheme != "":
+		scheme = public.Scheme
+	case r.Header.Get("X-Forwarded-Proto") == "https" || onInternet(r.Host):
 		scheme = "https"
 	}
 	return scheme + "://" + r.Host
+}
+
+// onInternet tells whether a host is a name on the internet, rather than an
+// address or a name at home. Claude only gets to those over https.
+func onInternet(host string) bool {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.ToLower(strings.Trim(host, "[]"))
+	if net.ParseIP(host) != nil || !strings.Contains(host, ".") {
+		return false
+	}
+	return !slices.ContainsFunc([]string{".local", ".lan", ".home", ".internal", ".localhost", ".home.arpa"},
+		func(end string) bool { return strings.HasSuffix(host, end) })
+}
+
+// turnedAway logs that an app without a sign-in asked for something, at most
+// once a minute, so the log shows whether Claude gets here at all.
+func (s *Server) turnedAway(r *http.Request, why string) {
+	s.away.Lock()
+	defer s.away.Unlock()
+	if now := time.Now(); now.Sub(s.awayAt) >= time.Minute {
+		s.awayAt = now
+		agent := []rune(r.UserAgent())
+		s.Log.Info("mcp: turned away", "why", why, "address", s.origin(r)+"/mcp", "app", string(agent[:min(len(agent), 80)]))
+	}
 }
 
 func (s *Server) key(r *http.Request) ([]byte, error) { return s.Svc.Store.MCPKey(r.Context()) }
