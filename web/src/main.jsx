@@ -58,6 +58,33 @@ function NextUp({ downloads }) {
   return <a class="nextup" href="#/downloads"><span>{next.d.mediaTitle || next.d.title} ready around</span><b>{finishLabel(next.t)}</b></a>;
 }
 
+// While you type on a phone the menu at the bottom makes room for the keyboard.
+// It is back once the keyboard is gone, also when the field still has focus.
+function useTyping() {
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const view = window.visualViewport;
+    if (!view || !matchMedia('(pointer: coarse)').matches) return;
+    const isField = (el) => el?.matches?.('textarea, input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color])');
+    let full = view.height, width = view.width, up = false, timer;
+    const settle = () => {
+      if (view.width !== width) { width = view.width; full = view.height; up = false; } // turned
+      full = Math.max(full, view.height);
+      const open = view.height * view.scale < full - 120;
+      if (open) { up = true; setTyping(true); return; }
+      if (up || !isField(document.activeElement)) { up = false; setTyping(false); }
+    };
+    const focus = (e) => { if (isField(e.target)) { clearTimeout(timer); setTyping(true); } };
+    // The keyboard takes a moment to leave, or stays for the next field.
+    const blur = () => { clearTimeout(timer); timer = setTimeout(settle, 300); };
+    view.addEventListener('resize', settle);
+    addEventListener('focusin', focus);
+    addEventListener('focusout', blur);
+    return () => { clearTimeout(timer); view.removeEventListener('resize', settle); removeEventListener('focusin', focus); removeEventListener('focusout', blur); };
+  }, []);
+  return typing;
+}
+
 function Shell({ route, auth, logout, children }) {
   const [more, setMore] = useState(''); // the sheet on phones: open, or leaving while it slides out
   const closeMore = () => { setMore('leaving'); setTimeout(() => setMore((m) => (m === 'leaving' ? '' : m)), 200); };
@@ -65,11 +92,12 @@ function Shell({ route, auth, logout, children }) {
   const { data: dls } = useFetch(can('manage_downloads') ? '/downloads?status=downloading,queued' : null, 5000);
   const { data: problems } = useFetch(can('manage_library') ? '/problems?status=open' : null, 60000);
   const downloads = (dls || []).filter(isLive);
+  const typing = useTyping();
   const count = (p) => (p.path === '/requests' ? [waiting?.length || 0, 'waiting for approval']
     : p.path === '/problems' ? [problems?.length || 0, 'open']
     : p.path === '/downloads' ? [downloads.length, 'downloading', true] : undefined);
   const pages = visiblePages();
-  // Six fit on a phone, with Commands and More. How many requests wait for you
+  // Five fit on a phone, with More. How many requests wait for you
   // shows at More when Requests isn't one of them.
   const tabs = ['/', '/search', '/library', can('manage_downloads') ? '/downloads' : '/requests'].map((p) => pages.find((x) => x.path === p));
   const rest = pages.filter((p) => !tabs.includes(p));
@@ -81,7 +109,7 @@ function Shell({ route, auth, logout, children }) {
     </div>
   );
   return (
-    <div class="shell">
+    <div class={`shell ${typing ? 'typing' : ''}`}>
       <a class="skip" href="#main" onClick={(e) => { e.preventDefault(); document.querySelector('main').focus(); }}>Skip to content</a>
       <aside class="side">
         <a class="logo" href="#/">seer</a>
@@ -95,7 +123,6 @@ function Shell({ route, auth, logout, children }) {
       <main tabindex={-1}>{children}</main>
       <nav class="tabbar" aria-label="Pages">
         {tabs.map((p) => <NavLink key={p.path} page={p} route={route} count={count(p)} />)}
-        <button aria-haspopup="dialog" onClick={() => openPalette('command')}><Icon name="terminal" size={20} /><span class="label">Commands</span></button>
         <button class={rest.some((p) => isActive(route, p.path)) || route.startsWith('/profile') ? 'on' : ''} aria-expanded={more === 'open'} onClick={() => setMore('open')}>
           <Icon name="more" size={20} /><span class="label">More</span>
           {inMore > 0 && <span class="count">{inMore}</span>}
@@ -106,6 +133,7 @@ function Shell({ route, auth, logout, children }) {
           <div class="sheet-head"><h2>More</h2><button class="icon plain" aria-label="Close" onClick={closeMore}><Icon name="x" /></button></div>
           <nav aria-label="More pages">
             {rest.map((p) => <NavLink key={p.path} page={p} route={route} count={count(p)} onClick={closeMore} />)}
+            <button onClick={() => { closeMore(); openPalette('command'); }}><Icon name="terminal" size={20} /><span class="label">Commands</span></button>
           </nav>
           <ThemeSwitch />
           {account}

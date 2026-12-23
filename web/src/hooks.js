@@ -135,6 +135,11 @@ export function useParam(name, fallback = '', { replace = false } = {}) {
 // (from) and, on the page of a title, the last page that was not one (root).
 export const isTitle = (route) => /^\/(media|tmdb)\//.test(route);
 const scrolls = new Map();
+// On a phone the page scrolls inside .shell, see style.css.
+const scroller = () => {
+  const shell = document.querySelector('.shell');
+  return shell && getComputedStyle(shell).overflowY === 'auto' ? shell : document.documentElement;
+};
 let entries = 0;
 
 export function useRoute() {
@@ -151,7 +156,7 @@ export function useRoute() {
     let key = history.state?.key || mark();
     let last = { route: get(), root: history.state?.root };
     const on = () => {
-      scrolls.set(key, scrollY);
+      scrolls.set(key, scroller().scrollTop);
       const back = history.state?.key;
       const route = get();
       key = back || mark(last.route, isTitle(last.route) ? last.root : last.route);
@@ -162,7 +167,7 @@ export function useRoute() {
     addEventListener('hashchange', on);
     return () => removeEventListener('hashchange', on);
   }, []);
-  useLayoutEffect(() => { if (at.top != null) window.scrollTo(0, at.top); }, [at]);
+  useLayoutEffect(() => { if (at.top != null) scroller().scrollTo(0, at.top); }, [at]);
   return { route: at.route, from, root };
 }
 
