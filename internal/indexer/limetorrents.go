@@ -2,14 +2,11 @@ package indexer
 
 import (
 	"context"
-	"fmt"
 	"html"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
-
-	"net/http"
 
 	"github.com/HJSielcken/seer/internal/release"
 )
@@ -18,7 +15,7 @@ import (
 // result row (its itorrents .torrent link), so no detail page is needed.
 type LimeTorrents struct {
 	BaseURL string
-	HTTP    *http.Client
+	Site    Site
 }
 
 func (l *LimeTorrents) Name() string         { return "LimeTorrents" }
@@ -40,14 +37,11 @@ func (l *LimeTorrents) Search(ctx context.Context, q Query) ([]release.Release, 
 	}
 	slug := strings.ReplaceAll(SearchText(q), " ", "-")
 	u := strings.TrimRight(l.BaseURL, "/") + "/search/" + cat + "/" + url.PathEscape(slug) + "/seeds/1/"
-	body, err := getBodyBrowser(ctx, l.HTTP, u)
+	page, err := l.Site.Get(ctx, u)
 	if err != nil {
 		return nil, err
 	}
-	if isChallenge(body) {
-		return nil, fmt.Errorf("limetorrents: blocked by a Cloudflare challenge")
-	}
-	return parseLime(string(body), l.Name()), nil
+	return parseLime(page, l.Name()), nil
 }
 
 func parseLime(page, indexer string) []release.Release {
@@ -104,10 +98,4 @@ func parseSize(num, unit string) int64 {
 	}
 	mult := map[string]float64{"KB": 1 << 10, "MB": 1 << 20, "GB": 1 << 30, "TB": 1 << 40}[strings.ToUpper(unit)]
 	return int64(f * mult)
-}
-
-// isChallenge spots a Cloudflare interstitial instead of real content.
-func isChallenge(body []byte) bool {
-	s := string(body[:min(len(body), 4096)])
-	return strings.Contains(s, "<title>Just a moment...</title>") || strings.Contains(s, "cf-chl-")
 }

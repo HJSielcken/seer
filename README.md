@@ -10,15 +10,13 @@ Jellyfin. Torrents only.
 |---|---|---|
 | 1 | Go server, SQLite schema, settings, TMDB client | done |
 | 2 | Discover/search, request movies or seasons, library, Jellyfin import | done |
-| 3 | Indexers (YTS, EZTV, The Pirate Bay via apibay, Torznab), release scoring, qBittorrent | done |
+| 3 | Indexers (YTS, EZTV, The Pirate Bay via apibay, LimeTorrents, 1337x, RuTracker, Torznab), release scoring, qBittorrent | done |
 | 4 | Hardlink into `/data/Movies/Title (Year)` and `/data/Series/Title/Season N` (renaming optional, off), Jellyfin path refresh, remove after import, content blocking, 3-strike stall/import handling | done |
 | 5 | Newest releases of the indexers, retries, blocked releases, free disk space | done |
 | 6 | Subtitles (embedded English first, then OpenSubtitles, SubVault for series and YIFY Subtitles for movies) | done |
 | 7 | Notifications (also when something breaks), better versions, release languages, backup and restore | done |
 
-Not planned: FlareSolverr. Cloudflare-protected sites (1337x, ExtraTorrent,
-LimeTorrents, RuTracker) are not supported natively yet; add them through a
-Torznab feed from Jackett/Prowlarr in the meantime.
+Other sites can be added through a Torznab feed from Jackett or Prowlarr.
 
 ## How it works
 
@@ -45,7 +43,7 @@ Torznab feed from Jackett/Prowlarr in the meantime.
    checks (5 min apart) or that fail to import 3 times are replaced.
 6. Every few hours (configurable) everything with auto-download on that
    is missing is searched again. In between, every 30 minutes, seer reads the newest releases
-   of each indexer that has such a list (not LimeTorrents) in one request and
+   of each indexer that has such a list (not LimeTorrents) in one or two requests and
    takes what is missing. Jellyfin is read on start and every 6 hours to mark what
    you already have. Files it has that seer didn't download are listed too, so
    you can delete or move them and add subtitles, but seer never replaces them or
@@ -104,6 +102,25 @@ the keys. You first see what was found and confirm before anything is added:
   find still count as present, so nothing is downloaded again.
 
 Running it again adds nothing twice.
+
+### 1337x, RuTracker and FlareSolverr
+
+Both are off until you turn them on under Settings → **Indexers**.
+
+- Both are behind Cloudflare's check, which only a real browser passes.
+  [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) is one, in a
+  container of its own: see `docker-compose.example.yml`, and fill in its URL
+  under Settings → Indexers. Byparr has the same API and works too.
+- **RuTracker** also needs a free account. When it wants a captcha, sign in there once with your
+  browser from the same network, and save the settings in seer again. Its names
+  are rewritten to what releases are usually called, such as
+  `Breaking Bad S01 2008 BDRip 1080p MULTi RUSSIAN`. What doesn't say that it has
+  the original sound counts as Russian.
+- seer tries each page itself first, with the cookies FlareSolverr got the last
+  time. Only when Cloudflare stops that does it ask FlareSolverr, which takes 10
+  to 30 seconds. LimeTorrents goes this way too.
+- The magnet link is on the page of each release on these two sites. seer reads
+  it once it wants to download that release.
 
 ### Languages, better versions and disk space
 

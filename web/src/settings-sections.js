@@ -6,7 +6,7 @@ export const SECTIONS = [
   { key: 'quality', label: 'Quality',
     terms: ['Movie resolutions', 'Series resolutions', 'Minimum seeders', 'Movie size', 'Episode size', 'Size per hour', 'Good size per resolution', 'Preferred words', 'Blocked words', 'x265 HEVC', 'Wait for the digital release', 'Days after the cinema release', 'Search for missing titles', 'Accepted languages', 'Dubs', 'Better versions', 'Upgrades', 'Check for new downloads'] },
   { key: 'indexers', label: 'Indexers',
-    terms: ['YTS', 'EZTV', 'The Pirate Bay', 'LimeTorrents', 'Torznab', 'Jackett', 'Prowlarr', 'Base URL'] },
+    terms: ['YTS', 'EZTV', 'The Pirate Bay', 'LimeTorrents', '1337x', 'RuTracker', 'FlareSolverr', 'Byparr', 'Cloudflare', 'Torznab', 'Jackett', 'Prowlarr', 'Base URL'] },
   { key: 'qbittorrent', label: 'qBittorrent',
     terms: ['URL', 'Username', 'Password', 'Movie category', 'Series category', 'Movies download folder', 'Series download folder'] },
   { key: 'import', label: 'Library and import',

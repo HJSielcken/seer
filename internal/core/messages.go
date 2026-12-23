@@ -169,6 +169,10 @@ var troubles = []struct {
 	re   *regexp.Regexp
 	text string
 }{
+	{regexp.MustCompile(`flaresolverr could not pass|error solving the challenge`), "FlareSolverr can't get past the Cloudflare check."},
+	{regexp.MustCompile(`flaresolverr:`), "seer can't reach FlareSolverr."},
+	{regexp.MustCompile(`cloudflare check`), "Blocks seer. FlareSolverr can help."},
+	{regexp.MustCompile(`wants a captcha`), "Wants a captcha. Sign in there once with your browser."},
 	{regexp.MustCompile(`timeout|timed out|deadline`), "No answer."},
 	{regexp.MustCompile(`no such host|lookup .* on|dial tcp: lookup`), "The address doesn't exist, or seer can't find it."},
 	{regexp.MustCompile(`connection refused|connection reset|no route|unreachable|eof\b`), "seer can't connect."},

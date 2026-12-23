@@ -105,17 +105,30 @@ type Jellyfin struct {
 }
 
 type Indexers struct {
-	YTS     SiteIndexer `json:"yts"`
-	EZTV    SiteIndexer `json:"eztv"`
-	TPB     SiteIndexer `json:"tpb"`
-	Lime    SiteIndexer `json:"limetorrents"`
-	Torznab []Torznab   `json:"torznab"`
+	YTS   SiteIndexer `json:"yts"`
+	EZTV  SiteIndexer `json:"eztv"`
+	TPB   SiteIndexer `json:"tpb"`
+	Lime  SiteIndexer `json:"limetorrents"`
+	Leetx SiteIndexer `json:"1337x"`
+	// RuTracker only searches for people with an account.
+	RuTracker AccountIndexer `json:"rutracker"`
+	Torznab   []Torznab      `json:"torznab"`
+	// FlareSolverrURL is where FlareSolverr or Byparr is, which gets seer past
+	// Cloudflare's check on the sites that are read as web pages.
+	FlareSolverrURL string `json:"flareSolverrUrl"`
 }
 
 type SiteIndexer struct {
 	Enabled bool `json:"enabled"`
 	// BaseURL lets you switch to a mirror when a domain goes down.
 	BaseURL string `json:"baseUrl"`
+}
+
+// AccountIndexer is a site that needs an account.
+type AccountIndexer struct {
+	SiteIndexer
+	Username string `json:"username"`
+	Password string `json:"password"`
 }
 
 // Torznab is a generic Torznab feed, e.g. a Jackett or Prowlarr indexer.
@@ -307,6 +320,11 @@ func Default() Settings {
 			EZTV: SiteIndexer{Enabled: true, BaseURL: getenv("SEER_EZTV_URL", "https://eztvx.to")},
 			TPB:  SiteIndexer{Enabled: true, BaseURL: getenv("SEER_APIBAY_URL", "https://apibay.org")},
 			Lime: SiteIndexer{Enabled: true, BaseURL: getenv("SEER_LIMETORRENTS_URL", "https://www.limetorrents.fun")},
+			// These need FlareSolverr or an account first.
+			Leetx: SiteIndexer{BaseURL: getenv("SEER_1337X_URL", "https://1337x.to")},
+			RuTracker: AccountIndexer{SiteIndexer: SiteIndexer{BaseURL: getenv("SEER_RUTRACKER_URL", "https://rutracker.org")},
+				Username: os.Getenv("SEER_RUTRACKER_USERNAME"), Password: os.Getenv("SEER_RUTRACKER_PASSWORD")},
+			FlareSolverrURL: os.Getenv("SEER_FLARESOLVERR_URL"),
 		},
 		Profile: Profile{
 			Resolutions:         splitList(getenv("SEER_MOVIE_RESOLUTIONS", "2160p,1080p")),

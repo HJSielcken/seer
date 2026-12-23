@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"strings"
@@ -237,5 +238,52 @@ func TestFailedDownloadOfUnmonitoredSeriesIsNotReplaced(t *testing.T) {
 		if queued := len(svc.queue) == 1; queued != monitored {
 			t.Errorf("monitored %v: searched again = %v", monitored, queued)
 		}
+	}
+}
+
+// pagedIndexer has the info hashes on the pages of its releases.
+type pagedIndexer struct {
+	fakeIndexer
+	hashes map[string]string // by page
+	read   []string
+}
+
+func (p *pagedIndexer) Resolve(_ context.Context, r release.Release) (release.Release, error) {
+	p.read = append(p.read, r.PageURL)
+	h, ok := p.hashes[r.PageURL]
+	if !ok {
+		return r, errors.New("gone")
+	}
+	r.InfoHash, r.Magnet = h, "magnet:"+h
+	return r, nil
+}
+
+func TestReleaseWithoutHashIsLookedUp(t *testing.T) {
+	ctx := context.Background()
+	paged := func(page, title string, seeds int) release.Release {
+		return release.Release{Title: title, Indexer: "fake", PageURL: page, Size: 9 << 30, Seeders: seeds}
+	}
+	ix := &pagedIndexer{hashes: map[string]string{"blocked": "bad", "good": "ok", "worst": "ok2"}, fakeIndexer: fakeIndexer{rs: []release.Release{
+		paged("gone", "Dune 2021 1080p BluRay x264", 900), paged("blocked", "Dune 2021 1080p BluRay x264-A", 500),
+		paged("good", "Dune 2021 1080p BluRay x264-B", 100), paged("worst", "Dune 2021 1080p BluRay x264-C", 1)}}}
+	svc, ft := newService(t, nil)
+	svc.NewIndexers = func(config.Settings) []indexer.Indexer { return []indexer.Indexer{ix} }
+	if err := svc.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	m := store.Media{Type: "movie", TMDBID: 438631, Title: "Dune", Year: 2021, ReleaseDate: "2021-09-15", Monitored: true}
+	if err := svc.Store.UpsertMedia(ctx, &m); err != nil {
+		t.Fatal(err)
+	}
+	_ = svc.Store.Block(ctx, "bad", m.ID, "x", "failed")
+	if err := svc.SearchMedia(ctx, m.ID); err != nil {
+		t.Fatal(err)
+	}
+	if len(ft.added) != 1 || ft.added[0] != "magnet:ok" || len(ix.read) != 3 {
+		t.Errorf("added %v after reading %v", ft.added, ix.read)
+	}
+	// Someone picking one gets it as well.
+	if d, err := svc.GrabRelease(ctx, m.ID, ix.rs[3], 0, 0, false); err != nil || d.InfoHash != "ok2" {
+		t.Errorf("%+v %v", d, err)
 	}
 }

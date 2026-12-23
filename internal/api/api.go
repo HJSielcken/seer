@@ -802,6 +802,7 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 	for i := range st.Indexers.Torznab {
 		st.Indexers.Torznab[i].APIKey = maskSecret(st.Indexers.Torznab[i].APIKey)
 	}
+	st.Indexers.RuTracker.Password = maskSecret(st.Indexers.RuTracker.Password)
 	st.Notify.Email.Password = maskSecret(st.Notify.Email.Password)
 	st.Notify.Webhooks = append([]config.Webhook(nil), st.Notify.Webhooks...)
 	for i := range st.Notify.Webhooks {
@@ -841,6 +842,7 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		st.Indexers.Torznab[i].APIKey = unmask(st.Indexers.Torznab[i].APIKey, prev)
 	}
+	st.Indexers.RuTracker.Password = unmask(st.Indexers.RuTracker.Password, old.Indexers.RuTracker.Password)
 	st.Notify.Email.Password = unmask(st.Notify.Email.Password, old.Notify.Email.Password)
 	for i := range st.Notify.Webhooks {
 		prev := ""

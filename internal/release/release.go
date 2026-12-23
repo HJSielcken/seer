@@ -20,10 +20,13 @@ type Release struct {
 	Magnet   string `json:"magnet"`
 	// TorrentURL is used when no magnet is known (e.g. some Torznab feeds).
 	TorrentURL string `json:"torrentUrl,omitempty"`
-	Size       int64  `json:"size"`
-	Seeders    int    `json:"seeders"`
-	Leechers   int    `json:"leechers"`
-	IMDBID     string `json:"imdbId,omitempty"`
+	// PageURL is where the magnet and info hash are when the list of the
+	// indexer doesn't have them (indexer.Resolver).
+	PageURL  string `json:"pageUrl,omitempty"`
+	Size     int64  `json:"size"`
+	Seeders  int    `json:"seeders"`
+	Leechers int    `json:"leechers"`
+	IMDBID   string `json:"imdbId,omitempty"`
 	// Quality hints supplied by the indexer (YTS) override parsing.
 	Resolution string `json:"resolution,omitempty"`
 	// Season and Episode supplied by the indexer (EZTV); zero if unknown.

@@ -295,12 +295,22 @@ function Indexers() {
   const torznab = s.indexers.torznab || [];
   return (
     <>
-      {[['yts', 'YTS', 'Movies'], ['eztv', 'EZTV', 'Series'], ['tpb', 'The Pirate Bay', ''], ['limetorrents', 'LimeTorrents', '']].map(([k, l, h]) => (
+      {[['yts', 'YTS', 'Movies'], ['eztv', 'EZTV', 'Series'], ['tpb', 'The Pirate Bay', ''], ['limetorrents', 'LimeTorrents', ''], ['1337x', '1337x', 'Needs FlareSolverr']].map(([k, l, h]) => (
         <Group key={k}>
           <Toggle path={`indexers.${k}.enabled`} label={l} hint={h} />
           <Field path={`indexers.${k}.baseUrl`} label="Base URL" />
         </Group>
       ))}
+      <Group>
+        <Toggle path="indexers.rutracker.enabled" label="RuTracker" hint="Needs FlareSolverr and a free account there" />
+        <Field path="indexers.rutracker.baseUrl" label="Base URL" />
+        <Field path="indexers.rutracker.username" label="Username" />
+        <Field path="indexers.rutracker.password" label="Password" type="password" />
+      </Group>
+      <h3>FlareSolverr</h3>
+      <Group>
+        <Field path="indexers.flareSolverrUrl" label="URL" placeholder="http://flaresolverr:8191" hint="Gets past Cloudflare for LimeTorrents, 1337x and RuTracker. Byparr works too." />
+      </Group>
       <h3>Torznab (Jackett / Prowlarr)</h3>
       {torznab.map((t, i) => (
         <Group key={i}>
