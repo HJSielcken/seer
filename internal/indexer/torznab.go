@@ -30,6 +30,8 @@ type torznabFeed struct {
 		Items []struct {
 			Title     string `xml:"title"`
 			Link      string `xml:"link"`
+			GUID      string `xml:"guid"`
+			Comments  string `xml:"comments"`
 			Size      int64  `xml:"size"`
 			Enclosure struct {
 				URL    string `xml:"url,attr"`
@@ -130,6 +132,9 @@ func (t *Torznab) fetch(ctx context.Context, v url.Values) ([]release.Release, e
 				}
 			}
 		}
+		if r.InfoURL = t.infoURL(it.Comments); r.InfoURL == "" {
+			r.InfoURL = t.infoURL(it.GUID)
+		}
 		link := it.Enclosure.URL
 		if link == "" {
 			link = it.Link
@@ -150,4 +155,22 @@ func (t *Torznab) fetch(ctx context.Context, v url.Values) ([]release.Release, e
 		out = append(out, r)
 	}
 	return out, nil
+}
+
+// infoURL is u when it is a page on the site. Addresses of Jackett or Prowlarr
+// itself aren't, and can have the API key in them.
+func (t *Torznab) infoURL(u string) string {
+	page, err := url.Parse(webPage(u))
+	if err != nil || page.Host == "" || t.APIKey != "" && strings.Contains(u, t.APIKey) {
+		return ""
+	}
+	if own, err := url.Parse(t.URL); err == nil && strings.EqualFold(own.Host, page.Host) {
+		return ""
+	}
+	for k := range page.Query() {
+		if k = strings.ToLower(k); strings.Contains(k, "key") || strings.Contains(k, "token") {
+			return ""
+		}
+	}
+	return page.String()
 }

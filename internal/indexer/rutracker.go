@@ -151,6 +151,7 @@ func (t *RuTracker) parse(page, wanted string) []release.Release {
 			Seeders:  firstNumber(ruSeeds, row[1]),
 			Leechers: firstNumber(ruLeech, row[1]),
 		}
+		r.InfoURL = webPage(r.PageURL)
 		if m := ruSize.FindStringSubmatch(row[1]); m != nil {
 			r.Size, _ = strconv.ParseInt(m[1], 10, 64)
 		}

@@ -78,6 +78,7 @@ func (l *Leetx) list(ctx context.Context, path string) ([]release.Release, error
 			}
 		}
 		r := release.Release{Title: title, Indexer: l.Name(), PageURL: base + html.UnescapeString(a[1])}
+		r.InfoURL = webPage(r.PageURL)
 		if m := leetxSize.FindStringSubmatch(row[1]); m != nil {
 			r.Size = parseSize(m[1], m[2])
 		}

@@ -139,3 +139,50 @@ func TestSearchText(t *testing.T) {
 		}
 	}
 }
+
+func TestInfoURL(t *testing.T) {
+	ctx, q := context.Background(), Query{Type: "tv", Title: "X", IMDBID: "tt0903747"}
+	first := func(ix Indexer, q Query) string {
+		t.Helper()
+		rs, err := ix.Search(ctx, q)
+		if err != nil || len(rs) == 0 {
+			t.Fatalf("%s: %v %+v", ix.Name(), err, rs)
+		}
+		return rs[0].InfoURL
+	}
+	eztv := func(more string) string {
+		srv := serve(t, map[string]string{"/api/get-torrents": `{"torrents":[{` + more + `"hash":"aa","title":"X Y S01E02 720p EZTV"}]}`})
+		return strings.TrimPrefix(first(&EZTV{BaseURL: srv.URL}, q), srv.URL)
+	}
+	lime := serve(t, map[string]string{"/search": limePage})
+	leetx := serve(t, map[string]string{"/sort": leetxPage})
+	tpb := serve(t, map[string]string{"/q.php": `[{"id":"77","name":"X","info_hash":"CC","category":"208"}]`})
+	yts := func(u string) string {
+		srv := serve(t, map[string]string{"/api": `{"status":"ok","data":{"movies":[{"url":"` + u + `","torrents":[{"hash":"AA"}]}]}}`})
+		return first(&YTS{BaseURL: srv.URL}, Query{Type: "movie", Title: "X"})
+	}
+	torznab := func(item string) string {
+		srv := serve(t, map[string]string{"/api": `<rss><channel><item><title>X</title><link>http://x/1</link>` + item + `</item></channel></rss>`})
+		return first(&Torznab{URL: srv.URL, APIKey: "s3cret"}, q)
+	}
+	own := serve(t, nil)
+	for _, c := range [][2]string{
+		{eztv(`"id":5,`), "/ep/5/x-y-s01e02-720p-eztv/"},
+		{eztv(`"id":5,"episode_url":"https://old.example/ep/5/x/",`), "/ep/5/x/"},
+		{eztv(``), ""},
+		{strings.TrimPrefix(first(&LimeTorrents{BaseURL: lime.URL + "/"}, q), lime.URL), "/The-Matrix-1999-MULTi-VFF-1080p-10bit-BluRay-x265-DDP-5-1-torrent-20244762.html"},
+		{strings.TrimPrefix(first(&Leetx{BaseURL: leetx.URL}, q), leetx.URL), "/torrent/5000001/The-Matrix-1999-1080p-BluRay-x264-GRP/"},
+		{first(&Apibay{BaseURL: tpb.URL}, q), "https://thepiratebay.org/description.php?id=77"},
+		{yts("https://yts.example/movies/x"), "https://yts.example/movies/x"},
+		{yts("javascript:alert(1)"), ""},
+		{torznab(`<guid>https://site.example/t/1</guid>`), "https://site.example/t/1"},
+		{torznab(`<guid>1</guid><comments>https://site.example/t/2?a=1&amp;b=2</comments>`), "https://site.example/t/2?a=1&b=2"},
+		{torznab(`<guid>https://site.example/dl?x=s3cret</guid>`), ""},
+		{torznab(`<guid>https://site.example/dl?passkey=1</guid>`), ""},
+		{(&Torznab{URL: own.URL + "/api"}).infoURL(own.URL + "/dl/1"), ""},
+	} {
+		if c[0] != c[1] {
+			t.Errorf("got %q, want %q", c[0], c[1])
+		}
+	}
+}

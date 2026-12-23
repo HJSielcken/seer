@@ -637,26 +637,6 @@ func (s *Service) SearchReleases(ctx context.Context, q indexer.Query) ([]releas
 	return dedupe(all), errs
 }
 
-func dedupe(rs []release.Release) []release.Release {
-	byHash := map[string]int{}
-	var out []release.Release
-	for _, r := range rs {
-		key := r.InfoHash
-		if key == "" {
-			key = r.Indexer + "|" + r.Title
-		}
-		if i, ok := byHash[key]; ok {
-			if r.Seeders > out[i].Seeders {
-				out[i] = r
-			}
-			continue
-		}
-		byHash[key] = len(out)
-		out = append(out, r)
-	}
-	return out
-}
-
 // withDetails fills in what a title was made in and how long a movie is when
 // that isn't known yet: titles from before seer kept it don't have it.
 func (s *Service) withDetails(ctx context.Context, m store.Media) store.Media {

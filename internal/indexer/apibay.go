@@ -31,6 +31,7 @@ func (n *number) UnmarshalJSON(b []byte) error {
 }
 
 type apibayItem struct {
+	ID       number `json:"id"`
 	Name     string `json:"name"`
 	InfoHash string `json:"info_hash"`
 	Seeders  number `json:"seeders"`
@@ -39,6 +40,9 @@ type apibayItem struct {
 	Category number `json:"category"`
 	IMDB     string `json:"imdb"`
 }
+
+// tpbPage is where people read about a torrent; apibay only has the data.
+const tpbPage = "https://thepiratebay.org/description.php?id="
 
 const noResultsHash = "0000000000000000000000000000000000000000"
 
@@ -82,7 +86,12 @@ func (a *Apibay) parse(body []byte, typ string) ([]release.Release, error) {
 		size, _ := strconv.ParseInt(string(it.Size), 10, 64)
 		seeds, _ := strconv.Atoi(string(it.Seeders))
 		leech, _ := strconv.Atoi(string(it.Leechers))
+		link := ""
+		if id, _ := strconv.Atoi(string(it.ID)); id > 0 {
+			link = tpbPage + strconv.Itoa(id)
+		}
 		out = append(out, release.Release{
+			InfoURL:  link,
 			Title:    it.Name,
 			Indexer:  a.Name(),
 			InfoHash: strings.ToLower(it.InfoHash),

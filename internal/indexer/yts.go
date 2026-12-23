@@ -27,6 +27,7 @@ type ytsResponse struct {
 		MovieCount int `json:"movie_count"`
 		Movies     []struct {
 			IMDBCode string `json:"imdb_code"`
+			URL      string `json:"url"`
 			Title    string `json:"title"`
 			Year     int    `json:"year"`
 			Torrents []struct {
@@ -88,6 +89,7 @@ func (y *YTS) list(ctx context.Context, query, imdbID string) ([]release.Release
 			title := fmt.Sprintf("%s (%d) [%s] [%s] [%s] [YTS]", m.Title, m.Year, t.Quality, source, codec)
 			out = append(out, release.Release{
 				Title:      title,
+				InfoURL:    webPage(m.URL),
 				Indexer:    y.Name(),
 				InfoHash:   strings.ToLower(t.Hash),
 				Magnet:     Magnet(t.Hash, title),
