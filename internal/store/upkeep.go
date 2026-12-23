@@ -265,7 +265,7 @@ func (s *Store) Snapshot(ctx context.Context, path string) error {
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1)
-	_, err = db.ExecContext(ctx, `PRAGMA secure_delete = 1; DELETE FROM sessions; VACUUM;`)
+	_, err = db.ExecContext(ctx, `PRAGMA secure_delete = 1; DELETE FROM sessions; DELETE FROM mcp_tokens; DELETE FROM mcp_connections; VACUUM;`)
 	return err
 }
 

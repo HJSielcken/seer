@@ -188,7 +188,8 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, []core.LogLine{})
 		return
 	}
-	writeJSON(w, s.Svc.Logs.Lines(r.URL.Query().Get("level") == "problems"))
+	lines := s.Svc.Logs.Lines(r.URL.Query().Get("level") == "problems")
+	writeJSON(w, lines[:min(len(lines), 1000)]) // as many as a page can show
 }
 
 func (s *Server) testIndexers(w http.ResponseWriter, r *http.Request) {

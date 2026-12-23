@@ -13,6 +13,7 @@ import (
 // of titles that are missing (or, with upgrades on, better than what is
 // there). That finds a new episode long before its next search.
 func (s *Service) PollFeeds(ctx context.Context) {
+	start := time.Now()
 	rs := s.latestReleases(ctx)
 	if len(rs) == 0 {
 		return
@@ -47,7 +48,7 @@ func (s *Service) PollFeeds(ctx context.Context) {
 			s.Log.Warn("new releases", "media", m.Title, "err", err)
 		}
 	}
-	s.Log.Debug("looked at new releases", "releases", len(rs), "titles", matched)
+	s.Log.Info("looked at new releases", "releases", len(rs), "titles", matched, "seconds", inSeconds(time.Since(start)))
 }
 
 func (s *Service) useFeed(ctx context.Context, mediaID int64, found []release.Release) error {

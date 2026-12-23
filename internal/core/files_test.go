@@ -15,7 +15,7 @@ func exists(path string) bool { _, err := os.Stat(path); return err == nil }
 
 func link(t *testing.T, src, dst string) {
 	t.Helper()
-	if err := linkOrCopy(src, dst); err != nil {
+	if _, err := linkOrCopy(src, dst); err != nil {
 		t.Fatal(err)
 	}
 }

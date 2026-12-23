@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -152,7 +153,7 @@ func (s *Service) downloadSubtitle(ctx context.Context, m store.Media, f store.F
 	cands, err := os.Search(ctx, s.subtitleQuery(ctx, m, f, lang))
 	good := subs.Pick(cands, subtitleVideo(f))
 	if len(good) == 0 {
-		s.Log.Debug("no subtitle matches well enough", "file", filepath.Base(f.Path), "lang", lang, "found", len(cands))
+		s.Log.Info("no subtitle matches well enough", "file", filepath.Base(f.Path), "lang", lang, "found", len(cands))
 		return false, err
 	}
 	tried := map[string]bool{}
@@ -325,12 +326,21 @@ func (s *Service) SubtitleSweep(ctx context.Context) {
 		s.Log.Warn("subtitle sweep", "err", err)
 		return
 	}
+	start, failed := time.Now(), 0
+	var last error
 	for _, f := range files {
 		if ctx.Err() != nil {
 			return
 		}
 		if err := s.processSubtitles(ctx, f, !f.Found); err != nil {
 			s.Log.Debug("subtitles", "file", f.Path, "err", err)
+			failed++
+			last = fmt.Errorf("%s: %w", filepath.Base(f.Path), err)
 		}
+	}
+	if failed > 0 {
+		s.Log.Warn("looked for subtitles", "files", len(files), "failed", failed, "seconds", inSeconds(time.Since(start)), "last", last)
+	} else if len(files) > 0 {
+		s.Log.Info("looked for subtitles", "files", len(files), "seconds", inSeconds(time.Since(start)))
 	}
 }

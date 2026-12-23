@@ -25,4 +25,6 @@ export const SECTIONS = [
     terms: ['Enable email notifications', 'SMTP host', 'Port', 'Username', 'Password', 'SMTPS', 'TLS', 'Certificate errors', 'From address', 'Test email'] },
   { key: 'webhooks', label: 'Webhooks',
     terms: ['Discord', 'ntfy', 'Gotify', 'JSON', 'Token', 'Events'] },
+  { key: 'claude', label: 'Claude',
+    terms: ['Let Claude use seer', 'MCP server', 'Connector address', 'Connected apps', 'Disconnect'] },
 ];

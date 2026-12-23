@@ -532,7 +532,7 @@ func (s *Service) moveFile(ctx context.Context, f store.File, to store.Media, mf
 		if mv[0] == mv[1] {
 			continue
 		}
-		if err := linkOrCopy(mv[0], mv[1]); err != nil {
+		if err := s.putFile(mv[0], mv[1]); err != nil {
 			back(i)
 			return err
 		}

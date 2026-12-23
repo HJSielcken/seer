@@ -1,0 +1,4 @@
+.sp { padding: 8px 0; border-top: 1px solid var(--line); }
+.sp .row { display: flex; gap: 10px; justify-content: space-between; align-items: baseline; }
+.sp .bar { position: relative; margin: 6px 0; }
+.sp .bar > b { position: absolute; top: 0; bottom: 0; left: 0; border-right: 3px solid var(--text); }

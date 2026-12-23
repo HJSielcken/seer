@@ -101,8 +101,8 @@ func (s *Service) checkOutages(ctx context.Context, probes []probe) {
 		case p.problem == unknownState:
 		case p.problem == "" && broken:
 			_ = s.Store.DeleteOutage(ctx, p.key)
+			s.Log.Info("works again", "what", p.name, "after", howLong(now.Sub(was.Since)))
 			if was.Told {
-				s.Log.Info("works again", "what", p.name)
 				text := "It was down for " + howLong(now.Sub(was.Since)) + "."
 				if strings.HasPrefix(p.name, diskName) {
 					text = "Downloads go on."
@@ -110,6 +110,7 @@ func (s *Service) checkOutages(ctx context.Context, probes []probe) {
 				s.event(ctx, EventSolved, store.Media{Title: p.name}, "Broken since "+was.Since.Format("2 January 15:04")+" UTC.", text)
 			}
 		case p.problem != "" && !broken:
+			s.Log.Info("something doesn't work", "what", p.name, "err", p.problem)
 			_ = s.Store.SaveOutage(ctx, store.Outage{Key: p.key, Name: p.name, Detail: p.problem, Since: now})
 		case p.problem != "" && !was.Told && now.Sub(was.Since) >= p.after:
 			was.Told, was.Detail = true, p.problem

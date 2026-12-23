@@ -1,0 +1,6 @@
+.top { display: flex; gap: 14px; }
+.top > .poster { flex: none; width: 104px; }
+.top p { margin-top: 6px; }
+.season { display: grid; grid-template-columns: 88px 1fr auto; gap: 10px; align-items: center; min-height: 32px; }
+.file + .file { border-top: 1px solid var(--line); }
+.file { padding: 8px 0; }

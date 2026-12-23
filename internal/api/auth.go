@@ -67,6 +67,8 @@ func permFor(method, path string) string {
 		return store.PermManageDownloads
 	case path == "/api/library", path == "/api/library/target", strings.HasPrefix(path, "/api/media/"), strings.HasPrefix(path, "/api/files/"):
 		return store.PermManageLibrary
+	case strings.HasPrefix(path, "/api/mcp/"):
+		return store.PermAdmin // only administrators can connect Claude
 	case strings.HasPrefix(path, "/api/backup"):
 		return store.PermAdmin // it holds every secret, and a restore replaces the users
 	}
@@ -100,6 +102,9 @@ func (s *Server) auth(next http.Handler) http.Handler {
 				return
 			}
 			u = store.User{ID: "local", Name: "local", Admin: true}
+		}
+		if sw, ok := w.(*statusWriter); ok {
+			sw.user = u.Name
 		}
 		if p := permFor(r.Method, path); p != "" && !u.Can(p) {
 			writeErr(w, http.StatusForbidden, errors.New("you don't have permission for that"))
@@ -221,6 +226,46 @@ func (s *Server) trustedProxy(a netip.Addr) bool {
 	return slices.ContainsFunc(s.Env.TrustedProxies, func(p netip.Prefix) bool { return p.Contains(a) })
 }
 
+// signIn checks a user name and password: those of the local account, or else
+// of Jellyfin. With an error comes the status to answer with.
+func (s *Server) signIn(r *http.Request, name, password, via string) (store.User, int, error) {
+	ip := s.clientIP(r)
+	if s.limiter.blocked(ip) {
+		return store.User{}, http.StatusTooManyRequests, errTooManyAttempts
+	}
+	if s.checkLocal(name, password) {
+		return s.localAdmin(r.Context(), name), 0, nil
+	}
+	ju, err := s.Svc.Jellyfin().Authenticate(r.Context(), name, password)
+	if s.Svc.Settings().Jellyfin.URL == "" {
+		err = jellyfin.ErrBadLogin // only the local account exists
+	}
+	if err != nil {
+		if errors.Is(err, jellyfin.ErrBadLogin) {
+			s.loginFailed(name, ip, via)
+			return store.User{}, http.StatusUnauthorized, err
+		}
+		if s.isLocalUser(name) {
+			// Jellyfin can't tell, but the local password was wrong.
+			s.loginFailed(name, ip, via)
+		}
+		return store.User{}, http.StatusBadGateway, errors.New("can't reach Jellyfin: " + err.Error())
+	}
+	st := s.Svc.Settings().Users
+	if len(st.Allowed) > 0 && !ju.Admin && !slices.ContainsFunc(st.Allowed, func(n string) bool { return strings.EqualFold(strings.TrimSpace(n), ju.Name) }) {
+		return store.User{}, http.StatusForbidden, errors.New("this Jellyfin account has no access to seer")
+	}
+	perms := st.DefaultPermissions
+	if st.AutoApprove && !slices.Contains(perms, store.PermAutoApprove) {
+		perms = append(slices.Clone(perms), store.PermAutoApprove)
+	}
+	user, err := s.Svc.Store.UpsertUser(r.Context(), store.User{ID: ju.ID, Name: ju.Name, JellyfinAdmin: ju.Admin, Permissions: perms}, true)
+	if err != nil {
+		return user, http.StatusBadGateway, err
+	}
+	return user, 0, nil
+}
+
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Username string `json:"username"`
@@ -230,47 +275,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("enter a user name and password"))
 		return
 	}
-	ip := s.clientIP(r)
-	if s.limiter.blocked(ip) {
-		writeErr(w, http.StatusTooManyRequests, errTooManyAttempts)
+	user, code, err := s.signIn(r, body.Username, body.Password, "sign-in page")
+	if err != nil {
+		writeErr(w, code, err)
 		return
-	}
-	var user store.User
-	switch {
-	case s.checkLocal(body.Username, body.Password):
-		user = s.localAdmin(r.Context(), body.Username)
-	default:
-		ju, err := s.Svc.Jellyfin().Authenticate(r.Context(), body.Username, body.Password)
-		if s.Svc.Settings().Jellyfin.URL == "" {
-			err = jellyfin.ErrBadLogin // only the local account exists
-		}
-		if err != nil {
-			if errors.Is(err, jellyfin.ErrBadLogin) {
-				s.loginFailed(body.Username, ip, "sign-in page")
-				writeErr(w, http.StatusUnauthorized, err)
-				return
-			}
-			if s.isLocalUser(body.Username) {
-				// Jellyfin can't tell, but the local password was wrong.
-				s.loginFailed(body.Username, ip, "sign-in page")
-			}
-			writeErr(w, http.StatusBadGateway, errors.New("can't reach Jellyfin: "+err.Error()))
-			return
-		}
-		st := s.Svc.Settings().Users
-		if len(st.Allowed) > 0 && !ju.Admin && !slices.ContainsFunc(st.Allowed, func(n string) bool { return strings.EqualFold(strings.TrimSpace(n), ju.Name) }) {
-			writeErr(w, http.StatusForbidden, errors.New("this Jellyfin account has no access to seer"))
-			return
-		}
-		perms := st.DefaultPermissions
-		if st.AutoApprove && !slices.Contains(perms, store.PermAutoApprove) {
-			perms = append(slices.Clone(perms), store.PermAutoApprove)
-		}
-		user, err = s.Svc.Store.UpsertUser(r.Context(), store.User{ID: ju.ID, Name: ju.Name, JellyfinAdmin: ju.Admin, Permissions: perms}, true)
-		if err != nil {
-			fail(w, err)
-			return
-		}
 	}
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)

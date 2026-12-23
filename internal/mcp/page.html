@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Connect to seer</title>
+<style>
+:root { --ground: #e9edf3; --card: #fff; --text: #11141b; --muted: #525a6a; --edge: #11141b; --bar: #11141b; --blue: #2a3cff; --bad: #b3261e; --bad-soft: #fbe4e1; }
+@media (prefers-color-scheme: dark) {
+  :root { --ground: #14171f; --card: #1f2430; --text: #eef0f5; --muted: #a9b1c2; --edge: #8b94a8; --bar: #0b0d12; --blue: #4152ff; --bad: #ff9187; --bad-soft: #43201f; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px; background: var(--ground); color: var(--text); font: 15px/1.45 Inter, system-ui, sans-serif; }
+main { width: 100%; max-width: 420px; background: var(--card); border-radius: 3px; overflow: hidden; }
+.bar { background: var(--bar); color: #fff; padding: 14px 24px; font: 800 36px/1 'Barlow Condensed', 'Arial Narrow', sans-serif; }
+.in { padding: 24px; }
+h1 { margin: 0 0 12px; font: 800 32px/1 'Barlow Condensed', 'Arial Narrow', sans-serif; overflow-wrap: anywhere; }
+p { margin: 0 0 12px; overflow-wrap: anywhere; }
+.muted { color: var(--muted); }
+.error { background: var(--bad-soft); color: var(--bad); border-left: 6px solid var(--bad); padding: 12px 14px; border-radius: 3px; font-weight: 600; }
+label { display: block; margin: 14px 0 0; font-weight: 600; }
+input { display: block; width: 100%; height: 44px; margin-top: 4px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 3px; background: var(--card); color: var(--text); font: inherit; font-size: 16px; }
+button { width: 100%; height: 44px; margin-top: 20px; border: 0; border-radius: 3px; background: var(--blue); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<main>
+<div class="bar">seer</div>
+<div class="in">
+{{- if .App}}
+<h1>Let {{.App}} in?</h1>
+<p>It can see your library, downloads, history, settings and logs, and it can add titles and start, stop and replace downloads. It never gets to see passwords or API keys.</p>
+<p class="muted">You go back to <strong>{{.Where}}</strong> after this.</p>
+{{- else}}
+<h1>This didn't work</h1>
+{{- end}}
+{{- if .Error}}
+<p class="error" role="alert">{{.Error}}</p>
+{{- end}}
+{{- if .Form}}
+<form method="post" action="/mcp/oauth/authorize">
+<input type="hidden" name="ask" value="{{.Form}}">
+<label>User name<input name="username" value="{{.Name}}" autocomplete="username" autocapitalize="none" spellcheck="false" required{{if not .Name}} autofocus{{end}}></label>
+<label>Password<input name="password" type="password" autocomplete="current-password" required{{if .Name}} autofocus{{end}}></label>
+<button type="submit">Sign in and connect</button>
+</form>
+{{- end}}
+</div>
+</main>
+</body>
+</html>

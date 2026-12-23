@@ -37,6 +37,9 @@ func New(baseURL, username, password string) *Client {
 
 var ErrAuth = errors.New("qbittorrent: login failed")
 
+// SetTransport sets what makes the calls.
+func (c *Client) SetTransport(t http.RoundTripper) { c.http.Transport = t }
+
 func (c *Client) login(ctx context.Context) error {
 	form := url.Values{"username": {c.Username}, "password": {c.Password}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/api/v2/auth/login", strings.NewReader(form.Encode()))

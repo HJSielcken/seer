@@ -110,6 +110,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/arr/import", s.arrStatus)
 	mux.HandleFunc("POST /api/arr/import", s.arrStart)
 	s.peopleRoutes(mux)
+	s.mcpRoutes(mux)
 	mux.Handle("/", s.static())
 	return s.logging(s.auth(mux))
 }
@@ -119,9 +120,14 @@ func (s *Server) Handler() http.Handler {
 type statusWriter struct {
 	http.ResponseWriter
 	status int
+	user   string
+	err    error // what went wrong, for the log
 }
 
 func (w *statusWriter) WriteHeader(code int) { w.status = code; w.ResponseWriter.WriteHeader(code) }
+
+// Unwrap lets the MCP server flush.
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func (s *Server) logging(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -133,9 +139,34 @@ func (s *Server) logging(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(sw, r)
 		if strings.HasPrefix(r.URL.Path, "/api/") {
-			s.Log.Debug("http", "method", r.Method, "path", r.URL.Path, "status", sw.status, "dur", time.Since(start))
+			s.logCall(r, sw, time.Since(start))
 		}
 	})
+}
+
+// slowAnswer is when an answer took long enough to log.
+const slowAnswer = 5 * time.Second
+
+// logCall logs a call to the API: what people changed, what failed and what
+// took long. The rest is only there with SEER_DEBUG.
+func (s *Server) logCall(r *http.Request, w *statusWriter, took time.Duration) {
+	level, msg := slog.LevelDebug, "http"
+	switch {
+	case w.status >= 500 && r.Context().Err() == nil: // else the browser left
+		level, msg = slog.LevelWarn, "call failed"
+	case r.Method != http.MethodGet && w.user != "":
+		level, msg = slog.LevelInfo, "call"
+	case took >= slowAnswer:
+		level, msg = slog.LevelInfo, "slow answer"
+	}
+	attrs := []any{"method", r.Method, "path", r.URL.Path, "status", w.status, "seconds", took.Round(10 * time.Millisecond).Seconds()}
+	if w.user != "" {
+		attrs = append(attrs, "user", w.user)
+	}
+	if w.err != nil {
+		attrs = append(attrs, "err", w.err)
+	}
+	s.Log.Log(context.WithoutCancel(r.Context()), level, msg, attrs...)
 }
 
 func (s *Server) static() http.Handler {
@@ -184,6 +215,9 @@ func writeJSON(w http.ResponseWriter, v any) {
 }
 
 func writeErr(w http.ResponseWriter, code int, err error) {
+	if sw, ok := w.(*statusWriter); ok {
+		sw.err = err
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": core.Sentence(err.Error())})
@@ -830,11 +864,12 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	old := s.Svc.Settings()
-	// A page from before the limits were per hour doesn't send them.
+	// A page from before these settings were there doesn't send them.
 	var st config.Settings
 	st.Profile.MovieMinHour, st.Profile.MovieMaxHour = old.Profile.MovieMinHour, old.Profile.MovieMaxHour
 	st.Profile.EpisodeMinHour, st.Profile.EpisodeMaxHour = old.Profile.EpisodeMinHour, old.Profile.EpisodeMaxHour
 	st.Profile.GoodHour = old.Profile.GoodHour
+	st.MCP = old.MCP
 	if err := json.NewDecoder(r.Body).Decode(&st); err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return
