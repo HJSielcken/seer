@@ -174,6 +174,7 @@ func (s *Service) FileSubtitles(ctx context.Context, f store.File) []SubtitleIte
 		it := SubtitleItem{Key: c.key, Lang: c.Lang, Source: SubSidecar, Name: c.key,
 			HI: read.hi, Forced: c.Forced, Text: true, Loose: c.loose}
 		if o, err := s.Store.SubtitleOriginal(ctx, f.ID, originalKey(f, c.path, c.Lang)); err == nil {
+			it.HI = false // what is left in it was left on purpose
 			it.Source, it.Downloaded = SubCleaned, o.Source == SubDownloaded || s.Store.SubtitleDownloaded(ctx, subtitleHash(o.Data))
 		} else if f.Subtitles[c.Lang] == SubDownloaded && c.path == subtitlePath(f, c.Lang) || s.Store.SubtitleDownloaded(ctx, read.hash) {
 			it.Source, it.Downloaded = SubDownloaded, true

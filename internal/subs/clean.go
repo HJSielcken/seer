@@ -3,8 +3,10 @@ package subs
 import (
 	"bytes"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // gone marks a removed byte while a cue is being cleaned, so that every rule
@@ -29,6 +31,7 @@ var (
 	reBeforeMark  = regexp.MustCompile(`( +)\x00[\x00 ]*[,.!?;:]`)
 	reDash        = regexp.MustCompile(`(?m)^(?:[\x00\s]|<[^>\n]*>|\{[^}\n]*\})*([-–—] ?)`)
 	reFormatSpace = regexp.MustCompile(`^((?:<[^>]*>|\{\\[^}]*\})+) +`)
+	reNextSpeaker = regexp.MustCompile(`\n(?:\s|<[^>\n]*>|\{[^}\n]*\})*[-–—]`)
 	reBlankLines  = regexp.MustCompile(`\n{3,}`)
 )
 
@@ -39,7 +42,7 @@ type Part struct {
 }
 
 // StripHI removes what is only there for the hearing-impaired from the text
-// of one cue: sounds in brackets, names of speakers and song lyrics. It
+// of one cue: sounds in brackets (see asides for those that stay), names of speakers and song lyrics. It
 // returns the text that is left and, when anything was removed, the original
 // text in parts.
 func StripHI(text string) (string, []Part) {
@@ -51,12 +54,17 @@ func StripHI(text string) (string, []Part) {
 		}
 		removed = removed || to > from
 	}
+	kept := asides(b)
 	for { // again for brackets inside brackets
-		found := reBrackets.FindAllIndex(b, -1)
-		for _, m := range found {
+		n := 0
+		for _, m := range reBrackets.FindAllIndex(b, -1) {
+			if b[m[0]] == '(' && slices.ContainsFunc(kept, func(k [2]int) bool { return k[0] <= m[0] && m[1] <= k[1] }) {
+				continue
+			}
 			erase(m[0], m[1])
+			n++
 		}
-		if len(found) == 0 {
+		if n == 0 {
 			break
 		}
 	}
@@ -76,6 +84,50 @@ func StripHI(text string) (string, []Part) {
 	}
 	eraseEmpty(b, text, erase)
 	return tidy(b), parts(text, b)
+}
+
+// asides finds the round brackets that are part of a sentence, as in "He's not
+// even (an ethnic) Sherpa.": there are words before them on their line, without
+// a mark that ends or breaks off the sentence, and words after them.
+func asides(b []byte) [][2]int {
+	var out [][2]int
+	open, depth := 0, 0
+	for i, c := range b {
+		switch {
+		case c == '(':
+			if depth == 0 {
+				open = i
+			}
+			depth++
+		case c == ')' && depth > 0:
+			if depth--; depth == 0 && midSentence(b, open, i+1) {
+				out = append(out, [2]int{open, i + 1})
+			}
+		}
+	}
+	return out
+}
+
+func midSentence(b []byte, from, to int) bool {
+	words := func(t []byte) string { // without tags and formatting
+		t = reBrackets.ReplaceAll(reFormat.ReplaceAll(t, nil), nil)
+		return strings.Trim(string(t), " \n\"'”’“‘")
+	}
+	before := words(b[bytes.LastIndexByte(b[:from], '\n')+1 : from])
+	if !hasWords([]byte(before)) || strings.ContainsRune(".!?…,;:-–—"+notes, lastRune(before)) {
+		return false
+	}
+	rest := b[to:]
+	if i := reNextSpeaker.FindIndex(rest); i != nil {
+		rest = rest[:i[0]]
+	}
+	after := words(rest)
+	return hasWords([]byte(after)) && !strings.HasPrefix(after, ":") // "John (on phone): Hi."
+}
+
+func lastRune(s string) rune {
+	r, _ := utf8.DecodeLastRuneInString(s)
+	return r
 }
 
 // isSpeaker wants two capitals, so that "I:" and "A:" stay.
@@ -238,12 +290,20 @@ func CountHI(cues []Cue) int {
 
 // Clean normalises an SRT: UTF-8, LF line endings, no font tags, and with
 // stripHI also without what is only there for the hearing-impaired.
-func Clean(data []byte, stripHI bool) []byte {
+func Clean(data []byte, stripHI bool) []byte { return clean(data, stripHI, nil) }
+
+// CleanExcept is Clean with stripHI that leaves the cues with these indexes
+// as they are.
+func CleanExcept(data []byte, keep []int) []byte { return clean(data, true, keep) }
+
+func clean(data []byte, stripHI bool, keep []int) []byte {
 	s := reFontTags.ReplaceAllString(Decode(data), "")
 	if stripHI {
 		if cues := ParseSRT([]byte(s)); len(cues) > 0 {
 			for i := range cues {
-				cues[i].Text, _ = StripHI(cues[i].Text)
+				if !slices.Contains(keep, i) {
+					cues[i].Text, _ = StripHI(cues[i].Text)
+				}
 			}
 			return FormatSRT(cues)
 		}

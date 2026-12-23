@@ -599,9 +599,10 @@ html:has(dialog[open]) { overflow: hidden; }
 .picker-bar .seg button { flex: 1; justify-content: center; }
 .picker-language { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 .picker-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding: 14px 26px 20px; border-top: 1px solid var(--line); }
-.cue { display: grid; grid-template-columns: 74px 1fr; gap: 2px 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.cue { display: grid; grid-template-columns: 104px 1fr; gap: 2px 12px; padding: 9px 0; border-top: 1px solid var(--line); }
 .cue:first-child { border-top: 0; }
 .cue time { font-size: var(--t2); line-height: 1.6; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cue .check { min-height: 0; align-self: start; }
 .cue p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .cue del { background: var(--bad-soft); color: var(--bad); }
 .cue .after { grid-column: 2; padding-left: 10px; border-left: 3px solid var(--blue); }
