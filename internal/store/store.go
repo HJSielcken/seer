@@ -359,6 +359,9 @@ var migrations = []string{
 	ALTER TABLE downloads ADD COLUMN file_map TEXT NOT NULL DEFAULT '[]';`,
 	// Files that were there already, which seer learned of from Jellyfin.
 	`ALTER TABLE files ADD COLUMN found INTEGER NOT NULL DEFAULT 0;`,
+	// Other titles from TMDB, to recognise releases by.
+	`ALTER TABLE media ADD COLUMN alt_titles TEXT NOT NULL DEFAULT '[]';
+	ALTER TABLE media ADD COLUMN alt_titles_at TIMESTAMP;`,
 }
 
 // perHour turns a size limit in the settings into one per hour.
@@ -460,6 +463,10 @@ type Media struct {
 	Resolutions []string `json:"resolutions"`
 	// NewEpisodes says which episodes that appear later are monitored too.
 	NewEpisodes string `json:"newEpisodes"`
+	// AltTitles are other titles in English-speaking countries and where it is
+	// from, and AltTitlesAt is when TMDB was asked for them.
+	AltTitles   []string   `json:"-"`
+	AltTitlesAt *time.Time `json:"-"`
 }
 
 // Values of Media.NewEpisodes. New episodes of a monitored season always are.
@@ -471,17 +478,21 @@ const (
 
 const mediaCols = `id, type, tmdb_id, imdb_id, tvdb_id, title, original_title, year, overview,
 	poster_path, backdrop_path, release_date, monitored, has_file, jellyfin_id, added_at, last_search_at,
-	resolutions, new_episodes, original_language, runtime`
+	resolutions, new_episodes, original_language, runtime, alt_titles, alt_titles_at`
 
 type scanner interface{ Scan(...any) error }
 
 func scanMedia(r scanner) (Media, error) {
 	var m Media
-	var last sql.NullTime
-	var resolutions string
+	var last, altAt sql.NullTime
+	var resolutions, alt string
 	err := r.Scan(&m.ID, &m.Type, &m.TMDBID, &m.IMDBID, &m.TVDBID, &m.Title, &m.OriginalTitle, &m.Year,
 		&m.Overview, &m.PosterPath, &m.BackdropPath, &m.ReleaseDate, &m.Monitored, &m.HasFile,
-		&m.JellyfinID, &m.AddedAt, &last, &resolutions, &m.NewEpisodes, &m.OriginalLanguage, &m.Runtime)
+		&m.JellyfinID, &m.AddedAt, &last, &resolutions, &m.NewEpisodes, &m.OriginalLanguage, &m.Runtime, &alt, &altAt)
+	_ = json.Unmarshal([]byte(alt), &m.AltTitles)
+	if altAt.Valid {
+		m.AltTitlesAt = &altAt.Time
+	}
 	_ = json.Unmarshal([]byte(resolutions), &m.Resolutions)
 	m.Resolutions = nonNil(m.Resolutions)
 	if last.Valid {
@@ -565,6 +576,13 @@ func (s *Store) SetOriginalLanguage(ctx context.Context, id int64, lang string) 
 // SetRuntime keeps the running time of a movie, in minutes.
 func (s *Store) SetRuntime(ctx context.Context, id int64, minutes int) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE media SET runtime = ? WHERE id = ?`, minutes, id)
+	return err
+}
+
+// SetAltTitles keeps the other titles that TMDB has now.
+func (s *Store) SetAltTitles(ctx context.Context, id int64, titles []string, at time.Time) error {
+	b, _ := json.Marshal(nonNil(titles))
+	_, err := s.db.ExecContext(ctx, `UPDATE media SET alt_titles = ?, alt_titles_at = ? WHERE id = ?`, string(b), at.UTC(), id)
 	return err
 }
 

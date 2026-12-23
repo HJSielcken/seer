@@ -1,6 +1,7 @@
 package release
 
 import (
+	"cmp"
 	"reflect"
 	"slices"
 	"testing"
@@ -252,5 +253,38 @@ func TestTitleSpellings(t *testing.T) {
 	}
 	if got := Fold("Žižek Łódź Čapek Свой"); got != "Zizek Lodz Capek Свой" {
 		t.Errorf("Fold = %q", got)
+	}
+}
+
+func TestAltTitles(t *testing.T) {
+	p := config.Default().Profile
+	movie := Target{Type: "movie", Titles: []string{"Live Die Repeat"}, AltTitles: []string{"Edge of Tomorrow"}, Year: 2014, IMDBID: "tt1"}
+	show := Target{Type: "tv", Titles: []string{"Law & Order: Special Victims Unit"}, AltTitles: []string{"Law and Order SVU", "SVU"}, Year: 1999, Season: 14}
+	for _, c := range []struct {
+		name   string
+		r      Release
+		t      Target
+		reason string // "" when neither the title nor the year is a problem
+	}{
+		{"alternative with year", Release{Title: "Edge.of.Tomorrow.2014.1080p.BluRay"}, movie, ""},
+		{"alternative with another year", Release{Title: "Edge.of.Tomorrow.2003.1080p.BluRay"}, movie, "title does not match"},
+		{"alternative without year", Release{Title: "Edge.of.Tomorrow.1080p.BluRay"}, movie, "title does not match"},
+		{"title without year", Release{Title: "Live.Die.Repeat.1080p.BluRay"}, movie, "no year in name"},
+		{"title without year, same IMDb id", Release{Title: "Live.Die.Repeat.1080p.BluRay", IMDBID: "tt1"}, movie, ""},
+		{"series of several words", Release{Title: "Law.and.Order.SVU.S14.1080p.WEB"}, show, ""},
+		{"with & and season", Release{Title: "Law & Order SVU Season 14 1080p WEB"}, show, ""},
+		{"series of one word", Release{Title: "SVU.S14.1080p.WEB"}, show, "title does not match"},
+		{"series of one word with year", Release{Title: "SVU.1999.S14.1080p.WEB"}, show, ""},
+	} {
+		got := ""
+		for _, why := range Evaluate(c.r, c.t, p).Rejected {
+			switch why {
+			case "title does not match", "no year in name":
+				got = cmp.Or(got, why)
+			}
+		}
+		if got != c.reason {
+			t.Errorf("%s: %q, want %q", c.name, got, c.reason)
+		}
 	}
 }

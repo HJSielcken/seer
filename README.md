@@ -51,8 +51,14 @@ Other sites can be added through a Torznab feed from Jackett or Prowlarr.
    fetches subtitles for them by itself.
 
 **Pick download** on a movie, season or episode shows what the indexers have, the
-best match first, with a link to its page on the site. What doesn't fit your settings is listed below it with the
-reason, and you can download any of them.
+best match first, with a link to its page on the site. What doesn't fit your
+settings is listed below it with the reason, and you can download any of them.
+
+A release is recognised by the title, the original title and the other titles
+TMDB has for English-speaking countries and the country it is from, such as a
+Korean title in Latin letters. seer doesn't search with those other titles, but
+offers them as buttons when nothing fits. A movie without a year in its name
+isn't picked automatically.
 
 ## Running
 
