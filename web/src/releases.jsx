@@ -1,6 +1,7 @@
 // Pick download: what the indexers have for a movie, season or episode. The best
 // one is on top, the others are short rows that open. Searching with other
 // words and what doesn't fit your settings stay folded away.
+import { Fragment } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import { api, bytes } from './api.js';
 import { Error, Seg } from './components.jsx';
@@ -50,10 +51,13 @@ const why = (r) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
-// Site is where a release is from, as a link to its page there.
-const Site = ({ r }) => r.infoUrl
-  ? <a class="site" href={r.infoUrl} target="_blank" rel="noreferrer" title={`Open on ${r.indexer}`}>{r.indexer}<Icon name="link" size={14} /></a>
-  : r.indexer;
+// Sites is where a release is from, each a link to its page there.
+const Site = ({ indexer, infoUrl }) => infoUrl
+  ? <a class="site" href={infoUrl} target="_blank" rel="noreferrer" title={`Open on ${indexer}`}>{indexer}<Icon name="link" size={14} /></a>
+  : indexer;
+const Sites = ({ r }) => [r, ...(r.also || [])].map((p, i, all) => (
+  <Fragment key={p.indexer}><span class="nowrap"><Site indexer={p.indexer} infoUrl={p.infoUrl} />{i < all.length - 1 && ','}</span> </Fragment>
+));
 
 function Get({ r, busy, onGrab }) {
   return <button class="primary" disabled={busy} onClick={() => onGrab(r)}><Icon name="activity" size={16} />Download</button>;
@@ -68,7 +72,7 @@ function Row({ r, open, onToggle, ...get }) {
           {r.rejected.length > 0 && <span class="bad small block">{why(r)}</span>}</span>
         <Icon name={open ? 'open' : 'right'} />
       </button>
-      {open && <div class="offer-more"><p class="muted small wrap">{r.title}<br />From <Site r={r} /></p><Get r={r} {...get} /></div>}
+      {open && <div class="offer-more"><p class="muted small wrap">{r.title}<br />From <Sites r={r} /></p><Get r={r} {...get} /></div>}
     </div>
   );
 }
@@ -155,7 +159,7 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
         {best && (
           <div class="best">
             <div class="best-head"><b>{quality(best)}</b><span class="tag have">{only ? `Best in ${only}` : 'Best match'}</span></div>
-            <div><strong>{kind(best)}</strong><span class="muted small block">{size(best)} · <Site r={best} /></span></div>
+            <div><strong>{kind(best)}</strong><span class="muted small block">{size(best)} · <Sites r={best} /></span></div>
             <span class="muted small wrap">{best.title}</span>
             <Get r={best} busy={busy} onGrab={grab} />
           </div>

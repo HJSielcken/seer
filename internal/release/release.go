@@ -28,16 +28,24 @@ type Release struct {
 	// indexer doesn't have them (indexer.Resolver).
 	PageURL string `json:"pageUrl,omitempty"`
 	// InfoURL is the page of the release on the site, for people to open.
-	InfoURL  string `json:"infoUrl,omitempty"`
-	Size     int64  `json:"size"`
-	Seeders  int    `json:"seeders"`
-	Leechers int    `json:"leechers"`
-	IMDBID   string `json:"imdbId,omitempty"`
+	InfoURL string `json:"infoUrl,omitempty"`
+	// Also is where else the same torrent was found.
+	Also     []Place `json:"also,omitempty"`
+	Size     int64   `json:"size"`
+	Seeders  int     `json:"seeders"`
+	Leechers int     `json:"leechers"`
+	IMDBID   string  `json:"imdbId,omitempty"`
 	// Quality hints supplied by the indexer (YTS) override parsing.
 	Resolution string `json:"resolution,omitempty"`
 	// Season and Episode supplied by the indexer (EZTV); zero if unknown.
 	Season  int `json:"season,omitempty"`
 	Episode int `json:"episode,omitempty"`
+}
+
+// Place is a site that has a release.
+type Place struct {
+	Indexer string `json:"indexer"`
+	InfoURL string `json:"infoUrl,omitempty"`
 }
 
 // Info is what we can learn from a release name.
