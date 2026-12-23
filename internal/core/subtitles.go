@@ -8,9 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/HJSielcken/seer/internal/release"
 	"github.com/HJSielcken/seer/internal/store"
 	"github.com/HJSielcken/seer/internal/subs"
 )
@@ -29,6 +31,7 @@ const (
 type SubtitleSearcher interface {
 	Configured() bool
 	Search(ctx context.Context, q subs.Query) ([]subs.Subtitle, error)
+	SearchEach(ctx context.Context, q subs.Query, on func(subs.Progress))
 	Download(ctx context.Context, sub subs.Subtitle) ([]byte, error)
 }
 
@@ -257,31 +260,79 @@ func (s *Service) subtitleChoice(lang string) (SubtitleSearcher, error) {
 	return os, nil
 }
 
+// FoundSubtitle is a subtitle on one of the sites, with what its name says.
+type FoundSubtitle struct {
+	subs.Subtitle
+	Source string `json:"source"` // like "webdl", see release.Info
+	Group  string `json:"group"`  // who made the release, when it names one
+}
+
+// SubtitleSearch is what a search for subtitles has found so far.
+type SubtitleSearch struct {
+	Subtitles []FoundSubtitle `json:"subtitles"`
+	Errors    []string        `json:"errors"`
+	Sites     int             `json:"sites"`   // how many are asked
+	Waiting   []string        `json:"waiting"` // those that haven't answered yet; empty when it is done
+}
+
 // FindSubtitles lists the subtitles the providers have for a file, best match
-// first. It fails only when none of them had any.
-func (s *Service) FindSubtitles(ctx context.Context, f store.File, lang string) ([]subs.Subtitle, error) {
-	os, err := s.subtitleChoice(lang)
+// first. With words it looks for those instead (see subs.Query). on (which may
+// be nil) gets what there is each time a provider is done, the last one
+// included.
+func (s *Service) FindSubtitles(ctx context.Context, f store.File, lang, words string, on func(SubtitleSearch)) (SubtitleSearch, error) {
+	var st SubtitleSearch
+	sites, err := s.subtitleChoice(lang)
 	if err != nil {
-		return nil, err
+		return st, err
 	}
 	m, err := s.Store.Media(ctx, f.MediaID)
 	if err != nil {
-		return nil, err
+		return st, err
 	}
-	found, err := os.Search(ctx, s.subtitleQuery(ctx, m, f, lang))
-	if err != nil {
-		if len(found) == 0 {
-			return nil, err
+	q := s.subtitleQuery(ctx, m, f, lang)
+	q.Words, q.Titles = strings.TrimSpace(words), append([]string{m.Title, m.OriginalTitle}, m.AltTitles...)
+	if m.Year > 0 {
+		q.Titles = append(q.Titles, strconv.Itoa(m.Year))
+	}
+	sites.SearchEach(ctx, q, func(p subs.Progress) {
+		st = SubtitleSearch{Subtitles: []FoundSubtitle{}, Errors: errStrings(p.Errors), Sites: p.Sites, Waiting: p.Waiting}
+		for _, sub := range subs.Rank(p.Found, subtitleVideo(f)) {
+			blocked, berr := s.Store.SubtitleIDBlocked(ctx, sub.Provider, sub.ID)
+			if berr != nil {
+				err = berr
+			}
+			sub.Blocked = blocked
+			found := FoundSubtitle{Subtitle: sub}
+			found.Source, found.Group = describeSubtitle(sub.Release)
+			st.Subtitles = append(st.Subtitles, found)
 		}
-		s.Log.Warn("subtitle search", "file", filepath.Base(f.Path), "lang", lang, "err", err)
+		if on != nil && err == nil {
+			on(st)
+		}
+	})
+	for _, e := range st.Errors {
+		s.Log.Warn("subtitle search", "file", filepath.Base(f.Path), "lang", lang, "err", e)
 	}
-	ranked := subs.Rank(found, subtitleVideo(f))
-	for i, sub := range ranked {
-		if ranked[i].Blocked, err = s.Store.SubtitleIDBlocked(ctx, sub.Provider, sub.ID); err != nil {
-			return nil, err
+	return st, err
+}
+
+// describeSubtitle reads the source and the group from the names of the
+// releases a subtitle is for. With several there is no single group.
+func describeSubtitle(names string) (source, group string) {
+	list := strings.Split(names, "\n")
+	for _, name := range list {
+		info := release.Parse(name)
+		if source == "" {
+			source = info.Source
+		}
+		if i := strings.LastIndex(strings.ToLower(name), info.Group); len(list) == 1 && info.Group != "" && i >= 0 && i+len(info.Group) <= len(name) {
+			group = name[i : i+len(info.Group)]
 		}
 	}
-	return ranked, nil
+	if n := len(group) - len("forced"); n > 0 && strings.EqualFold(group[n:], "forced") {
+		group = group[:n] // stuck to the name, see subs.Subtitle.Forced
+	}
+	return source, group
 }
 
 // ChooseSubtitle downloads the given subtitle for a file. It never replaces a

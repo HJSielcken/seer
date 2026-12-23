@@ -66,6 +66,21 @@ func table(b []byte, width int) [][]uint32 {
 	return out
 }
 
+// mp4Lines counts the subtitles of a text track without reading them.
+func mp4Lines(trak []byte, codec string) int {
+	stsz := findBox(trak, "mdia/minf/stbl/stsz")
+	if codec != "tx3g" || len(stsz) < 12 || binary.BigEndian.Uint32(stsz[4:]) != 0 {
+		return 0
+	}
+	n := 0
+	for _, row := range table(stsz[4:], 1) {
+		if row[0] > 2 { // 2 is an empty text: a pause
+			n++
+		}
+	}
+	return n
+}
+
 func timescale(b []byte) int64 { // of mvhd and mdhd alike
 	off := 12
 	if len(b) > 0 && b[0] == 1 {

@@ -37,7 +37,8 @@ type SubtitleItem struct {
 	Name   string `json:"name"`   // file name, or title of the track
 	HI     bool   `json:"hi"`
 	Forced bool   `json:"forced"`
-	Text   bool   `json:"text"` // it can be opened
+	Text   bool   `json:"text"`  // it can be opened
+	Lines  int    `json:"lines"` // how many it has, 0 when unknown
 	// Downloaded is true for one seer downloaded, also after cleaning.
 	Downloaded bool `json:"downloaded"`
 	Loose      bool `json:"loose"` // not named after the video, so players don't find it
@@ -172,7 +173,7 @@ func (s *Service) FileSubtitles(ctx context.Context, f store.File) []SubtitleIte
 	for _, c := range append(sidecars(f.Path), looseSubtitles(f.Path)...) {
 		read := s.hiFiles.read(c.path)
 		it := SubtitleItem{Key: c.key, Lang: c.Lang, Source: SubSidecar, Name: c.key,
-			HI: read.hi, Forced: c.Forced, Text: true, Loose: c.loose}
+			HI: read.hi, Forced: c.Forced, Text: true, Lines: read.lines, Loose: c.loose}
 		if o, err := s.Store.SubtitleOriginal(ctx, f.ID, originalKey(f, c.path, c.Lang)); err == nil {
 			it.HI = false // what is left in it was left on purpose
 			it.Source, it.Downloaded = SubCleaned, o.Source == SubDownloaded || s.Store.SubtitleDownloaded(ctx, subtitleHash(o.Data))
@@ -185,10 +186,16 @@ func (s *Service) FileSubtitles(ctx context.Context, f store.File) []SubtitleIte
 	if err != nil {
 		s.Log.Debug("read subtitle tracks", "file", f.Path, "err", err)
 	}
+	lines := map[int64]int{}
+	if slices.ContainsFunc(tracks, func(t subs.Track) bool { return t.Text() && t.Lines == 0 }) && isMKV(f.Path) {
+		if lines, err = subs.MKVLines(f.Path); err != nil {
+			s.Log.Debug("count subtitles", "file", f.Path, "err", err)
+		}
+	}
 	for _, t := range tracks {
 		hi, known := f.SubtitlesHI[trackKey(t)]
 		out = append(out, SubtitleItem{Key: trackKey(t), Lang: s.trackLang(t), Source: SubEmbedded, Name: t.Name,
-			HI: hi || !known && t.MarkedHI(), Forced: t.Forced, Text: t.Text()})
+			HI: hi || !known && t.MarkedHI(), Forced: t.Forced, Text: t.Text(), Lines: max(t.Lines, lines[t.Number()])})
 	}
 	return out
 }
@@ -205,6 +212,8 @@ type hiFile struct {
 	at   time.Time
 	hi   bool
 	hash string // see subtitleHash
+	// lines is how many cues it has.
+	lines int
 }
 
 func (h *hiFiles) read(path string) hiFile {
@@ -222,7 +231,7 @@ func (h *hiFiles) read(path string) hiFile {
 		return hiFile{}
 	}
 	cues := subs.ParseSRT(data)
-	x := hiFile{fi.Size(), fi.ModTime(), subs.IsHI(subs.CountHI(cues), len(cues)), subtitleHash(data)}
+	x := hiFile{fi.Size(), fi.ModTime(), subs.IsHI(subs.CountHI(cues), len(cues)), subtitleHash(data), len(cues)}
 	if h.seen == nil || len(h.seen) > 20_000 {
 		h.seen = map[string]hiFile{}
 	}

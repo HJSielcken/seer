@@ -69,7 +69,11 @@ func (y *YIFY) Search(ctx context.Context, q Query) ([]Subtitle, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parseYIFY(string(page), q.Language), nil
+	found := withWords(parseYIFY(string(page), q.Language), q)
+	for i := range found {
+		found[i].PageURL = strings.TrimRight(y.BaseURL, "/") + "/subtitles/" + found[i].ID
+	}
+	return found, nil
 }
 
 // parseYIFY reads the table of a movie's page: votes, language, release names,

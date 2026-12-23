@@ -602,6 +602,7 @@ html:has(dialog[open]) { overflow: hidden; }
 .picker-bar .seg { flex: 1; }
 .picker-bar .seg button { flex: 1; justify-content: center; }
 .picker-language { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.picker-language select { flex: 1; min-width: 0; }
 .picker-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding: 14px 26px 20px; border-top: 1px solid var(--line); }
 .cue { display: grid; grid-template-columns: 104px 1fr; gap: 2px 12px; padding: 9px 0; border-top: 1px solid var(--line); }
 .cue:first-child { border-top: 0; }
@@ -614,7 +615,6 @@ html:has(dialog[open]) { overflow: hidden; }
 .picker > .error { margin: 0 26px 12px; }
 .blocked h3 { margin: 22px 0 4px; }
 .blocked p { margin: 0 0 10px; }
-.file .subtitle .inline { flex-shrink: 0; margin: 0; }
 .ask { width: min(520px, calc(100vw - 32px)); padding: 0 26px 26px; margin: auto; }
 .ask > .picker-head { margin: 0 -26px; }
 .ask .actions, .picker .manage-foot .actions { justify-content: flex-end; }
@@ -984,6 +984,19 @@ tr.picking { cursor: pointer; }
 @media (min-width: 761px) {
   .best > button, .offer-more > button { align-self: flex-start; }
 }
+
+/* ---- subtitles ---- */
+.subtitles .picker-head > div:first-child { min-width: 0; }
+.subtitles .picker-head .wrap { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.subtitles .search-state select { flex: none; width: 118px; min-height: 36px; border: 0; background-color: transparent; font-weight: 600; }
+.subtitles .offer-head strong { display: inline; }
+.subtitles .offer-head .tag { margin-left: 4px; padding: 1px 7px; }
+.track { position: relative; }
+.track.own .grow { margin-right: 44px; }
+.track > .icon { position: absolute; top: calc(50% - var(--c2) / 2); right: 28px; }
+div.offer-head { display: flex; align-items: center; }
+.subtitles .best-names { display: flex; flex-direction: column; align-items: flex-start; }
+.subtitles .best-names .link { color: var(--link); font-size: inherit; }
 
 /* ---- moving files to another title ---- */
 .picker.move { height: 700px; }

@@ -24,6 +24,9 @@ func (f *subSite) Search(context.Context, subs.Query) ([]subs.Subtitle, error) {
 	f.searches++
 	return f.list, nil
 }
+func (f *subSite) SearchEach(ctx context.Context, q subs.Query, on func(subs.Progress)) {
+	searchOnce(ctx, f, q, on)
+}
 func (f *subSite) Download(_ context.Context, s subs.Subtitle) ([]byte, error) {
 	return []byte("1\n00:00:01,000 --> 00:00:02,000\n" + s.ID + "\n"), nil
 }

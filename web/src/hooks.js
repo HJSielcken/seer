@@ -175,3 +175,23 @@ export function useParams() {
   };
   return [(name) => params.get(name) || '', change];
 }
+
+// useSearch follows a search that answers in parts: with every site that is
+// done, the results so far. Without a path it does nothing.
+export function useSearch(path) {
+  const [state, set] = useState({ loading: true });
+  useEffect(() => {
+    if (!path) { set({}); return; }
+    const stop = new AbortController();
+    set({ loading: true });
+    let last;
+    api.stream(path, (data) => set({ data: last = data }), stop.signal)
+      .catch((error) => error)
+      .then((error) => {
+        if (stop.signal.aborted || (!error && last && !last.waiting.length)) return;
+        set({ data: last, error: last || !error ? 'The connection was lost before every site had answered.' : error });
+      });
+    return () => stop.abort();
+  }, [path]);
+  return state;
+}

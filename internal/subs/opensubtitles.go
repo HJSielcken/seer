@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -110,7 +111,15 @@ type Query struct {
 	Episode  int
 	// EpisodeTitle is compared with the title a provider has for the episode.
 	EpisodeTitle string
+	// Words are someone's own search words. OpenSubtitles searches with them
+	// instead of the ids; the other sites only list what they have for the
+	// title, and leave out what doesn't have them.
+	Words  string
+	Titles []string // names of the movie or show, which the words may repeat
 }
+
+// reNamesEpisode finds words that say themselves which episode is meant.
+var reNamesEpisode = regexp.MustCompile(`(?i)\b(?:s\d{1,2}[ ._-]?e\d{1,3}|\d{1,2}x\d{2,3})\b`)
 
 // IsEpisode reports whether the video is an episode rather than a movie.
 func (q Query) IsEpisode() bool { return q.Season > 0 || q.Episode > 0 }
@@ -127,7 +136,9 @@ type Subtitle struct {
 	Downloads     int     `json:"downloads"`
 	Trusted       bool    `json:"trusted"`
 	MachineMade   bool    `json:"machineMade"`
-	Uncertain     bool    `json:"uncertain"` // may be for another episode
+	Uncertain     bool    `json:"uncertain"` // may be for another movie or episode
+	Forced        bool    `json:"forced"`    // only the lines in another language
+	PageURL       string  `json:"pageUrl"`   // about it on the site, "" when there is none
 	Score         float64 `json:"score"`     // how well it matches the video, 0-100
 	Blocked       bool    `json:"blocked"`   // blacklisted by hand
 }
@@ -145,6 +156,9 @@ type searchResp struct {
 			FromTrusted       bool    `json:"from_trusted"`
 			AITranslated      bool    `json:"ai_translated"`
 			MachineTranslated bool    `json:"machine_translated"`
+			ForeignPartsOnly  bool    `json:"foreign_parts_only"`
+			URL               string  `json:"url"`
+			Feature           feature `json:"feature_details"`
 			Files             []struct {
 				FileID   int64  `json:"file_id"`
 				FileName string `json:"file_name"`
@@ -153,15 +167,46 @@ type searchResp struct {
 	} `json:"data"`
 }
 
+// feature is the movie or episode a subtitle is for.
+type feature struct {
+	IMDBID       int64 `json:"imdb_id"`
+	TMDBID       int64 `json:"tmdb_id"`
+	ParentIMDBID int64 `json:"parent_imdb_id"`
+	ParentTMDBID int64 `json:"parent_tmdb_id"`
+	Season       int   `json:"season_number"`
+	Episode      int   `json:"episode_number"`
+}
+
+// matches reports whether this is surely what the query is about.
+func (d feature) matches(q Query, imdb string) bool {
+	id, tmdb := d.IMDBID, d.TMDBID
+	if q.IsEpisode() {
+		if d.Season != q.Season || d.Episode != q.Episode {
+			return false
+		}
+		id, tmdb = d.ParentIMDBID, d.ParentTMDBID
+	}
+	return id > 0 && strconv.FormatInt(id, 10) == imdb || tmdb > 0 && tmdb == q.TMDBID
+}
+
 // Search returns candidate subtitles, unscored; see Rank and Pick.
 func (o *OpenSubtitles) Search(ctx context.Context, q Query) ([]Subtitle, error) {
 	v := url.Values{"languages": {q.Language}}
-	if q.Hash != "" {
+	words := strings.ToLower(strings.Join(strings.Fields(q.Words), " "))
+	if q.Hash != "" && words == "" {
 		v.Set("moviehash", q.Hash)
 	}
 	imdb := strings.TrimPrefix(strings.ToLower(q.IMDBID), "tt")
 	imdb = strings.TrimLeft(imdb, "0")
-	if q.IsEpisode() {
+	if words != "" {
+		v.Set("query", words)
+		if !q.IsEpisode() {
+			v.Set("type", "movie")
+		} else if v.Set("type", "episode"); !reNamesEpisode.MatchString(words) {
+			v.Set("season_number", strconv.Itoa(q.Season))
+			v.Set("episode_number", strconv.Itoa(q.Episode))
+		}
+	} else if q.IsEpisode() {
 		v.Set("type", "episode")
 		if imdb != "" {
 			v.Set("parent_imdb_id", imdb)
@@ -195,9 +240,18 @@ func (o *OpenSubtitles) Search(ctx context.Context, q Query) ([]Subtitle, error)
 		out = append(out, Subtitle{ID: strconv.FormatInt(a.Files[0].FileID, 10), Release: release, Language: a.Language,
 			HearingImpair: a.HearingImpaired, HashMatch: a.MovieHashMatch,
 			Rating: a.Ratings, Votes: a.Votes, Downloads: a.DownloadCount,
-			Trusted: a.FromTrusted, MachineMade: a.AITranslated || a.MachineTranslated})
+			Trusted: a.FromTrusted, MachineMade: a.AITranslated || a.MachineTranslated,
+			Uncertain: words != "" && !a.Feature.matches(q, imdb), Forced: a.ForeignPartsOnly, PageURL: webPage(a.URL)})
 	}
 	return out, nil
+}
+
+// webPage is u if it can be linked to.
+func webPage(u string) string {
+	if strings.HasPrefix(u, "https://") {
+		return u
+	}
+	return ""
 }
 
 // Download fetches the subtitle file. It returns ErrQuota when the daily

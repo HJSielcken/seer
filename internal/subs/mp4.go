@@ -169,7 +169,7 @@ func moovTracks(moov []byte) []Track {
 		if bytes.Contains(bytes.ToLower([]byte(name)), []byte("forced")) {
 			forced = true
 		}
-		out = append(out, Track{Language: lang, Codec: codec, Name: name, Forced: forced, number: n})
+		out = append(out, Track{Language: lang, Codec: codec, Name: name, Forced: forced, Lines: mp4Lines(trak, codec), number: n})
 	})
 	return out
 }

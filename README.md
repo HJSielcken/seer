@@ -59,7 +59,7 @@ best match first, with a link to its page on the site. What doesn't fit your
 settings is listed below it with the reason, and you can download any of them.
 Results show up as each site answers, and a line on top says which ones are
 still searching. Automatic downloads wait for all of them. A proxy in front of
-seer must not buffer `/api/media/*/releases`; nginx is told so by seer.
+seer must not buffer `/api/media/*/releases` and `/api/files/*/subtitles/*`; nginx is told so by seer.
 
 A release is recognised by the title, the original title and the other titles
 TMDB has for English-speaking countries and the country it is from, such as a
@@ -316,7 +316,7 @@ Under a title's Files, each file shows which of your languages it has subtitles
 in. The **Subtitles** button lists all of them, in any language: the tracks inside
 the video and every `.srt` that belongs to it, whether named after the video
 (`<video>.en.srt`, `<video>.2_English.srt`, `<video>.srt`) or left in a `Subs`
-folder. There you can open one, take out the hearing-impaired tags, delete a
+folder. Languages that aren't in Settings are folded away. There you can open one, take out the hearing-impaired tags, delete a
 separate file, or add your own `.srt`.
 
 - A language can have several files. The first is `<video>.en.srt`; the next
@@ -335,7 +335,14 @@ separate file, or add your own `.srt`.
 
 **Search** in that dialog searches in any language, not only the
 ones in Settings, and adds the one you choose next to the video. A file that
-is already there is never replaced.
+is already there is never replaced. It works like Pick download: the best match
+is on top, and results show up as each site answers. What may be for another
+movie or episode, is machine translated or is blocked stands apart.
+
+The magnifier searches with your own words. Only OpenSubtitles really searches
+with them; YIFY Subtitles and SubVault have a list per movie or episode, and the
+words leave out what doesn't have them. A subtitle with only the lines in another
+language says **Forced**, and seer never picks one by itself.
 
 ### Hearing-impaired subtitles
 

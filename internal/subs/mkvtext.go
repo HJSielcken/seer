@@ -3,6 +3,7 @@ package subs
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"compress/zlib"
 	"context"
 	"errors"
@@ -239,8 +240,51 @@ func (x *mkvReader) open() error {
 
 type cueRef struct{ cluster, relative int64 }
 
+// MKVLines counts the subtitles of every track that the index of a Matroska
+// file lists, by track number, without reading them.
+func MKVLines(path string) (map[int64]int, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	x := &mkvReader{ebmlReader: ebmlReader{r: bufio.NewReaderSize(f, 8<<10), s: f}, ctx: context.Background(), size: fi.Size(), scale: 1_000_000}
+	if err := x.open(); err != nil {
+		return nil, err
+	}
+	all, err := x.positions()
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]int{}
+	for track, refs := range all {
+		// Without exact places, there is one for many subtitles.
+		if !slices.ContainsFunc(refs, func(r cueRef) bool { return r.relative < 0 }) {
+			slices.SortFunc(refs, func(a, b cueRef) int {
+				return cmp.Or(cmp.Compare(a.cluster, b.cluster), cmp.Compare(a.relative, b.relative))
+			})
+			out[track] = len(slices.Compact(refs))
+		}
+	}
+	return out, nil
+}
+
 // index lists where the subtitles of the track are, if the file says so.
 func (x *mkvReader) index() ([]cueRef, error) {
+	all, err := x.positions()
+	refs := all[x.track]
+	if err != nil || slices.ContainsFunc(refs, func(r cueRef) bool { return r.relative < 0 }) {
+		return nil, err // no exact places: walking is as fast
+	}
+	return refs, nil
+}
+
+// positions reads the index: where the blocks of each track are.
+func (x *mkvReader) positions() (map[int64][]cueRef, error) {
 	if x.cuesAt <= 0 || x.cuesAt >= x.size {
 		return nil, nil
 	}
@@ -251,7 +295,7 @@ func (x *mkvReader) index() ([]cueRef, error) {
 	if err != nil || id != idCues || size < 0 {
 		return nil, err
 	}
-	var refs []cueRef
+	refs := map[int64][]cueRef{}
 	for end := x.pos + size; x.pos < end; {
 		id, size, err := x.header()
 		if err != nil {
@@ -280,12 +324,7 @@ func (x *mkvReader) index() ([]cueRef, error) {
 					return nil, err
 				}
 			}
-			if track == x.track {
-				if ref.relative < 0 {
-					return nil, nil // no exact places: walking is as fast
-				}
-				refs = append(refs, ref)
-			}
+			refs[track] = append(refs[track], ref)
 		default:
 			if err := x.skip(size); err != nil {
 				return nil, err
