@@ -1,4 +1,4 @@
-// Requests, calendar, system and sign-in pages.
+// Requests, calendar and system pages.
 import { useEffect, useState } from 'preact/hooks';
 import { api, bytes, can } from './api.js';
 import { useFetch, useList, useParam } from './hooks.js';
@@ -11,34 +11,6 @@ import { Icon } from './icons.jsx';
 import { askReason } from './note.jsx';
 import { Menu } from './menu.jsx';
 import { addDays, ago, dateTime, iso, plural } from './format.js';
-
-// ---------------------------------------------------------------- sign in
-
-export function Login({ onDone, jellyfin }) {
-  const [user, setUser] = useState('');
-  const [pass, setPass] = useState('');
-  const [err, setErr] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const submit = async (e) => {
-    e.preventDefault();
-    setBusy(true);
-    setErr(null);
-    try { onDone((await api.post('/auth/login', { username: user, password: pass })).user); } catch (e2) { setErr(e2); }
-    setBusy(false);
-  };
-  return (
-    <div class="login">
-      <form onSubmit={submit}>
-        <h1 class="logo">seer</h1>
-        <p>{jellyfin ? 'Sign in with your Jellyfin account' : 'Sign in'}</p>
-        <label class="field"><span class="field-label">User name</span><input value={user} autocomplete="username" autofocus onInput={(e) => setUser(e.currentTarget.value)} /></label>
-        <label class="field"><span class="field-label">Password</span><input type="password" value={pass} autocomplete="current-password" onInput={(e) => setPass(e.currentTarget.value)} /></label>
-        <Error error={err} />
-        <button class="primary" disabled={busy || !user}>{busy ? 'Signing in…' : 'Sign in'}</button>
-      </form>
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------- requests
 

@@ -80,6 +80,18 @@ See `docker-compose.example.yml`; update with
 `docker compose pull && docker compose up -d`. Then open http://localhost:8484, go to
 Settings and fill in TMDB, qBittorrent and Jellyfin.
 
+### Signing in
+
+With your Jellyfin user name and password, or without typing a password:
+
+- **QR code** on the sign-in page: scan it with the Android app where you are
+  signed in, under My settings, Sign in a browser. The app asks before it does.
+- **Connect your phone** under My settings: a QR code that signs the app in.
+- **Jellyfin code**: enter the code seer shows in a Jellyfin app, under your
+  profile, Quick Connect. It is there when Quick Connect is on in Jellyfin.
+
+Each code works once, for five minutes.
+
 ### Where things are stored
 
 | In the container | What |
@@ -403,6 +415,14 @@ cd web && npm install && npm run build   # or `npm run dev` (proxies /api to :84
 cd .. && SEER_DATA_DIR=./data go run ./cmd/seer
 go test ./...
 ```
+
+The Android app is in `app/`, on Kotlin that knows nothing of Android in `core/`:
+the texts (`core/strings/en.json`, which the web app reads too), the order of
+pages and menus, how things are written, and the client of the API.
+`./gradlew :app:assembleDebug` builds it with the Android SDK, and
+`./gradlew :app:recordRoborazziDebug -Pscreenshots` draws every screen. A pull
+request gets the APK in a comment, and the screenshots with the label
+`screenshots`.
 
 Layout: `cmd/seer` (main), `internal/core` (requests, search, grab, poll),
 `internal/release` (name parsing + scoring), `internal/indexer`,

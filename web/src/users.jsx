@@ -7,6 +7,7 @@ import { ask, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { ago } from './format.js';
 import { PushPanel } from './push.jsx';
+import { ConnectPhone } from './signin.jsx';
 
 const permInfo = [
   ['admin', 'Admin'],
@@ -105,6 +106,7 @@ export function Profile({ onMe }) {
       <UserHead u={user} />
       <Prefs user={user} value={{ ...prefsOf(user), ...draft }} onChange={change} />
       <PushPanel />
+      {u.loginRequired && <ConnectPhone />}
       {bar}
     </section>
   );

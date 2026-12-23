@@ -4,6 +4,8 @@ WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
+# The texts shared with the Android app.
+COPY core/strings/ /src/core/strings/
 RUN npm run build
 
 # --- backend

@@ -79,7 +79,7 @@ func permFor(method, path string) string {
 func (s *Server) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
-		if !strings.HasPrefix(path, "/api/") || path == "/api/health" || path == "/api/auth/login" {
+		if !strings.HasPrefix(path, "/api/") || path == "/api/health" || publicAuth(r.Method, path) {
 			next.ServeHTTP(w, r) // the UI itself and the sign-in are public
 			return
 		}
@@ -251,6 +251,12 @@ func (s *Server) signIn(r *http.Request, name, password, via string) (store.User
 		}
 		return store.User{}, http.StatusBadGateway, errors.New("can't reach Jellyfin: " + err.Error())
 	}
+	return s.jellyfinUser(r.Context(), ju)
+}
+
+// jellyfinUser lets somebody in who Jellyfin knows, if they may use seer. With
+// an error comes the status to answer with.
+func (s *Server) jellyfinUser(ctx context.Context, ju jellyfin.User) (store.User, int, error) {
 	st := s.Svc.Settings().Users
 	if len(st.Allowed) > 0 && !ju.Admin && !slices.ContainsFunc(st.Allowed, func(n string) bool { return strings.EqualFold(strings.TrimSpace(n), ju.Name) }) {
 		return store.User{}, http.StatusForbidden, errors.New("this Jellyfin account has no access to seer")
@@ -259,7 +265,7 @@ func (s *Server) signIn(r *http.Request, name, password, via string) (store.User
 	if st.AutoApprove && !slices.Contains(perms, store.PermAutoApprove) {
 		perms = append(slices.Clone(perms), store.PermAutoApprove)
 	}
-	user, err := s.Svc.Store.UpsertUser(r.Context(), store.User{ID: ju.ID, Name: ju.Name, JellyfinAdmin: ju.Admin, Permissions: perms}, true)
+	user, err := s.Svc.Store.UpsertUser(ctx, store.User{ID: ju.ID, Name: ju.Name, JellyfinAdmin: ju.Admin, Permissions: perms}, true)
 	if err != nil {
 		return user, http.StatusBadGateway, err
 	}
@@ -280,17 +286,29 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, code, err)
 		return
 	}
-	b := make([]byte, 32)
-	_, _ = rand.Read(b)
-	token := hex.EncodeToString(b)
+	if s.startSession(w, r, user) {
+		writeJSON(w, map[string]any{"user": user, "loginRequired": true})
+	}
+}
+
+// startSession gives the browser or app its session cookie. It answers with
+// the error and returns false when that fails.
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, user store.User) bool {
+	token := randomToken()
 	if err := s.Svc.Store.CreateSession(r.Context(), token, user.ID, time.Now().Add(sessionTTL)); err != nil {
 		fail(w, err)
-		return
+		return false
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
 		Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https", MaxAge: int(sessionTTL.Seconds())})
 	s.Log.Info("signed in", "user", user.Name, "admin", user.Admin)
-	writeJSON(w, map[string]any{"user": user, "loginRequired": true})
+	return true
+}
+
+func randomToken() string {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {

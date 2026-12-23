@@ -587,6 +587,12 @@ legend + .fields { clear: both; }
 .login form { width: min(380px, 100%); background: var(--ground); padding: 30px; border-radius: 3px; display: flex; flex-direction: column; gap: 16px; }
 .login .logo { color: var(--text); font-size: var(--h1); padding: 0; }
 .login p { margin: 0; }
+.other-ways { display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--line); padding-top: 14px; }
+.other-ways .actions > * { flex: 1; }
+.other-ways button[aria-pressed=true] { background: var(--solid); border-color: var(--solid); color: var(--on-solid); }
+.other-ways .error { margin: 0; }
+.sign-in-code { font: 800 var(--h1)/1 var(--head); letter-spacing: .08em; }
+.qr { display: block; max-width: 100%; height: auto; border-radius: 3px; margin: 0 0 10px; }
 
 /* ---- dialogs ---- */
 dialog { border: 0; padding: 0; color: var(--text); background: var(--ground); border-radius: 4px; max-width: none; max-height: none; }

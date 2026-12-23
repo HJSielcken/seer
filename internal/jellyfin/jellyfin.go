@@ -276,31 +276,20 @@ type User struct {
 // ErrBadLogin means Jellyfin rejected the user name or password.
 var ErrBadLogin = errors.New("wrong user name or password")
 
+// signInClient names seer to Jellyfin while somebody signs in. Jellyfin shows
+// it to the person who enters a Quick Connect code.
+const signInClient = `MediaBrowser Client="seer", Device="seer", DeviceId="seer-login", Version="0.1"`
+
 // Authenticate checks a user's Jellyfin credentials and returns the user.
-// The access token Jellyfin hands out is revoked right away; seer keeps its
-// own session.
 func (c *Client) Authenticate(ctx context.Context, username, password string) (User, error) {
+	return c.authenticate(ctx, "/Users/AuthenticateByName", map[string]string{"Username": username, "Pw": password})
+}
+
+// authenticate signs in with what a person gave. The access token Jellyfin
+// hands out is revoked right away; seer keeps its own session.
+func (c *Client) authenticate(ctx context.Context, path string, with map[string]string) (User, error) {
 	if c.BaseURL == "" {
 		return User{}, errors.New("jellyfin is not configured")
-	}
-	b, _ := json.Marshal(map[string]string{"Username": username, "Pw": password})
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/Users/AuthenticateByName", bytes.NewReader(b))
-	if err != nil {
-		return User{}, err
-	}
-	auth := `MediaBrowser Client="seer", Device="seer", DeviceId="seer-login", Version="0.1"`
-	req.Header.Set("Authorization", auth)
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := c.HTTP.Do(req)
-	if err != nil {
-		return User{}, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-		return User{}, ErrBadLogin
-	}
-	if resp.StatusCode/100 != 2 {
-		return User{}, fmt.Errorf("jellyfin login: HTTP %d", resp.StatusCode)
 	}
 	var out struct {
 		User struct {
@@ -313,12 +302,19 @@ func (c *Client) Authenticate(ctx context.Context, username, password string) (U
 		} `json:"User"`
 		AccessToken string `json:"AccessToken"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+	status, err := c.signInCall(ctx, http.MethodPost, path, with, &out)
+	if err != nil {
 		return User{}, err
+	}
+	if status == http.StatusUnauthorized || status == http.StatusForbidden {
+		return User{}, ErrBadLogin
+	}
+	if status/100 != 2 {
+		return User{}, fmt.Errorf("jellyfin login: HTTP %d", status)
 	}
 	if out.AccessToken != "" {
 		lo, _ := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/Sessions/Logout", nil)
-		lo.Header.Set("Authorization", auth+`, Token="`+out.AccessToken+`"`)
+		lo.Header.Set("Authorization", signInClient+`, Token="`+out.AccessToken+`"`)
 		if r, err := c.HTTP.Do(lo); err == nil {
 			r.Body.Close()
 		}
@@ -327,6 +323,30 @@ func (c *Client) Authenticate(ctx context.Context, username, password string) (U
 		return User{}, ErrBadLogin
 	}
 	return User{ID: out.User.ID, Name: out.User.Name, Admin: out.User.Policy.IsAdministrator}, nil
+}
+
+// signInCall calls Jellyfin without the API key, and reads out when it said yes.
+func (c *Client) signInCall(ctx context.Context, method, path string, in, out any) (int, error) {
+	var body io.Reader
+	if in != nil {
+		b, _ := json.Marshal(in)
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.BaseURL+path, body)
+	if err != nil {
+		return 0, err
+	}
+	req.Header.Set("Authorization", signInClient)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode/100 != 2 {
+		return resp.StatusCode, nil
+	}
+	return resp.StatusCode, json.NewDecoder(resp.Body).Decode(out)
 }
 
 // Users lists all Jellyfin accounts (needs an admin API key).
