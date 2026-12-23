@@ -646,15 +646,12 @@ func (s *Server) titles(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, titles)
 }
 
+// releases searches for Pick download. The answer is a line of JSON for every
+// indexer that is done, each with all there is so far.
 func (s *Server) releases(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err)
-		return
-	}
-	rs, errs, err := s.Svc.ManualSearch(r.Context(), id, queryInt(r, "season"), queryInt(r, "episode"), r.URL.Query().Get("q"), r.URL.Query().Get("title"))
-	if err != nil {
-		fail(w, err)
 		return
 	}
 	m, err := s.Svc.Store.Media(r.Context(), id)
@@ -667,7 +664,25 @@ func (s *Server) releases(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, map[string]any{"releases": rs, "errors": errs, "current": len(files)})
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	w.Header().Set("X-Accel-Buffering", "no") // nginx would keep it until the end
+	out := http.NewResponseController(w)
+	defer func() { _ = out.SetWriteDeadline(time.Time{}) }() // the connection is used again
+	gone := false
+	_, err = s.Svc.ManualSearch(r.Context(), id, queryInt(r, "season"), queryInt(r, "episode"), r.URL.Query().Get("q"), r.URL.Query().Get("title"), func(st core.SearchState) {
+		if gone {
+			return
+		}
+		_ = out.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		err := json.NewEncoder(w).Encode(struct {
+			core.SearchState
+			Current int `json:"current"`
+		}{st, len(files)})
+		gone = errors.Join(err, out.Flush()) != nil
+	})
+	if err != nil {
+		fail(w, err)
+	}
 }
 
 func (s *Server) grab(w http.ResponseWriter, r *http.Request) {
