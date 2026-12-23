@@ -77,6 +77,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/library/target", s.moveTarget)
 	mux.HandleFunc("POST /api/media/{id}/search", s.searchMedia)
 	mux.HandleFunc("GET /api/media/{id}/releases", s.releases)
+	mux.HandleFunc("GET /api/media/{id}/titles", s.titles)
 	mux.HandleFunc("POST /api/media/{id}/grab", s.grab)
 	mux.HandleFunc("GET /api/files/{id}/subtitles", s.listSubtitles)
 	mux.HandleFunc("POST /api/files/{id}/subtitles", s.fileSubtitles)
@@ -595,6 +596,22 @@ func (s *Server) searchMedia(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusAccepted)
 }
 
+// titles are the alternate titles to search with. They don't wait for the
+// indexers, as the releases do.
+func (s *Server) titles(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	titles, err := s.Svc.SearchTitles(r.Context(), id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, titles)
+}
+
 func (s *Server) releases(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -616,7 +633,7 @@ func (s *Server) releases(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, map[string]any{"releases": rs, "errors": errs, "current": len(files), "titles": s.Svc.SearchTitles(m)})
+	writeJSON(w, map[string]any{"releases": rs, "errors": errs, "current": len(files)})
 }
 
 func (s *Server) grab(w http.ResponseWriter, r *http.Request) {
