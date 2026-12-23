@@ -94,7 +94,7 @@ function button(label, run, cls, name) {
 const said = (text) => h('p', { class: 'said', role: 'status' }, text);
 
 const labels = {
-  available: 'Ready', partial: 'Not complete', downloading: 'Downloading', wanted: 'Searching', waiting: 'Waiting for release',
+  available: 'Ready', partial: 'Not complete', downloading: 'Downloading', wanted: 'Searching', notfound: 'Not found yet', space: 'No disk space', waiting: 'Waiting for release',
   unmonitored: 'In library', pending: 'Waiting for approval', declined: 'Declined',
   queued: 'Queued', completed: 'Importing', imported: 'Ready', failed: 'Failed', removed: 'Removed',
 };

@@ -7,7 +7,7 @@ import { BulkBar } from './library-bulk.jsx';
 import { day, plural } from './format.js';
 
 const statuses = {
-  missing: ['Searching', (m) => m.status === 'wanted' || (m.status === 'partial' && m.monitored)],
+  missing: ['Not found yet', (m) => ['wanted', 'notfound', 'space'].includes(m.status) || (m.status === 'partial' && m.monitored)],
   waiting: ['Waiting for release', (m) => m.status === 'waiting'],
   downloading: ['Downloading', (m) => m.status === 'downloading'],
   ready: ['Ready', (m) => m.status === 'available'],

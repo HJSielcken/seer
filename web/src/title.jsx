@@ -16,6 +16,7 @@ import { MonitorSeries, regularSeasons, requested, RequestSeries, SeasonList } f
 import { canReport, Report, TitleProblems } from './problems.jsx';
 import { Collection } from './collection.jsx';
 import { Releases } from './releases.jsx';
+import { MissingSearch } from './missing-search.jsx';
 import { requestPart, useMyRequests, withdraw } from './withdraw.jsx';
 import { ago, day, epCode, finish, finishAt, isLive, languageName, plural, today } from './format.js';
 
@@ -134,7 +135,7 @@ function Facts({ item, type, dates }) {
   );
 }
 
-const epLabels = { have: 'Ready', downloading: 'Downloading', future: 'Not out yet', tba: 'No date yet', searching: 'Searching', skipped: 'Not downloaded' };
+const epLabels = { have: 'Ready', downloading: 'Downloading', future: 'Not out yet', tba: 'No date yet', searching: 'Searching', notfound: 'Not found yet', skipped: 'Not downloaded' };
 
 // summary says what the badge and the seasons don't, or nothing.
 function summary(m, active, releases) {
@@ -230,7 +231,7 @@ export function Title({ from, ...at }) {
   const requestNow = (seasons) => run(async () => { await api.post('/requests', { type, tmdbId, seasons }); return requested(); });
   const request = () => (type === 'tv' ? setRequesting(true) : requestNow([]));
 
-  const { episodes = [], downloads = [], files = [], subtitleLanguages = [], canFindSubtitles, releases } = data || {};
+  const { episodes = [], downloads = [], files = [], subtitleLanguages = [], canFindSubtitles, releases, search: state } = data || {};
   const pick = (season, episode) => setManual({ season, episode });
   const pending = (waiting || []).filter((r) => m && r.mediaId === id);
   const whole = (r) => !r.seasons?.length && ['', 'all'].includes(r.monitor);
@@ -247,6 +248,13 @@ export function Title({ from, ...at }) {
     if (e.airDate > now) return 'future';
     return e.monitored && m.monitored ? 'searching' : 'skipped';
   };
+  // How the search for what is missing stands: of a movie, or of a season.
+  const missing = type === 'movie' ? ['wanted', 'notfound', 'space'].includes(m?.status) : episodes.some((e) => e.season > 0 && epState(e) === 'searching');
+  const outcome = (sn) => state?.outcomes?.find((o) => o.season === sn);
+  const isBusy = !!state?.busy;
+  const notFound = (e) => !isBusy && epState(e) === 'searching' && !!outcome(e.season)?.episodes.includes(e.episode);
+  const seasonMissing = (sn) => sn > 0 && episodes.some((e) => e.season === sn && epState(e) === 'searching');
+  const moviePick = type === 'movie' && missing && !isBusy && !state?.space && outcome(0)?.found > 0;
   // Search now only looks for what is missing, so it hides when nothing is.
   const searchable = m && manage && (type === 'movie' ? m.monitored && m.status !== 'available' && !active.length && !releases?.searchFrom
     : episodes.some((e) => e.season > 0 && epState(e) === 'searching'));
@@ -274,7 +282,7 @@ export function Title({ from, ...at }) {
     review && { label: pending.length > 1 ? 'Review requests' : 'Review request', icon: 'requests', words: 'approve decline', lead: true, href: '#/requests?show=pending' },
     canRequest && { label: requestLabel, icon: 'plus', lead: true, run: request },
     m && manage && { label: `Turn ${m.monitored ? 'off' : 'on'} auto-download`, icon: 'activity', words: 'monitor unmonitor', lead: true, auto: true, run: monitor },
-    m && manage && type === 'movie' && { label: 'Pick download', icon: 'list', words: 'choose release manual search by hand', lead: true, calm: true, run: () => pick(0, 0) },
+    m && manage && type === 'movie' && { label: 'Pick download', icon: 'list', words: 'choose release manual search by hand', lead: !moviePick, hidden: moviePick, calm: true, run: () => pick(0, 0) },
     !m && manage && { label: 'Add to library', icon: 'library', words: 'track', lead: true, calm: true, run: addOnly },
     rich.trailer && { label: 'Trailer', icon: 'play', lead: true, calm: true, trailer: true },
     searchable && { label: 'Download now', icon: 'search', words: 'search find missing', run: search },
@@ -284,7 +292,7 @@ export function Title({ from, ...at }) {
     m && manage && { label: 'Remove from seer', icon: 'trash', danger: true, words: 'delete', run: remove },
   ].filter(Boolean) : [];
   const buttons = actions.filter((a) => a.lead);
-  const others = actions.filter((a) => !a.lead);
+  const others = actions.filter((a) => !a.lead && !a.hidden);
 
   useCommands([
     ...actions.filter((a) => !a.trailer).map((a) => ({ ...a, label: a.label === 'Open in Jellyfin' ? a.label : `${a.label}: ${title}`, run: a.run || (a.href.startsWith('#') ? () => { location.hash = a.href; } : newTab(a.href)) })),
@@ -352,6 +360,7 @@ export function Title({ from, ...at }) {
       head={<>
         {m && <p class="inline"><Badge status={m.status} />{isLeftAlone(m) && <span class="muted">Auto-download off</span>}</p>}
         {m ? lead && <p class="lead">{lead}</p> : item.tagline && <p class="tagline">{item.tagline}</p>}
+        {type === 'movie' && missing && <MissingSearch state={state} outcome={outcome(0)} onPick={manage && (() => pick(0, 0))} />}
         <p class="overview">{item?.overview || m?.overview}</p>
         <div class={`actions ${type}`}>
           {buttons.map((a, i) => (a.trailer
@@ -390,7 +399,7 @@ export function Title({ from, ...at }) {
       {seasons.length > 0 && (
         <>
           <h2>Seasons</h2>
-          <p class="legend small">{['have', 'downloading', 'searching', 'future', 'skipped'].map((s) => <span key={s}><i class={`cell ${s}`} />{epLabels[s]}</span>)}</p>
+          <p class="legend small">{['have', 'downloading', 'searching', 'future', 'skipped'].map((s) => <span key={s}><i class={`cell ${s}`} />{epLabels[s === 'searching' && !isBusy ? 'notfound' : s]}</span>)}</p>
         </>
       )}
       {seasons.map((sn) => {
@@ -415,6 +424,10 @@ export function Title({ from, ...at }) {
                 && <button disabled={busy} aria-label={`Request ${name.toLowerCase()}`} onClick={() => requestNow([sn])}><Icon name="plus" size={16} />Request</button>}
               {manage && <Menu small label={`More for ${name.toLowerCase()}`} items={seasonActions(sn, eps)} />}
             </div>
+            {isOpen && seasonMissing(sn) && (
+              <MissingSearch state={state} outcome={outcome(sn)}
+                onPick={manage && (() => pick(sn, outcome(sn).episodes.length === 1 ? outcome(sn).episodes[0] : 0))} />
+            )}
             {isOpen && (
               <div class="episodes">
                 {eps.map((e) => {
@@ -423,7 +436,7 @@ export function Title({ from, ...at }) {
                     <div class={`ep ${st}`} key={e.id}>
                       <b class="ep-num">{e.episode}</b>
                       <span class="ep-main"><strong>{e.title || `Episode ${e.episode}`}</strong><span class="muted small">{e.airDate ? day(e.airDate) : 'No air date'}</span></span>
-                      <span class={`tag ${st}`}>{epLabels[st]}</span>
+                      <span class={`tag ${notFound(e) ? 'notfound' : st}`}>{epLabels[notFound(e) ? 'notfound' : st]}</span>
                       {manage && <Menu small label={`More for ${epCode(e.season, e.episode)}`} items={episodeActions(e)} />}
                     </div>
                   );

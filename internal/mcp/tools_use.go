@@ -98,7 +98,7 @@ func (s *Server) findTools(srv *sdk.Server) {
 	type libraryIn struct {
 		Text   string `json:"text,omitempty" jsonschema:"in the title, the original title or another title"`
 		Type   string `json:"type,omitempty" jsonschema:"movie or tv"`
-		Status string `json:"status,omitempty" jsonschema:"available, partial, downloading, wanted, waiting or unmonitored"`
+		Status string `json:"status,omitempty" jsonschema:"available, partial, downloading, wanted (being searched), notfound (searched, nothing fits yet), space (waits for disk space), waiting (not out yet) or unmonitored"`
 		Sort   string `json:"sort,omitempty" jsonschema:"added (newest first, the default), title, year or size"`
 		Limit  int    `json:"limit,omitempty" jsonschema:"30 by default, at most 200"`
 		Offset int    `json:"offset,omitempty"`

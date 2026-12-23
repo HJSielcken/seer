@@ -64,6 +64,7 @@ type Service struct {
 	Logs *LogBuffer
 
 	skips     skipBook
+	outcomes  outcomeBook
 	searchMu  sync.Mutex // one automatic search at a time keeps grabs consistent
 	importMu  sync.Mutex // one import or move at a time; taken before filesMu
 	filesMu   sync.Mutex // one deletion at a time
@@ -218,9 +219,11 @@ func (s *Service) kickSubtitles() {
 
 // Enqueue asks the background loop to search one item soon.
 func (s *Service) Enqueue(mediaID int64) {
+	s.outcomes.begin(mediaID)
 	select {
 	case s.queue <- mediaID:
-	default: // queue full; the periodic search will catch it
+	default:
+		s.outcomes.end(mediaID) // queue full; the periodic search will catch it
 	}
 }
 
@@ -1198,6 +1201,8 @@ func (s *Service) SearchWanted(ctx context.Context) {
 
 // SearchMedia looks for and grabs the best release(s) for one item.
 func (s *Service) SearchMedia(ctx context.Context, mediaID int64) error {
+	s.outcomes.begin(mediaID)
+	defer s.outcomes.end(mediaID)
 	s.searchMu.Lock()
 	defer s.searchMu.Unlock()
 	m, err := s.Store.Media(ctx, mediaID)
@@ -1248,17 +1253,20 @@ func (s *Service) searchMovie(ctx context.Context, m store.Media, rs []release.R
 	}
 	s.skipped(m, "")
 	feed := rs != nil
+	var errs []error
 	if !feed {
-		rs, _ = s.SearchReleases(ctx, s.query(m, 0, 0))
+		rs, errs = s.SearchReleases(ctx, s.query(m, 0, 0))
 	}
 	scored := s.evaluateToGrab(ctx, rs, m.ID, s.target(m, 0, 0))
 	if len(scored) == 0 || !scored[0].Accepted() {
 		if !feed {
 			s.Log.Info("no acceptable release", append([]any{"media", m.Title, "candidates", len(scored)}, whyNot(scored)...)...)
+			s.outcomes.add(m.ID, outcomeOf(scored, errs))
 		}
 		return nil
 	}
 	best := scored[0]
+	s.outcomes.forget(m.ID, 0)
 	_, err := s.Grab(ctx, m, best.Release, best.Score, best.Info.Resolution, nil, nil)
 	return err
 }
@@ -1279,6 +1287,9 @@ func (s *Service) searchShow(ctx context.Context, m store.Media, found []release
 		order = append(order, sn)
 	}
 	sort.Ints(order)
+	if found == nil {
+		s.outcomes.keep(m.ID, order)
+	}
 	for _, sn := range order {
 		if err := s.searchSeason(ctx, m, sn, eps, found); err != nil {
 			var full *SpaceError
@@ -1316,8 +1327,10 @@ func (s *Service) searchSeason(ctx context.Context, m store.Media, season int, a
 		return err
 	}
 	feed := rs != nil
+	var errs []error
 	if !feed {
-		rs, _ = s.SearchReleases(ctx, s.query(m, season, 0))
+		s.outcomes.forget(m.ID, season)
+		rs, errs = s.SearchReleases(ctx, s.query(m, season, 0))
 	}
 	if finished && haveOrActive == 0 {
 		scored := s.evaluateToGrab(ctx, rs, m.ID, s.target(m, season, 0))
@@ -1383,18 +1396,26 @@ func (s *Service) searchSeason(ctx context.Context, m store.Media, season int, a
 	}
 	if len(stragglers) > 5 {
 		s.noEpisodes(ctx, m, season, stragglers, rs)
+		s.outcomes.add(m.ID, s.seasonOutcome(ctx, m, season, stragglers, rs, errs))
 		return nil
 	}
+	var notFound []int
+	every := slices.Clone(rs)
 	for _, ep := range stragglers {
 		if !remaining[ep] {
 			continue
 		}
-		rs, _ := s.SearchReleases(ctx, s.query(m, season, ep))
+		rs, failed := s.SearchReleases(ctx, s.query(m, season, ep))
+		every, errs = append(every, rs...), append(errs, failed...)
 		if ok, err := grabFrom(rs, ep); err != nil {
 			return err
 		} else if !ok {
 			s.noEpisodes(ctx, m, season, []int{ep}, rs)
+			notFound = append(notFound, ep)
 		}
+	}
+	if len(notFound) > 0 {
+		s.outcomes.add(m.ID, s.seasonOutcome(ctx, m, season, notFound, every, errs))
 	}
 	return nil
 }
@@ -1718,6 +1739,7 @@ func (s *Service) Run(ctx context.Context) {
 	poll := time.NewTicker(10 * time.Second)
 	defer poll.Stop()
 	nextSearch := s.Now().Add(time.Minute)
+	s.outcomes.setNext(nextSearch)
 	nextSync := s.Now().Add(30 * time.Second)
 	nextSubs := s.Now().Add(2 * time.Minute)
 	nextRefresh := s.Now().Add(5 * time.Minute)
@@ -1752,14 +1774,16 @@ func (s *Service) Run(ctx context.Context) {
 			if err := s.SearchMedia(ctx, id); err != nil {
 				s.Log.Warn("search failed", "media", id, "err", err)
 			}
+			s.outcomes.end(id) // Enqueue began it
 		case <-tick.C:
 			now := s.Now()
 			s.timed("genres and ratings", func() { s.FillInfo(ctx) })
 			if now.After(nextSearch) {
-				s.timed("search what is missing", func() { s.SearchWanted(ctx) })
-				s.timed("search better versions", func() { s.SearchUpgrades(ctx) })
 				every := time.Duration(max(s.Settings().SearchIntervalMinutes, 15)) * time.Minute
 				nextSearch = now.Add(every)
+				s.outcomes.setNext(nextSearch)
+				s.timed("search what is missing", func() { s.SearchWanted(ctx) })
+				s.timed("search better versions", func() { s.SearchUpgrades(ctx) })
 			}
 			s.spaceFreed(ctx)
 			if every := s.Settings().FeedIntervalMinutes; every > 0 && now.After(nextFeed) {

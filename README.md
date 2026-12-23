@@ -50,6 +50,10 @@ Other sites can be added through a Torznab feed from Jackett or Prowlarr.
    you can delete or move them and add subtitles, but seer never replaces them or
    fetches subtitles for them by itself.
 
+While nothing is found the title page says so, with how many releases there were,
+why seer took none of them and when it searches again. The library shows it as
+**Not found yet**.
+
 **Pick download** on a movie, season or episode shows what the indexers have, the
 best match first, with a link to its page on the site. What doesn't fit your
 settings is listed below it with the reason, and you can download any of them.
