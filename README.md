@@ -394,7 +394,7 @@ To block password guessing at Cloudflare with fail2ban, see
   latest requests and the newest titles in the library.
 - Light and dark theme, following the device unless you pick one. With the
   Dark Reader extension on, seer shows its own dark theme and asks Dark Reader
-  to leave the page alone; picking the light theme lets Dark Reader convert it.
+  to leave the page alone. When you pick the light theme, it stays light.
 
 ## Development
 

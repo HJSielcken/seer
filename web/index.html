@@ -16,7 +16,8 @@
         try { c = localStorage.getItem('theme'); } catch (e) {}
         var dark = c === 'dark' || (c !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-        if (dark) {
+        // Leave the page alone, Dark Reader: see src/theme.js.
+        if (dark || c === 'light') {
           var m = document.createElement('meta');
           m.name = 'darkreader-lock';
           document.head.appendChild(m);
