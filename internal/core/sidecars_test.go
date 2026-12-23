@@ -58,7 +58,7 @@ func TestDeleteSubtitle(t *testing.T) {
 		return got.Subtitles["en"]
 	}
 	// Cleaning one of two doesn't touch the other.
-	if key, err := svc.CleanSubtitle(ctx, f, "Dune.en.srt"); err != nil || key != "Dune.en.srt" || state() != SubCleaned {
+	if key, err := svc.CleanSubtitle(ctx, f, "Dune.en.srt", nil); err != nil || key != "Dune.en.srt" || state() != SubCleaned {
 		t.Fatalf("%q %v %s", key, err, state())
 	}
 	for _, bad := range []string{"", ".", "Dune.mkv", "Other.nfo", "../" + filepath.Base(dir) + "/Dune.en.srt", filepath.Join(dir, "Dune.en.srt")} {
@@ -230,14 +230,14 @@ func TestCleanEmbeddedNextToAnother(t *testing.T) {
 			track = i.Key
 		}
 	}
-	key, err := svc.CleanSubtitle(ctx, f, track)
+	key, err := svc.CleanSubtitle(ctx, f, track, nil)
 	if err != nil || key != "Dune.Cleaned.en.srt" {
 		t.Fatalf("%q %v", key, err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "Dune.en.srt")); string(b) != cleanSRT {
 		t.Fatalf("the other one changed: %q", b)
 	}
-	if _, err := svc.CleanSubtitle(ctx, f, track); err != ErrAlreadyCleaned {
+	if _, err := svc.CleanSubtitle(ctx, f, track, nil); err != ErrAlreadyCleaned {
 		t.Fatalf("again: %v", err)
 	}
 	if err := svc.RestoreSubtitle(ctx, f, key); err != nil {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -1047,7 +1048,14 @@ func (s *Server) cleanSubtitle(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	key, err := s.Svc.CleanSubtitle(r.Context(), f, r.URL.Query().Get("key"))
+	var in struct {
+		Keep []int `json:"keep"` // indexes of cues to leave as they are
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in); err != nil && !errors.Is(err, io.EOF) {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	key, err := s.Svc.CleanSubtitle(r.Context(), f, r.URL.Query().Get("key"), in.Keep)
 	if err != nil {
 		subtitleFail(w, err)
 		return
@@ -1130,7 +1138,7 @@ func subtitleFail(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusNotFound, err)
 	case errors.Is(err, subs.ErrNotText), errors.Is(err, core.ErrNotSRT):
 		writeErr(w, http.StatusUnprocessableEntity, err)
-	case errors.Is(err, core.ErrNothingToClean), errors.Is(err, core.ErrNotCleaned), errors.Is(err, core.ErrSubtitleReading),
+	case errors.Is(err, core.ErrNothingToClean), errors.Is(err, core.ErrSubtitleChanged), errors.Is(err, core.ErrNotCleaned), errors.Is(err, core.ErrSubtitleReading),
 		errors.Is(err, core.ErrSubtitleInVideo), errors.Is(err, core.ErrAlreadyCleaned):
 		writeErr(w, http.StatusConflict, err)
 	case errors.Is(err, subs.ErrQuota):

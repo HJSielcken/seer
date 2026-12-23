@@ -62,7 +62,7 @@ func TestCleanSidecar(t *testing.T) {
 	if err != nil || !v.HI || v.Tagged != 2 || len(v.Cues) != 2 || v.Cleaned || v.Cues[0].Clean != "Hello" || v.Cues[1].Clean != "" {
 		t.Fatalf("view: %+v %v", v, err)
 	}
-	if _, err := svc.CleanSubtitle(ctx, f, "Dune.en.sdh.srt"); err != nil {
+	if _, err := svc.CleanSubtitle(ctx, f, "Dune.en.sdh.srt", nil); err != nil {
 		t.Fatal(err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "Dune.en.srt")); string(b) != cleanSRT {
@@ -82,7 +82,7 @@ func TestCleanSidecar(t *testing.T) {
 	if v, err = svc.ViewSubtitle(ctx, f, "Dune.en.srt"); err != nil || !v.Cleaned || v.Tagged != 2 {
 		t.Fatalf("view after: %+v %v", v, err)
 	}
-	if _, err := svc.CleanSubtitle(ctx, f, "Dune.en.srt"); err != ErrNothingToClean {
+	if _, err := svc.CleanSubtitle(ctx, f, "Dune.en.srt", nil); err != ErrNothingToClean {
 		t.Fatalf("again: %v", err)
 	}
 	if err := svc.RestoreSubtitle(ctx, f, "Dune.en.srt"); err != nil {
@@ -102,7 +102,7 @@ func TestCleanSidecar(t *testing.T) {
 		t.Fatalf("again: %v", err)
 	}
 	for _, bad := range []string{"en", "../x", "Dune.mkv"} {
-		if _, err := svc.CleanSubtitle(ctx, f, bad); err != ErrNoSubtitle {
+		if _, err := svc.CleanSubtitle(ctx, f, bad, nil); err != ErrNoSubtitle {
 			t.Fatalf("%q: %v", bad, err)
 		}
 	}
@@ -119,7 +119,7 @@ func TestCleanEmbedded(t *testing.T) {
 	if f.Subtitles["en"] != SubEmbedded || !hasHI(ctx, svc, f, track) {
 		t.Fatalf("before: %v %v", f.Subtitles, f.SubtitlesHI)
 	}
-	if _, err := svc.CleanSubtitle(ctx, f, track); err != nil {
+	if _, err := svc.CleanSubtitle(ctx, f, track, nil); err != nil {
 		t.Fatal(err)
 	}
 	srt := filepath.Join(dir, "Dune.en.srt")
@@ -170,5 +170,36 @@ func TestDownloadedKeepsOriginal(t *testing.T) {
 	f, _ = svc.Store.File(ctx, f.ID)
 	if _, err := svc.ViewSubtitle(ctx, f, "Dune.en.srt"); err == nil {
 		t.Fatal("view of a missing subtitle")
+	}
+}
+
+func TestCleanKeepsCues(t *testing.T) {
+	const srt = "1\n00:00:01,000 --> 00:00:02,000\n[sighs] One\n\n2\n00:00:03,000 --> 00:00:04,000\n[Two] is a number\n\n3\n00:00:05,000 --> 00:00:06,000\n[bang]\n\n4\n00:00:07,000 --> 00:00:08,000\nFour\n"
+	svc, f, dir := cleanSetup(t, "Dune.mkv", make([]byte, 200<<10), map[string]string{"Dune.en.srt": srt})
+	ctx := context.Background()
+	if _, err := svc.CleanSubtitle(ctx, f, "Dune.en.srt", []int{4}); err != ErrSubtitleChanged {
+		t.Fatal(err)
+	}
+	if _, err := svc.CleanSubtitle(ctx, f, "Dune.en.srt", []int{0, 1, 2}); err != ErrNothingToClean {
+		t.Fatal(err)
+	}
+	if _, err := svc.CleanSubtitle(ctx, f, "Dune.en.srt", []int{1}); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "Dune.en.srt"))
+	if want := "1\n00:00:01,000 --> 00:00:02,000\nOne\n\n2\n00:00:03,000 --> 00:00:04,000\n[Two] is a number\n\n4\n00:00:07,000 --> 00:00:08,000\nFour\n"; string(b) != want {
+		t.Fatalf("%q", b)
+	}
+	v, err := svc.ViewSubtitle(ctx, f, "Dune.en.srt")
+	if err != nil || v.Tagged != 2 || v.Cues[0].Clean != "One" || !v.Cues[1].Kept || v.Cues[1].Parts != nil || v.Cues[2].Parts == nil || v.Cues[3].Parts != nil {
+		t.Fatalf("%+v %v", v, err)
+	}
+	if hasHI(ctx, svc, f, "Dune.en.srt") {
+		t.Fatal("still marked HI")
+	}
+	// Cleaned by earlier rules: it shows what is in use, not what would be.
+	_ = os.WriteFile(filepath.Join(dir, "Dune.en.srt"), []byte("4\n00:00:07,000 --> 00:00:08,000\nFo\n"), 0o644)
+	if v, _ = svc.ViewSubtitle(ctx, f, "Dune.en.srt"); v.Tagged != 4 || v.Cues[3].Clean != "Fo" || v.Cues[0].Clean != "" {
+		t.Fatalf("%+v", v)
 	}
 }

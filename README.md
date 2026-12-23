@@ -344,8 +344,11 @@ looks at the text for this, so it also works for tracks that aren't marked.
 Opening it shows the sounds, names of speakers and song lyrics in it
 struck out, with what is left. **Remove HI tags** puts that in place of the
 file, or in a file next to the video for a track inside it;
-**Restore original** goes back.
+**Restore original** goes back. Untick a line to keep it as it is.
 
+- Round brackets in the middle of a sentence stay, as in "He's not even (an
+  ethnic) Sherpa." Those at the start or end of a line or between sentences are
+  taken out, and so is everything in square brackets.
 - For a track inside the video, the video itself is not changed. Players such as
   Jellyfin prefer the file next to it.
 - Pictures (PGS, VobSub) and styled subtitles (ASS) can't be cleaned.

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -20,6 +21,7 @@ import (
 var (
 	ErrNothingToClean  = errors.New("this subtitle has no hearing-impaired tags")
 	ErrNotCleaned      = errors.New("this subtitle was not cleaned")
+	ErrSubtitleChanged = errors.New("this subtitle has changed, open it again")
 	ErrSubtitleReading = errors.New("the subtitle is still being read from the video")
 )
 
@@ -43,6 +45,8 @@ type CueView struct {
 	Text  string      `json:"text"`
 	Clean string      `json:"clean,omitempty"`
 	Parts []subs.Part `json:"parts,omitempty"`
+	// Kept is true for a tagged cue that was left as it is when cleaning.
+	Kept bool `json:"kept,omitempty"`
 }
 
 func subtitlePath(f store.File, lang string) string {
@@ -105,8 +109,9 @@ type subtitleText struct {
 	lang     string
 	cues     []subs.Cue
 	cleaned  bool
-	progress float64 // of ErrSubtitleReading
-	sidecar  sidecar // when it is a file
+	now      []subs.Cue // the cleaned version, as it is on disk
+	progress float64    // of ErrSubtitleReading
+	sidecar  sidecar    // when it is a file
 }
 
 // subtitleText finds a subtitle of a file by its key.
@@ -124,7 +129,9 @@ func (s *Service) subtitleText(ctx context.Context, f store.File, key string) (s
 	if err == nil {
 		t.SubtitleOriginal, t.cleaned = o, true
 		t.cues = subs.ParseSRT(o.Data)
-		return t, nil
+		data, err := os.ReadFile(c.path)
+		t.now = subs.ParseSRT(data)
+		return t, err
 	}
 	if !errors.Is(err, store.ErrNotFound) {
 		return t, err
@@ -175,10 +182,24 @@ func (s *Service) ViewSubtitle(ctx context.Context, f store.File, key string) (S
 	if err != nil {
 		return v, err
 	}
+	now := t.now
 	for _, c := range t.cues {
 		clean, parts := subs.StripHI(c.Text)
+		kept := false
+		if t.cleaned { // what was done then, by other rules or with cues left as they were
+			was := ""
+			if len(now) > 0 && now[0].Timing == c.Timing {
+				was, now = now[0].Text, now[1:]
+			}
+			switch {
+			case sameText(was, c.Text):
+				kept, parts = parts != nil, nil
+			case parts == nil || !sameText(was, clean):
+				clean, parts = was, []subs.Part{{Text: c.Text, Removed: was == ""}}
+			}
+		}
 		start, _, _ := strings.Cut(c.Timing, " ")
-		cv := CueView{Start: start, Text: c.Text}
+		cv := CueView{Start: start, Text: c.Text, Kept: kept}
 		if parts != nil {
 			v.Tagged++
 			cv.Clean, cv.Parts = clean, parts
@@ -193,21 +214,38 @@ func (s *Service) ViewSubtitle(ctx context.Context, f store.File, key string) (S
 	return v, nil
 }
 
+var reFont = regexp.MustCompile(`(?i)</?font[^>]*>`)
+
+// sameText compares cues apart from spaces and font tags, which every
+// subtitle seer writes loses.
+func sameText(a, b string) bool {
+	plain := func(s string) string { return strings.Join(strings.Fields(reFont.ReplaceAllString(s, "")), " ") }
+	return plain(a) == plain(b)
+}
+
 // CleanSubtitle switches to the cleaned version of a subtitle. A file is
 // replaced by it; for a track inside the video it is put next to the video,
 // where players go for it first. The original is kept for RestoreSubtitle.
-// It returns the key of the cleaned file.
-func (s *Service) CleanSubtitle(ctx context.Context, f store.File, key string) (string, error) {
+// The cues with an index in keep are left as they are. It returns the key of
+// the cleaned file.
+func (s *Service) CleanSubtitle(ctx context.Context, f store.File, key string, keep []int) (string, error) {
 	s.filesMu.Lock()
 	defer s.filesMu.Unlock()
 	t, err := s.subtitleText(ctx, f, key)
 	if err != nil {
 		return "", err
 	}
-	if t.cleaned || subs.CountHI(t.cues) == 0 {
+	left := slices.Clone(t.cues)
+	for _, i := range keep {
+		if i < 0 || i >= len(left) {
+			return "", ErrSubtitleChanged
+		}
+		left[i].Text = ""
+	}
+	if t.cleaned || subs.CountHI(left) == 0 {
 		return "", ErrNothingToClean
 	}
-	data := subs.Clean(t.Data, true)
+	data := subs.CleanExcept(t.Data, keep)
 	if len(data) == 0 {
 		return "", errors.New("nothing is left of this subtitle without its tags")
 	}

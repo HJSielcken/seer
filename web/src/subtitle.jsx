@@ -14,11 +14,15 @@ const plain = (text) => text.replace(/<\/?[a-z][^>\n]*>|\{\\[^}\n]*\}/gi, '');
 // subtitleURL is the address of one subtitle of a file, or of an action on it.
 const subtitleURL = (f, key, action = '') => `/files/${f.id}/subtitle${action && `/${action}`}?key=${encodeURIComponent(key)}`;
 
-function Cue({ c }) {
+// Cue is one line. With onKeep its change can be ticked off to keep it as it is.
+function Cue({ c, kept, onKeep }) {
+  const time = c.start.split(',')[0];
   return (
     <div class="cue">
-      <time>{c.start.split(',')[0]}</time>
-      {!c.parts ? <p>{plain(c.text)}</p> : (
+      {c.parts && onKeep
+        ? <label class="check" title="Untick to keep this line as it is"><input type="checkbox" checked={!kept} onChange={onKeep} aria-label={`Change the line at ${time}`} /><time>{time}</time></label>
+        : <time>{time}</time>}
+      {!c.parts || kept ? <p>{plain(c.text)}</p> : (
         <>
           <p>{c.parts.map((p, i) => (p.removed ? <del key={i}>{plain(p.text)}</del> : plain(p.text)))}</p>
           <p class={`after ${c.clean ? '' : 'muted'}`}>{plain(c.clean || '') || 'Nothing left, removed'}</p>
@@ -33,6 +37,7 @@ function Cue({ c }) {
 function SubtitleView({ f, item, onClose }) {
   const title = item.lang ? `${languageName(item.lang)} subtitles` : 'Subtitles';
   const { data, error, loading, reload } = useFetch(subtitleURL(f, item.key), 0, { fresh: true });
+  const [keep, setKeep] = useState([]); // indexes of lines to leave as they are
   const [changes, setChanges] = useState(true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
@@ -43,10 +48,12 @@ function SubtitleView({ f, item, onClose }) {
   }, [data]);
   const change = async (what, done) => {
     setBusy(true); setErr(null);
-    try { await api.post(subtitleURL(f, item.key, what)); toast(done); onClose(); } catch (e) { setErr(e); setBusy(false); }
+    try { await api.post(subtitleURL(f, item.key, what), { keep }); toast(done); onClose(); } catch (e) { setErr(e); setBusy(false); }
   };
   const ready = data && !data.reading;
-  const cues = !ready ? [] : !changes || !data.tagged ? data.cues : data.cues.filter((c) => c.parts);
+  const all = !ready ? [] : data.cues.map((c, i) => ({ ...c, i }));
+  const cues = !changes || !data?.tagged ? all : all.filter((c) => c.parts);
+  const toggle = (i) => setKeep(keep.includes(i) ? keep.filter((x) => x !== i) : [...keep, i]);
   return (
     <Modal title={title} about={data?.name || f.path.split('/').pop()} class="picker" onClose={onClose}>
       <Error error={error || err} />
@@ -54,20 +61,20 @@ function SubtitleView({ f, item, onClose }) {
         <div class="picker-bar">
           <p>{!data.tagged ? 'No hearing-impaired (HI) tags found.'
             : data.cleaned ? `HI tags are removed from ${data.tagged} of ${plural(data.cues.length, 'line')}.`
-            : `${data.tagged} of ${plural(data.cues.length, 'line')} ${data.tagged === 1 ? 'has' : 'have'} hearing-impaired (HI) tags.`}</p>
+            : `${data.tagged} of ${plural(data.cues.length, 'line')} ${data.tagged === 1 ? 'has' : 'have'} hearing-impaired (HI) tags.${keep.length ? ` You keep ${keep.length}.` : ' Untick a line to keep it as it is.'}`}</p>
           {data.tagged > 0 && <Switch label="Only show changes" checked={changes} onChange={setChanges} />}
         </div>
       )}
       <div class="picker-list">
         {loading && <Spinner />}
         {data?.reading && <><Spinner /><p class="muted">Reading from the video{data.progress > 0 ? `, ${Math.round(data.progress * 100)}%` : ''}</p></>}
-        {cues.map((c, i) => <Cue key={i} c={c} />)}
+        {cues.map((c) => <Cue key={c.i} c={c} kept={keep.includes(c.i)} onKeep={data.cleaned ? null : () => toggle(c.i)} />)}
       </div>
       {ready && data.tagged > 0 && (
         <div class="picker-foot">
           {data.cleaned
             ? <button disabled={busy} onClick={() => change('restore', 'The original subtitles are back.')}>Restore original</button>
-            : <button class="primary" disabled={busy} onClick={() => change('clean', 'HI tags removed.')}>Remove HI tags</button>}
+            : <button class="primary" disabled={busy || keep.length === data.tagged} onClick={() => change('clean', 'HI tags removed.')}>Remove HI tags</button>}
         </div>
       )}
     </Modal>
