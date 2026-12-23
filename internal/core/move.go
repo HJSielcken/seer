@@ -426,6 +426,9 @@ func (s *Service) moveDestination(ctx context.Context, f store.File, to store.Me
 			dst = filepath.Join(dir, episodeName(to, mf.Season, mf.Episodes, title, q)+strings.ToLower(filepath.Ext(name)))
 		}
 	}
+	if dst == f.Path {
+		return dst // two titles with the same name and year share a folder
+	}
 	base, ext := trimExt(dst), filepath.Ext(dst)
 	for n := 2; ; n++ {
 		if _, err := os.Lstat(dst); errors.Is(err, os.ErrNotExist) && len(extrasOf(dst)) == 0 {
@@ -480,10 +483,15 @@ func (s *Service) moveFile(ctx context.Context, f store.File, to store.Media, mf
 	}
 	back := func(n int) {
 		for _, mv := range moves[:n] {
-			_ = os.Remove(mv[1])
+			if mv[0] != mv[1] {
+				_ = os.Remove(mv[1])
+			}
 		}
 	}
 	for i, mv := range moves {
+		if mv[0] == mv[1] {
+			continue
+		}
 		if err := linkOrCopy(mv[0], mv[1]); err != nil {
 			back(i)
 			return err
@@ -498,7 +506,9 @@ func (s *Service) moveFile(ctx context.Context, f store.File, to store.Media, mf
 		return err
 	}
 	for _, mv := range moves {
-		drop = append(drop, mv[0])
+		if mv[0] != mv[1] {
+			drop = append(drop, mv[0])
+		}
 	}
 	for _, p := range drop {
 		if err := os.Remove(p); err != nil {

@@ -14,6 +14,29 @@ const total = (files) => files.reduce((n, f) => n + f.size + f.extras.reduce((x,
 const seasonOf = (f) => f.episodes[0]?.season ?? 0;
 const seasonName = (n) => (n === 0 ? 'Specials' : `Season ${n}`);
 
+// JellyfinFile is the file Jellyfin has for a movie without files in seer: under
+// another title, from where one tap brings it here, or out of reach.
+export function JellyfinFile({ media, f, onClose, onDone }) {
+  const [busy, setBusy] = useState(false);
+  const move = async () => {
+    setBusy(true);
+    try {
+      const r = await api.post(`/media/${f.mediaId}/files/move`, { type: 'movie', tmdbId: media.tmdbId, files: [{ id: f.id }] });
+      if (r.problems.length) toast(r.problems.join(' '), true);
+      else toast(`File moved to ${media.title}.`);
+      onDone();
+    } catch (e) { toast(e.message, true); setBusy(false); }
+  };
+  if (!f.mediaId) return <div class="file"><code>{f.path}</code><p class="small">Jellyfin has this file, but seer can't find it there. Check the Jellyfin folder in <a href="#/settings">Settings</a>.</p></div>;
+  return (
+    <div class="file">
+      <code>{f.path}</code>
+      <p class="small">{bytes(f.size)}, listed under the other title <a href={`#/media/${f.mediaId}`} onClick={onClose}>{f.title}{f.year ? ` (${f.year})` : ''}</a>.</p>
+      <button disabled={busy} onClick={move}><Icon name="down" size={16} />{busy ? 'Moving…' : 'Move it here'}</button>
+    </div>
+  );
+}
+
 export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
   const { data, error } = useFetch(`/media/${media.id}/files`, 0, { fresh: true });
   const [picked, setPicked] = useState(null); // ids; null until something is chosen
@@ -80,8 +103,8 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
       <Error error={error || err} />
       <div class="picker-list" key={confirming ? 'confirm' : 'choose'}>
         {!data && !error && <Spinner />}
-        {data?.elsewhere && <p>This file is listed under <a href={`#/media/${data.elsewhere.mediaId}`} onClick={onClose}>{data.elsewhere.title}{data.elsewhere.year ? ` (${data.elsewhere.year})` : ''}</a>. Open that title to move it here.</p>}
-        {data && !files.length && !data.elsewhere && <p>seer can't find the files of {media.title}. Delete them in Jellyfin.</p>}
+        {data?.jellyfin && <JellyfinFile media={media} f={data.jellyfin} onClose={onClose} onDone={() => { onClose(); reload(); }} />}
+        {data && !files.length && !data.jellyfin && <p>seer can't find the files of {media.title}. Delete them in Jellyfin.</p>}
 
         {!confirming && isMovie && files.map(row)}
         {!confirming && !isMovie && files.length > 0 && (
