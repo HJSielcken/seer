@@ -2,7 +2,7 @@
 // title, then the episodes of a series, and confirm.
 import { useEffect, useState } from 'preact/hooks';
 import { api } from './api.js';
-import { useFetch } from './hooks.js';
+import { clearCache, useFetch } from './hooks.js';
 import { Badge, Error, Seg, Spinner, Switch, Thumb, typeName } from './components.jsx';
 import { Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
@@ -103,17 +103,20 @@ function PickEpisode({ target, at, onPick }) {
 //   from     the title they are at: {type, tmdbId, title, year}
 //   files    [{path, release?, id or name}]
 //   keeps    whether from keeps a file, so there is nothing to search again
+//   here     the title a movie file goes to, when that is known already. Then it
+//            asks whether from goes, instead of whether to search for it again.
 //   running  they belong to a download that isn't in the library yet
 //   lose     the episodes from loses: ["season/episode"]
 //   whole    lose is a whole season
-export function MoveTo({ from, files, keeps, running, lose = [], whole, post, onClose, onDone }) {
-  const [step, setStep] = useState('title'); // title, episodes, file, confirm
-  const [to, setTo] = useState(null);
+export function MoveTo({ from, files, keeps, here, running, lose = [], whole, post, onClose, onDone }) {
+  const [step, setStep] = useState(here ? 'confirm' : 'title'); // title, episodes, file, confirm
+  const [to, setTo] = useState(here || null);
   const [target, setTarget] = useState(null);
   const [places, setPlaces] = useState({}); // by path: {season, episodes}
   const [file, setFile] = useState(null); // whose episode is being chosen
   const [replace, setReplace] = useState(true);
   const [search, setSearch] = useState(true);
+  const [removing, setRemoving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
 
@@ -128,6 +131,7 @@ export function MoveTo({ from, files, keeps, running, lose = [], whole, post, on
       setTarget(t);
     } catch (e) { setErr(e); }
   };
+  useEffect(() => { if (here) pick(here); }, []);
   const back = () => { setErr(null); setStep(step === 'file' || (step === 'confirm' && tv) ? 'episodes' : 'title'); };
 
   const chosen = tv ? files.filter((f) => places[f.path]) : files;
@@ -137,17 +141,20 @@ export function MoveTo({ from, files, keeps, running, lose = [], whole, post, on
   // In the same series, what moves away doesn't stand in the way.
   const taken = target && (tv ? target.episodes.some((e) => e.hasFile && keys.includes(key(e.season, e.episode)) && !(same && lose.includes(key(e.season, e.episode)))) : target.hasFile);
   const lost = same ? lose.filter((k) => !keys.includes(k)) : lose;
-  const missing = !keeps && (from.type === 'movie' || lost.length > 0);
-  const lostText = from.type === 'movie' ? named(from) : `${named(from)}, ${partText(lost, whole && lost.length === lose.length)}`;
+  const missing = !here && !keeps && (from.type === 'movie' || lost.length > 0);
+  // Two movies can have the same name and year.
+  const old = named(from) === named(to || {}) ? `the other ${named(from)}` : named(from);
+  const lostText = from.type === 'movie' ? old : `${named(from)}, ${partText(lost, whole && lost.length === lose.length)}`;
 
   const move = async () => {
     setBusy(true); setErr(null);
     try {
-      const body = { type: to.type, tmdbId: to.tmdbId, replace: !!taken && replace, search: missing && search,
+      const body = { type: to.type, tmdbId: to.tmdbId, replace: !!taken && replace, search: missing && search, removeTitle: removing,
         files: (tv ? chosen : files.slice(0, 1)).map((f) => ({ id: f.id, name: f.name, ...places[f.path] })) };
       const r = await api.post(post, body);
       if (r.problems.length) toast(r.problems.join(' '), true);
-      toast(running ? `This download is for ${named(to)} now.` : `${one ? 'File' : plural(r.moved, 'file')} moved to ${named(to)}.`);
+      toast(running ? `This download is for ${named(to)} now.` : `${one ? 'File' : plural(r.moved, 'file')} moved to ${named(to)}${r.removed ? `, and ${old} is no longer in seer` : ''}.`);
+      if (r.removed) clearCache();
       onDone();
     } catch (e) { setErr(e); setBusy(false); }
   };
@@ -209,8 +216,9 @@ export function MoveTo({ from, files, keeps, running, lose = [], whole, post, on
         </div>
       )}
       {target && missing && <Switch label={`Search again for ${lostText}`} checked={search} onChange={setSearch} />}
+      {target && here && !keeps && <Switch label={`Remove ${old} from the library`} checked={removing} onChange={setRemoving} />}
       <div class="actions">
-        <button class="plain" disabled={busy} onClick={back}>Back</button>
+        <button class="plain" disabled={busy} onClick={here ? onClose : back}>{here ? 'Cancel' : 'Back'}</button>
         <button class="primary" disabled={busy || !target} onClick={move}>{busy ? 'Moving…' : running ? 'Move download' : one ? 'Move file' : `Move ${plural(chosen.length, 'file')}`}</button>
       </div>
     </Modal>

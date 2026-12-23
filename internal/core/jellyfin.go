@@ -143,9 +143,11 @@ type JellyfinFile struct {
 	// The file as it is listed in seer, under another title.
 	ID      int64  `json:"id"`
 	Size    int64  `json:"size"`
+	TMDBID  int64  `json:"tmdbId"`
 	MediaID int64  `json:"mediaId"` // 0 when seer can't reach the file
 	Title   string `json:"title"`
 	Year    int    `json:"year"`
+	Only    bool   `json:"only"` // that title has no other file
 }
 
 // jellyfinFile looks up where Jellyfin has a movie that seer has no file of.
@@ -188,7 +190,7 @@ func (s *Service) jellyfinFile(ctx context.Context, m store.Media) *JellyfinFile
 			}
 			for _, f := range files {
 				if f.Path == p {
-					out = &JellyfinFile{Path: p, ID: f.ID, Size: f.Size, MediaID: o.ID, Title: o.Title, Year: o.Year}
+					out = &JellyfinFile{Path: p, ID: f.ID, Size: f.Size, MediaID: o.ID, TMDBID: o.TMDBID, Title: o.Title, Year: o.Year, Only: len(files) == 1}
 				}
 			}
 		}

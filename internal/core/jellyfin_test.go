@@ -91,7 +91,7 @@ func TestSyncJellyfinFindsFiles(t *testing.T) {
 		t.Fatalf("show = %+v, %v", managed, err)
 	}
 	if managed, err = svc.ManagedFiles(ctx, emma.ID); err != nil || len(managed.Files) != 0 || managed.Jellyfin == nil ||
-		managed.Jellyfin.MediaID != other.ID || managed.Jellyfin.ID != file.ID {
+		managed.Jellyfin.MediaID != other.ID || managed.Jellyfin.ID != file.ID || !managed.Jellyfin.Only {
 		t.Fatalf("emma = %+v, %v", managed, err)
 	}
 	if f, _ := svc.Store.File(ctx, file.ID); f.MediaID != other.ID || f.Found {

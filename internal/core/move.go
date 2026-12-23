@@ -23,6 +23,9 @@ type Move struct {
 	Replace bool `json:"replace"`
 	// Search looks for another release of the title the files came from.
 	Search bool `json:"search"`
+	// RemoveTitle takes the title the files came from out of seer, when it has
+	// nothing left.
+	RemoveTitle bool `json:"removeTitle"`
 }
 
 // MoveFile is one file: in the library by its id, in a download by its name.
@@ -37,6 +40,7 @@ type MoveFile struct {
 type Moved struct {
 	MediaID  int64    `json:"mediaId"`
 	Moved    int      `json:"moved"`
+	Removed  bool     `json:"removed"` // the old title is gone from seer
 	Problems []string `json:"problems"`
 }
 
@@ -286,15 +290,51 @@ func (s *Service) MoveFiles(ctx context.Context, mediaID int64, req Move, by str
 	if err != nil {
 		return res, err
 	}
-	if req.Search && (from.Type == "tv" && len(lost) > 0 || from.Type == "movie" && len(left) == 0) {
+	search := req.Search && !req.RemoveTitle
+	if search && (from.Type == "tv" && len(lost) > 0 || from.Type == "movie" && len(left) == 0) {
 		if err := s.searchAgain(ctx, from, fromEps, lost); err != nil {
 			return res, err
 		}
 	}
 	s.noteMove(ctx, from, to, movedWhat(req, len(moved)), by)
+	if req.RemoveTitle && from.ID != to.ID {
+		if err := s.removeEmpty(ctx, from, by); err != nil {
+			res.Problems = append(res.Problems, from.Title+" stays in seer: "+Sentence(err.Error()))
+		} else {
+			res.Removed = true
+		}
+	}
 	s.kickSubtitles()
 	go s.jellyfinMoved(dirs, to)
 	return res, nil
+}
+
+// removeEmpty takes a title without files out of seer, and stops what is still
+// coming in for it. It never deletes a file.
+func (s *Service) removeEmpty(ctx context.Context, m store.Media, by string) error {
+	files, err := s.Store.Files(ctx, m.ID)
+	if err != nil {
+		return err
+	}
+	have, err := s.Store.Media(ctx, m.ID)
+	if err != nil {
+		return err
+	}
+	eps, err := s.Store.Episodes(ctx, m.ID)
+	if err != nil {
+		return err
+	}
+	if len(files) > 0 || m.Type == "movie" && have.HasFile || slices.ContainsFunc(eps, func(e store.Episode) bool { return e.HasFile }) {
+		return errors.New("it has other files")
+	}
+	if err := s.cancelDownloads(ctx, m.ID, by); err != nil {
+		return err
+	}
+	if err := s.Store.DeleteMedia(ctx, m.ID, by); err != nil {
+		return err
+	}
+	s.Removed(ctx, m, by)
+	return nil
 }
 
 func movedWhat(req Move, n int) string {

@@ -15,26 +15,22 @@ const seasonOf = (f) => f.episodes[0]?.season ?? 0;
 const seasonName = (n) => (n === 0 ? 'Specials' : `Season ${n}`);
 
 // JellyfinFile is the file Jellyfin has for a movie without files in seer: under
-// another title, from where one tap brings it here, or out of reach.
-export function JellyfinFile({ media, f, onClose, onDone }) {
-  const [busy, setBusy] = useState(false);
-  const move = async () => {
-    setBusy(true);
-    try {
-      const r = await api.post(`/media/${f.mediaId}/files/move`, { type: 'movie', tmdbId: media.tmdbId, files: [{ id: f.id }] });
-      if (r.problems.length) toast(r.problems.join(' '), true);
-      else toast(`File moved to ${media.title}.`);
-      onDone();
-    } catch (e) { toast(e.message, true); setBusy(false); }
-  };
+// another title, from where onMove brings it here, or out of reach.
+export function JellyfinFile({ f, onMove, onClose }) {
   if (!f.mediaId) return <div class="file"><code>{f.path}</code><p class="small">Jellyfin has this file, but seer can't find it there. Check the Jellyfin folder in <a href="#/settings">Settings</a>.</p></div>;
   return (
     <div class="file">
       <code>{f.path}</code>
       <p class="small">{bytes(f.size)}, listed under the other title <a href={`#/media/${f.mediaId}`} onClick={onClose}>{f.title}{f.year ? ` (${f.year})` : ''}</a>.</p>
-      <button disabled={busy} onClick={move}><Icon name="down" size={16} />{busy ? 'Moving…' : 'Move it here'}</button>
+      <button onClick={onMove}><Icon name="down" size={16} />Move it here…</button>
     </div>
   );
+}
+
+// MoveHere asks what to do with the title that such a file is at.
+export function MoveHere({ media, f, onClose, onDone }) {
+  return <MoveTo here={media} from={{ type: 'movie', tmdbId: f.tmdbId, title: f.title, year: f.year }} files={[{ id: f.id, path: f.path }]} keeps={!f.only}
+    post={`/media/${f.mediaId}/files/move`} onClose={onClose} onDone={onDone} />;
 }
 
 export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
@@ -90,6 +86,7 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
     </label>
   );
 
+  if (moving && data.jellyfin) return <MoveHere media={media} f={data.jellyfin} onClose={onClose} onDone={() => { onClose(); reload(); }} />;
   if (moving) {
     const lose = chosen.flatMap((f) => f.episodes.map((e) => `${e.season}/${e.episode}`));
     // Another version of the same movie or episodes stays.
@@ -103,7 +100,7 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
       <Error error={error || err} />
       <div class="picker-list" key={confirming ? 'confirm' : 'choose'}>
         {!data && !error && <Spinner />}
-        {data?.jellyfin && <JellyfinFile media={media} f={data.jellyfin} onClose={onClose} onDone={() => { onClose(); reload(); }} />}
+        {data?.jellyfin && <JellyfinFile f={data.jellyfin} onClose={onClose} onMove={() => setMoving(true)} />}
         {data && !files.length && !data.jellyfin && <p>seer can't find the files of {media.title}. Delete them in Jellyfin.</p>}
 
         {!confirming && isMovie && files.map(row)}

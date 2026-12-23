@@ -9,7 +9,7 @@ import { ask, toast } from './dialog.jsx';
 import { DownloadList } from './activity.jsx';
 import { History } from './history.jsx';
 import { Icon } from './icons.jsx';
-import { JellyfinFile, ManageFiles } from './files.jsx';
+import { JellyfinFile, ManageFiles, MoveHere } from './files.jsx';
 import { Menu } from './menu.jsx';
 import { Subtitles } from './subtitle.jsx';
 import { MonitorSeries, regularSeasons, requested, RequestSeries, SeasonList } from './monitor.jsx';
@@ -180,6 +180,7 @@ export function Title({ from, ...at }) {
   const [manual, setManual] = useState(null); // {season, episode}
   const [showFiles, setShowFiles] = useState(null); // null until it is opened or closed
   const [managing, setManaging] = useState(false);
+  const [bringing, setBringing] = useState(false); // the file here from another title
   const [choosing, setChoosing] = useState(false); // what to monitor of a series
   const [requesting, setRequesting] = useState(false); // what to request of a series
   const [settingQuality, setSettingQuality] = useState(false);
@@ -375,6 +376,7 @@ export function Title({ from, ...at }) {
       )}
       {choosing && <MonitorSeries media={m} episodes={episodes} onChoose={monitorSeries} onClose={() => setChoosing(false)} />}
       {requesting && <RequestSeries tmdbId={tmdbId} title={title} onClose={() => setRequesting(false)} onDone={async (msg) => { await reloadAll(); setRequesting(false); toast(msg); }} />}
+      {bringing && theirs && <MoveHere media={m} f={theirs} onClose={() => setBringing(false)} onDone={() => { setBringing(false); reload(); }} />}
       {managing && <ManageFiles media={m} episodes={episodes} downloads={active.length} onClose={() => setManaging(false)} reload={reload} />}
 
       {reporting && <Report media={m} episodes={episodes} onClose={() => setReporting(false)} />}
@@ -436,7 +438,7 @@ export function Title({ from, ...at }) {
         <div class="files-section">
           {canManageFiles && <button onClick={() => setManaging(true)}><Icon name="trash" size={16} />Manage files</button>}
           <Drawer title={`Files (${files.length || (theirs ? 1 : 0)})`} open={filesOpen} onToggle={() => setShowFiles(!filesOpen)}>
-            <div class="files">{theirs && <JellyfinFile media={m} f={theirs} onDone={reload} />}{files.map((f) => <FileRow key={f.id} f={f} wanted={subtitleLanguages} canFind={canFindSubtitles} reload={reload} />)}</div>
+            <div class="files">{theirs && <JellyfinFile f={theirs} onMove={() => setBringing(true)} />}{files.map((f) => <FileRow key={f.id} f={f} wanted={subtitleLanguages} canFind={canFindSubtitles} reload={reload} />)}</div>
           </Drawer>
         </div>
       )}

@@ -277,3 +277,43 @@ func TestMoveDownloadToMovie(t *testing.T) {
 		t.Errorf("monitored %q", got)
 	}
 }
+
+func TestMoveAndRemoveTitle(t *testing.T) {
+	svc, _ := newService(t, nil)
+	withLibrary(t, svc)
+	ctx := context.Background()
+	wrong, f := movie(t, svc, 12254, "Emma", 1996, "Emma.1996.1080p.mkv")
+	right, _ := movie(t, svc, 3573, "Emma", 1996, "")
+	req := Move{Type: "movie", TMDBID: 3573, Files: []MoveFile{{ID: f.ID}}, Search: true, RemoveTitle: true}
+
+	// With another version left it stays, and nothing of it is touched.
+	second := store.File{MediaID: wrong.ID, Path: filepath.Join(filepath.Dir(f.Path), "Emma.1996.720p.mkv"), Size: 500}
+	write(t, second.Path, 500)
+	if err := svc.Store.AddFile(ctx, &second); err != nil {
+		t.Fatal(err)
+	}
+	res, err := svc.MoveFiles(ctx, wrong.ID, req, "harmen")
+	if err != nil || res.Removed || len(res.Problems) != 1 {
+		t.Fatalf("moved = %+v, %v", res, err)
+	}
+
+	req.Files[0].ID = second.ID
+	if res, err = svc.MoveFiles(ctx, wrong.ID, req, "harmen"); err != nil || !res.Removed || len(res.Problems) != 0 {
+		t.Fatalf("moved = %+v, %v", res, err)
+	}
+	if _, err := svc.Store.Media(ctx, wrong.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("the wrong one is still there: %v", err)
+	}
+	files, _ := svc.Store.Files(ctx, right.ID)
+	if len(files) != 2 {
+		t.Fatalf("files = %+v", files)
+	}
+	for _, x := range files {
+		if _, err := os.Stat(x.Path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if q := queued(svc); len(q) != 0 {
+		t.Fatalf("searches for a removed title: %v", q)
+	}
+}
