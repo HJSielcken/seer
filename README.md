@@ -57,6 +57,9 @@ why seer took none of them and when it searches again. The library shows it as
 **Pick download** on a movie, season or episode shows what the indexers have, the
 best match first, with a link to its page on the site. What doesn't fit your
 settings is listed below it with the reason, and you can download any of them.
+Results show up as each site answers, and a line on top says which ones are
+still searching. Automatic downloads wait for all of them. A proxy in front of
+seer must not buffer `/api/media/*/releases`; nginx is told so by seer.
 
 A release is recognised by the title, the original title and the other titles
 TMDB has for English-speaking countries and the country it is from, such as a

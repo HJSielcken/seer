@@ -938,12 +938,14 @@ tr.picking { cursor: pointer; }
 .releases-picker { height: min(820px, calc(100dvh - 48px)); }
 .releases-picker > .picker-head, .releases-picker > .picker-bar { flex: none; }
 .releases-picker > .picker-list { flex: 1; min-height: 0; }
-.releases-picker > .picker-list > .warn { margin: 0 0 12px; }
 .release-search { justify-content: flex-start; gap: 6px 8px; }
 .release-search label { flex: 1 0 100%; font-size: var(--t2); font-weight: 600; }
 .release-search input { flex: 1; min-width: 0; }
 .picker-bar > .searched { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--c2); padding: 4px 12px; background: var(--card); border-radius: 3px; }
 .searched .link { flex: none; color: var(--link); }
+.search-state { flex: 1; display: flex; align-items: center; gap: 10px; min-height: var(--c2); padding: 6px 12px; background: var(--card); border-radius: 3px; font-size: var(--t2); line-height: 1.3; }
+.search-state .spinner { flex: none; width: 18px; height: 18px; margin: 0; border-width: 3px; }
+.went-wrong { margin-bottom: 12px; }
 .release-wait { padding-top: min(18dvh, 150px); text-align: center; }
 .release-wait .spinner { margin: 0 auto 16px; }
 .best { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--card); border-radius: 3px; }

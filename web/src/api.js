@@ -32,7 +32,23 @@ async function send(method, path, body) {
   return data;
 }
 
+// stream hands over each line of an answer that comes in parts.
+async function stream(path, on, signal) {
+  const res = await fetch('/api' + path, { signal });
+  if (res.status === 401 && session.onUnauthorized) session.onUnauthorized();
+  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || res.statusText);
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  for (let rest = '';;) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    const lines = (rest + value).split('\n');
+    rest = lines.pop();
+    lines.filter(Boolean).forEach((l) => on(JSON.parse(l)));
+  }
+}
+
 export const api = {
+  stream,
   get: (p) => req('GET', p),
   post: (p, b) => req('POST', p, b || {}),
   put: (p, b) => req('PUT', p, b),

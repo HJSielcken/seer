@@ -606,9 +606,15 @@ const searchTimeout = 55 * time.Second
 // SearchReleases queries all indexers that support the media type in
 // parallel and returns de-duplicated releases.
 func (s *Service) SearchReleases(ctx context.Context, q indexer.Query) ([]release.Release, []error) {
+	return together(s.searchEach(ctx, q, "", nil))
+}
+
+// together makes one list of what the indexers answered, and one of what went
+// wrong.
+func together(each []IndexerSearch) ([]release.Release, []error) {
 	var all []release.Release
 	var errs []error
-	for _, r := range s.searchEach(ctx, q, "") {
+	for _, r := range each {
 		if r.Err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", r.Indexer, r.Err))
 		}
@@ -628,8 +634,10 @@ type IndexerSearch struct {
 }
 
 // searchEach queries all indexers that support the media type in parallel, or
-// only the one with the name.
-func (s *Service) searchEach(ctx context.Context, q indexer.Query, only string) []IndexerSearch {
+// only the one with the name. After each indexer that is done, on (which may be
+// nil) gets what there is so far and which indexers are still busy, one call at
+// a time.
+func (s *Service) searchEach(ctx context.Context, q indexer.Query, only string, on func(done []IndexerSearch, waiting []string)) []IndexerSearch {
 	// Season packs are often named "Season 1" or "Season 01" instead of "S01".
 	// Text-only indexers and Torznab look for whole words, so they get those as
 	// extra queries. Duplicates (same info hash) are removed.
@@ -647,7 +655,15 @@ func (s *Service) searchEach(ctx context.Context, q indexer.Query, only string) 
 	}
 	began := time.Now()
 	var wg sync.WaitGroup
-	var out []*IndexerSearch
+	var mu sync.Mutex // for out, busy and on
+	var out []IndexerSearch
+	var names []string
+	busy := map[string]int{} // queries still going per indexer
+	type job struct {
+		ix indexer.Indexer
+		r  IndexerSearch
+	}
+	var jobs []job
 	for _, ix := range s.Indexers() {
 		if !ix.Supports(q.Type) || only != "" && !strings.EqualFold(only, ix.Name()) {
 			continue
@@ -658,29 +674,46 @@ func (s *Service) searchEach(ctx context.Context, q indexer.Query, only string) 
 			queries = append(queries, alt...)
 		}
 		for _, q := range queries {
-			r := &IndexerSearch{Indexer: ix.Name(), Query: q}
-			out = append(out, r)
-			wg.Go(func() {
-				cctx, cancel := context.WithTimeout(ctx, searchTimeout)
-				defer cancel()
-				cctx, trace := indexer.WithTrace(cctx)
-				start := time.Now()
-				r.Releases, r.Err = ix.Search(cctx, q)
-				r.Took, r.Solves = time.Since(start), trace.Solves()
-				s.health.record(r.Indexer, len(r.Releases), r.Took, r.Err, s.Now().UTC())
-				if r.Err != nil {
-					s.Log.Warn("indexer search failed", "indexer", r.Indexer, "err", r.Err)
-				}
-			})
+			jobs = append(jobs, job{ix, IndexerSearch{Indexer: ix.Name(), Query: q}})
 		}
+		if busy[ix.Name()] == 0 {
+			names = append(names, ix.Name())
+		}
+		busy[ix.Name()] += len(queries)
+	}
+	out = make([]IndexerSearch, len(jobs))
+	for i, j := range jobs {
+		wg.Go(func() {
+			cctx, cancel := context.WithTimeout(ctx, searchTimeout)
+			defer cancel()
+			cctx, trace := indexer.WithTrace(cctx)
+			start := time.Now()
+			r := j.r
+			r.Releases, r.Err = j.ix.Search(cctx, r.Query)
+			r.Took, r.Solves = time.Since(start), trace.Solves()
+			s.health.record(r.Indexer, len(r.Releases), r.Took, r.Err, s.Now().UTC())
+			if r.Err != nil {
+				s.Log.Warn("indexer search failed", "indexer", r.Indexer, "err", r.Err)
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			out[i] = r
+			busy[r.Indexer]--
+			if on == nil || busy[r.Indexer] > 0 {
+				return
+			}
+			var done []IndexerSearch
+			for _, r := range out { // in the order of the indexers, not of the answers
+				if r.Indexer != "" && busy[r.Indexer] == 0 {
+					done = append(done, r)
+				}
+			}
+			on(done, slices.DeleteFunc(slices.Clone(names), func(n string) bool { return busy[n] == 0 }))
+		})
 	}
 	wg.Wait()
-	done := make([]IndexerSearch, len(out))
-	for i, r := range out {
-		done[i] = *r
-	}
-	s.noteSearch(q, time.Since(began), done)
-	return done
+	s.noteSearch(q, time.Since(began), out)
+	return out
 }
 
 // withDetails fills in what a title was made in and how long a movie is when
@@ -907,19 +940,48 @@ func (s *Service) SearchTitles(ctx context.Context, mediaID int64) ([]string, er
 	return out[:min(len(out), 6)], nil
 }
 
+// SearchState is what a search has found so far.
+type SearchState struct {
+	Releases []release.Scored `json:"releases"`
+	Errors   []string         `json:"errors"`
+	Sites    int              `json:"sites"`   // how many are asked
+	Waiting  []string         `json:"waiting"` // those that haven't answered yet; empty when it is done
+}
+
 // ManualSearch returns scored releases for a movie, a season (episode 0) or
 // an episode, best first. Rejected releases are included with reasons.
 // A non-empty text replaces the title in the query (and drops the IMDb id),
 // for releases named differently from TMDB. A non-empty title is one of the
 // other titles of the media, to search with instead of its own.
-func (s *Service) ManualSearch(ctx context.Context, mediaID int64, season, episode int, text, title string) ([]release.Scored, []string, error) {
+//
+// on (which may be nil) gets the state each time an indexer is done, the last
+// one included. The search goes on when ctx ends: a site that is getting past
+// Cloudflare's check then has its cookies for the next search, and it isn't
+// taken for one that failed.
+func (s *Service) ManualSearch(ctx context.Context, mediaID int64, season, episode int, text, title string, on func(SearchState)) (SearchState, error) {
 	m, err := s.Store.Media(ctx, mediaID)
 	if err != nil {
-		return nil, nil, err
+		return SearchState{}, err
 	}
 	m = s.withDetails(ctx, m)
-	rs, errs := s.SearchReleases(ctx, s.manualQuery(m, season, episode, text, title))
-	return s.evaluate(ctx, rs, m.ID, s.target(m, season, episode)), errStrings(errs), nil
+	ctx = context.WithoutCancel(ctx)
+	target := s.target(m, season, episode)
+	st := SearchState{Releases: []release.Scored{}, Errors: []string{}, Waiting: []string{}}
+	s.searchEach(ctx, s.manualQuery(m, season, episode, text, title), "", func(done []IndexerSearch, waiting []string) {
+		rs, errs := together(done)
+		sites := map[string]bool{}
+		for _, d := range done {
+			sites[d.Indexer] = true
+		}
+		st = SearchState{Releases: s.evaluate(ctx, rs, m.ID, target), Errors: errStrings(errs), Sites: len(sites) + len(waiting), Waiting: waiting}
+		if on != nil {
+			on(st)
+		}
+	})
+	if st.Sites == 0 && on != nil { // no indexers
+		on(st)
+	}
+	return st, nil
 }
 
 func (s *Service) manualQuery(m store.Media, season, episode int, text, title string) indexer.Query {
