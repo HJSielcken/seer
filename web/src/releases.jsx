@@ -2,7 +2,7 @@
 // one is on top, the others are short rows that open. Searching with other
 // words and what doesn't fit your settings stay folded away.
 import { Fragment } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, bytes } from './api.js';
 import { Error, Seg } from './components.jsx';
 import { ask, Modal, toast } from './dialog.jsx';
@@ -19,7 +19,8 @@ const sorters = {
 const quality = (r) => qualityName(r.info);
 const kind = (r) => releaseKind(r.info) || 'Unknown kind';
 const size = (r) => [bytes(r.size), r.mbPerHour > 0 && `${(r.mbPerHour / 1000).toFixed(1)} GB per hour`, plural(r.seeders, 'seeder')].filter(Boolean).join(' · ');
-const keyOf = (r) => `${r.infoHash} ${r.indexer} ${r.title}`;
+// The same when another site turns out to have it too, so a row stays open.
+const keyOf = (r) => r.infoHash || `${r.indexer} ${r.title}`;
 
 // The server's reasons (internal/release and internal/core) as people say
 // them. Those not listed read well as they are.
@@ -60,6 +61,26 @@ const Sites = ({ r }) => [r, ...(r.also || [])].map((p, i, all) => (
   <Fragment key={p.indexer}><span class="nowrap"><Site indexer={p.indexer} infoUrl={p.infoUrl} />{i < all.length - 1 && ','}</span> </Fragment>
 ));
 
+const listed = (names) => names.length > 2 ? `${names.length} sites` : names.join(' and ');
+
+// useSearch follows a search: with every site that answers, the results so far.
+function useSearch(path) {
+  const [state, set] = useState({ loading: true });
+  useEffect(() => {
+    const stop = new AbortController();
+    set({ loading: true });
+    let last;
+    api.stream(path, (data) => set({ data: last = data }), stop.signal)
+      .catch((error) => error)
+      .then((error) => {
+        if (stop.signal.aborted || (!error && last && !last.waiting.length)) return;
+        set({ data: last, error: last || !error ? 'The connection was lost before every site had answered.' : error });
+      });
+    return () => stop.abort();
+  }, [path]);
+  return state;
+}
+
 function Get({ r, busy, onGrab }) {
   return <button class="primary" disabled={busy} onClick={() => onGrab(r)}><Icon name="activity" size={16} />Download</button>;
 }
@@ -97,7 +118,7 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
   if (q) params.set('q', q);
   if (other) params.set('title', other);
   const qs = params.toString() ? `?${params}` : '';
-  const { data, error, loading } = useFetch(`/media/${mediaId}/releases${qs}`, 0, { fresh: true });
+  const { data, error, loading } = useSearch(`/media/${mediaId}/releases${qs}`);
   const { data: alternate } = useFetch(`/media/${mediaId}/titles`);
 
   const search = (words, title = '') => {
@@ -134,10 +155,12 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
   const qualities = [...new Set(fit.map(quality))];
   const [best, ...others] = only ? fit.filter((r) => quality(r) === only) : fit;
   const row = (r) => <Row key={keyOf(r)} r={r} open={open === keyOf(r)} onToggle={() => setOpen(open === keyOf(r) ? '' : keyOf(r))} busy={busy} onGrab={grab} />;
-  const failed = (data?.errors || []).map((e) => e.split(': ')[0]);
+  const failed = [...new Set((data?.errors || []).map((e) => e.split(': ')[0]))];
   const asked = q || other;
   const titles = (alternate || []).filter((t) => t !== other);
-  const unfitOpen = showUnfit || !fit.length;
+  const waiting = data?.waiting || [];
+  const done = data && (!waiting.length || !!error);
+  const unfitOpen = showUnfit || (done && !fit.length);
   const label = episode ? `, ${epCode(season, episode)}` : season ? `, season ${season}` : '';
 
   return (
@@ -164,12 +187,17 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
         <div class="picker-bar"><Seg label="Quality" value={only} onChange={(v) => { setOnly(v); setOpen(''); }}
           options={[['', `All (${fit.length})`], ...qualities.map((x) => [x, `${x} (${fit.filter((r) => quality(r) === x).length})`])]} /></div>
       )}
+      {data?.sites > 0 && !error && (
+        <div class="picker-bar"><div class="search-state" role="status">
+          {waiting.length > 0 ? <span class="spinner" /> : <Icon name={failed.length ? 'warn' : 'check'} size={18} />}
+          <span class="grow">{waiting.length > 0 ? `Still searching ${listed(waiting)}` : failed.length ? `No answer from ${listed(failed)}` : data.sites === 1 ? '1 site searched' : `All ${data.sites} sites searched`}</span>
+        </div></div>
+      )}
       <div class="picker-list">
         <Error error={error || err} />
         {loading && <div class="release-wait" role="status"><div class="spinner" /><p class="muted">{asked ? `Searching for ${asked}…` : 'Searching…'}</p></div>}
-        {failed.length > 0 && (
-          <div class="warn small"><Icon name="warn" size={16} /><div>No answer from {failed.join(' and ')}.
-            <details class="muted"><summary>What went wrong</summary>{data.errors.map((e) => <div class="wrap" key={e}>{e}</div>)}</details></div></div>
+        {done && failed.length > 0 && (
+          <details class="muted small went-wrong"><summary>What went wrong</summary>{data.errors.map((e) => <div class="wrap" key={e}>{e}</div>)}</details>
         )}
         {best && (
           <div class="best">
@@ -191,7 +219,8 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
             {[...others].sort(sorters[sort]).map(row)}
           </>
         )}
-        {data && !fit.length && (
+        {data && !done && !fit.length && <div class="best"><h3>Nothing that fits yet</h3><span class="muted">Results show up here as soon as a site has them.</span></div>}
+        {done && !fit.length && (
           <div class="best">
             <h3 class="wrap">{unfit.length ? 'Nothing fits your settings' : asked ? `Nothing for ${asked}` : 'No indexer has this yet'}</h3>
             {!unfit.length && q && <span class="muted">Try fewer words.</span>}
@@ -205,8 +234,8 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
         )}
         {unfit.length > 0 && (
           <div class="unfits">
-            <button class="unfits-head" aria-expanded={unfitOpen} disabled={!fit.length} onClick={() => setShowUnfit(!showUnfit)}>
-              {unfit.length} that {unfit.length === 1 ? "doesn't" : "don't"} fit your settings{fit.length > 0 && <Icon name={unfitOpen ? 'open' : 'right'} />}</button>
+            <button class="unfits-head" aria-expanded={unfitOpen} disabled={done && !fit.length} onClick={() => setShowUnfit(!showUnfit)}>
+              {unfit.length} that {unfit.length === 1 ? "doesn't" : "don't"} fit your settings{!(done && !fit.length) && <Icon name={unfitOpen ? 'open' : 'right'} />}</button>
             {unfitOpen && unfit.map(row)}
           </div>
         )}

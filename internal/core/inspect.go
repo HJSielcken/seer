@@ -54,7 +54,7 @@ type ReleaseSearch struct {
 // that isn't in the library.
 func (s *Service) InspectSearch(ctx context.Context, m store.Media, q ReleaseSearch) ([]IndexerSearch, []release.Scored) {
 	m = s.withDetails(ctx, m)
-	each := s.searchEach(ctx, s.manualQuery(m, q.Season, q.Episode, q.Text, q.AltTitle), q.Indexer)
+	each := s.searchEach(ctx, s.manualQuery(m, q.Season, q.Episode, q.Text, q.AltTitle), q.Indexer, nil)
 	var all []release.Release
 	for _, e := range each {
 		all = append(all, e.Releases...)

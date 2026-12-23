@@ -48,21 +48,21 @@ func TestAlternativeTitles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if rs, _, err := svc.ManualSearch(ctx, m.ID, 0, 0, "", ""); err != nil || len(rs) != 0 {
-		t.Fatalf("%v %v", rs, err)
+	if st, err := svc.ManualSearch(ctx, m.ID, 0, 0, "", "", nil); err != nil || len(st.Releases) != 0 {
+		t.Fatalf("%v %v", st, err)
 	}
 	if got, err := svc.SearchTitles(ctx, m.ID); err != nil || !slices.Equal(got, []string{"All You Need Is Kill", "Naeil", "Edge of Tomorrow"}) {
 		t.Errorf("titles %q %v", got, err)
 	}
-	rs, _, err := svc.ManualSearch(ctx, m.ID, 0, 0, "", "Edge of Tomorrow")
-	if err != nil || len(rs) != 1 || !rs[0].Accepted() {
-		t.Errorf("%+v %v", rs, err)
+	st, err := svc.ManualSearch(ctx, m.ID, 0, 0, "", "Edge of Tomorrow", nil)
+	if err != nil || len(st.Releases) != 1 || !st.Releases[0].Accepted() {
+		t.Errorf("%+v %v", st, err)
 	}
 	if q := ix.asked[len(ix.asked)-1]; q.IMDBID != "" || q.Year != 2014 {
 		t.Errorf("asked %+v", q)
 	}
 	// Only titles that TMDB has are searched with.
-	_, _, _ = svc.ManualSearch(ctx, m.ID, 0, 0, "", "Something else")
+	_, _ = svc.ManualSearch(ctx, m.ID, 0, 0, "", "Something else", nil)
 	if q := ix.asked[len(ix.asked)-1]; q.Title != m.Title {
 		t.Errorf("asked %+v", q)
 	}
