@@ -8,7 +8,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/HJSielcken/seer/internal/core"
 	"github.com/HJSielcken/seer/internal/store"
 	"github.com/HJSielcken/seer/internal/webpush"
 )
@@ -169,5 +171,53 @@ func TestPeoplePermissions(t *testing.T) {
 		if got := permFor(c.method, c.path); got != c.want {
 			t.Errorf("%s %s needs %q, want %q", c.method, c.path, got, c.want)
 		}
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// Who adds a title gets no message about it; another who manages requests does.
+func TestNoPushToYourself(t *testing.T) {
+	srv := newTestServer(t)
+	svc, ctx := svcOf(t, srv), context.Background()
+	admin, _, m := signIn(t, srv.URL, svc.Store)
+	var err error
+	if svc.Push, err = webpush.Open(t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan string, 4)
+	svc.Push.HTTP = &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+		got <- r.URL.Path
+		return &http.Response{StatusCode: 201, Body: http.NoBody, Header: http.Header{}}, nil
+	})}
+	if _, err := svc.Store.UpsertUser(ctx, store.User{ID: "u3", Name: "granny", Permissions: []string{store.PermManageRequests}}, false); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"u1", "u3"} {
+		if err := svc.Store.SetUserPrefs(ctx, id, store.UserPrefs{NotifyEvents: []string{core.EventRequested}}); err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.Store.SavePush(ctx, store.PushSubscription{Endpoint: "https://push.example.net/" + id, UserID: id,
+			P256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4", Auth: "BTBZMqHH6r4Tts7J_aSIgg"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if code := do(t, admin, "PATCH", srv.URL+"/api/media/"+strconv.FormatInt(m.ID, 10), `{"monitored":true}`); code != http.StatusNoContent {
+		t.Fatalf("add = %d", code)
+	}
+	select {
+	case p := <-got:
+		if p != "/u3" {
+			t.Errorf("sent to %s", p)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("nothing was sent")
+	}
+	select {
+	case p := <-got:
+		t.Errorf("also sent to %s", p)
+	case <-time.After(100 * time.Millisecond):
 	}
 }
