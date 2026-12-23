@@ -177,8 +177,8 @@ func canonicalGroup(g string) string {
 
 // Rank scores the candidates for a video and puts the best match first. They
 // are expected to be for the right movie or episode, since the search is by id.
-// Equal scores go by rating and then downloads; machine translations and
-// subtitles that may be for another episode go last.
+// Equal scores go by rating and then downloads; forced ones, machine
+// translations and subtitles that may be for something else go last.
 func Rank(cands []Subtitle, v Video) []Subtitle {
 	video := describe(v.Names...)
 	if v.Resolution != "" {
@@ -206,6 +206,8 @@ func Rank(cands []Subtitle, v Video) []Subtitle {
 			return b.sub.Uncertain
 		case a.sub.MachineMade != b.sub.MachineMade:
 			return b.sub.MachineMade
+		case a.sub.Forced != b.sub.Forced:
+			return b.sub.Forced
 		case a.points != b.points:
 			return a.points > b.points
 		case a.noHashed != b.noHashed:
@@ -284,7 +286,7 @@ func Pick(cands []Subtitle, v Video) []Subtitle {
 	}
 	var out []Subtitle
 	for _, c := range Rank(cands, v) {
-		if !c.MachineMade && !c.Uncertain && c.Score >= least {
+		if !c.MachineMade && !c.Uncertain && !c.Forced && c.Score >= least {
 			out = append(out, c)
 		}
 	}

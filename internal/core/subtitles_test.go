@@ -22,9 +22,18 @@ func (f *fakeSubs) Search(_ context.Context, q subs.Query) ([]subs.Subtitle, err
 	f.last = q
 	return []subs.Subtitle{{Provider: "fake", ID: "7", Release: "Dune.2021.1080p.BluRay", Language: "en"}}, nil
 }
+func (f *fakeSubs) SearchEach(ctx context.Context, q subs.Query, on func(subs.Progress)) {
+	searchOnce(ctx, f, q, on)
+}
 func (f *fakeSubs) Download(context.Context, subs.Subtitle) ([]byte, error) {
 	f.downloads++
 	return []byte("1\r\n00:00:01,000 --> 00:00:02,000\r\nHi\r\n"), nil
+}
+
+// searchOnce is SearchEach for a fake that answers in one go.
+func searchOnce(ctx context.Context, s SubtitleSearcher, q subs.Query, on func(subs.Progress)) {
+	found, _ := s.Search(ctx, q)
+	on(subs.Progress{Found: found, Sites: 1, Waiting: []string{}})
 }
 
 func TestProcessSubtitles(t *testing.T) {
@@ -122,7 +131,7 @@ func TestChooseSubtitle(t *testing.T) {
 	}
 	_ = svc.Store.SetFileSubtitles(ctx, f.ID, map[string]string{"en": SubEmbedded, "nl": SubMissing})
 
-	if found, err := svc.FindSubtitles(ctx, f, "nl"); err != nil || len(found) != 1 || found[0].Score == 0 || fs.last.Language != "nl" {
+	if found, err := svc.FindSubtitles(ctx, f, "nl", "", nil); err != nil || len(found.Subtitles) != 1 || found.Subtitles[0].Score == 0 || found.Subtitles[0].Source != "bluray" || fs.last.Language != "nl" {
 		t.Fatalf("find: %v %v %+v", found, err, fs.last)
 	}
 	// The language becomes part of a file name, so only real ones pass.
@@ -228,7 +237,21 @@ func TestSubtitleFallsBackToNextProvider(t *testing.T) {
 	if err != nil || !strings.Contains(string(b), "works") {
 		t.Fatalf("srt = %q %v", b, err)
 	}
-	if found, err := svc.FindSubtitles(ctx, f, "en"); err != nil || len(found) != 3 || found[2].Provider != "works" {
+	if found, err := svc.FindSubtitles(ctx, f, "en", "", nil); err != nil || len(found.Subtitles) != 3 || found.Subtitles[2].Provider != "works" || found.Subtitles[0].Group != "AAA" ||
+		len(found.Errors) != 1 || found.Sites != 3 {
 		t.Fatalf("find: %v %+v", err, found)
+	}
+}
+
+func TestDescribeSubtitle(t *testing.T) {
+	for name, want := range map[string][2]string{
+		"Tenzing 2026 1080p ATVP WEB-DL DDP5 1 H 264-NTbforced":           {"webdl", "NTb"},
+		"Dune.2021.1080p.BluRay.x264-AAA\nDune.2021.720p.BluRay.x264-BBB": {"bluray", ""},
+		"LOL": {"", ""},
+		"":    {"", ""},
+	} {
+		if source, group := describeSubtitle(name); source != want[0] || group != want[1] {
+			t.Errorf("%q: %q %q", name, source, group)
+		}
 	}
 }

@@ -112,7 +112,7 @@ func (v *SubVault) Search(ctx context.Context, q Query) ([]Subtitle, error) {
 				Downloads: s.Downloads, Uncertain: !sameEpisode(r.Episode.Title, q.EpisodeTitle)})
 		}
 	}
-	return out, nil
+	return withWords(out, q), nil
 }
 
 var (

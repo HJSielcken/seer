@@ -241,3 +241,21 @@ export function Drawer({ title, open, onToggle, children, small }) {
     </div>
   );
 }
+
+// Site is the name of a site, as a link to the page there if there is one.
+export const Site = ({ name, url }) => url
+  ? <a class="site" href={url} target="_blank" rel="noreferrer" title={`Open on ${name}`}>{name}<Icon name="link" size={14} /></a>
+  : name;
+
+const listed = (names) => names.length > 2 ? `${names.length} sites` : names.join(' and ');
+
+// SearchStatus says how far a search is. children go beside it.
+export function SearchStatus({ sites, waiting, failed, children }) {
+  return (
+    <div class="search-state">
+      {waiting.length > 0 ? <span class="spinner" /> : <Icon name={failed.length ? 'warn' : 'check'} size={18} />}
+      <span class="grow" role="status">{waiting.length > 0 ? `Still searching ${listed(waiting)}` : failed.length ? `No answer from ${listed(failed)}` : sites === 1 ? '1 site searched' : `All ${sites} sites searched`}</span>
+      {children}
+    </div>
+  );
+}

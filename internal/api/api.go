@@ -665,25 +665,36 @@ func (s *Server) releases(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	w.Header().Set("Content-Type", "application/x-ndjson")
-	w.Header().Set("X-Accel-Buffering", "no") // nginx would keep it until the end
-	out := http.NewResponseController(w)
-	defer func() { _ = out.SetWriteDeadline(time.Time{}) }() // the connection is used again
-	gone := false
+	send, end := inParts(w)
+	defer end()
 	_, err = s.Svc.ManualSearch(r.Context(), id, queryInt(r, "season"), queryInt(r, "episode"), r.URL.Query().Get("q"), r.URL.Query().Get("title"), func(st core.SearchState) {
-		if gone {
-			return
-		}
-		_ = out.SetWriteDeadline(time.Now().Add(10 * time.Second))
-		err := json.NewEncoder(w).Encode(struct {
+		send(struct {
 			core.SearchState
 			Current int `json:"current"`
 		}{st, len(files)})
-		gone = errors.Join(err, out.Flush()) != nil
 	})
 	if err != nil {
 		fail(w, err)
 	}
+}
+
+// inParts answers with a line of JSON for each value that is sent, right away.
+// After someone closed the page it sends nothing more. end is for when the
+// answer is complete.
+func inParts(w http.ResponseWriter) (send func(any), end func()) {
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	w.Header().Set("X-Accel-Buffering", "no") // nginx would keep it until the end
+	out := http.NewResponseController(w)
+	gone := false
+	send = func(v any) {
+		if gone {
+			return
+		}
+		_ = out.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		err := json.NewEncoder(w).Encode(v)
+		gone = errors.Join(err, out.Flush()) != nil
+	}
+	return send, func() { _ = out.SetWriteDeadline(time.Time{}) } // the connection is used again
 }
 
 func (s *Server) grab(w http.ResponseWriter, r *http.Request) {
@@ -985,15 +996,12 @@ func (s *Server) findSubtitles(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	found, err := s.Svc.FindSubtitles(r.Context(), f, r.PathValue("lang"))
+	send, end := inParts(w)
+	defer end()
+	_, err := s.Svc.FindSubtitles(r.Context(), f, r.PathValue("lang"), r.URL.Query().Get("q"), func(st core.SubtitleSearch) { send(st) })
 	if err != nil {
 		subtitleFail(w, err)
-		return
 	}
-	if found == nil {
-		found = []subs.Subtitle{}
-	}
-	writeJSON(w, found)
 }
 
 func (s *Server) chooseSubtitle(w http.ResponseWriter, r *http.Request) {

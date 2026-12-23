@@ -142,6 +142,9 @@ func (s *sites) Configured() bool { return true }
 func (s *sites) Search(context.Context, subs.Query) ([]subs.Subtitle, error) {
 	return s.list, nil
 }
+func (s *sites) SearchEach(ctx context.Context, q subs.Query, on func(subs.Progress)) {
+	searchOnce(ctx, s, q, on)
+}
 func (s *sites) Download(_ context.Context, sub subs.Subtitle) ([]byte, error) {
 	s.downloads = append(s.downloads, sub.Provider+sub.ID)
 	return []byte(s.text[sub.Provider+sub.ID]), nil
@@ -191,11 +194,11 @@ func TestBlacklistSubtitle(t *testing.T) {
 	if o, err := svc.Store.SubtitleOriginal(ctx, f.ID, "en"); err == nil {
 		t.Fatalf("a blacklisted one is back: %+v", o)
 	}
-	found, err := svc.FindSubtitles(ctx, f, "en")
+	found, err := svc.FindSubtitles(ctx, f, "en", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range found {
+	for _, s := range found.Subtitles {
 		if s.Blocked != (s.ID != "3") {
 			t.Fatalf("%+v", s)
 		}

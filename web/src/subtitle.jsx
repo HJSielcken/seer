@@ -2,11 +2,11 @@
 // for the hearing-impaired.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, can } from './api.js';
-import { useFetch } from './hooks.js';
-import { Error, Spinner, Switch } from './components.jsx';
+import { useFetch, useSearch } from './hooks.js';
+import { Error, SearchStatus, Site, Spinner, Switch } from './components.jsx';
 import { ask, Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
-import { languageName, plural } from './format.js';
+import { languageName, plural, sourceName } from './format.js';
 
 // Formatting like <i> only distracts here.
 const plain = (text) => text.replace(/<\/?[a-z][^>\n]*>|\{\\[^}\n]*\}/gi, '');
@@ -90,12 +90,10 @@ function LanguageSelect({ value, wanted, onChange }) {
   const option = (l) => <option key={l} value={l}>{languageName(l)}</option>;
   const others = allLanguages.filter((l) => !wanted.includes(l)).sort((a, b) => languageName(a).localeCompare(languageName(b)));
   return (
-    <label class="picker-language">Language
-      <select value={value} onChange={(e) => onChange(e.currentTarget.value)}>
-        <optgroup label="Your languages">{wanted.map(option)}</optgroup>
-        <optgroup label="Other languages">{others.map(option)}</optgroup>
-      </select>
-    </label>
+    <select aria-label="Language" value={value} onChange={(e) => onChange(e.currentTarget.value)}>
+      {wanted.length > 0 && <optgroup label="Your languages">{wanted.map(option)}</optgroup>}
+      <optgroup label="Other languages">{others.map(option)}</optgroup>
+    </select>
   );
 }
 
@@ -108,14 +106,82 @@ const base64 = (file) => new Promise((resolve, reject) => {
   r.readAsDataURL(file);
 });
 
-// ManageTab lists every subtitle of a file, to open, clean or delete, and adds
-// your own.
-function ManageTab({ f, wanted, list: { data, error, loading }, changed, onView }) {
+// What the name of a subtitle adds: of a file the label between the name of
+// the video and the language, of a track its title.
+function labelOf(s, f) {
+  if (s.loose) return s.name;
+  if (s.source === 'embedded') {
+    return /handler|^(subtitles?|text|forced|hi|sdh|cc)$/i.test(s.name) || s.name.toLowerCase() === languageName(s.lang || 'und').toLowerCase() ? '' : s.name;
+  }
+  const video = f.path.split('/').pop().replace(/\.[^.]+$/, '');
+  const words = s.name.slice(video.length).split('.').slice(1, -1);
+  return words.filter((w) => !/^(forced|foreign|hi|sdh|cc|cleaned|default)$/i.test(w) && w.toLowerCase() !== s.lang && !/^[a-z]{2,3}(-[a-z]{2,4})?$/i.test(w)).join(' ');
+}
+
+const count = (n, one) => `${n.toLocaleString('en')} ${n === 1 ? one : `${one}s`}`;
+const nameOf = (s) => (s.lang ? languageName(s.lang) : 'Unknown language');
+const sameLanguage = (a, b) => a.split('-')[0] === b.split('-')[0];
+
+function Track({ s, f, busy, onView, onRemove }) {
+  const about = (
+    <span class="grow">
+      <strong>{nameOf(s)}</strong>
+      {s.hi && <> <span class="tag" title="For the hearing-impaired">HI</span></>}
+      {s.forced && <> <span class="tag" title="Only the lines in another language">Forced</span></>}
+      <span class="muted small block wrap">{[sources[s.source], labelOf(s, f), s.lines > 0 && count(s.lines, 'line'), !s.text && 'Images, not text'].filter(Boolean).join(' · ')}</span>
+      {s.loose && <span class="muted small block">Jellyfin doesn't show this file: its name doesn't match the video.</span>}
+    </span>
+  );
+  return (
+    <div class={`offer track ${s.source === 'embedded' ? '' : 'own'}`}>
+      {s.text ? <button class="offer-head" disabled={busy} onClick={onView}>{about}<Icon name="right" /></button> : <div class="offer-head">{about}</div>}
+      {s.source !== 'embedded' && <button class="icon plain" disabled={busy} aria-label={`Delete ${s.name}`} title="Delete" onClick={onRemove}><Icon name="trash" /></button>}
+    </div>
+  );
+}
+
+// Fold is the part of a list that opens when you tap its name.
+function Fold({ label, open: first = false, children }) {
+  const [open, setOpen] = useState(first);
+  return (
+    <div class="unfits">
+      <button class="unfits-head" aria-expanded={open} onClick={() => setOpen(!open)}>{label}<Icon name={open ? 'open' : 'right'} /></button>
+      {open && children}
+    </div>
+  );
+}
+
+// AddOwn asks for the language of your own file, and then for the file.
+function AddOwn({ wanted, onFile, onClose }) {
   const [lang, setLang] = useState(wanted[0] || 'en');
-  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const input = useRef();
-  const nameOf = (s) => (s.lang ? languageName(s.lang) : 'Unknown language');
+  const chosen = (e) => {
+    const file = e.currentTarget.files[0];
+    e.currentTarget.value = ''; // so the same file can be chosen again
+    if (!file) return;
+    if (file.size > 5e6) { setErr({ message: 'Choose a subtitle file of at most 5 MB.' }); return; }
+    onFile(lang, file);
+  };
+  return (
+    <Modal title="Add your own .srt" class="ask" onClose={onClose}>
+      <Error error={err} />
+      <label class="picker-language">Language<LanguageSelect value={lang} wanted={wanted} onChange={setLang} /></label>
+      <input ref={input} type="file" accept=".srt,application/x-subrip,text/plain" hidden onChange={chosen} />
+      <div class="actions">
+        <button class="plain" onClick={onClose}>Cancel</button>
+        <button class="primary" onClick={() => input.current.click()}>Choose file</button>
+      </div>
+    </Modal>
+  );
+}
+
+// ManageTab lists every subtitle of a file, to open, clean or delete, and adds
+// your own. Those in languages you don't use are folded away.
+function ManageTab({ f, wanted, list: { data, error, loading }, changed, onView }) {
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
   const act = async (fn) => {
     setBusy(true); setErr(null);
     try { await fn(); changed(); } catch (e) { setErr(e); }
@@ -135,42 +201,31 @@ function ManageTab({ f, wanted, list: { data, error, loading }, changed, onView 
     await api.del(subtitleURL(f, b.hash, 'block'));
     toast('Subtitles unblocked.');
   });
-  const add = (e) => {
-    const file = e.currentTarget.files[0];
-    e.currentTarget.value = ''; // so the same file can be chosen again
-    if (!file) return;
-    if (file.size > 5e6) { setErr({ message: 'Choose a subtitle file of at most 5 MB.' }); return; }
+  const add = (lang, file) => {
+    setAdding(false);
     act(async () => {
       await api.post(`/files/${f.id}/subtitles/${lang}/upload`, { data: await base64(file) });
       toast(`${languageName(lang)} subtitles added.`);
     });
   };
+  const items = data?.items || [];
+  const yours = items.filter((s) => !s.lang || !wanted.length || wanted.some((l) => sameLanguage(l, s.lang)));
+  const others = items.filter((s) => !yours.includes(s));
+  const track = (s) => <Track key={s.key} s={s} f={f} busy={busy} onView={() => onView(s)} onRemove={() => remove(s)} />;
   return (
     <>
       <Error error={error || err} />
       <div class="picker-list">
         {loading && <Spinner />}
-        {data && !data.items.length && <p class="muted">This file has no subtitles yet.</p>}
-        {data?.items.map((s) => (
-          <div class="release subtitle" key={s.key}>
-            <div>
-              <strong>{nameOf(s)}</strong>{' '}
-              {s.hi && <span class="tag" title="For the hearing-impaired">HI</span>}{' '}
-              {s.forced && <span class="tag" title="Only the lines in another language">Forced</span>}
-              <div class="muted small wrap">{[sources[s.source], s.name].filter(Boolean).join(' · ')}</div>
-              {s.loose && <div class="muted small">Jellyfin doesn't show this file: its name doesn't match the video.</div>}
-            </div>
-            <div class="inline">
-              {s.text && <button disabled={busy} onClick={() => onView(s)}>Open</button>}
-              {s.source !== 'embedded' && <button class="icon" disabled={busy} aria-label={`Delete ${s.name}`} title="Delete" onClick={() => remove(s)}><Icon name="trash" /></button>}
-            </div>
-          </div>
-        ))}
+        {data && !items.length && <p class="muted">This file has no subtitles yet.</p>}
+        {yours.length > 0 && others.length > 0 && <div class="offers-head"><span class="muted small">Your languages</span></div>}
+        {yours.map(track)}
+        {others.length > 0 && !yours.length && <p class="muted">No subtitles in your languages yet.</p>}
+        {others.length > 0 && <Fold label={`${others.length} in other languages`} open={!yours.length}>{others.map(track)}</Fold>}
         {data?.blocked.length > 0 && (
-          <section class="blocked">
-            <h3>Blocked</h3>
+          <Fold label={`${data.blocked.length} blocked`}>
             {data.blocked.map((b) => (
-              <div class="release subtitle" key={b.hash}>
+              <div class="release" key={b.hash}>
                 <div>
                   <strong>{nameOf(b)}</strong>
                   <div class="muted small wrap">{[b.provider, b.release || b.name].filter(Boolean).join(' · ')}</div>
@@ -178,64 +233,159 @@ function ManageTab({ f, wanted, list: { data, error, loading }, changed, onView 
                 <button disabled={busy} onClick={() => allow(b)}>Unblock</button>
               </div>
             ))}
-          </section>
+          </Fold>
         )}
       </div>
-      <div class="picker-foot">
-        <LanguageSelect value={lang} wanted={wanted} onChange={setLang} />
-        <input ref={input} type="file" accept=".srt,application/x-subrip,text/plain" hidden onChange={add} />
-        <button class="primary" disabled={busy} onClick={() => input.current.click()}><Icon name="plus" size={16} />Add your own .srt</button>
-      </div>
+      <div class="picker-foot"><button disabled={busy} onClick={() => setAdding(true)}><Icon name="plus" size={16} />Add your own .srt</button></div>
+      {adding && <AddOwn wanted={wanted} onFile={add} onClose={() => setAdding(false)} />}
     </>
   );
 }
 
-// SearchTab lists what the subtitle sites have for a file, best match first.
-function SearchTab({ f, first, wanted, canFind, onClose, onDone }) {
+const keyOf = (s) => `${s.provider} ${s.id}`;
+const releasesOf = (s) => s.release.split('\n').filter(Boolean);
+
+// What a subtitle is for, in short. The full names show when it is open.
+function madeFor(s) {
+  const names = releasesOf(s);
+  const source = sourceName(s);
+  if (names.length > 1) return [source, `for ${names.length} releases`].filter(Boolean).join(', ');
+  if (s.group) return [source, s.group].filter(Boolean).join(', ');
+  return names[0]?.length <= 30 ? names[0] : source || names[0] || 'Unknown release';
+}
+
+const Tags = ({ s }) => (
+  <>
+    {s.hearingImpaired && <> <span class="tag" title="For the hearing-impaired. You can take the tags out after downloading.">HI</span></>}
+    {s.forced && <> <span class="tag" title="Only the lines in another language">Forced</span></>}
+  </>
+);
+const numbers = (s) => [s.hashMatch && 'Made for this file', s.downloads > 0 && count(s.downloads, 'download')];
+const opinions = (s) => [s.trusted && 'Trusted uploader', s.rating > 0 && `★ ${s.rating.toFixed(1)}${s.votes ? ` (${plural(s.votes, 'vote')})` : ''}`].filter(Boolean).join(' · ');
+
+function Get({ s, busy, onChoose }) {
+  return <button class="primary" disabled={busy != null} onClick={() => onChoose(s)}><Icon name="activity" size={16} />{busy === keyOf(s) ? 'Downloading…' : 'Download'}</button>;
+}
+
+function Best({ s, ...get }) {
+  const [all, setAll] = useState(false);
+  const names = releasesOf(s);
+  return (
+    <div class="best">
+      <div class="best-head"><b>{Math.floor(s.score)}% match</b><span class="tag have">Best match</span></div>
+      <div><strong class="wrap">{madeFor(s)}</strong><Tags s={s} />
+        <span class="muted small block"><Site name={s.provider} url={s.pageUrl} />{[...numbers(s), opinions(s)].filter(Boolean).map((x) => ` · ${x}`)}</span></div>
+      <div class="best-names muted small">
+        {(all ? names : names.slice(0, 1)).map((n) => <span class="wrap" key={n}>{n}</span>)}
+        {names.length > 1 && !all && <button type="button" class="link" onClick={() => setAll(true)}>and {names.length - 1} more</button>}
+      </div>
+      <Get s={s} {...get} />
+    </div>
+  );
+}
+
+function Row({ s, why, open, onToggle, ...get }) {
+  return (
+    <div class={`offer ${why ? 'unfit' : ''}`}>
+      <button class="offer-head" aria-expanded={open} onClick={onToggle}>
+        <b>{s.uncertain ? '?' : `${Math.floor(s.score)}%`}</b>
+        <span class="grow"><strong class="wrap">{madeFor(s)}</strong><Tags s={s} />
+          <span class="muted small block">{[s.provider, ...numbers(s)].filter(Boolean).join(' · ')}</span>
+          {why && <span class="bad small block">{why}</span>}</span>
+        <Icon name={open ? 'open' : 'right'} />
+      </button>
+      {open && (
+        <div class="offer-more">
+          <p class="muted small">{releasesOf(s).map((n) => <span class="wrap block" key={n}>{n}</span>)}
+            {opinions(s) && <span class="block">{opinions(s)}</span>}From <Site name={s.provider} url={s.pageUrl} /></p>
+          <Get s={s} {...get} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+// SearchTab lists what the subtitle sites have for a file, as each of them
+// answers. The best match is on top, the others are short rows that open.
+function SearchTab({ f, first, wanted, canFind, searching, setSearching, onClose, onDone }) {
   const [lang, setLang] = useState(first);
-  const name = languageName(lang);
-  const { data, error, loading } = useFetch(canFind ? `/files/${f.id}/subtitles/${lang}` : null, 0, { fresh: true });
+  const [text, setText] = useState('');
+  const [q, setQ] = useState('');
+  const [sort, setSort] = useState('score');
+  const [open, setOpen] = useState('');
   const [busy, setBusy] = useState(null);
   const [err, setErr] = useState(null);
+  const name = languageName(lang);
+  const { data, error, loading } = useSearch(canFind ? `/files/${f.id}/subtitles/${lang}${q ? `?q=${encodeURIComponent(q)}` : ''}` : null);
+  const again = () => { setErr(null); setOpen(''); };
+  const search = (words) => { again(); setText(words); setQ(words); setSearching(false); };
   const choose = async (s) => {
-    setBusy(s); setErr(null);
+    setBusy(keyOf(s)); setErr(null);
     let key;
     try { ({ key } = await api.post(`/files/${f.id}/subtitles/${lang}`, s)); toast(`${name} subtitles added.`); } catch (e) { setErr(e); setBusy(null); return; }
     // With hearing-impaired tags, show them right away.
     const v = await api.get(subtitleURL(f, key)).catch(() => null);
     onDone(v && (v.hi || v.cleaned) ? { key, lang } : null);
   };
+  if (!canFind) {
+    return (
+      <div class="picker-list"><p>No subtitle site is turned on. {can('manage_settings')
+        ? <a href="#/settings/subtitles" onClick={onClose}>Turn one on in Settings</a> : 'Ask your administrator to turn one on.'}</p></div>
+    );
+  }
+  const why = (s) => [s.uncertain && `Maybe another ${f.episode != null ? 'episode' : 'movie'}`, s.machineMade && 'Machine translated', s.blocked && 'Blocked. Downloading it unblocks it.'].filter(Boolean).join('. ');
+  const all = data?.subtitles || [];
+  const unfit = all.filter(why);
+  const [best, ...others] = all.filter((s) => !why(s));
+  if (sort === 'downloads') others.sort((a, b) => b.downloads - a.downloads);
+  const waiting = data?.waiting || [];
+  const failed = (data?.errors || []).map((e) => e.split(': ')[0]);
+  const done = data && (!waiting.length || !!error);
+  const row = (s) => <Row key={keyOf(s)} s={s} why={why(s)} open={open === keyOf(s)} onToggle={() => setOpen(open === keyOf(s) ? '' : keyOf(s))} busy={busy} onChoose={choose} />;
+  const language = <LanguageSelect value={lang} wanted={wanted} onChange={(l) => { again(); setLang(l); }} />;
   return (
     <>
-      {canFind && <div class="picker-bar"><LanguageSelect value={lang} wanted={wanted} onChange={(l) => { setErr(null); setLang(l); }} /></div>}
-      <Error error={error || err} />
+      {searching && (
+        <form class="picker-bar release-search" onSubmit={(e) => { e.preventDefault(); search(text.trim()); }}>
+          <label for="subtitle-words">Search with other words</label>
+          <input id="subtitle-words" type="search" ref={(el) => el && !el.dataset.met && (el.dataset.met = '1', el.focus())} value={text} onInput={(e) => setText(e.currentTarget.value)} />
+          <button type="submit">Search</button>
+        </form>
+      )}
+      {q && !searching && (
+        <div class="picker-bar"><p class="searched"><span class="wrap">Results for <strong>{q}</strong></span><button type="button" class="link" onClick={() => search('')}>Clear</button></p></div>
+      )}
+      <div class="picker-bar">
+        {data?.sites > 0 && !error ? <SearchStatus sites={data.sites} waiting={waiting} failed={failed}>{language}</SearchStatus>
+          : <div class="search-state"><span class="grow">Language</span>{language}</div>}
+      </div>
       <div class="picker-list">
-        {!canFind && (
-          <p>No subtitle site is turned on. {can('manage_settings')
-            ? <a href="#/settings/subtitles" onClick={onClose}>Turn one on in Settings</a> : 'Ask your administrator to turn one on.'}</p>
+        <Error error={error || err} />
+        {loading && <div class="release-wait" role="status"><div class="spinner" /><p class="muted">{q ? `Searching for ${q}…` : 'Searching…'}</p></div>}
+        {done && failed.length > 0 && (
+          <details class="muted small went-wrong"><summary>What went wrong</summary>{data.errors.map((e) => <div class="wrap" key={e}>{e}</div>)}</details>
         )}
-        {canFind && loading && <Spinner />}
-        {data && !data.length && <p class="muted">No {name} subtitles found for this file.</p>}
-        {data?.map((s) => (
-          <div class="release" key={`${s.provider} ${s.id}`}>
-            <div>
-              <strong class="wrap">{s.release || 'Unknown release'}</strong>
-              <div class="stats muted small">
-                <span>{s.provider}</span>
-                <span>{Math.floor(s.score)}% match</span>
-                {s.rating > 0 && <span>{`★ ${s.rating.toFixed(1)}${s.votes ? ` (${plural(s.votes, 'vote')})` : ''}`}</span>}
-                {s.downloads > 0 && <span>{plural(s.downloads, 'download')}</span>}
-                {s.hashMatch && <span class="good">Made for this file</span>}
-                {s.trusted && <span>Trusted uploader</span>}
-                {s.hearingImpaired && <span class="tag" title="For the hearing-impaired. You can take the tags out after downloading.">HI</span>}
-                {s.blocked && <span class="bad" title="seer doesn't download it by itself. Choosing it unblocks it.">Blocked</span>}
-                {s.uncertain && <span class="bad">Maybe another episode</span>}
-                {s.machineMade && <span class="bad">Machine translated</span>}
-              </div>
+        {best && <Best key={keyOf(best)} s={best} busy={busy} onChoose={choose} />}
+        {others.length > 0 && (
+          <>
+            <div class="offers-head"><span class="muted small">{others.length} more</span>
+              <select aria-label="Sort" value={sort} onChange={(e) => setSort(e.currentTarget.value)}>
+                <option value="score">Best first</option>
+                <option value="downloads">Most downloads</option>
+              </select>
             </div>
-            <button disabled={busy != null} onClick={() => choose(s)}>{busy === s ? 'Adding…' : 'Choose'}</button>
+            {others.map(row)}
+          </>
+        )}
+        {data && !best && (
+          <div class="best">
+            <h3 class="wrap">{!done ? 'Nothing found yet' : unfit.length ? 'Nothing that surely fits' : q ? `Nothing for ${q}` : `No ${name} subtitles found`}</h3>
+            {!done && <span class="muted">Results show up here as soon as a site has them.</span>}
+            {done && q && !unfit.length && <span class="muted">Try fewer words.</span>}
+            {done && !searching && <button type="button" onClick={() => setSearching(true)}><Icon name="search" size={16} />Search with other words</button>}
           </div>
-        ))}
+        )}
+        {unfit.length > 0 && <Fold key={done && !best ? 'open' : 'closed'} label={`${unfit.length} that may not fit`} open={done && !best}>{unfit.map(row)}</Fold>}
       </div>
     </>
   );
@@ -246,20 +396,23 @@ function SearchTab({ f, first, wanted, canFind, onClose, onDone }) {
 export function Subtitles({ f, find, wanted, canFind, onClose, reload }) {
   const list = useFetch(`/files/${f.id}/subtitles`, 0, { fresh: true });
   const [tab, setTab] = useState(find ? 'search' : 'manage');
+  const [searching, setSearching] = useState(false);
   const [viewing, setViewing] = useState(null);
   const changed = () => { list.reload(); reload(); };
   const missing = wanted.find((l) => !f.subtitles?.[l] || f.subtitles[l] === 'missing');
+  const show = (t) => { setTab(t); setSearching(false); };
   return (
-    <Modal title="Subtitles" about={f.path.split('/').pop()} class="picker" onClose={onClose}>
+    <Modal title="Subtitles" about={f.path.split('/').pop()} class="picker releases-picker subtitles" onClose={onClose}
+      tools={tab === 'search' && canFind && <button type="button" class="icon plain" aria-label="Search with other words" title="Search with other words" aria-expanded={searching} onClick={() => setSearching(!searching)}><Icon name="search" /></button>}>
       <div class="picker-bar">
         <div class="seg" role="group" aria-label="Subtitles">
-          <button aria-pressed={tab === 'manage'} onClick={() => setTab('manage')}>Manage</button>
-          <button aria-pressed={tab === 'search'} onClick={() => setTab('search')}>Search</button>
+          <button aria-pressed={tab === 'manage'} onClick={() => show('manage')}>Manage</button>
+          <button aria-pressed={tab === 'search'} onClick={() => show('search')}>Search</button>
         </div>
       </div>
       {tab === 'manage' ? <ManageTab f={f} wanted={wanted} list={list} changed={changed} onView={setViewing} />
-        : <SearchTab f={f} first={find || missing || wanted[0] || 'en'} wanted={wanted} canFind={canFind} onClose={onClose}
-          onDone={(open) => { setTab('manage'); setViewing(open); changed(); }} />}
+        : <SearchTab f={f} first={find || missing || wanted[0] || 'en'} wanted={wanted} canFind={canFind} searching={searching} setSearching={setSearching} onClose={onClose}
+          onDone={(opened) => { show('manage'); setViewing(opened); changed(); }} />}
       {viewing && <SubtitleView f={f} item={viewing} onClose={() => { setViewing(null); changed(); }} />}
     </Modal>
   );

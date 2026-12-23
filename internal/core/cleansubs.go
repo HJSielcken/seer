@@ -53,10 +53,16 @@ func subtitlePath(f store.File, lang string) string {
 	return strings.TrimSuffix(f.Path, filepath.Ext(f.Path)) + "." + lang + ".srt"
 }
 
+func isMKV(path string) bool {
+	ext := strings.ToLower(filepath.Ext(path))
+	return ext == ".mkv" || ext == ".webm"
+}
+
 func subtitleTracks(path string) ([]subs.Track, error) {
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".mkv", ".webm":
+	if isMKV(path) {
 		return subs.MKVSubtitleTracks(path)
+	}
+	switch strings.ToLower(filepath.Ext(path)) {
 	case ".mp4", ".m4v", ".mov":
 		return subs.MP4SubtitleTracks(path)
 	}

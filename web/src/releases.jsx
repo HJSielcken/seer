@@ -2,12 +2,12 @@
 // one is on top, the others are short rows that open. Searching with other
 // words and what doesn't fit your settings stay folded away.
 import { Fragment } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { api, bytes } from './api.js';
-import { Error, Seg } from './components.jsx';
+import { Error, SearchStatus, Seg, Site } from './components.jsx';
 import { ask, Modal, toast } from './dialog.jsx';
 import { epCode, plural, qualityName, releaseKind } from './format.js';
-import { useFetch } from './hooks.js';
+import { useFetch, useSearch } from './hooks.js';
 import { Icon } from './icons.jsx';
 
 const sorters = {
@@ -53,33 +53,10 @@ const why = (r) => {
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 
-// Sites is where a release is from, each a link to its page there.
-const Site = ({ indexer, infoUrl }) => infoUrl
-  ? <a class="site" href={infoUrl} target="_blank" rel="noreferrer" title={`Open on ${indexer}`}>{indexer}<Icon name="link" size={14} /></a>
-  : indexer;
+// Sites is where a release is from.
 const Sites = ({ r }) => [r, ...(r.also || [])].map((p, i, all) => (
-  <Fragment key={p.indexer}><span class="nowrap"><Site indexer={p.indexer} infoUrl={p.infoUrl} />{i < all.length - 1 && ','}</span> </Fragment>
+  <Fragment key={p.indexer}><span class="nowrap"><Site name={p.indexer} url={p.infoUrl} />{i < all.length - 1 && ','}</span> </Fragment>
 ));
-
-const listed = (names) => names.length > 2 ? `${names.length} sites` : names.join(' and ');
-
-// useSearch follows a search: with every site that answers, the results so far.
-function useSearch(path) {
-  const [state, set] = useState({ loading: true });
-  useEffect(() => {
-    const stop = new AbortController();
-    set({ loading: true });
-    let last;
-    api.stream(path, (data) => set({ data: last = data }), stop.signal)
-      .catch((error) => error)
-      .then((error) => {
-        if (stop.signal.aborted || (!error && last && !last.waiting.length)) return;
-        set({ data: last, error: last || !error ? 'The connection was lost before every site had answered.' : error });
-      });
-    return () => stop.abort();
-  }, [path]);
-  return state;
-}
 
 function Get({ r, busy, onGrab }) {
   return <button class="primary" disabled={busy} onClick={() => onGrab(r)}><Icon name="activity" size={16} />Download</button>;
@@ -187,12 +164,7 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
         <div class="picker-bar"><Seg label="Quality" value={only} onChange={(v) => { setOnly(v); setOpen(''); }}
           options={[['', `All (${fit.length})`], ...qualities.map((x) => [x, `${x} (${fit.filter((r) => quality(r) === x).length})`])]} /></div>
       )}
-      {data?.sites > 0 && !error && (
-        <div class="picker-bar"><div class="search-state" role="status">
-          {waiting.length > 0 ? <span class="spinner" /> : <Icon name={failed.length ? 'warn' : 'check'} size={18} />}
-          <span class="grow">{waiting.length > 0 ? `Still searching ${listed(waiting)}` : failed.length ? `No answer from ${listed(failed)}` : data.sites === 1 ? '1 site searched' : `All ${data.sites} sites searched`}</span>
-        </div></div>
-      )}
+      {data?.sites > 0 && !error && <div class="picker-bar"><SearchStatus sites={data.sites} waiting={waiting} failed={failed} /></div>}
       <div class="picker-list">
         <Error error={error || err} />
         {loading && <div class="release-wait" role="status"><div class="spinner" /><p class="muted">{asked ? `Searching for ${asked}…` : 'Searching…'}</p></div>}

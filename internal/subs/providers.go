@@ -7,8 +7,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 // Provider is a site that subtitles are searched on and downloaded from.
@@ -50,34 +52,120 @@ func (ps Providers) Configured() bool {
 	return false
 }
 
+// Progress is what a search has found so far.
+type Progress struct {
+	Found   []Subtitle
+	Errors  []error
+	Sites   int      // how many are asked
+	Waiting []string // those that haven't answered yet; empty when it is done
+}
+
 // Search asks every provider at the same time. The error joins what went
 // wrong; subtitles from the providers that did answer come with it.
 func (ps Providers) Search(ctx context.Context, q Query) ([]Subtitle, error) {
-	found, errs := make([][]Subtitle, len(ps)), make([]error, len(ps))
-	var wg sync.WaitGroup
-	for i, p := range ps {
-		if !p.Configured() || !p.Covers(q) {
-			continue
+	var last Progress
+	ps.SearchEach(ctx, q, func(p Progress) { last = p })
+	return last.Found, errors.Join(last.Errors...)
+}
+
+// SearchEach is Search that tells on what there is each time a provider is
+// done, the last one included. Without any provider it is called once.
+func (ps Providers) SearchEach(ctx context.Context, q Query, on func(Progress)) {
+	var asked []Provider
+	for _, p := range ps {
+		if p.Configured() && p.Covers(q) {
+			asked = append(asked, p)
 		}
-		wg.Add(1)
+	}
+	if len(asked) == 0 {
+		on(Progress{Waiting: []string{}})
+		return
+	}
+	found, errs, done := make([][]Subtitle, len(asked)), make([]error, len(asked)), make([]bool, len(asked))
+	type answer struct {
+		i    int
+		list []Subtitle
+		err  error
+	}
+	answers := make(chan answer, len(asked))
+	for i, p := range asked {
 		go func() {
-			defer wg.Done()
 			list, err := p.Search(ctx, q)
-			if err != nil {
-				errs[i] = fmt.Errorf("%s: %w", p.Name(), err)
-			}
-			for _, s := range list {
-				s.Provider = p.Name()
-				found[i] = append(found[i], s)
-			}
+			answers <- answer{i, list, err}
 		}()
 	}
-	wg.Wait()
-	var out []Subtitle
-	for _, list := range found {
-		out = append(out, list...)
+	for range asked {
+		a := <-answers
+		name := asked[a.i].Name()
+		done[a.i] = true
+		if a.err != nil {
+			errs[a.i] = fmt.Errorf("%s: %w", name, a.err)
+		}
+		for _, s := range a.list {
+			s.Provider = name
+			s.Forced = s.Forced || namedForced(s.Release)
+			found[a.i] = append(found[a.i], s)
+		}
+		st := Progress{Sites: len(asked), Waiting: []string{}}
+		for i, p := range asked {
+			st.Found = append(st.Found, found[i]...)
+			if errs[i] != nil {
+				st.Errors = append(st.Errors, errs[i])
+			}
+			if !done[i] {
+				st.Waiting = append(st.Waiting, p.Name())
+			}
+		}
+		on(st)
 	}
-	return out, errors.Join(errs...)
+}
+
+// namedForced reports whether every release a subtitle names says it is for
+// the forced lines only. It can be stuck to the group, like "NTbforced".
+func namedForced(names string) bool {
+	for name := range strings.SplitSeq(names, "\n") {
+		if !strings.Contains(strings.ToLower(afterTitle(name)), "forced") || afterTitle(name) == name {
+			return false
+		}
+	}
+	return true
+}
+
+// withWords keeps the subtitles that have all words of the query in one of
+// their release names. It is for sites that only list what they have for a
+// title. The words may name the title too, which release names often leave out.
+func withWords(list []Subtitle, q Query) []Subtitle {
+	words := strings.Fields(plainWords(q.Words))
+	if len(words) == 0 {
+		return list
+	}
+	about := plainWords(strings.Join(q.Titles, " "))
+	if q.IsEpisode() {
+		about += fmt.Sprintf(" s%02de%02d %dx%02d", q.Season, q.Episode, q.Season, q.Episode)
+	}
+	var out []Subtitle
+	for _, s := range list {
+		for name := range strings.SplitSeq(s.Release, "\n") {
+			text, all := about+" "+plainWords(name), true
+			for _, w := range words {
+				all = all && strings.Contains(text, w)
+			}
+			if all {
+				out = append(out, s)
+				break
+			}
+		}
+	}
+	return out
+}
+
+func plainWords(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r) {
+			return unicode.ToLower(r)
+		}
+		return ' '
+	}, s)
 }
 
 // Download fetches a subtitle from the provider that offered it.

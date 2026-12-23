@@ -18,6 +18,7 @@ type Track struct {
 	Name     string
 	Forced   bool
 	HI       bool // marked as made for the hearing-impaired
+	Lines    int  // how many it has, 0 when unknown (see MKVLines)
 
 	number   int64 // Matroska track number, or place among the MP4's tracks
 	encoding contentEncoding
