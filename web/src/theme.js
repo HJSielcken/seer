@@ -1,16 +1,18 @@
 // Theme choice: 'system', 'light' or 'dark', kept in localStorage.
 //
-// Dark Reader: our own dark theme carries <meta name="darkreader-lock">, the
-// extension's opt-out for pages that are already dark, so it isn't darkened
-// twice. With the choice on 'system', a page that Dark Reader is darkening
-// switches to our dark theme. With 'light', Dark Reader may convert the page.
+// Dark Reader: <meta name="darkreader-lock"> asks the extension to leave the
+// page alone. Our dark theme has it, and the light one when you picked it: then
+// light is what you want. With the choice on 'system', a page that Dark Reader
+// is darkening switches to our dark theme.
 import { useEffect, useState } from 'preact/hooks';
 
 const KEY = 'theme';
 const root = document.documentElement;
 const mq = matchMedia('(prefers-color-scheme: dark)');
 const listeners = new Set();
-let darkReader = false; // seen on this page; stays set, because the lock removes its markers
+// What Dark Reader was doing on this page: 'dark' or 'dimmed' (its light mode).
+// Stays set, because the lock removes its markers.
+let darkReader = '';
 
 export const themeChoice = () => {
   const v = localStorage.getItem(KEY);
@@ -20,7 +22,7 @@ export const themeChoice = () => {
 const effective = () => {
   const c = themeChoice();
   if (c !== 'system') return c;
-  return mq.matches || darkReader ? 'dark' : 'light';
+  return mq.matches || darkReader === 'dark' ? 'dark' : 'light';
 };
 
 function apply() {
@@ -28,27 +30,25 @@ function apply() {
   root.dataset.theme = t;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', t === 'dark' ? '#0b0d12' : '#11141b');
   const lock = document.querySelector('meta[name="darkreader-lock"]');
-  if (t === 'dark' && !lock) {
+  const wanted = t === 'dark' || themeChoice() === 'light' || darkReader;
+  if (wanted && !lock) {
     const m = document.createElement('meta');
     m.name = 'darkreader-lock';
     document.head.append(m);
-  } else if (t === 'light') lock?.remove();
+  } else if (!wanted) lock?.remove();
   listeners.forEach((fn) => fn());
 }
 
 export function setTheme(choice) {
-  // Dark Reader only comes back after a reload once a page has been locked.
-  const unlock = darkReader && choice === 'light' && effective() === 'dark';
   if (choice === 'system') localStorage.removeItem(KEY);
   else localStorage.setItem(KEY, choice);
-  if (unlock) location.reload();
-  else apply();
+  apply();
 }
 
 function watchDarkReader() {
   const check = () => {
     if (darkReader || !root.hasAttribute('data-darkreader-scheme')) return;
-    darkReader = true;
+    darkReader = root.getAttribute('data-darkreader-scheme');
     apply();
   };
   check();
