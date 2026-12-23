@@ -136,35 +136,64 @@ func (s *Service) addFound(ctx context.Context, f store.File, paths []string, ow
 	return nil
 }
 
-// Elsewhere is the title that has a file in seer which Jellyfin has under
-// another.
-type Elsewhere struct {
-	MediaID int64  `json:"mediaId"`
+// JellyfinFile is a movie file that Jellyfin has, while the movie has none in
+// seer.
+type JellyfinFile struct {
+	Path string `json:"path"` // as seer should see it
+	// The file as it is listed in seer, under another title.
+	ID      int64  `json:"id"`
+	Size    int64  `json:"size"`
+	TMDBID  int64  `json:"tmdbId"`
+	MediaID int64  `json:"mediaId"` // 0 when seer can't reach the file
 	Title   string `json:"title"`
 	Year    int    `json:"year"`
+	Only    bool   `json:"only"` // that title has no other file
 }
 
-// elsewhere looks for the file of a movie that Jellyfin has and seer doesn't,
-// or nil.
-func (s *Service) elsewhere(ctx context.Context, m store.Media) *Elsewhere {
+// jellyfinFile looks up where Jellyfin has a movie that seer has no file of.
+// One that seer can reach and nothing else has is added; then it is nil.
+func (s *Service) jellyfinFile(ctx context.Context, m store.Media) *JellyfinFile {
 	j := s.Jellyfin()
 	if m.Type != "movie" || m.JellyfinID == "" || !j.Configured() {
 		return nil
 	}
 	paths, err := j.ItemPaths(ctx, m.JellyfinID)
-	if err != nil {
-		s.Log.Warn("manage files: jellyfin", "err", err)
+	if err != nil || len(paths) == 0 {
+		s.Log.Warn("manage files: jellyfin has no path", "title", m.Title, "err", err)
 		return nil
 	}
 	owners, err := s.Store.FileOwners(ctx)
 	if err != nil {
 		return nil
 	}
+	if err := s.addFound(ctx, store.File{MediaID: m.ID}, paths, owners); err != nil {
+		s.Log.Warn("manage files", "err", err)
+		return nil
+	}
 	back := s.Settings().Paths.JellyfinMap.Back()
+	out := &JellyfinFile{Path: filepath.Clean(back.Apply(paths[0]))}
 	for _, p := range paths {
-		if o, err := s.Store.Media(ctx, owners[filepath.Clean(back.Apply(p))]); err == nil {
-			return &Elsewhere{o.ID, o.Title, o.Year}
+		p = filepath.Clean(back.Apply(p))
+		switch owner := owners[p]; owner {
+		case 0:
+			continue
+		case m.ID:
+			return nil
+		default:
+			o, err := s.Store.Media(ctx, owner)
+			if err != nil {
+				continue
+			}
+			files, err := s.Store.Files(ctx, owner)
+			if err != nil {
+				continue
+			}
+			for _, f := range files {
+				if f.Path == p {
+					out = &JellyfinFile{Path: p, ID: f.ID, Size: f.Size, MediaID: o.ID, TMDBID: o.TMDBID, Title: o.Title, Year: o.Year, Only: len(files) == 1}
+				}
+			}
 		}
 	}
-	return nil
+	return out
 }

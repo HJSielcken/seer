@@ -9,7 +9,7 @@ import { ask, toast } from './dialog.jsx';
 import { DownloadList } from './activity.jsx';
 import { History } from './history.jsx';
 import { Icon } from './icons.jsx';
-import { ManageFiles } from './files.jsx';
+import { JellyfinFile, ManageFiles, MoveHere } from './files.jsx';
 import { Menu } from './menu.jsx';
 import { Subtitles } from './subtitle.jsx';
 import { MonitorSeries, regularSeasons, requested, RequestSeries, SeasonList } from './monitor.jsx';
@@ -178,8 +178,9 @@ export function Title({ from, ...at }) {
   const { data, m, item, type, tmdbId, tmdbError, error, loading, reload } = useTitle(at);
   const id = m?.id;
   const [manual, setManual] = useState(null); // {season, episode}
-  const [showFiles, setShowFiles] = useState(false);
+  const [showFiles, setShowFiles] = useState(null); // null until it is opened or closed
   const [managing, setManaging] = useState(false);
+  const [bringing, setBringing] = useState(false); // the file here from another title
   const [choosing, setChoosing] = useState(false); // what to monitor of a series
   const [requesting, setRequesting] = useState(false); // what to request of a series
   const [settingQuality, setSettingQuality] = useState(false);
@@ -250,6 +251,12 @@ export function Title({ from, ...at }) {
   const searchable = m && manage && (type === 'movie' ? m.monitored && m.status !== 'available' && !active.length && !releases?.searchFrom
     : episodes.some((e) => e.season > 0 && epState(e) === 'searching'));
   const canManageFiles = manage && (files.length > 0 || m?.hasFile || episodes.some((e) => e.hasFile));
+  // Jellyfin has this movie, but seer lists no file: ask where it is.
+  const lost = manage && type === 'movie' && m?.hasFile && data && !files.length;
+  const { data: found } = useFetch(lost ? `/media/${id}/files` : null);
+  const theirs = lost && found?.jellyfin;
+  useEffect(() => { if (lost && found?.files.length) reload(); }, [lost, found]);
+  const filesOpen = showFiles ?? !!theirs;
 
   // Who manages the library monitors. Others request what isn't here, isn't
   // looked for, and wasn't asked for yet.
@@ -346,7 +353,7 @@ export function Title({ from, ...at }) {
         {m && <p class="inline"><Badge status={m.status} />{isLeftAlone(m) && <span class="muted">Auto-download off</span>}</p>}
         {m ? lead && <p class="lead">{lead}</p> : item.tagline && <p class="tagline">{item.tagline}</p>}
         <p class="overview">{item?.overview || m?.overview}</p>
-        <div class="actions">
+        <div class={`actions ${type}`}>
           {buttons.map((a, i) => (a.trailer
             ? <button key={a.label} aria-expanded={trailer} onClick={() => setTrailer(!trailer)}><Icon name={trailer ? 'x' : 'play'} size={16} />Trailer</button>
             : a.auto
@@ -369,6 +376,7 @@ export function Title({ from, ...at }) {
       )}
       {choosing && <MonitorSeries media={m} episodes={episodes} onChoose={monitorSeries} onClose={() => setChoosing(false)} />}
       {requesting && <RequestSeries tmdbId={tmdbId} title={title} onClose={() => setRequesting(false)} onDone={async (msg) => { await reloadAll(); setRequesting(false); toast(msg); }} />}
+      {bringing && theirs && <MoveHere media={m} f={theirs} onClose={() => setBringing(false)} onDone={() => { setBringing(false); reload(); }} />}
       {managing && <ManageFiles media={m} episodes={episodes} downloads={active.length} onClose={() => setManaging(false)} reload={reload} />}
 
       {reporting && <Report media={m} episodes={episodes} onClose={() => setReporting(false)} />}
@@ -429,8 +437,8 @@ export function Title({ from, ...at }) {
       {(files.length > 0 || canManageFiles) && (
         <div class="files-section">
           {canManageFiles && <button onClick={() => setManaging(true)}><Icon name="trash" size={16} />Manage files</button>}
-          <Drawer title={`Files (${files.length})`} open={showFiles} onToggle={() => setShowFiles(!showFiles)}>
-            <div class="files">{files.map((f) => <FileRow key={f.id} f={f} wanted={subtitleLanguages} canFind={canFindSubtitles} reload={reload} />)}</div>
+          <Drawer title={`Files (${files.length || (theirs ? 1 : 0)})`} open={filesOpen} onToggle={() => setShowFiles(!filesOpen)}>
+            <div class="files">{theirs && <JellyfinFile f={theirs} onMove={() => setBringing(true)} />}{files.map((f) => <FileRow key={f.id} f={f} wanted={subtitleLanguages} canFind={canFindSubtitles} reload={reload} />)}</div>
           </Drawer>
         </div>
       )}

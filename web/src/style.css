@@ -692,6 +692,8 @@ html:has(dialog[open]) { overflow: hidden; }
   .hero-main > h1 { grid-column: 2; align-self: end; font-size: var(--h2); }
   .hero .actions, .hero .lead { margin: 0; }
   .hero .actions > :not(.menu) { flex: 1 1 26%; padding: 0 6px; }
+  /* Auto-download and Pick download share a row, whatever the width. */
+  .hero .actions.movie > :is(.auto, .auto + button) { flex-basis: 40%; }
   .hero .actions > .primary { flex-basis: 100%; }
   @media (min-width: 360px) { .hero .actions > .auto { gap: 6px; white-space: nowrap; } }
   .strip { display: none; }

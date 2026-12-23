@@ -52,6 +52,8 @@ func TestSyncJellyfinFindsFiles(t *testing.T) {
 	// other in Jellyfin.
 	emma, _ := movie(t, svc, 3573, "Emma", 1996, "")
 	other, file := movie(t, svc, 12254, "Emma", 1996, "Emma.1996.1080p.mkv")
+	sub := trimExt(file.Path) + ".nl.srt"
+	write(t, sub, 10)
 
 	show := store.Media{Type: "tv", TMDBID: 5, Title: "Show", Year: 2020}
 	if err := svc.Store.UpsertMedia(ctx, &show); err != nil {
@@ -88,7 +90,8 @@ func TestSyncJellyfinFindsFiles(t *testing.T) {
 	if err != nil || len(managed.Files) != 1 || len(managed.Files[0].Episodes) != 2 || len(managed.Unknown) != 0 {
 		t.Fatalf("show = %+v, %v", managed, err)
 	}
-	if managed, err = svc.ManagedFiles(ctx, emma.ID); err != nil || len(managed.Files) != 0 || managed.Elsewhere == nil || managed.Elsewhere.MediaID != other.ID {
+	if managed, err = svc.ManagedFiles(ctx, emma.ID); err != nil || len(managed.Files) != 0 || managed.Jellyfin == nil ||
+		managed.Jellyfin.MediaID != other.ID || managed.Jellyfin.ID != file.ID || !managed.Jellyfin.Only {
 		t.Fatalf("emma = %+v, %v", managed, err)
 	}
 	if f, _ := svc.Store.File(ctx, file.ID); f.MediaID != other.ID || f.Found {
@@ -125,8 +128,32 @@ func TestSyncJellyfinFindsFiles(t *testing.T) {
 	if _, err := svc.MoveFiles(ctx, other.ID, Move{Type: "movie", TMDBID: 3573, Files: []MoveFile{{ID: file.ID}}}, "harmen"); err != nil {
 		t.Fatal(err)
 	}
-	if files, _ = svc.Store.Files(ctx, emma.ID); len(files) != 1 {
-		t.Fatalf("emma has %d files", len(files))
+	// Both have the same folder, so the file and its subtitle stay in place.
+	if files, _ = svc.Store.Files(ctx, emma.ID); len(files) != 1 || files[0].Path != file.Path {
+		t.Fatalf("emma = %+v", files)
+	}
+	for _, p := range []string{file.Path, sub} {
+		if _, err := os.Stat(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if o, _ := svc.Store.Media(ctx, other.ID); o.HasFile {
+		t.Fatal("the other Emma is still ready")
+	}
+
+	// Without a sync, looking at the files finds them; one out of reach is named.
+	if err := svc.Store.DeleteFile(ctx, files[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if managed, err = svc.ManagedFiles(ctx, emma.ID); err != nil || len(managed.Files) != 1 || managed.Jellyfin != nil {
+		t.Fatalf("emma = %+v, %v", managed, err)
+	}
+	_ = svc.Store.DeleteFile(ctx, managed.Files[0].ID)
+	if err := os.Remove(file.Path); err != nil {
+		t.Fatal(err)
+	}
+	if managed, err = svc.ManagedFiles(ctx, emma.ID); err != nil || managed.Jellyfin == nil || managed.Jellyfin.MediaID != 0 || managed.Jellyfin.Path != file.Path {
+		t.Fatalf("emma = %+v, %v", managed, err)
 	}
 }
 
