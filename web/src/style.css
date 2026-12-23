@@ -152,6 +152,8 @@ input.search { max-width: 420px; }
 .seg { display: inline-flex; max-width: 100%; border: 2px solid var(--edge); border-radius: 3px; flex-wrap: wrap; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; min-height: var(--c2); padding: 0 14px; font-size: var(--t3); }
 .seg button[aria-pressed=true] { background: var(--solid); color: var(--on-solid); }
+.seg b { font-variant-numeric: tabular-nums; opacity: .75; }
+.seg.icons button { width: 44px; padding: 0; }
 .seg button:focus-visible { outline-offset: -3px; }
 
 .tag { display: inline-block; padding: 3px 8px; border-radius: 2px; font-weight: 600; font-size: var(--t2); line-height: 1.4; white-space: nowrap; color: var(--text); background: var(--sunk); }
@@ -828,11 +830,24 @@ textarea::placeholder { color: var(--muted); opacity: 1; }
 
 .rating { white-space: nowrap; }
 /* ---- library: tools, filters and choosing several ---- */
-.library-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 20px; }
-.library-tools .filters { margin-right: auto; min-width: 0; }
-.library-tools .count { margin: 0; }
-.library-tools button[aria-pressed=true] { background: var(--solid); border-color: var(--solid); color: var(--on-solid); }
-.library-tools select { flex: none; }
+.library-head { display: grid; grid-template: "title title views choose" "types search sort filter" / auto 1fr 160px 96px; gap: 18px 10px; align-items: center; margin-bottom: 20px; }
+.library-head > h1 { grid-area: title; }
+.library-head > .seg { grid-area: types; flex-wrap: nowrap; }
+.library-head > .seg.icons { grid-area: views; justify-self: end; }
+.library-head:not(:has(.choose)) > .seg.icons { grid-column-end: -1; }
+.library-head > .choose { grid-area: choose; padding: 0; }
+.library-head > .search { grid-area: search; max-width: none; }
+.library-head > .filter { grid-area: filter; padding: 0; }
+.library-head > select { grid-area: sort; min-width: 0; width: 100%; }
+.library-head .seg button { min-height: 40px; white-space: nowrap; }
+.library-head .count { margin: 0; }
+.library-head button[aria-pressed=true] { background: var(--solid); border-color: var(--solid); color: var(--on-solid); }
+@media (max-width: 1000px) {
+  /* The sort field starts halfway the view switch, so there is room for its words. */
+  .library-head { grid-template: "title views views choose" "search search search filter" "types types sort sort" / 1fr 44px 38px 96px; row-gap: 10px; }
+  .library-head > .seg:not(.icons) button { flex: 1 1 auto; padding: 0 6px; }
+}
+@media (max-width: 460px) { .library-head .seg b { display: none; } }
 .library-chosen { margin: -4px 0 16px; }
 .library-filters { display: grid; gap: 14px; }
 .library-years { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
@@ -869,8 +884,6 @@ tr.picking { cursor: pointer; }
   .week-day.today .slot > img { width: 56px; min-height: 0; height: 78px; }
 }
 @media (max-width: 760px) {
-  .library-tools .filters { flex: 1 0 100%; max-width: 100%; margin: 0; }
-  .library-tools select { flex: 1; min-width: 0; }
   /* Two lines per title: its name, then the rest. */
   .titles tr:has(.thumb) { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; position: relative; min-height: 68px; padding: 8px 0 8px 50px; align-content: center; }
   .titles tr.picking { padding-left: 88px; }

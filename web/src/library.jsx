@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { bytes, can } from './api.js';
 import { useFetch, useParam, useParams } from './hooks.js';
-import { Badge, Card, Error, Filters, isLeftAlone, Rating, SearchField, Seg, Skeleton, Switch, Thumb, typeName } from './components.jsx';
+import { Badge, Card, Error, isLeftAlone, Rating, SearchField, Seg, Skeleton, Switch, Thumb, typeName } from './components.jsx';
 import { Modal } from './dialog.jsx';
 import { BulkBar } from './library-bulk.jsx';
 import { day, plural } from './format.js';
@@ -97,12 +97,9 @@ export function Library() {
   const all = data || [];
   const items = all.filter(matches(filter, words)).sort(sorts[sort][1]);
   const chosen = describe(filter);
-  const more = chosen.length - (filter.type ? 1 : 0) - (filter.status ? 1 : 0);
-
-  // The filters you need most have a button.
-  const quick = { all: none, movie: { ...none, type: 'movie' }, tv: { ...none, type: 'tv' }, missing: { ...none, status: 'missing' }, downloading: { ...none, status: 'downloading' } };
-  const n = (k) => data?.filter(matches(quick[k])).length;
-  const current = Object.keys(quick).find((k) => names.every((x) => quick[k][x] === filter[x]));
+  const more = chosen.length - (filter.type ? 1 : 0);
+  // How many titles each type has within the other filters.
+  const n = (type) => data?.filter(matches({ ...filter, type }, words)).length;
 
   const toggle = (id) => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]);
   // Only what is on screen counts, so a filter never hides what you change.
@@ -115,22 +112,18 @@ export function Library() {
 
   return (
     <section class="full">
-      <div class="page-head">
+      <div class="library-head">
         <h1>Library</h1>
-        <Seg label="View" value={view} onChange={pickView} options={[['grid', 'Posters', 'grid'], ['list', 'List', 'list']]} />
+        <Seg icons label="View" value={view} onChange={pickView} options={[['grid', 'Posters', 'grid'], ['list', 'List', 'list']]} />
+        {can('manage_library') && <button class="choose" disabled={!data?.length} aria-pressed={!!picked} onClick={() => setPicked(picked ? null : [])}>{picked ? 'Done' : 'Choose'}</button>}
         <SearchField label="Search the library" placeholder="Search by title" value={q} onChange={setQ} />
-      </div>
-      <div class="library-tools">
-      <Filters bare label="Quick filters" value={current} onChange={(k) => change(quick[k])} options={[
-        ['all', 'All', n('all')], ['movie', 'Movies', n('movie')], ['tv', 'Series', n('tv')],
-        ['missing', 'Searching', n('missing')], ['downloading', 'Downloading', n('downloading')]]} />
+        <button class="filter" disabled={!data} onClick={() => setFiltering(true)}>Filter{more > 0 && <span class="count">{more}</span>}</button>
+        <Seg label="Type" value={filter.type} onChange={(type) => change({ type })} options={[['', 'All', null, n('')], ['movie', 'Movies', null, n('movie')], ['tv', 'Series', null, n('tv')]]} />
         <select aria-label="Sort by" value={sort} onChange={(e) => change({ sort: e.currentTarget.value === 'added' ? '' : e.currentTarget.value })}>
           {Object.entries(sorts).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}
         </select>
-        <button disabled={!data} onClick={() => setFiltering(true)}>Filter{more > 0 && <span class="count">{more}</span>}</button>
-        {can('manage_library') && <button disabled={!data?.length} aria-pressed={!!picked} onClick={() => setPicked(picked ? null : [])}>{picked ? 'Stop choosing' : 'Choose'}</button>}
       </div>
-      {chosen.length > 0 && !(current && current !== 'all') && (
+      {more > 0 && (
         <p class="inline library-chosen"><span><strong>{plural(items.length, 'title')}</strong> · {chosen.join(' · ')}</span><button class="link" onClick={() => change(none)}>Clear filters</button></p>
       )}
       <Error error={error} />
