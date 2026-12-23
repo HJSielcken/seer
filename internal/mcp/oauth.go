@@ -179,6 +179,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if n := len(in.Redirects); n == 0 || n > 5 || slices.ContainsFunc(in.Redirects, func(u string) bool { return !redirectAllowed(u) }) {
+		s.Log.Warn("mcp: refused an app, as it isn't Claude's or on your own computer")
 		oauthError(w, "invalid_redirect_uri", "seer only lets in Claude, and apps on your own computer")
 		return
 	}
@@ -197,6 +198,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		s.broken(w, err)
 		return
 	}
+	s.Log.Info("mcp: an app wants to connect", "app", a.Name)
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"client_id": id, "client_id_issued_at": time.Now().Unix(), "client_name": a.Name, "redirect_uris": a.Redirects,
 		"grant_types": []string{"authorization_code", "refresh_token"}, "response_types": []string{"code"}, "token_endpoint_auth_method": "none",
