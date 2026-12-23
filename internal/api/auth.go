@@ -65,7 +65,7 @@ func permFor(method, path string) string {
 		return store.PermManageUsers
 	case strings.HasPrefix(path, "/api/downloads"), path == "/api/transfer", path == "/api/blocked":
 		return store.PermManageDownloads
-	case path == "/api/library", path == "/api/library/target", strings.HasPrefix(path, "/api/media/"), strings.HasPrefix(path, "/api/files/"):
+	case path == "/api/library", path == "/api/library/target", path == "/api/stream", streaming(path), strings.HasPrefix(path, "/api/media/"), strings.HasPrefix(path, "/api/files/"):
 		return store.PermManageLibrary
 	case strings.HasPrefix(path, "/api/mcp/"):
 		return store.PermAdmin // only administrators can connect Claude
@@ -313,7 +313,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		}
 		u = store.User{ID: "local", Name: "local", Admin: true}
 	}
-	writeJSON(w, map[string]any{"user": u, "loginRequired": s.loginRequired(), "jellyfin": jf})
+	writeJSON(w, map[string]any{"user": u, "loginRequired": s.loginRequired(), "jellyfin": jf, "stream": s.Svc.Settings().StreamInBrowser})
 }
 
 func (s *Server) patchMe(w http.ResponseWriter, r *http.Request) {

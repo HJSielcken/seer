@@ -992,8 +992,12 @@ tr.picking { cursor: pointer; }
 .unfits-head { width: 100%; min-height: var(--c3); padding: 0; border: 0; border-radius: 0; justify-content: space-between; text-align: left; }
 .unfits-head:disabled { opacity: 1; }
 @media (min-width: 761px) {
-  .best > button, .offer-more > button { align-self: flex-start; }
+  .best > button, .offer-more > button, .get { align-self: flex-start; }
 }
+.get { display: flex; gap: 8px; }
+.get > button { flex: 1 1 auto; }
+@media (min-width: 761px) { .stream { width: min(1100px, calc(100vw - 32px)); } }
+.stream video:not([hidden]) { display: block; width: 100%; max-height: 70dvh; aspect-ratio: 16 / 9; background: #000; border-radius: 3px; }
 
 /* ---- subtitles ---- */
 .subtitles .picker-head > div:first-child { min-width: 0; }

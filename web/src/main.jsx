@@ -147,7 +147,7 @@ function App() {
   const { route, from, root } = useRoute();
   const [auth, setAuth] = useState(null); // {user, loginRequired, jellyfin} or {needLogin}
   const load = () => api.get('/auth/me').then(
-    (a) => { session.user = a.user; setAuth(a.user ? a : { ...a, needLogin: true }); },
+    (a) => { session.user = a.user; session.stream = !!a.stream; setAuth(a.user ? a : { ...a, needLogin: true }); },
     (e) => { session.user = null; setAuth({ needLogin: true, offline: e instanceof TypeError }); }, // fetch throws one without a connection
   );
   useEffect(() => { session.onUnauthorized = () => { session.user = null; clearCache(); setAuth({ needLogin: true }); }; load(); }, []);
@@ -156,7 +156,7 @@ function App() {
     if (!auth?.user) return;
     api.get('/auth/me').then((a) => {
       if (!session.user) return;
-      session.user = a.user;
+      session.user = a.user; session.stream = !!a.stream;
       setAuth((old) => (!a.user ? { ...a, needLogin: true } : JSON.stringify(a) === JSON.stringify(old) ? old : a));
     }, () => {});
   });

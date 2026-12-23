@@ -927,6 +927,22 @@ func (s *Service) resolve(ctx context.Context, r release.Release) (release.Relea
 	return r, fmt.Errorf("%s is off", r.Indexer)
 }
 
+// MagnetOf is the info hash and magnet link of a release.
+func (s *Service) MagnetOf(ctx context.Context, r release.Release) (hash, magnet string, err error) {
+	if r.InfoHash == "" && r.PageURL != "" {
+		if r, err = s.resolve(ctx, r); err != nil {
+			return "", "", err
+		}
+	}
+	if r.InfoHash == "" {
+		return "", "", errors.New("this download has no info hash")
+	}
+	if r.Magnet == "" {
+		r.Magnet = indexer.Magnet(r.InfoHash, r.Title)
+	}
+	return strings.ToLower(r.InfoHash), r.Magnet, nil
+}
+
 // SearchTitles are the other titles that someone can search with.
 func (s *Service) SearchTitles(ctx context.Context, mediaID int64) ([]string, error) {
 	m, err := s.Store.Media(ctx, mediaID)

@@ -1,5 +1,6 @@
 // session.user is the signed-in user ({name, admin, ...}); set by main.jsx.
-export const session = { user: null, onUnauthorized: null };
+// stream is whether releases can be played in the browser.
+export const session = { user: null, stream: false, onUnauthorized: null };
 export const isAdmin = () => !!session.user?.admin;
 // can(p) mirrors the server's permission check.
 export const can = (p) => !!session.user && (session.user.admin || (session.user.permissions || []).includes(p) || (session.user.permissions || []).includes('admin'));

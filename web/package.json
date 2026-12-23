@@ -7,6 +7,9 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@mediabunny/aac-encoder": "^1.66.8",
+    "@mediabunny/ac3": "^1.66.8",
+    "mediabunny": "^1.66.8",
     "preact": "^10.27.0"
   },
   "devDependencies": {

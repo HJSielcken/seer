@@ -3,12 +3,13 @@
 // words and what doesn't fit your settings stay folded away.
 import { Fragment } from 'preact';
 import { useRef, useState } from 'preact/hooks';
-import { api, bytes } from './api.js';
+import { api, bytes, session } from './api.js';
 import { Error, SearchStatus, Seg, Site } from './components.jsx';
 import { ask, Modal, toast } from './dialog.jsx';
 import { epCode, plural, qualityName, releaseKind } from './format.js';
 import { useFetch, useSearch } from './hooks.js';
 import { Icon } from './icons.jsx';
+import { Stream } from './stream.jsx';
 
 const sorters = {
   score: (a, b) => b.score - a.score,
@@ -58,8 +59,13 @@ const Sites = ({ r }) => [r, ...(r.also || [])].map((p, i, all) => (
   <Fragment key={p.indexer}><span class="nowrap"><Site name={p.indexer} url={p.infoUrl} />{i < all.length - 1 && ','}</span> </Fragment>
 ));
 
-function Get({ r, busy, onGrab }) {
-  return <button class="primary" disabled={busy} onClick={() => onGrab(r)}><Icon name="activity" size={16} />Download</button>;
+function Get({ r, busy, onGrab, onStream }) {
+  return (
+    <div class="get">
+      <button class="primary" disabled={busy} onClick={() => onGrab(r)}><Icon name="activity" size={16} />Download</button>
+      {session.stream && <button disabled={busy} onClick={() => onStream(r)}><Icon name="play" size={16} />Stream</button>}
+    </div>
+  );
 }
 
 function Row({ r, open, onToggle, ...get }) {
@@ -89,6 +95,7 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
   const [showUnfit, setShowUnfit] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
+  const [streaming, setStreaming] = useState(null);
   const toggle = useRef();
   const params = new URLSearchParams();
   if (season || episode) { params.set('season', season); params.set('episode', episode); }
@@ -131,7 +138,7 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
   // The server puts the best first, so the qualities are in your order too.
   const qualities = [...new Set(fit.map(quality))];
   const [best, ...others] = only ? fit.filter((r) => quality(r) === only) : fit;
-  const row = (r) => <Row key={keyOf(r)} r={r} open={open === keyOf(r)} onToggle={() => setOpen(open === keyOf(r) ? '' : keyOf(r))} busy={busy} onGrab={grab} />;
+  const row = (r) => <Row key={keyOf(r)} r={r} open={open === keyOf(r)} onToggle={() => setOpen(open === keyOf(r) ? '' : keyOf(r))} busy={busy} onGrab={grab} onStream={setStreaming} />;
   const failed = [...new Set((data?.errors || []).map((e) => e.split(': ')[0]))];
   const asked = q || other;
   const titles = (alternate || []).filter((t) => t !== other);
@@ -176,7 +183,7 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
             <div class="best-head"><b>{quality(best)}</b><span class="tag have">{only ? `Best in ${only}` : 'Best match'}</span></div>
             <div><strong>{kind(best)}</strong><span class="muted small block">{size(best)} · <Sites r={best} /></span></div>
             <span class="muted small wrap">{best.title}</span>
-            <Get r={best} busy={busy} onGrab={grab} />
+            <Get r={best} busy={busy} onGrab={grab} onStream={setStreaming} />
           </div>
         )}
         {others.length > 0 && (
@@ -212,6 +219,7 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
           </div>
         )}
       </div>
+      {streaming && <Stream release={streaming} title={title} season={season} episode={episode} onClose={() => setStreaming(null)} />}
     </Modal>
   );
 }

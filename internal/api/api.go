@@ -17,6 +17,7 @@ import (
 	"github.com/HJSielcken/seer/internal/config"
 	"github.com/HJSielcken/seer/internal/core"
 	"github.com/HJSielcken/seer/internal/qbit"
+	"github.com/HJSielcken/seer/internal/relay"
 	"github.com/HJSielcken/seer/internal/release"
 	"github.com/HJSielcken/seer/internal/store"
 	"github.com/HJSielcken/seer/internal/subs"
@@ -33,6 +34,7 @@ type Server struct {
 	Base    context.Context
 
 	limiter loginLimiter
+	relay   relay.Relay
 }
 
 func (s *Server) Handler() http.Handler {
@@ -112,6 +114,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/arr/import", s.arrStart)
 	s.peopleRoutes(mux)
 	s.mcpRoutes(mux)
+	s.streamRoutes(mux)
 	mux.Handle("/", s.static())
 	return s.logging(s.auth(mux))
 }
@@ -155,6 +158,7 @@ func (s *Server) logCall(r *http.Request, w *statusWriter, took time.Duration) {
 	switch {
 	case w.status >= 500 && r.Context().Err() == nil: // else the browser left
 		level, msg = slog.LevelWarn, "call failed"
+	case streaming(r.URL.Path):
 	case r.Method != http.MethodGet && w.user != "":
 		level, msg = slog.LevelInfo, "call"
 	case took >= slowAnswer:

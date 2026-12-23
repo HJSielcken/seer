@@ -78,6 +78,9 @@ type Settings struct {
 	// FeedIntervalMinutes is how often the newest releases of the indexers are
 	// compared with what is missing; 0 = never.
 	FeedIntervalMinutes int `json:"feedIntervalMinutes"`
+	// StreamInBrowser is an experiment: Pick download can also play a release
+	// right away, with the browser as the torrent client.
+	StreamInBrowser bool `json:"streamInBrowser"`
 }
 
 type TMDB struct {

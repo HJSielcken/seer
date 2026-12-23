@@ -2,7 +2,7 @@
 // for the find field there and for the command palette.
 export const SECTIONS = [
   { key: 'general', label: 'General',
-    terms: ['Public URL', 'Address for links in emails and webhooks', 'Backup', 'Restore a backup'] },
+    terms: ['Public URL', 'Address for links in emails and webhooks', 'Stream in the browser', 'Backup', 'Restore a backup'] },
   { key: 'quality', label: 'Quality',
     terms: ['Movie resolutions', 'Series resolutions', 'Minimum seeders', 'Movie size', 'Episode size', 'Size per hour', 'Good size per resolution', 'Preferred words', 'Blocked words', 'x265 HEVC', 'Wait for the digital release', 'Days after the cinema release', 'Search for missing titles', 'Accepted languages', 'Dubs', 'Better versions', 'Upgrades', 'Check for new downloads'] },
   { key: 'indexers', label: 'Indexers',

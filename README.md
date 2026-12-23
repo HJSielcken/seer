@@ -180,6 +180,29 @@ Downloads → **Blocked downloads** lists what failed or was turned down, by tit
 with the reason. seer skips these until you unblock them, one at a time or all of
 a title.
 
+### Streaming in the browser (experiment)
+
+With **Settings → General → Stream in the browser** on, Pick download has a
+Stream button next to Download. It plays the release right away, while it comes
+in. qBittorrent has no part in it and nothing is written to disk: the browser is
+the torrent client.
+
+A browser can't connect to peers itself, so seer does two small things for it:
+it asks the trackers for peers, and it passes bytes on between the page and the
+peers, over plain requests that work through any reverse proxy. Choosing and
+checking the pieces and playing them happens in the page. Dolby sound (AC-3 and
+E-AC-3) is converted there too, with WebAssembly.
+
+- Peers see the address of your server, as with qBittorrent. All data goes
+  through your connection twice: in from the peers and out to the browser.
+- Nothing is uploaded to other peers, and only peers that trackers and other
+  peers know are found (no DHT).
+- The video is not converted, so the browser has to know it. x264 plays
+  everywhere, x265 only in some browsers. DTS and TrueHD have no sound, and
+  subtitles inside the file are not shown.
+- It needs HTTPS (or localhost), because browsers only check pieces there.
+- People need the *Manage library* permission, as for Download.
+
 ### When something breaks
 
 seer can send a message when an indexer, qBittorrent or Jellyfin has not worked

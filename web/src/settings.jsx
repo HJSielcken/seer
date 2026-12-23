@@ -383,6 +383,9 @@ function General() {
       <Group title="Address">
         <Field path="notify.seerUrl" label="Public URL" placeholder="https://seer.example.com" hint="For the links in emails and webhooks." />
       </Group>
+      <Group title="Experiments">
+        <Toggle path="streamInBrowser" label="Stream in the browser" hint="Pick download gets a Stream button, which plays a torrent while it comes in. Your server passes the data on and does not keep it." />
+      </Group>
       {can('admin') && <Group title="Backup"><Backup /></Group>}
     </>
   );
