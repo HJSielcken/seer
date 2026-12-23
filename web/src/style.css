@@ -334,7 +334,7 @@ label.pick { cursor: pointer; }
 .cell.skipped { background: none; box-shadow: inset 0 0 0 1.5px var(--line); }
 .season { border-top: 2px solid var(--edge); }
 .season:last-of-type { border-bottom: 1px solid var(--line); }
-.season-head { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+.season-head { display: flex; align-items: center; gap: 14px; padding: 8px 0; }
 .season-toggle { flex: 1; min-width: 0; border: 0; padding: 6px 0; justify-content: flex-start; text-align: left; gap: 12px; min-height: var(--c3); }
 .season-title { flex: none; }
 .season-title strong { display: block; font: 700 var(--h3)/1 var(--head); }
@@ -726,7 +726,7 @@ html:has(dialog[open]) { overflow: hidden; }
   /* With Pick download in the box above, the menu fits beside the rest. */
   .hero .actions.movie:not(:has(> :nth-child(4))) > :is(.auto, .auto + button) { flex-basis: 26%; }
   @media (min-width: 360px) { .hero .actions > .auto { gap: 6px; white-space: nowrap; } }
-  .strip { display: none; }
+  .strip, .legend.of-strip { display: none; }
   .season-title { flex: 1; min-width: 0; }
   .release { flex-direction: column; align-items: stretch; gap: 10px; }
   .row-item { flex-wrap: wrap; }

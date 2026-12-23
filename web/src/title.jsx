@@ -133,7 +133,7 @@ function Facts({ item, type, dates }) {
   );
 }
 
-const epLabels = { have: 'Ready', downloading: 'Downloading', future: 'Not out yet', tba: 'No date yet', searching: 'Searching', notfound: 'Not found yet', skipped: 'Not downloaded' };
+const epLabels = { have: 'Ready', downloading: 'Downloading', future: 'Not out yet', tba: 'No date yet', searching: 'Searching', notfound: 'Not found yet', skipped: 'Not downloaded', partial: 'Not complete' };
 
 // summary says what the badge and the seasons don't, or nothing.
 function summary(m, active, releases) {
@@ -251,6 +251,15 @@ export function Title({ from, ...at }) {
   const outcome = (sn) => state?.outcomes?.find((o) => o.season === sn);
   const isBusy = !!state?.busy;
   const notFound = (e) => !isBusy && epState(e) === 'searching' && !!outcome(e.season)?.episodes.includes(e.episode);
+  // The label of a season: what is going on, else what you have of what is out.
+  // What nobody asked for has none, and neither has such an episode.
+  const seasonLabel = (eps) => {
+    const is = (st) => eps.some((e) => epState(e) === st);
+    if (is('downloading')) return 'downloading';
+    if (is('searching')) return eps.every((e) => epState(e) !== 'searching' || notFound(e)) ? 'notfound' : 'searching';
+    if (is('have')) return is('skipped') ? 'partial' : 'have';
+    return is('skipped') ? '' : ['future', 'tba'].find(is);
+  };
   const seasonMissing = (sn) => sn > 0 && episodes.some((e) => e.season === sn && epState(e) === 'searching');
   const moviePick = type === 'movie' && missing && !isBusy && !state?.space && outcome(0)?.found > 0;
   // Search now only looks for what is missing, so it hides when nothing is.
@@ -397,7 +406,7 @@ export function Title({ from, ...at }) {
       {seasons.length > 0 && (
         <>
           <h2>Seasons</h2>
-          <p class="legend small">{['have', 'downloading', 'searching', 'future', 'skipped'].map((s) => <span key={s}><i class={`cell ${s}`} />{epLabels[s === 'searching' && !isBusy ? 'notfound' : s]}</span>)}</p>
+          <p class="legend small of-strip">{['have', 'downloading', 'searching', 'future', 'skipped'].map((s) => <span key={s}><i class={`cell ${s}`} />{epLabels[s === 'searching' && !isBusy ? 'notfound' : s]}</span>)}</p>
         </>
       )}
       {seasons.map((sn) => {
@@ -408,6 +417,7 @@ export function Title({ from, ...at }) {
         const name = sn === 0 ? 'Specials' : `Season ${sn}`;
         // One that waits as a whole says so at the top.
         const waits = isWaiting(sn);
+        const label = seasonLabel(eps);
         return (
           <div class={`season ${isOpen ? 'open' : ''}`} key={sn}>
             <div class="season-head">
@@ -416,6 +426,7 @@ export function Title({ from, ...at }) {
                 <span class="season-title"><strong>{name}</strong>
                   <span class="muted small">{have} of {plural(eps.length, 'episode')}{unaired ? `, ${unaired} not out yet` : ''}{seasonState(eps)}</span></span>
                 <span class="strip" aria-hidden="true">{eps.map((e) => <i key={e.id} class={`cell ${epState(e)}`} />)}</span>
+                {!waits && label && <span class={`tag ${label}`}>{epLabels[label]}</span>}
               </button>
               {waits && !pending.some(whole) && <span class="tag">Waiting for approval</span>}
               {!waits && !manage && can('request') && sn > 0 && eps.some((e) => !e.hasFile && !isOn(e))
@@ -434,7 +445,7 @@ export function Title({ from, ...at }) {
                     <div class={`ep ${st}`} key={e.id}>
                       <b class="ep-num">{e.episode}</b>
                       <span class="ep-main"><strong>{e.title || `Episode ${e.episode}`}</strong><span class="muted small">{e.airDate ? day(e.airDate) : 'No air date'}</span></span>
-                      <span class={`tag ${notFound(e) ? 'notfound' : st}`}>{epLabels[notFound(e) ? 'notfound' : st]}</span>
+                      {st !== 'skipped' && <span class={`tag ${notFound(e) ? 'notfound' : st}`}>{epLabels[notFound(e) ? 'notfound' : st]}</span>}
                       {manage && <Menu small label={`More for ${epCode(e.season, e.episode)}`} items={episodeActions(e)} />}
                     </div>
                   );
