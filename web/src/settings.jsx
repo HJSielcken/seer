@@ -402,6 +402,30 @@ function Jellyfin() {
   );
 }
 
+function Playing() {
+  const { s, dirty } = useContext(Draft);
+  const { data } = useFetch(can('cast') ? '/cast' : null, 5000);
+  return (
+    <>
+      <Group>
+        <Toggle path="play.enabled" label="Play in seer" hint="Movies and series in the browser, for everyone with the permission Watch. Jellyfin converts what a browser can't play." />
+      </Group>
+      <Group title="TVs">
+        <Toggle path="play.cast" label="Play on a TV" hint="On a Chromecast or a TV with Google Cast, from every browser. For everyone with the permission Cast." />
+        <Tags path="play.chromecasts" label="Addresses of TVs" placeholder="192.168.1.20" hint="Only for TVs that seer doesn't find by itself. In a container it finds none, unless it has network_mode: host." />
+        <Field path="play.castUrl" label="Address of seer for TVs" placeholder="http://192.168.1.10:8484" hint="Where a TV gets the video. Empty uses the address in your network when seer has network_mode: host, and otherwise the public URL." />
+        {s.play.enabled && s.play.cast && data && (
+          <div class="wide">
+            <strong>{data.devices.length ? 'Found' : 'No TV found'}</strong>
+            {data.devices.map((d) => <p key={d.id} class="inline found-tv"><Icon name="cast" />{d.name}{d.model && d.model !== d.name && <span class="muted small">{d.model}</span>}</p>)}
+            <p class="muted small">{dirty ? 'Save to look again.' : 'seer looks every half a minute.'}</p>
+          </div>
+        )}
+      </Group>
+    </>
+  );
+}
+
 function Subtitles() {
   return (
     <>
@@ -527,7 +551,7 @@ function Claude() {
   );
 }
 
-const bodies = { general: General, quality: Quality, indexers: Indexers, qbittorrent: QBittorrent, import: Import, jellyfin: Jellyfin, arr: Arr, subtitles: Subtitles, tmdb: TMDB, users: UsersSection, email: Email, webhooks: Webhooks, claude: Claude };
+const bodies = { general: General, quality: Quality, indexers: Indexers, qbittorrent: QBittorrent, import: Import, jellyfin: Jellyfin, play: Playing, arr: Arr, subtitles: Subtitles, tmdb: TMDB, users: UsersSection, email: Email, webhooks: Webhooks, claude: Claude };
 
 // ---------------------------------------------------------------- what needs a look
 
@@ -587,6 +611,7 @@ function stateOf(key, s, system) {
     case 'import': return !system ? ['off', 'Checking…'] : disk ? ['bad', `${disk.path}: ${disk.error}`] : full ? ['bad', `${full.path} is nearly full, so downloads wait`]
       : system.disks?.length ? ['ok', `${s.paths.moviesLibrary || 'No movies folder'}, ${s.paths.tvLibrary || 'no series folder'}`] : ['bad', 'No folders yet'];
     case 'subtitles': return s.subtitles.enabled ? checked : ['off', 'Off'];
+    case 'play': return s.play?.enabled ? ['on', s.play.cast ? 'In the browser and on TVs' : 'In the browser'] : ['off', 'Off'];
     case 'users': return ['on', s.users?.weeklyLimit ? `${count(s.users.weeklyLimit, 'request')} a week` : 'No weekly limit'];
     case 'email': return s.notify?.email?.enabled ? ['on', `On, through ${s.notify.email.host || 'no server yet'}`] : ['off', 'Off'];
     case 'webhooks': return hooks ? ['on', `${hooks} set up`] : ['off', 'None'];

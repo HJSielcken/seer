@@ -13,6 +13,8 @@ import { Profile, Users, UserEdit } from './users.jsx';
 import { Settings } from './settings.jsx';
 import { Problems } from './problems.jsx';
 import { Cleanup } from './cleanup.jsx';
+import { Player } from './player.jsx';
+import { CastBars } from './remote.jsx';
 import { Offline, startApp, turnOff } from './push.jsx';
 import { Spinner } from './components.jsx';
 import { Overlays, Modal } from './dialog.jsx';
@@ -121,6 +123,7 @@ function Shell({ route, auth, logout, children }) {
         </div>
       </aside>
       <main tabindex={-1}>{children}</main>
+      {can('cast') && <CastBars />}
       <nav class="tabbar" aria-label="Pages">
         {tabs.map((p) => <NavLink key={p.path} page={p} route={route} count={count(p)} />)}
         <button class={rest.some((p) => isActive(route, p.path)) || route.startsWith('/profile') ? 'on' : ''} aria-expanded={more === 'open'} onClick={() => setMore('open')}>
@@ -168,6 +171,10 @@ function App() {
   const logout = async () => { await turnOff(); await api.post('/auth/logout'); session.user = null; clearCache(); setAuth({ needLogin: true }); };
 
   let page, m;
+  if ((m = route.match(/^\/watch\/(\d+)\/(\d+)\/(\d+)/)) && can('watch')) {
+    const at = new URLSearchParams(route.split('?')[1]).get('at');
+    return <><Player key={route} mediaId={Number(m[1])} season={Number(m[2])} episode={Number(m[3])} at={at ? Number(at) : undefined} /><Overlays /></>;
+  }
   if ((m = route.match(/^\/tmdb\/(movie|tv)\/(\d+)/))) page = <Title key={route} type={m[1]} tmdbId={Number(m[2])} from={from} />;
   else if ((m = route.match(/^\/media\/(\d+)/))) page = <Title key={route} mediaId={Number(m[1])} from={from} />;
   else if (route.startsWith('/search')) page = <Search route={route} initial={new URLSearchParams(route.split('?')[1]).get('q')} />;

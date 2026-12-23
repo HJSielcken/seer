@@ -20,6 +20,8 @@ type Client struct {
 	BaseURL string
 	APIKey  string
 	HTTP    *http.Client
+
+	device string // see as
 }
 
 func New(baseURL, apiKey string) *Client {
@@ -52,7 +54,7 @@ func (c *Client) reqBody(ctx context.Context, method, path string, q url.Values,
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	req.Header.Set("Authorization", fmt.Sprintf(`MediaBrowser Client="seer", Device="seer", DeviceId="seer", Version="0.1", Token="%s"`, c.APIKey))
+	req.Header.Set("Authorization", c.authorization())
 	req.Header.Set("Accept", "application/json")
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
@@ -60,12 +62,26 @@ func (c *Client) reqBody(ctx context.Context, method, path string, q url.Values,
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("jellyfin %s: %s", path, resp.Status)
+		return statusError{path, resp.Status, resp.StatusCode}
 	}
 	if out == nil {
 		return nil
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// statusError is an answer that isn't a good one.
+type statusError struct {
+	path, status string
+	code         int
+}
+
+func (e statusError) Error() string { return fmt.Sprintf("jellyfin %s: %s", e.path, e.status) }
+
+// IsNotFound tells whether Jellyfin doesn't have something, or hides it.
+func IsNotFound(err error) bool {
+	var e statusError
+	return errors.As(err, &e) && e.code == http.StatusNotFound
 }
 
 type Item struct {
@@ -80,7 +96,8 @@ type Item struct {
 	IndexNumberEnd    int               `json:"IndexNumberEnd"`
 	LocationType      string            `json:"LocationType"`
 	DateCreated       Time              `json:"DateCreated"` // when Jellyfin first saw it
-	UserData          UserData          `json:"UserData"`    // only from Watched
+	UserData          UserData          `json:"UserData"`    // only from Watched and PlayItems
+	RunTimeTicks      int64             `json:"RunTimeTicks"`
 	Path              string            `json:"Path"`
 	MediaSources      []struct {
 		Path string `json:"Path"`
@@ -106,6 +123,8 @@ func (i Item) Paths() []string {
 type UserData struct {
 	Played         bool `json:"Played"`
 	LastPlayedDate Time `json:"LastPlayedDate"` // zero when it was only ticked as watched
+	// PositionTicks is where they stopped, 0 when it is done or not started.
+	PositionTicks int64 `json:"PlaybackPositionTicks"`
 }
 
 // Time is a date from Jellyfin. Not all of them say their time zone, which is

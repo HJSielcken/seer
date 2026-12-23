@@ -17,6 +17,9 @@ import { canReport, Report, TitleProblems } from './problems.jsx';
 import { Collection } from './collection.jsx';
 import { Releases } from './releases.jsx';
 import { MissingSearch } from './missing-search.jsx';
+import { PickTV } from './remote.jsx';
+import { choices, clock, useTVs } from './playing.js';
+import { left, setWatched, WatchedPart, watchedOf, watchHref } from './watching.jsx';
 import { requestPart, useMyRequests, withdraw } from './withdraw.jsx';
 import { ago, day, epCode, finish, finishAt, isLive, languageName, plural, today } from './format.js';
 
@@ -187,6 +190,7 @@ export function Title({ from, ...at }) {
   const [showHistory, setShowHistory] = useState(false);
   const [trailer, setTrailer] = useState(false);
   const [open, setOpen] = useState({});
+  const [toTV, setToTV] = useState(null); // {season, episode} to pick a TV for
   const [busy, setBusy] = useState(false);
   const wide = useWide();
   const manage = can('manage_library');
@@ -282,14 +286,39 @@ export function Title({ from, ...at }) {
   const requestLabel = m?.monitored || own.length ? 'Request more' : 'Request';
   const review = can('manage_requests') && pending.length > 0;
 
+  // What can be played, and where you are in it.
+  const { data: playable, reload: reloadPlayable } = useFetch(m && (can('watch') || can('cast')) ? `/play/info/${id}` : null);
+  const { devices: tvs } = useTVs();
+  const progress = (e) => playable?.items.find((x) => x.season === e.season && x.episode === e.episode);
+  const next = playable?.next;
+  const toPlay = next && `${next.position ? 'Resume' : 'Play'}${type === 'tv' ? ` S${next.season}E${next.episode}` : ''}`;
+  const watch = (e, at) => () => { location.hash = watchHref(id, e, at); };
+  const mark = (watched, part) => async () => { try { await setWatched(id, watched, part); reloadPlayable(); } catch (e) { toast(e.message, true); } };
+  const seen = playable?.items.length > 0 && playable.items.every((x) => x.played && !x.position);
+  const cast = async (tv, e) => {
+    setToTV(null);
+    try {
+      await api.post('/cast', { device: tv, mediaId: id, season: e.season, episode: e.episode, ...choices() });
+      toast(`Playing on ${tvs.find((t) => t.id === tv)?.name || 'the TV'}.`);
+    } catch (err) { toast(err.message, true); }
+  };
+  const castable = can('cast') && tvs.length > 0;
+  const onTV = (e) => () => (tvs.length === 1 ? cast(tvs[0].id, e) : setToTV({ season: e.season, episode: e.episode }));
+
+  // With something to watch, that is what the buttons are for.
+  const watching = next && (can('watch') || castable);
   // Those with lead are buttons, the first of them the big one. What you need
   // less often is in the menu.
   const actions = m || item ? [
-    links?.jellyfin && { label: 'Open in Jellyfin', icon: 'play', words: 'watch play', lead: true, href: links.jellyfin },
+    next && can('watch') && { label: toPlay, icon: 'play', words: 'watch start', lead: true, hint: next.position ? `From ${clock(next.position)}` : undefined, run: watch(next) },
+    next && castable && { label: 'Play on TV', hint: tvs.length === 1 ? tvs[0].name : undefined, icon: 'cast', words: 'cast chromecast', lead: true, calm: can('watch'), run: onTV(next) },
+    next?.position > 0 && can('watch') && { label: 'Play from the start', icon: 'play', run: watch(next, 0) },
+    next && can('watch') && (seen ? { label: 'Mark as not watched', icon: 'x', run: mark(false) } : { label: type === 'tv' ? 'Mark all as watched' : 'Mark as watched', icon: 'check', run: mark(true) }),
+    links?.jellyfin && { label: 'Open in Jellyfin', icon: 'link', words: 'watch play', lead: !(next && (can('watch') || castable)), href: links.jellyfin },
     review && { label: pending.length > 1 ? 'Review requests' : 'Review request', icon: 'requests', words: 'approve decline', lead: true, href: '#/requests?show=pending' },
     canRequest && { label: requestLabel, icon: 'plus', lead: true, run: request },
-    m && manage && { label: `Turn ${m.monitored ? 'off' : 'on'} auto-download`, icon: 'activity', words: 'monitor unmonitor', lead: true, auto: true, run: monitor },
-    m && manage && type === 'movie' && { label: 'Pick download', icon: 'list', words: 'choose release manual search by hand', lead: !moviePick, hidden: moviePick, calm: true, run: () => pick(0, 0) },
+    m && manage && { label: `Turn ${m.monitored ? 'off' : 'on'} auto-download`, icon: 'activity', words: 'monitor unmonitor', lead: !watching, auto: true, run: monitor },
+    m && manage && type === 'movie' && { label: 'Pick download', icon: 'list', words: 'choose release manual search by hand', lead: !moviePick && !watching, hidden: moviePick, calm: true, run: () => pick(0, 0) },
     !m && manage && { label: 'Add to library', icon: 'library', words: 'track', lead: true, calm: true, run: addOnly },
     rich.trailer && { label: 'Trailer', icon: 'play', lead: true, calm: true, trailer: true },
     searchable && { label: 'Download now', icon: 'search', words: 'search find missing', run: search },
@@ -311,12 +340,15 @@ export function Title({ from, ...at }) {
   if (error && !data) return <section>{back}<Error error={error} /></section>;
   if (loading) return <Skeleton kind="title" />;
 
+  const nextEpisode = next && episodes.find((e) => e.season === next.season && e.episode === next.episode);
+  const nextName = next && `${epCode(next.season, next.episode)}${nextEpisode?.title ? ` ${nextEpisode.title}` : ''}`;
   const lead = m && summary(m, active, releases);
   // A series that is off keeps what its seasons were set to, but does nothing with it.
   const isOn = (e) => m.monitored && e.monitored;
   // Until you choose, the season with something going on is open.
   const lively = [...seasons].reverse().find((sn) => episodes.some((e) => e.season === sn && ['downloading', 'searching'].includes(epState(e))));
-  const openByDefault = lively ?? (seasons.length === 1 ? seasons[0] : null);
+  // Otherwise the one you are watching.
+  const openByDefault = lively ?? (next && type === 'tv' && playable.items.some((x) => x.played || x.position) ? next.season : null) ?? (seasons.length === 1 ? seasons[0] : null);
   const about = (
     <>
       {item ? <Facts item={item} type={type} dates={releases} /> : releases && <ReleaseDates {...releases} />}
@@ -326,12 +358,17 @@ export function Title({ from, ...at }) {
   );
   const seasonActions = (sn, eps) => {
     const monitored = eps.some(isOn);
+    const mine = eps.filter(progress);
+    const done = mine.length > 0 && mine.every((e) => progress(e).played);
     const gettable = sn > 0 && eps.some((e) => !e.hasFile && !isOn(e));
     return [
+      mine.length > 0 && can('watch') && { label: done ? 'Mark as not watched' : 'Mark as watched', icon: done ? 'x' : 'check', run: mark(!done, { season: sn }) },
+      ...(manage ? [
       // seer doesn't look for specials.
       sn > 0 && (!monitored || gettable) && { label: monitored ? 'Auto-download all episodes' : 'Turn on auto-download', icon: 'activity', run: () => monitorSeason(sn, true) },
       { label: 'Pick download', icon: 'list', run: () => pick(sn, 0) },
       monitored && { label: 'Turn off auto-download', icon: 'x', run: () => monitorSeason(sn, false) },
+      ] : []),
     ];
   };
 
@@ -342,6 +379,13 @@ export function Title({ from, ...at }) {
     return `, auto-download ${part ? `on for ${on}` : on ? 'on' : 'off'}`;
   };
   const episodeActions = (e) => [
+    progress(e) && can('watch') && { label: 'Play', icon: 'play', hint: progress(e).position ? `From ${clock(progress(e).position)}` : undefined, run: watch(e) },
+    progress(e)?.position > 0 && can('watch') && { label: 'Play from the start', icon: 'play', run: watch(e, 0) },
+    progress(e) && castable && { label: 'Play on TV', hint: tvs.length === 1 ? tvs[0].name : undefined, icon: 'cast', run: onTV(e) },
+    progress(e) && can('watch') && { label: progress(e).played ? 'Mark as not watched' : 'Mark as watched', icon: progress(e).played ? 'x' : 'check', run: mark(!progress(e).played, { season: e.season, episode: e.episode }) },
+    ...(manage ? monitorActions(e) : []),
+  ];
+  const monitorActions = (e) => [
     e.season > 0 && !e.hasFile && !isOn(e) && { label: 'Turn on auto-download', icon: 'activity', run: () => monitorEpisode(e, true) },
     { label: 'Pick download', icon: 'list', run: () => pick(e.season, e.episode) },
     isOn(e) && { label: 'Turn off auto-download', icon: 'x', run: () => monitorEpisode(e, false) },
@@ -368,6 +412,12 @@ export function Title({ from, ...at }) {
         {m && <p class="inline"><Badge status={m.status} />{isLeftAlone(m) && <span class="muted">Auto-download off</span>}</p>}
         {m ? lead && <p class="lead">{lead}</p> : item.tagline && <p class="tagline">{item.tagline}</p>}
         {type === 'movie' && missing && <MissingSearch state={state} outcome={outcome(0)} onPick={manage && (() => pick(0, 0))} />}
+        {next && (next.position > 0 || seen) && (
+          <div class="where">
+            {next.position > 0 && <WatchedPart p={next} />}
+            <span>{next.position > 0 ? [type === 'tv' && nextName, left(next)].filter(Boolean).join(', ') : 'You watched this'}</span>
+          </div>
+        )}
         <p class="overview">{item?.overview || m?.overview}</p>
         <div class={`actions ${type}`}>
           {buttons.map((a, i) => (a.trailer
@@ -395,6 +445,7 @@ export function Title({ from, ...at }) {
       {bringing && theirs && <MoveHere media={m} f={theirs} onClose={() => setBringing(false)} onDone={() => { setBringing(false); reload(); }} />}
       {managing && <ManageFiles media={m} episodes={episodes} downloads={active.length} onClose={() => setManaging(false)} reload={reload} />}
 
+      {toTV && <PickTV title={title} onPick={(tv) => cast(tv, toTV)} onClose={() => setToTV(null)} />}
       {reporting && <Report media={m} episodes={episodes} onClose={() => setReporting(false)} />}
 
       {id && <TitleProblems mediaId={id} />}
@@ -424,14 +475,14 @@ export function Title({ from, ...at }) {
               <button class="season-toggle" aria-expanded={isOpen} onClick={() => setOpen({ ...open, [sn]: !isOpen })}>
                 <Icon name={isOpen ? 'open' : 'right'} />
                 <span class="season-title"><strong>{name}</strong>
-                  <span class="muted small">{have} of {plural(eps.length, 'episode')}{unaired ? `, ${unaired} not out yet` : ''}{seasonState(eps)}</span></span>
+                  <span class="muted small">{have} of {plural(eps.length, 'episode')}{unaired ? `, ${unaired} not out yet` : ''}{watchedOf(eps, progress) && `, ${watchedOf(eps, progress)}`}{seasonState(eps)}</span></span>
                 <span class="strip" aria-hidden="true">{eps.map((e) => <i key={e.id} class={`cell ${epState(e)}`} />)}</span>
                 {!waits && label && <span class={`tag ${label}`}>{epLabels[label]}</span>}
               </button>
               {waits && !pending.some(whole) && <span class="tag">Waiting for approval</span>}
               {!waits && !manage && can('request') && sn > 0 && eps.some((e) => !e.hasFile && !isOn(e))
                 && <button disabled={busy} aria-label={`Request ${name.toLowerCase()}`} onClick={() => requestNow([sn])}><Icon name="plus" size={16} />Request</button>}
-              {manage && <Menu small label={`More for ${name.toLowerCase()}`} items={seasonActions(sn, eps)} />}
+              {(manage || eps.some(progress)) && <Menu small label={`More for ${name.toLowerCase()}`} items={seasonActions(sn, eps)} />}
             </div>
             {isOpen && seasonMissing(sn) && (
               <MissingSearch state={state} outcome={outcome(sn)}
@@ -441,12 +492,18 @@ export function Title({ from, ...at }) {
               <div class="episodes">
                 {eps.map((e) => {
                   const st = epState(e);
+                  const at = progress(e);
+                  const name = e.title || `Episode ${e.episode}`;
                   return (
                     <div class={`ep ${st}`} key={e.id}>
-                      <b class="ep-num">{e.episode}</b>
-                      <span class="ep-main"><strong>{e.title || `Episode ${e.episode}`}</strong><span class="muted small">{e.airDate ? day(e.airDate) : 'No air date'}</span></span>
+                      {at && can('watch')
+                        ? <button class="ep-num ep-play" aria-label={`Play ${epCode(e.season, e.episode)} ${name}`} title={at.position ? `Go on from ${clock(at.position)}` : 'Play'} onClick={watch(e)}><b>{e.episode}</b><Icon name="play" size={20} /></button>
+                        : <b class="ep-num">{e.episode}</b>}
+                      <span class="ep-main"><strong>{name}</strong><span class="muted small">{e.airDate ? day(e.airDate) : 'No air date'}{at?.position > 0 && `, ${left(at)}`}</span>
+                        {at?.position > 0 && <WatchedPart p={at} />}</span>
+                      {at?.played && !at.position && <span class="seen"><Icon name="check" size={16} /><span>Watched</span></span>}
                       {st !== 'skipped' && <span class={`tag ${notFound(e) ? 'notfound' : st}`}>{epLabels[notFound(e) ? 'notfound' : st]}</span>}
-                      {manage && <Menu small label={`More for ${epCode(e.season, e.episode)}`} items={episodeActions(e)} />}
+                      {(manage || at) && <Menu small label={`More for ${epCode(e.season, e.episode)}`} items={episodeActions(e)} />}
                     </div>
                   );
                 })}

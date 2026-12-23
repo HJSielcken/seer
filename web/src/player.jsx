@@ -1,0 +1,533 @@
+// The player: a video over the whole window, with seer's own controls and
+// subtitles.
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { api, can } from './api.js';
+import { toast } from './dialog.jsx';
+import { Icon } from './icons.jsx';
+import { choices, clock, howSent, placeSubtitle, qualityNames, remember, spoken, trackName, useTVs, usualStyle } from './playing.js';
+import { Spinner } from './components.jsx';
+
+// ---------------------------------------------------------------- what this browser plays
+
+const firefox = /firefox|fxios/i.test(navigator.userAgent);
+const Source = window.ManagedMediaSource || window.MediaSource;
+const plays = (type) => !!Source?.isTypeSupported?.(type) || (!Source && !!document.createElement('video').canPlayType(type));
+
+function thisDevice() {
+  const video = { h264: 'avc1.640028', hevc: 'hvc1.2.4.L153.B0', av1: 'av01.0.08M.10', vp9: 'vp09.00.40.08' };
+  const audio = { aac: 'mp4a.40.2', mp3: 'mp4a.69', opus: 'opus', flac: 'flac', ac3: 'ac-3', eac3: 'ec-3' };
+  const pick = (all, kind) => Object.keys(all).filter((k) => plays(`${kind}/mp4; codecs="${all[k]}"`));
+  return {
+    containers: ['mp4', plays('video/webm; codecs="vp9,opus"') && 'webm'].filter(Boolean),
+    video: pick(video, 'video'), audio: pick(audio, 'audio'),
+    // Firefox shows HDR in the wrong colours.
+    hdr: !firefox && matchMedia('(dynamic-range: high)').matches,
+  };
+}
+
+// attach gives a video to the element and returns how to take it away.
+// failed(message) is called when it can't go on.
+async function attach(video, p, failed) {
+  const native = () => {
+    video.src = p.url;
+    const at = () => { video.currentTime = p.position; };
+    if (p.position) video.addEventListener('loadedmetadata', at, { once: true });
+    const error = () => failed(video.error?.message || 'This browser can\'t play the video.');
+    video.addEventListener('error', error);
+    return () => { video.removeEventListener('error', error); video.removeEventListener('loadedmetadata', at); video.removeAttribute('src'); video.load(); };
+  };
+  if (p.direct) return native();
+  const { default: Hls } = await import('hls.js/light');
+  if (!Hls.isSupported()) return native(); // Safari on an iPhone reads playlists itself
+  const hls = new Hls({
+    startPosition: p.position || 0, maxBufferLength: 40, backBufferLength: 60,
+    // Jellyfin can take a while before the first piece of a conversion is there.
+    fragLoadPolicy: { default: { maxTimeToFirstByteMs: 120000, maxLoadTimeMs: 180000, timeoutRetry: { maxNumRetry: 3, retryDelayMs: 500, maxRetryDelayMs: 4000 }, errorRetry: { maxNumRetry: 5, retryDelayMs: 1000, maxRetryDelayMs: 8000 } } },
+  });
+  let mended = 0;
+  hls.on(Hls.Events.ERROR, (_, e) => {
+    if (!e.fatal) return;
+    if (e.type === Hls.ErrorTypes.MEDIA_ERROR && Date.now() - mended > 10000) { mended = Date.now(); hls.recoverMediaError(); return; }
+    failed(e.type === Hls.ErrorTypes.NETWORK_ERROR ? 'The video stopped coming.' : 'This browser can\'t play the video.');
+  });
+  hls.loadSource(p.url);
+  hls.attachMedia(video);
+  return () => hls.destroy();
+}
+
+// ---------------------------------------------------------------- subtitles
+
+const seconds = (t) => t.split(':').reduce((n, x) => n * 60 + Number(x), 0);
+
+function parseVTT(text) {
+  const cues = [];
+  text.replace(/\r\n?/g, '\n').split('\n\n').forEach((block) => {
+    const lines = block.split('\n');
+    const i = lines.findIndex((l) => l.includes('-->'));
+    const m = i >= 0 && lines[i].match(/([\d:.]+)\s+-->\s+([\d:.]+)/);
+    if (m) cues.push({ from: seconds(m[1]), to: seconds(m[2]), text: lines.slice(i + 1).join('\n') });
+  });
+  return cues;
+}
+
+const entities = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&nbsp;': '\u00a0', '&lrm;': '', '&rlm;': '' };
+
+// styled makes elements of a cue, which only knows bold, italics and underline.
+function styled(text) {
+  const open = [];
+  return text.split(/(<[^>]*>)/).map((part, i) => {
+    const tag = part.match(/^<(\/?)([a-z]*)/i);
+    if (tag) {
+      const name = tag[2].toLowerCase();
+      if (['b', 'i', 'u'].includes(name)) { if (tag[1]) open.splice(open.lastIndexOf(name), 1); else open.push(name); }
+      return null;
+    }
+    if (!part) return null;
+    const plain = part.replace(/&[a-z]+;/g, (e) => entities[e] ?? e);
+    return open.reduce((inside, T) => <T key={i}>{inside}</T>, plain);
+  });
+}
+
+// useCues reads the subtitle that is on.
+function useCues(p, index) {
+  const [cues, setCues] = useState([]);
+  const track = p?.subtitles.find((t) => t.index === index);
+  useEffect(() => {
+    setCues([]);
+    if (!track?.url) return;
+    const stop = new AbortController();
+    fetch(track.url, { signal: stop.signal })
+      .then(async (res) => { if (!res.ok) throw 0; setCues(parseVTT(await res.text())); })
+      .catch(() => { if (!stop.signal.aborted) toast('Jellyfin did not send the subtitle.', true); });
+    return () => stop.abort();
+  }, [track?.url]);
+  return cues;
+}
+
+// findBars looks for black bars in the video itself. One frame can be dark, so
+// it takes the least it saw in a number of frames that aren't.
+function findBars() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 32; canvas.height = 180;
+  const g = canvas.getContext('2d', { willReadFrequently: true });
+  let seen = 0, top = 180, bottom = 180;
+  return (video) => {
+    if (seen >= 6 || !video.videoWidth || video.readyState < 2) return null;
+    let d;
+    try { g.drawImage(video, 0, 0, 32, 180); d = g.getImageData(0, 0, 32, 180).data; } catch { seen = 6; return null; }
+    const bright = (y) => { let m = 0; for (let x = 0; x < 32; x++) { const i = (y * 32 + x) * 4; m = Math.max(m, d[i], d[i + 1], d[i + 2]); } return m > 28; };
+    let a = 0, b = 0;
+    while (a < 90 && !bright(a)) a++;
+    while (b < 90 && !bright(179 - b)) b++;
+    if (a + b > 110) return null; // too dark to tell
+    top = Math.min(top, a); bottom = Math.min(bottom, b);
+    // A strip of a line or two is an uneven edge, not a bar.
+    return ++seen < 6 ? null : { top: top > 4 ? top / 1.8 : 0, bottom: bottom > 4 ? bottom / 1.8 : 0 };
+  };
+}
+
+// screenBars are the bars on the screen: around the video and in it.
+function screenBars(box, video, own) {
+  const { width: w, height: h } = box;
+  if (!w || !h || !video?.videoWidth) return { top: 0, bottom: 0 };
+  const part = Math.min(1, (w * video.videoHeight) / video.videoWidth / h);
+  const around = ((1 - part) / 2) * 100;
+  return { top: around + own.top * part, bottom: around + own.bottom * part };
+}
+
+function Subtitle({ text, style, bars, box, lift, onMove }) {
+  const ref = useRef();
+  const [height, setHeight] = useState(0);
+  // On a phone that stands up the picture is small, and so is its text.
+  const size = Math.max(11, Math.min(box.height, box.width * 0.5625) * 0.048 * (style.size / 100));
+  useLayoutEffect(() => { setHeight(ref.current ? (ref.current.offsetHeight / box.height) * 100 : 0); }, [text, size, box.height, box.width]);
+  if (!text) return null;
+  const drag = (e) => {
+    e.stopPropagation();
+    const from = e.clientY, was = placeSubtitle(style, height, bars);
+    const move = (m) => onMove(Math.round(Math.min(90, Math.max(0, was + ((from - m.clientY) / box.height) * 100))), false);
+    const up = (m) => {
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+      if (Math.abs(m.clientY - from) > 3) onMove(null, true);
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  };
+  return (
+    <div class="sub-text" ref={ref} style={{ fontSize: `${size}px`, bottom: `${Math.max(placeSubtitle(style, height, bars), lift)}%` }}
+      onPointerDown={drag} onClick={(e) => e.stopPropagation()}><span>{styled(text)}</span></div>
+  );
+}
+
+// SubtitleStyle is the size and the place of subtitles, for the player and for
+// a TV.
+export function SubtitleStyle({ style, onChange }) {
+  const set = (more) => onChange({ ...style, ...more });
+  const Row = ({ label, value, less, more, onLess, onMore, icons = ['minus', 'plus'] }) => (
+    <div class="stepper">
+      <span class="grow">{label}</span>
+      <button type="button" class="icon" aria-label={less} title={less} onClick={onLess}><Icon name={icons[0]} /></button>
+      <output>{value}</output>
+      <button type="button" class="icon" aria-label={more} title={more} onClick={onMore}><Icon name={icons[1]} /></button>
+    </div>
+  );
+  return (
+    <div class="sub-style">
+      <Row label="Size" value={`${style.size}%`} less="Smaller" more="Bigger"
+        onLess={() => set({ size: Math.max(50, style.size - 10) })} onMore={() => set({ size: Math.min(300, style.size + 10) })} />
+      <Row label="Height on the screen" value={`${style.position}%`} less="Lower" more="Higher" icons={['down', 'up']}
+        onLess={() => set({ position: Math.max(0, style.position - 2) })} onMore={() => set({ position: Math.min(90, style.position + 2) })} />
+      <label class="switch">
+        <span>Keep out of the black bars<small class="muted">Off lets them stand in a bar. They never stand halfway.</small></span>
+        <input type="checkbox" role="switch" checked={style.avoidBars} onChange={() => set({ avoidBars: !style.avoidBars })} />
+      </label>
+      <button type="button" class="small plain" onClick={() => onChange(usualStyle)}>Back to normal</button>
+    </div>
+  );
+}
+
+// Choice is a list to pick one from.
+export function Choice({ label, options, value, onPick }) {
+  return (
+    <div class="choice" role="radiogroup" aria-label={label}>
+      {options.map(([v, text, hint]) => (
+        <button key={v} type="button" role="radio" aria-checked={v === value} onClick={() => onPick(v)}>
+          <Icon name={v === value ? 'check' : 'blank'} /><span class="grow">{text}{hint && <small>{hint}</small>}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export const subtitleOptions = (p) => [[-1, 'Off'], ...p.subtitles.map((t) => [t.index, trackName(t), t.image ? 'Goes into the picture, which converts it' : ''])];
+
+const mbps = (bits) => (bits ? `${(bits / 1e6).toFixed(1)} Mbps` : '');
+
+// Details tells what is in the file, what is sent and why that differs. more
+// are rows for this screen alone.
+export function Details({ p, more = [] }) {
+  const { file, sent, reasons } = p.details;
+  const both = (name, a, b) => a && [name, a === b || !b ? a : <>{a}<br /><span class="becomes">becomes {b}</span></>];
+  const rows = [
+    ['Why', reasons.length > 0 && [...new Set(reasons.map((r) => r.text))].map((t) => <span key={t} class="block">{t}.</span>)],
+    both('Picture', file.video, sent.video), both('Sound', file.audio, sent.audio),
+    both('File', file.container, sent.container), both('Bit rate', mbps(file.bitrate), mbps(sent.bitrate)), ...more,
+  ].filter((r) => r && r[1]);
+  return (
+    <div class="play-details">
+      <p>{howSent(p)}</p>
+      <dl>{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+    </div>
+  );
+}
+
+// Slider is the time line.
+export function Slider({ value, max, buffered = 0, onChange, onHold }) {
+  const [held, setHeld] = useState(null);
+  const now = held ?? value;
+  const letGo = () => { if (held !== null) { onChange(held); setHeld(null); onHold?.(false); } };
+  return (
+    <div class="timeline">
+      <span>{clock(now)}</span>
+      <input type="range" min={0} max={Math.max(1, Math.floor(max))} step={1} value={now} aria-label="Position" aria-valuetext={`${spoken(now)} of ${spoken(max)}`}
+        style={{ '--at': `${(now / Math.max(1, max)) * 100}%`, '--ready': `${(buffered / Math.max(1, max)) * 100}%` }}
+        onInput={(e) => { setHeld(Number(e.currentTarget.value)); onHold?.(true); }} onChange={letGo} onPointerUp={letGo} />
+      <span>{clock(max)}</span>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the player
+
+export function Player({ mediaId, season, episode, at }) {
+  const video = useRef(), screen = useRef();
+  const [p, setP] = useState(null); // the playback
+  const [error, setError] = useState('');
+  const [state, setState] = useState({ paused: true, waiting: true, time: 0, buffered: 0, volume: 1, muted: false });
+  const [panel, setPanel] = useState(''); // subtitles, options, details or tv
+  const [active, setActive] = useState(true); // the controls show
+  const [box, setBox] = useState({ width: innerWidth, height: innerHeight });
+  const [style, setStyle] = useState(usualStyle);
+  const [bars, setBars] = useState({ top: 0, bottom: 0 });
+  const [subtitle, setSubtitle] = useState(-1);
+  const [ended, setEnded] = useState(false);
+  const [full, setFull] = useState(false);
+  const { devices } = useTVs();
+  const now = useRef({}); // what callbacks need of the latest state
+  Object.assign(now.current, { p, subtitle, style, bars });
+
+  const back = () => { if (history.length > 1) history.back(); else location.hash = `#/media/${mediaId}`; };
+  const go = (n) => location.replace(`#/watch/${mediaId}/${n.season}/${n.episode}`);
+
+  // start asks for the video, at first or because something else is wanted.
+  const start = async (more = {}) => {
+    const old = now.current.p;
+    setError(''); setEnded(false); setState((s) => ({ ...s, waiting: true }));
+    try {
+      const wish = old ? { audio: old.audio < 0 ? undefined : old.audio, subtitle: now.current.subtitle, quality: old.quality, position: video.current.currentTime || old.position } : { ...choices(), position: at };
+      const next = await api.quiet('POST', '/play', { mediaId, season, episode, device: thisDevice(), ...wish, ...more });
+      if (now.current.gone) { api.quiet('POST', `/play/${next.id}/stop`, {}).catch(() => {}); return; }
+      if (old) api.quiet('POST', `/play/${old.id}/stop`, {}).catch(() => {});
+      now.current.last = { position: next.position, paused: true };
+      setP(next); setSubtitle(next.subtitle); setStyle(next.style); setBars(next.bars);
+    } catch (e) { setError(e.message); }
+  };
+  useEffect(() => {
+    start();
+    // Loading the page again goes on from where you are, not from here.
+    if (at !== undefined) history.replaceState(null, '', location.hash.split('?')[0]);
+  }, []);
+
+  // The video of this playback.
+  const retried = useRef(0);
+  useEffect(() => {
+    if (!p) return;
+    let done = false, detach;
+    const failed = (text) => {
+      if (done) return;
+      // seer may have restarted, or the computer slept: once again from here.
+      if (Date.now() - retried.current > 60000) { retried.current = Date.now(); start(); return; }
+      setError(text);
+    };
+    attach(video.current, p, failed).then((d) => { if (done) d(); else { detach = d; video.current.play().catch(() => {}); } }, () => failed('The player did not load. Check your connection.'));
+    return () => { done = true; detach?.(); };
+  }, [p?.id]);
+
+  // Telling seer where it is, so it goes on from there on any screen.
+  const tell = (stop, keepalive) => {
+    const { p } = now.current, v = video.current;
+    // The element is gone already when you leave.
+    if (v?.readyState) now.current.last = { position: v.currentTime, paused: v.paused };
+    const body = now.current.last;
+    if (!p || !body) return;
+    if (keepalive) fetch(`/api/play/${p.id}/${stop ? 'stop' : 'progress'}`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
+    else api.quiet('POST', `/play/${p.id}/progress`, body).catch((e) => {
+      if (/stopped by/.test(e.message)) { v.pause(); setError(e.message); }
+    });
+  };
+  useEffect(() => {
+    const t = setInterval(() => { if (video.current && !video.current.paused) tell(); }, 10000);
+    const leave = () => tell(true, true);
+    const hide = () => { if (document.hidden) tell(false, true); };
+    addEventListener('pagehide', leave);
+    document.addEventListener('visibilitychange', hide);
+    return () => { clearInterval(t); removeEventListener('pagehide', leave); document.removeEventListener('visibilitychange', hide); tell(true, true); now.current.gone = true; };
+  }, []);
+
+  // Looking for black bars in the video.
+  useEffect(() => {
+    if (!p) return;
+    const look = findBars();
+    const t = setInterval(() => {
+      const b = video.current && !video.current.paused && look(video.current);
+      if (!b) return;
+      clearInterval(t);
+      setBars(b);
+      api.quiet('POST', `/play/${p.id}/progress`, { position: video.current.currentTime, paused: video.current.paused, bars: b }).catch(() => {});
+    }, 2000);
+    return () => clearInterval(t);
+  }, [p?.id]);
+
+  useEffect(() => {
+    const size = new ResizeObserver(([e]) => setBox({ width: e.contentRect.width, height: e.contentRect.height }));
+    size.observe(screen.current);
+    const onFull = () => setFull(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', onFull);
+    document.body.classList.add('playing');
+    let lock;
+    const awake = () => { if (!document.hidden) navigator.wakeLock?.request('screen').then((l) => { lock = l; }, () => {}); };
+    awake();
+    document.addEventListener('visibilitychange', awake);
+    return () => {
+      size.disconnect(); document.removeEventListener('fullscreenchange', onFull); document.removeEventListener('visibilitychange', awake);
+      document.body.classList.remove('playing'); lock?.release();
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    };
+  }, []);
+
+  // The controls go away while nothing happens.
+  const hiding = useRef();
+  const wake = (ms = 3000) => {
+    setActive(true);
+    clearTimeout(hiding.current);
+    hiding.current = setTimeout(() => { if (video.current && !video.current.paused) setActive(false); }, ms);
+  };
+  useEffect(() => { wake(); return () => clearTimeout(hiding.current); }, [state.paused, panel]);
+
+  const read = () => {
+    const v = video.current;
+    if (!v) return;
+    if (v.readyState) now.current.last = { position: v.currentTime, paused: v.paused };
+    let buffered = 0;
+    for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 1) buffered = v.buffered.end(i);
+    setState({ paused: v.paused, waiting: v.readyState < 3 && !v.ended, time: v.currentTime, buffered, volume: v.volume, muted: v.muted });
+  };
+  const toggle = () => { const v = video.current; if (v.paused) v.play().catch(() => {}); else v.pause(); };
+  const seek = (t) => { video.current.currentTime = Math.min(Math.max(0, t), Math.max(0, p.duration - 1)); setEnded(false); read(); };
+  const skip = (n) => seek(video.current.currentTime + n);
+  const fullscreen = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else screen.current.requestFullscreen({ navigationUI: 'hide' }).then(() => window.screen.orientation?.lock?.('landscape').catch(() => {}), () => {});
+  };
+
+  // Moving the text follows your finger; it is saved when you let go.
+  const saving = useRef();
+  const restyle = (next, wait = 400) => {
+    setStyle(next);
+    clearTimeout(saving.current);
+    saving.current = setTimeout(() => api.quiet('PUT', '/play/style', next).catch((e) => toast(e.message, true)), wait);
+  };
+  const move = (position, done) => { if (done) restyle(now.current.style, 0); else setStyle({ ...now.current.style, position }); };
+
+  const pickSubtitle = (index) => {
+    const to = p.subtitles.find((t) => t.index === index), was = p.subtitles.find((t) => t.index === subtitle);
+    remember('subtitles', to?.lang || '');
+    if (to?.image || was?.image) { start({ subtitle: index }); return; }
+    setSubtitle(index);
+  };
+  const lastSubtitle = useRef(-1);
+  if (subtitle >= 0) lastSubtitle.current = subtitle;
+
+  const castTo = async (tv) => {
+    const v = video.current;
+    setPanel('');
+    v.pause();
+    try {
+      await api.post('/cast', { device: tv.id, mediaId, season, episode, position: v.currentTime || p?.position, audio: p?.audio >= 0 ? p.audio : undefined, subtitle: p ? subtitle : undefined });
+      toast(`Playing on ${tv.name}.`);
+      back();
+    } catch (e) { toast(e.message, true); }
+  };
+
+  const onEnded = () => { tell(); setActive(true); if (p.next) setEnded(true); else back(); };
+
+  const key = (e) => {
+    if (e.key === 'Tab') wake(8000);
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.('input[type=text]')) return;
+    const onButton = e.target.matches?.('button, a, input[type=checkbox]');
+    const range = e.target.matches?.('input[type=range]');
+    const does = {
+      ' ': !onButton && toggle, k: toggle, ArrowLeft: !range && (() => skip(-10)), ArrowRight: !range && (() => skip(10)), j: () => skip(-10), l: () => skip(30),
+      ArrowUp: !range && (() => { video.current.volume = Math.min(1, video.current.volume + 0.1); }), ArrowDown: !range && (() => { video.current.volume = Math.max(0, video.current.volume - 0.1); }),
+      i: p && (() => setPanel(panel === 'details' ? '' : 'details')),
+      m: () => { video.current.muted = !video.current.muted; }, f: fullscreen, n: p?.next && (() => go(p.next)),
+      c: p && (() => { if (subtitle >= 0) pickSubtitle(-1); else { const t = p.subtitles.find((x) => x.index === lastSubtitle.current) || p.subtitles[0]; if (t) pickSubtitle(t.index); } }),
+      '+': () => restyle({ ...style, size: Math.min(300, style.size + 10) }), '=': () => restyle({ ...style, size: Math.min(300, style.size + 10) }), '-': () => restyle({ ...style, size: Math.max(50, style.size - 10) }),
+      PageUp: () => restyle({ ...style, position: Math.min(90, style.position + 2) }), PageDown: () => restyle({ ...style, position: Math.max(0, style.position - 2) }),
+      Escape: () => { if (panel) setPanel(''); else if (!document.fullscreenElement) back(); },
+    }[e.key];
+    if (!does) return;
+    e.preventDefault();
+    wake();
+    does();
+  };
+  const latest = useRef(key);
+  latest.current = key;
+  useEffect(() => { const on = (e) => latest.current(e); addEventListener('keydown', on); return () => removeEventListener('keydown', on); }, []);
+
+  const cues = useCues(p, subtitle);
+  let text = cues.filter((c) => state.time >= c.from && state.time < c.to).map((c) => c.text).join('\n');
+  if (!text && panel === 'subtitles' && subtitle >= 0) text = 'This is how subtitles look.\nHere is a second line.';
+  // Smooth enough for text, which timeupdate (four times a second) isn't.
+  useEffect(() => {
+    if (!cues.length || state.paused) return;
+    const t = setInterval(() => { const time = video.current?.currentTime; if (time !== undefined) setState((s) => ({ ...s, time })); }, 100);
+    return () => clearInterval(t);
+  }, [cues, state.paused]);
+
+  const shown = active || state.paused || (!!panel && panel !== 'details'); // details can stay while you watch
+  const frames = panel === 'details' && video.current?.getVideoPlaybackQuality?.();
+  const names = { subtitles: 'Subtitles', options: 'Sound and quality', details: 'Playback details', tv: 'Play on a TV' };
+  const button = (name, icon, more) => (
+    <button type="button" class="icon plain" aria-label={name} title={name} aria-expanded={more ? panel === more : undefined} onClick={() => setPanel(panel === more ? '' : more)}><Icon name={icon} size={24} /></button>
+  );
+  // Clicking the picture shows the controls on a touch screen, and pauses with a mouse.
+  const tap = (e) => {
+    if (panel && panel !== 'details') { setPanel(''); return; }
+    if (e.pointerType === 'touch') { if (active && !state.paused) { clearTimeout(hiding.current); setActive(false); } else wake(); } else if (p) toggle();
+  };
+
+  return (
+    <div class={`player ${shown ? '' : 'idle'}`} ref={screen} onPointerMove={(e) => { if (e.pointerType !== 'touch') wake(); }} onClick={tap}>
+      <video ref={video} playsInline crossOrigin="use-credentials" onPlay={read} onPause={() => { read(); tell(); }} onTimeUpdate={read} onWaiting={read} onPlaying={read} onCanPlay={read} onProgress={read} onVolumeChange={read} onEnded={onEnded} />
+      {!error && <Subtitle text={text} style={style} bars={screenBars(box, video.current, bars)} box={box} onMove={move}
+        lift={shown && panel !== 'subtitles' ? Math.min(40, (108 / box.height) * 100) : 0} />}
+      {state.waiting && !error && <div class="player-wait"><Spinner /></div>}
+      {error && (
+        <div class="player-error" role="alert" onClick={(e) => e.stopPropagation()}>
+          <Icon name="warn" size={32} /><p>{error}</p>
+          <div class="actions"><button type="button" class="primary" onClick={() => { retried.current = 0; start(); }}>Try again</button><button type="button" onClick={back}>Back</button></div>
+        </div>
+      )}
+      <div class="player-top" onClick={(e) => e.stopPropagation()} inert={!shown}>
+        <button type="button" class="icon plain" aria-label="Back" title="Back" onClick={back}><Icon name="left" size={26} /></button>
+        <div class="grow"><strong>{p?.title}</strong>{p?.line && <span class="small">{p.line}</span>}</div>
+        {p && button('Playback details', 'info', 'details')}
+        {can('cast') && devices.length > 0 && button('Play on a TV', 'cast', 'tv')}
+      </div>
+      {p && !error && (
+        // Out of the way while you place the subtitles.
+        <div class={`player-foot ${panel === 'subtitles' ? 'away' : ''}`} onClick={(e) => e.stopPropagation()} inert={!shown || panel === 'subtitles'}>
+          <Slider value={state.time} max={p.duration} buffered={state.buffered} onChange={seek} onHold={(on) => wake(on ? 60000 : 3000)} />
+          <div class="player-buttons">
+            <button type="button" class="icon plain" aria-label="Back 10 seconds" title="Back 10 seconds" onClick={() => skip(-10)}><Icon name="back10" size={26} /></button>
+            <button type="button" class="icon plain big" aria-label={state.paused ? 'Play' : 'Pause'} title={state.paused ? 'Play' : 'Pause'} onClick={toggle}><Icon name={state.paused ? 'play' : 'pause'} size={32} /></button>
+            <button type="button" class="icon plain" aria-label="On 30 seconds" title="On 30 seconds" onClick={() => skip(30)}><Icon name="on30" size={26} /></button>
+            {p.next && <button type="button" class="icon plain" aria-label={`Next: ${p.next.title}`} title={`Next: ${p.next.title}`} onClick={() => go(p.next)}><Icon name="skip" size={24} /></button>}
+            <span class="grow" />
+            <span class="player-volume">
+              <button type="button" class="icon plain" aria-label={state.muted ? 'Sound on' : 'Sound off'} title={state.muted ? 'Sound on' : 'Sound off'} onClick={() => { video.current.muted = !video.current.muted; }}><Icon name={state.muted || !state.volume ? 'mute' : 'volume'} size={24} /></button>
+              <input type="range" min={0} max={1} step={0.05} aria-label="Volume" value={state.muted ? 0 : state.volume} style={{ '--at': `${(state.muted ? 0 : state.volume) * 100}%` }}
+                onInput={(e) => { video.current.muted = false; video.current.volume = Number(e.currentTarget.value); }} />
+            </span>
+            {button('Subtitles', 'subtitle', 'subtitles')}
+            {button('Sound and quality', 'tune', 'options')}
+            {document.fullscreenEnabled && <button type="button" class="icon plain" aria-label={full ? 'Leave full screen' : 'Full screen'} title={full ? 'Leave full screen' : 'Full screen'} onClick={fullscreen}><Icon name={full ? 'small' : 'full'} size={24} /></button>}
+          </div>
+        </div>
+      )}
+      {panel && (
+        <div class="player-panel" role="dialog" aria-label={names[panel]} onClick={(e) => e.stopPropagation()}>
+          <div class="player-panel-head"><h2>{names[panel]}</h2><button type="button" class="icon plain" aria-label="Close" onClick={() => setPanel('')}><Icon name="x" /></button></div>
+          {panel === 'subtitles' && (
+            <>
+              {subtitle >= 0 && !p.subtitles.find((t) => t.index === subtitle)?.image && <SubtitleStyle style={style} onChange={restyle} />}
+              <Choice label="Subtitles" options={subtitleOptions(p)} value={subtitle} onPick={pickSubtitle} />
+              {!p.subtitles.length && <p class="muted">This file has none. You can find some on the page of the title.</p>}
+            </>
+          )}
+          {panel === 'options' && (
+            <>
+              {p.audioTracks.length > 1 && <><h3>Sound</h3><Choice label="Sound" options={p.audioTracks.map((t) => [t.index, trackName(t)])} value={p.audio}
+                onPick={(audio) => { remember('sound', p.audioTracks.find((t) => t.index === audio)?.lang || ''); start({ audio }); setPanel(''); }} /></>}
+              <h3>Quality</h3>
+              <Choice label="Quality" options={p.qualities.map((q) => [q, qualityNames[q]])} value={p.quality} onPick={(quality) => { remember('quality', quality); start({ quality }); setPanel(''); }} />
+            </>
+          )}
+          {panel === 'details' && <Details p={p} more={[
+            ['Shown as', video.current?.videoWidth > 0 && `${video.current.videoWidth}x${video.current.videoHeight}`],
+            ['Ready', `${Math.max(0, Math.round(state.buffered - state.time))} seconds ahead`],
+            ['Frames', frames && frames.totalVideoFrames > 0 && `${frames.droppedVideoFrames} of ${frames.totalVideoFrames} skipped`],
+          ]} />}
+          {panel === 'tv' && <Choice label="TV" options={devices.map((d) => [d.id, d.name, d.model])} onPick={(id) => castTo(devices.find((d) => d.id === id))} />}
+        </div>
+      )}
+      {ended && p?.next && <UpNext next={p.next} onGo={() => go(p.next)} onStay={back} />}
+    </div>
+  );
+}
+
+// UpNext starts the next episode by itself after a few seconds.
+function UpNext({ next, onGo, onStay }) {
+  const [left, setLeft] = useState(10);
+  useEffect(() => {
+    const t = setTimeout(() => { if (left <= 1) onGo(); else setLeft(left - 1); }, 1000);
+    return () => clearTimeout(t);
+  }, [left]);
+  return (
+    <div class="up-next" onClick={(e) => e.stopPropagation()}>
+      <span class="small">Next in {left}</span>
+      <strong>{next.title}</strong>
+      <div class="actions"><button type="button" class="primary" onClick={onGo}><Icon name="play" size={16} />Play now</button><button type="button" onClick={onStay}>Stop</button></div>
+    </div>
+  );
+}

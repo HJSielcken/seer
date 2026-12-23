@@ -10,6 +10,7 @@ import { canWithdraw, requestPart, withdraw } from './withdraw.jsx';
 import { Icon } from './icons.jsx';
 import { askReason } from './note.jsx';
 import { Menu } from './menu.jsx';
+import { clock } from './playing.js';
 import { addDays, ago, dateTime, iso, plural } from './format.js';
 
 // ---------------------------------------------------------------- sign in
@@ -229,6 +230,34 @@ function Indexer({ ix }) {
   );
 }
 
+// PlayingNow lists who watches what, on which screen.
+function PlayingNow() {
+  const { data, reload } = useFetch('/playing', 5000);
+  if (!data?.length) return null;
+  const stop = async (x) => {
+    if (!await ask({ title: `Stop ${x.title} for ${x.user}?`, options: [{ label: 'Stop', value: true, kind: 'primary' }] })) return;
+    try { await api.del(`/playing/${x.id}`); } catch (e) { toast(e.message, true); }
+    reload();
+  };
+  return (
+    <>
+      <h2>Playing now</h2>
+      <div class="rows">
+        {data.map((x) => (
+          <div key={x.id} class="row-item">
+            <Icon name={x.tv ? 'cast' : 'screen'} size={22} />
+            <span class="grow">
+              <strong>{x.user}: <a href={`#/media/${x.mediaId}`}>{x.title}</a> {x.line}</strong>
+              <span class="muted small block">{x.tv ? `On ${x.tv}` : 'In the browser'}, {x.paused ? 'paused at' : 'at'} {clock(x.position)} of {clock(x.duration)}. {x.quality}{x.converts ? `, ${{ container: 'repackaged', sound: 'sound converted', picture: 'converted' }[x.converts]}` : ', as it is'}.</span>
+            </span>
+            <button class="small" onClick={() => stop(x)}>Stop</button>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
 export function System() {
   const { data, error, reload } = useFetch('/system', 30000);
   const [level, setLevel] = useParam('logs');
@@ -259,6 +288,8 @@ export function System() {
           </div>
         ))}
       </div>
+
+      <PlayingNow />
 
       <div class="section-head"><h2>Indexers</h2><button disabled={testing} onClick={test}>{testing ? 'Testing…' : 'Test all'}</button></div>
       <ul class="indexers">

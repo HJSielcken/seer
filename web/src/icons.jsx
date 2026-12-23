@@ -36,6 +36,16 @@ const paths = {
   eye: <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></>,
   info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.01" /></>,
   link: <path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" />,
+  cast: <><path d="M3 9V5h18v14h-7M3 13a6 6 0 0 1 6 6M3 17a2 2 0 0 1 2 2" /><path d="M3 19h.01" stroke-width="3" /></>,
+  volume: <path d="M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" />,
+  mute: <path d="M4 9v6h4l5 4V5L8 9zM17 9.5l5 5M22 9.5l-5 5" />,
+  full: <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />,
+  small: <path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" />,
+  skip: <><path d="M5 5l10 7-10 7z" fill="currentColor" /><path d="M19 5v14" /></>,
+  back10: <><path d="M4 12a8 8 0 1 0 3-6.2L4 8M4 3v5h5" /><text x="12" y="15" font-size="8" font-weight="700" font-family="Inter, sans-serif" text-anchor="middle" fill="currentColor" stroke="none">10</text></>,
+  on30: <><path d="M20 12a8 8 0 1 1-3-6.2L20 8M20 3v5h-5" /><text x="12" y="15" font-size="8" font-weight="700" font-family="Inter, sans-serif" text-anchor="middle" fill="currentColor" stroke="none">30</text></>,
+  stop: <path d="M6 6h12v12H6z" fill="currentColor" />,
+  tune: <path d="M5 4v6M5 14v6M12 4v10M12 18v2M19 4v2M19 10v10M3 12h4M10 16h4M17 8h4" />,
   subtitle: <path d="M3 5h18v14H3zM7 15h4M14 15h3" />,
 };
 
