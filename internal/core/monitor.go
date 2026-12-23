@@ -94,7 +94,7 @@ func (s *Service) MonitorSeries(ctx context.Context, mediaID int64, choice strin
 		if err := s.Store.AddRequest(ctx, &req); err != nil {
 			return err
 		}
-		s.event(ctx, EventRequested, m, monitorNames[choice]+" · by "+who.Name)
+		s.event(ctx, EventRequested, m, monitorNames[choice]+" · by "+who.Name, requestText(who.Name, requestPart(nil, choice)))
 	}
 	s.Enqueue(m.ID)
 	return nil

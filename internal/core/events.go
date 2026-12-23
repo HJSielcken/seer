@@ -48,7 +48,7 @@ var eventTitles = map[string]string{
 	EventApproved:  "Request approved",
 	EventDeclined:  "Request declined",
 	EventWithdrawn: "Request withdrawn",
-	EventGrabbed:   "Downloading",
+	EventGrabbed:   "Download started",
 	EventImported:  "Ready to watch",
 	EventFailed:    "Download failed",
 	EventRemoved:   "Download removed",
@@ -66,24 +66,20 @@ var eventTitles = map[string]string{
 // event keeps the title; the media id no longer resolves.
 func (s *Service) Removed(ctx context.Context, m store.Media, by string) {
 	m.ID = 0 // gone, so history has nothing to link to
-	s.event(ctx, EventDeleted, m, "by "+by)
+	s.event(ctx, EventDeleted, m, "by "+by, "Removed by "+by+".")
 }
 
-// event records history and notifies webhooks in the background.
-func (s *Service) event(ctx context.Context, kind string, m store.Media, detail string) {
-	s.requestEvent(ctx, kind, m, detail, 0)
+// event records detail in the history, and tells people and webhooks in the
+// background. They get text, which can be empty when the title says it all.
+func (s *Service) event(ctx context.Context, kind string, m store.Media, detail, text string) {
+	s.tell(ctx, kind, m, detail, telling{text: text})
 }
 
-// requestEvent is event for a request that waits for approval: who can decide
-// gets the choice in their email. Without one, pending is 0.
-func (s *Service) requestEvent(ctx context.Context, kind string, m store.Media, detail string, pending int64) {
-	s.tell(ctx, kind, m, detail, telling{pending: pending})
-}
-
-// telling says who hears about an event, and what they get to read besides
-// what the history shows.
+// telling says who hears about an event, and what they get to read. The
+// history has a line of its own.
 type telling struct {
-	pending int64  // the request that waits for approval
+	text    string // what they read under the title
+	pending int64  // the request that waits for approval: who can decide gets the choice in their email
 	note    string // what someone wrote; everyone can read the history, so it isn't in there
 	page    string // where links go; the title's page when empty
 	only    string // the user it is about, instead of everyone who requested the title
@@ -93,9 +89,7 @@ type telling struct {
 
 func (s *Service) tell(ctx context.Context, kind string, m store.Media, detail string, t telling) {
 	e := s.note(ctx, kind, m, detail)
-	if t.note != "" {
-		e.Detail += "\n" + t.note
-	}
+	e.Detail = strings.TrimSpace(t.text + "\n" + t.note)
 	n := s.Settings().Notify
 	poster := ""
 	if m.PosterPath != "" {
@@ -184,14 +178,8 @@ func SeerLink(base, page string) string {
 // SendWebhook posts one event in the webhook's format, with an optional link
 // to its page in seer.
 func SendWebhook(ctx context.Context, h config.Webhook, e store.Event, poster, link string) error {
-	head := eventTitles[e.Kind]
-	if head == "" {
-		head = e.Kind
-	}
-	text := e.Title
-	if e.Detail != "" {
-		text += "\n" + e.Detail
-	}
+	head, about := headline(e)
+	text := strings.TrimSpace(about + "\n" + e.Detail)
 	var (
 		body []byte
 		ct   = "application/json"
@@ -199,7 +187,7 @@ func SendWebhook(ctx context.Context, h config.Webhook, e store.Event, poster, l
 	headers := map[string]string{}
 	switch strings.ToLower(h.Format) {
 	case "discord":
-		embed := map[string]any{"title": head + ": " + e.Title, "description": e.Detail, "timestamp": e.At.Format(time.RFC3339)}
+		embed := map[string]any{"title": subject(head, about), "description": e.Detail, "timestamp": e.At.Format(time.RFC3339)}
 		if poster != "" {
 			embed["thumbnail"] = map[string]string{"url": poster}
 		}
@@ -276,8 +264,8 @@ func (s *Service) mailEvent(n config.Notify, e store.Event, users []store.User, 
 	for _, u := range users {
 		add(u.Email, u.Can(store.PermManageRequests))
 	}
-	head := eventTitles[e.Kind]
-	msg := Mail{Subject: head + ": " + e.Title, Kind: e.Kind, Title: e.Title, Text: e.Detail, Poster: poster, Link: link}
+	head, about := headline(e)
+	msg := Mail{Subject: subject(head, about), Kind: e.Kind, Title: about, Text: e.Detail, Poster: poster, Link: link}
 	send := func(to []string, actions []MailAction) {
 		if len(to) == 0 {
 			return

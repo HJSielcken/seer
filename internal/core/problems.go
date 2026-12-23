@@ -45,7 +45,7 @@ func (s *Service) ReportProblem(ctx context.Context, p store.Problem) (store.Pro
 		return p, badInput("choose what is wrong")
 	}
 	if p.Kind == "other" && p.Text == "" {
-		return p, badInput("tell what is wrong")
+		return p, badInput("say what is wrong")
 	}
 	m, err := s.Store.Media(ctx, p.MediaID)
 	if err != nil {
@@ -72,7 +72,7 @@ func (s *Service) ReportProblem(ctx context.Context, p store.Problem) (store.Pro
 		return p, err
 	}
 	if len(open) >= maxOpenProblems {
-		return p, badInput("you have a lot of open problems already, wait for an answer first")
+		return p, badInput("you have a lot of open problems already. Wait for an answer first")
 	}
 	for _, o := range open {
 		if o.MediaID == p.MediaID && o.Kind == p.Kind && same(o.Season, p.Season) && same(o.Episode, p.Episode) {
@@ -83,7 +83,7 @@ func (s *Service) ReportProblem(ctx context.Context, p store.Problem) (store.Pro
 	if err := s.Store.AddProblem(ctx, &p); err != nil {
 		return p, err
 	}
-	s.tell(ctx, EventProblem, m, problemDetail(p)+" · reported by "+p.UserName, telling{note: p.Text, page: "problems", except: p.UserID})
+	s.tell(ctx, EventProblem, m, problemDetail(p)+" · reported by "+p.UserName, telling{text: problemText(p) + " Reported by " + p.UserName + ".", note: p.Text, page: "problems", except: p.UserID})
 	return p, nil
 }
 
@@ -125,7 +125,7 @@ func (s *Service) AnswerProblem(ctx context.Context, id int64, answer string, so
 		return p, err
 	}
 	s.tell(ctx, EventAnswered, m, problemDetail(p)+" · "+what+by.Name,
-		telling{note: p.Answer, page: "problems", only: p.UserID, asked: p.Tell, except: by.ID})
+		telling{text: problemText(p) + " " + Sentence(what+by.Name), note: p.Answer, page: "problems", only: p.UserID, asked: p.Tell, except: by.ID})
 	return p, nil
 }
 
@@ -135,6 +135,19 @@ func problemDetail(p store.Problem) string {
 		eps = []int{*p.Episode}
 	}
 	return epLabel(p.Season, eps) + problemNames[p.Kind]
+}
+
+// problemText is "Season 1, episode 5: wrong audio.".
+func problemText(p store.Problem) string {
+	var eps []int
+	if p.Episode != nil {
+		eps = []int{*p.Episode}
+	}
+	name := problemNames[p.Kind]
+	if part := partName(p.Season, eps); part != "" {
+		name = part + ": " + strings.ToLower(name[:1]) + name[1:]
+	}
+	return name + "."
 }
 
 func same(a, b *int) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }

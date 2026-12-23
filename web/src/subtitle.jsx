@@ -52,21 +52,22 @@ function SubtitleView({ f, item, onClose }) {
       <Error error={error || err} />
       {ready && (
         <div class="picker-bar">
-          <p>{!data.tagged ? 'No hearing-impaired tags found.'
-            : `${data.tagged} of ${plural(data.cues.length, 'line')} ${data.tagged === 1 ? 'has' : 'have'} hearing-impaired tags.${data.cleaned ? ' The cleaned version is in use.' : ''}`}</p>
+          <p>{!data.tagged ? 'No hearing-impaired (HI) tags found.'
+            : data.cleaned ? `HI tags are removed from ${data.tagged} of ${plural(data.cues.length, 'line')}.`
+            : `${data.tagged} of ${plural(data.cues.length, 'line')} ${data.tagged === 1 ? 'has' : 'have'} hearing-impaired (HI) tags.`}</p>
           {data.tagged > 0 && <Switch label="Only show changes" checked={changes} onChange={setChanges} />}
         </div>
       )}
       <div class="picker-list">
         {loading && <Spinner />}
-        {data?.reading && <><Spinner /><p class="muted">Reading the subtitles from the video{data.progress > 0 ? `, ${Math.round(data.progress * 100)}%` : ''}. A large video can take a few minutes. You can close this and come back.</p></>}
+        {data?.reading && <><Spinner /><p class="muted">Reading from the video{data.progress > 0 ? `, ${Math.round(data.progress * 100)}%` : ''}</p></>}
         {cues.map((c, i) => <Cue key={i} c={c} />)}
       </div>
       {ready && data.tagged > 0 && (
         <div class="picker-foot">
           {data.cleaned
             ? <button disabled={busy} onClick={() => change('restore', 'The original subtitles are back.')}>Restore original</button>
-            : <button class="primary" disabled={busy} onClick={() => change('clean', 'The cleaned subtitles are in use.')}>Use cleaned version</button>}
+            : <button class="primary" disabled={busy} onClick={() => change('clean', 'HI tags removed.')}>Remove HI tags</button>}
         </div>
       )}
     </Modal>
@@ -91,7 +92,7 @@ function LanguageSelect({ value, wanted, onChange }) {
   );
 }
 
-const sources = { embedded: 'In the video', sidecar: 'Separate file', downloaded: 'Downloaded by seer', cleaned: 'Cleaned, without hearing-impaired tags' };
+const sources = { embedded: 'In the video', sidecar: 'Separate file', downloaded: 'Downloaded by seer', cleaned: 'HI tags removed' };
 
 const base64 = (file) => new Promise((resolve, reject) => {
   const r = new FileReader();
@@ -114,14 +115,9 @@ function ManageTab({ f, wanted, list: { data, error, loading }, changed, onView 
     setBusy(false);
   };
   const remove = async (s) => {
-    // seer looks for a language again once nothing is left in it.
-    const last = wanted.includes(s.lang) && !data.items.some((x) => x !== s && x.lang === s.lang && !x.loose && !x.forced);
-    const text = [`${s.name} is deleted from disk. This can't be undone.`,
-      last && `It is the last one in ${nameOf(s)}, so seer looks for another within a day${s.downloaded ? ' and may find the same one' : ''}.`,
-      s.downloaded && 'Block it if it is a bad one: seer then never downloads it by itself again.'].filter(Boolean).join(' ');
     const options = [{ label: 'Delete', value: 'delete', kind: 'delete' }];
     if (s.downloaded) options.unshift({ label: 'Delete and block', value: 'block', kind: 'delete' });
-    const how = await ask({ title: `Delete these ${s.lang ? `${nameOf(s)} ` : ''}subtitles?`, text, options });
+    const how = await ask({ title: `Delete these ${s.lang ? `${nameOf(s)} ` : ''}subtitles?`, text: s.name, options });
     if (!how) return;
     act(async () => {
       await api.del(`${subtitleURL(f, s.key)}${how === 'block' ? '&block=1' : ''}`);
@@ -130,7 +126,7 @@ function ManageTab({ f, wanted, list: { data, error, loading }, changed, onView 
   };
   const allow = (b) => act(async () => {
     await api.del(subtitleURL(f, b.hash, 'block'));
-    toast('seer can download these subtitles again.');
+    toast('Subtitles unblocked.');
   });
   const add = (e) => {
     const file = e.currentTarget.files[0];
@@ -155,11 +151,10 @@ function ManageTab({ f, wanted, list: { data, error, loading }, changed, onView 
               {s.hi && <span class="tag" title="For the hearing-impaired">HI</span>}{' '}
               {s.forced && <span class="tag" title="Only the lines in another language">Forced</span>}
               <div class="muted small wrap">{[sources[s.source], s.name].filter(Boolean).join(' · ')}</div>
-              {s.loose && <div class="muted small">Not named after the video, so Jellyfin doesn't show it.</div>}
-              {!s.text && <div class="muted small">Made of pictures or styled text, so seer can't open it.</div>}
+              {s.loose && <div class="muted small">Jellyfin doesn't show this file: its name doesn't match the video.</div>}
             </div>
             <div class="inline">
-              {s.text && <button disabled={busy} onClick={() => onView(s)}>{s.hi ? 'Remove HI tags' : 'Open'}</button>}
+              {s.text && <button disabled={busy} onClick={() => onView(s)}>Open</button>}
               {s.source !== 'embedded' && <button class="icon" disabled={busy} aria-label={`Delete ${s.name}`} title="Delete" onClick={() => remove(s)}><Icon name="trash" /></button>}
             </div>
           </div>
@@ -167,7 +162,6 @@ function ManageTab({ f, wanted, list: { data, error, loading }, changed, onView 
         {data?.blocked.length > 0 && (
           <section class="blocked">
             <h3>Blocked</h3>
-            <p class="muted small">seer doesn't download these by itself, for any file.</p>
             {data.blocked.map((b) => (
               <div class="release subtitle" key={b.hash}>
                 <div>

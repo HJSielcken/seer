@@ -9,12 +9,16 @@ import { plural, today } from './format.js';
 
 // Keys and meaning match internal/core/monitor.go. Specials are never included.
 export const monitorChoices = {
-  future: ['Future episodes', 'Only what still has to air, and new seasons.'],
-  all: ['All episodes', 'Everything that has aired, and everything to come.'],
-  missing: ['Missing episodes', 'What you don\'t have yet, and everything to come.'],
-  first: ['First season', 'Only the first season.'],
-  latest: ['Latest season', 'The latest season, and new ones.'],
+  future: ['Future episodes'],
+  all: ['All episodes', 'Also gets better versions of episodes you have'],
+  missing: ['Missing episodes', 'Leaves episodes you have alone'],
+  first: ['First season'],
+  latest: ['Latest season', 'And new seasons'],
 };
+// requested is what to say after a request, the same on every page.
+export const requested = (choice) => `Requested. ${!can('auto_approve') ? 'Waiting for approval.'
+  : choice === 'future' ? 'New episodes download when they air.' : 'Searching now.'}`;
+
 export const monitorName = (k) => monitorChoices[k]?.[0].toLowerCase();
 
 function MonitorOptions({ value, options, onChange }) {
@@ -23,7 +27,7 @@ function MonitorOptions({ value, options, onChange }) {
       {options.map(([k, label, hint]) => (
         <label class="manage-option" key={k}>
           <input type="radio" name="monitor" checked={value === k} onChange={() => onChange(k)} />
-          <span><strong>{label}</strong><span class="muted small">{hint}</span></span>
+          <span><strong>{label}</strong>{hint && <span class="muted small">{hint}</span>}</span>
         </label>
       ))}
     </div>
@@ -31,7 +35,7 @@ function MonitorOptions({ value, options, onChange }) {
 }
 
 // searchesFor counts the episodes seer starts looking for right away.
-export function searchesFor(episodes, choice) {
+function searchesFor(episodes, choice) {
   const now = today();
   const aired = episodes.filter((e) => e.season > 0 && e.airDate && e.airDate <= now);
   const first = Math.min(...episodes.filter((e) => e.season > 0).map((e) => e.season));
@@ -52,10 +56,10 @@ export function MonitorSeries({ media, episodes, onChoose, onClose }) {
   const [picked, setPicked] = useState([]);
   const [busy, setBusy] = useState(false);
   const before = [...new Set(episodes.filter((e) => e.monitored && e.season > 0).map((e) => e.season))];
-  const now = (k) => { const n = searchesFor(episodes, k); return n ? `Looks for ${plural(n, 'episode')} now.` : 'Nothing to look for now.'; };
-  const options = Object.entries(monitorChoices).map(([k, [label, hint]]) => [k, label, `${hint} ${now(k)}`]);
-  if (before.length) options.push(['before', 'As before', `Season${before.length > 1 ? 's' : ''} ${before.join(', ')}, as it was before you turned auto-download off. ${now('before')}`]);
-  options.push(['seasons', 'Pick seasons', 'Only the seasons you choose.']);
+  const about = (k, hint) => { const n = searchesFor(episodes, k); return [hint, n > 0 && `${n} to search now`].filter(Boolean).join(' · '); };
+  const options = Object.entries(monitorChoices).map(([k, [label, hint]]) => [k, label, about(k, hint)]);
+  if (before.length) options.push(['before', 'As before', about('before', `Season${before.length > 1 ? 's' : ''} ${before.join(', ')}`)]);
+  options.push(['seasons', 'Pick seasons']);
   const bySeason = choice === 'seasons';
   const seasons = [...new Set(episodes.map((e) => e.season))].filter((n) => n > 0).sort((a, b) => a - b).map((n) => {
     const eps = episodes.filter((e) => e.season === n);
@@ -63,7 +67,7 @@ export function MonitorSeries({ media, episodes, onChoose, onClose }) {
   });
   const go = async () => { setBusy(true); await onChoose(bySeason ? picked : choice); setBusy(false); };
   return (
-    <Modal title={`What should seer download of ${media.title}?`} class="ask" busy={busy} onClose={onClose}>
+    <Modal title={`Which episodes of ${media.title}?`} class="ask" busy={busy} onClose={onClose}>
       <MonitorOptions value={choice} options={options} onChange={setChoice} />
       {bySeason && <SeasonList seasons={seasons} picked={picked} onToggle={(n) => setPicked(toggled(picked, n))} />}
       <div class="actions">
@@ -112,18 +116,17 @@ export function RequestSeries({ tmdbId, title, onDone, onClose }) {
     setBusy(true); setErr(null);
     try {
       await api.post('/requests', { type: 'tv', tmdbId: Number(tmdbId), seasons: bySeason ? picked : [], monitor: bySeason ? '' : choice });
-      await onDone(!can('auto_approve') ? 'Requested. An admin will approve it soon.'
-        : choice === 'future' ? 'Requested. seer gets new episodes when they air.' : 'Requested. seer is searching for it.');
+      await onDone(requested(choice));
     } catch (e) { setErr(e); setBusy(false); }
   };
   return (
-    <Modal title={`What do you want to request of ${title}?`} class="ask" busy={busy} onClose={onClose}>
+    <Modal title={`Which episodes of ${title}?`} class="ask" busy={busy} onClose={onClose}>
       <Error error={err || (!data && error)} />
       {!data && !error && <Spinner />}
       {show && (
         <MonitorOptions value={choice} onChange={setChosen} options={[
           ...['future', 'all', 'first', 'latest'].map((k) => [k, ...monitorChoices[k]]),
-          ['seasons', 'Pick seasons', 'Choose them yourself.'],
+          ['seasons', 'Pick seasons'],
         ]} />
       )}
       {show && bySeason && <SeasonList seasons={regularSeasons(show)} episodes={data.library?.episodes} picked={picked} onToggle={(n) => setPicked(toggled(picked, n))} />}

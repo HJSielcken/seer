@@ -9,28 +9,29 @@ import { ago } from './format.js';
 import { PushPanel } from './push.jsx';
 
 const permInfo = [
-  ['admin', 'Admin', 'Everything, including making others admin.'],
-  ['request', 'Request', 'Ask for movies and series.'],
-  ['auto_approve', 'Auto-approve', 'Their requests start downloading without review.'],
-  ['manage_requests', 'Manage requests', 'See everyone\'s requests and approve, decline or withdraw them. No weekly limit.'],
-  ['manage_library', 'Manage library', 'Add and remove titles, pick downloads and turn auto-download on or off.'],
-  ['manage_downloads', 'Manage downloads', 'See Activity and pause, resume or remove torrents.'],
-  ['manage_settings', 'Manage settings', 'Change settings and see the System page.'],
-  ['manage_users', 'Manage users', 'Give people permissions.'],
+  ['admin', 'Admin'],
+  ['request', 'Request'],
+  ['auto_approve', 'Auto-approve', 'Requests start without review'],
+  ['manage_requests', 'Manage requests', 'No weekly limit'],
+  ['manage_library', 'Manage library'],
+  ['manage_downloads', 'Manage downloads', 'Shows Activity'],
+  ['manage_settings', 'Manage settings'],
+  ['manage_users', 'Manage users'],
 ];
 
+// The last one is the permission it takes to get it.
 const notifyInfo = [
-  ['requested', 'New requests', 'Someone asked for something (only if you can approve requests).'],
-  ['approved', 'Approved', 'Your request was approved.'],
-  ['declined', 'Declined', 'Your request was declined.'],
-  ['grabbed', 'Download started', 'A release was found and is downloading.'],
-  ['imported', 'Ready', 'You can watch it.'],
-  ['failed', 'Failed', 'A download failed and seer is looking for another.'],
-  ['subtitle', 'Subtitle added', 'A missing subtitle was downloaded.'],
-  ['upgraded', 'New version', 'A file was replaced by another release.'],
-  ['broken', 'Something breaks', 'An indexer, qBittorrent, Jellyfin or the disk needs a look, and when it works again (only if you can manage settings).'],
-  ['problem', 'Problem reported', 'Something is wrong with a title (only if you can manage the library).'],
-  ['answered', 'Problem answered', 'Someone answered or solved a problem you reported.'],
+  ['requested', 'New requests', '', 'manage_requests'],
+  ['approved', 'Request approved'],
+  ['declined', 'Request declined'],
+  ['grabbed', 'Download started'],
+  ['imported', 'Ready to watch'],
+  ['failed', 'Download failed'],
+  ['subtitle', 'Subtitle added'],
+  ['upgraded', 'New version'],
+  ['broken', 'Something breaks', 'An indexer, qBittorrent, Jellyfin or a full disk. Also when it works again.', 'manage_settings'],
+  ['problem', 'Problem reported', '', 'manage_library'],
+  ['answered', 'Answer to your problem'],
 ];
 
 const flip = (list, k) => (list.includes(k) ? list.filter((x) => x !== k) : [...list, k]);
@@ -39,7 +40,7 @@ function Option({ label, about, checked, onChange, disabled }) {
   return (
     <label class={`option ${disabled ? 'dim' : ''}`}>
       <input type="checkbox" checked={checked} disabled={disabled} onChange={onChange} />
-      <span><strong>{label}</strong><span class="muted small">{about}</span></span>
+      <span><strong>{label}</strong>{about && <span class="muted small">{about}</span>}</span>
     </label>
   );
 }
@@ -61,6 +62,7 @@ function useSaving(save) {
 }
 
 function Prefs({ user, value, onChange, admin }) {
+  const may = (p) => user.admin || user.jellyfinAdmin || (user.permissions || []).some((x) => x === 'admin' || x === p);
   const { email, notifyEvents: events, notifyAll: all } = value;
   const mayAll = admin || (user.permissions || []).some((p) => ['admin', 'manage_requests', 'manage_downloads'].includes(p)) || user.admin;
   return (
@@ -70,9 +72,10 @@ function Prefs({ user, value, onChange, admin }) {
         <input type="email" value={email} placeholder="you@example.com" onInput={(e) => onChange({ email: e.currentTarget.value })} />
         <small class="muted">Leave empty for no email.</small></label>
       <div class="options">
-        {notifyInfo.map(([k, l, d]) => <Option key={k} label={l} about={d} checked={events.includes(k)} onChange={() => onChange({ notifyEvents: flip(events, k) })} />)}
+        {/* One that was chosen before stays, to be able to switch it off. */}
+        {notifyInfo.filter(([k, , , perm]) => !perm || may(perm) || (user.notifyEvents || []).includes(k)).map(([k, l, d]) => <Option key={k} label={l} about={d} checked={events.includes(k)} onChange={() => onChange({ notifyEvents: flip(events, k) })} />)}
       </div>
-      {mayAll && <Switch label={`About everything, not only ${user.id === session.user?.id ? 'my' : 'their'} own requests`} checked={all} onChange={(v) => onChange({ notifyAll: v })} />}
+      {mayAll && <Switch label={`Also for titles ${user.id === session.user?.id ? 'I' : 'they'} didn't request`} checked={all} onChange={(v) => onChange({ notifyAll: v })} />}
     </div>
   );
 }
@@ -102,12 +105,6 @@ export function Profile({ onMe }) {
       <UserHead u={user} />
       <Prefs user={user} value={{ ...prefsOf(user), ...draft }} onChange={change} />
       <PushPanel />
-      <div class="panel">
-        <h2>What you can do</h2>
-        <ul class="can">
-          {permInfo.filter(([k]) => user.admin || (user.permissions || []).includes(k)).map(([k, l, d]) => <li key={k}><Icon name="check" /><span><strong>{l}</strong><span class="muted small">{d}</span></span></li>)}
-        </ul>
-      </div>
       {bar}
     </section>
   );
@@ -137,7 +134,6 @@ export function Users() {
         <Filters label="Show" value={show} onChange={setShow} options={[
           ['', 'Everyone', n('')], ['admin', 'Admins', n('admin')], ['member', 'Members', n('member')],
           ['never', 'Never signed in', n('never')], ['off', 'Disabled or removed', n('off')]]} />
-        <p class="muted">Everyone signs in with their Jellyfin account. Import them to set permissions before they first sign in.</p>
         <div class="actions">
           <button disabled={busy} onClick={importAll}><Icon name="refresh" size={16} />{busy ? 'Importing…' : 'Import from Jellyfin'}</button>
           <a class="button" href="#/settings/users">Settings for new users</a>
@@ -198,11 +194,11 @@ export function UserEdit({ id }) {
           ))}
         </div>
       </div>
-      <Prefs user={u} admin value={{ ...prefsOf(u), ...draft }} onChange={change} />
+      <Prefs user={{ ...u, permissions: cur }} admin value={{ ...prefsOf(u), ...draft }} onChange={change} />
       {u.id !== session.user?.id && (
         <div class="panel">
           <h2>Remove</h2>
-          <p>{u.gone ? 'This account no longer exists in Jellyfin.' : 'They can still sign in again with Jellyfin and will get the default permissions.'} Their requests stay.</p>
+          <p>{u.gone ? 'This account no longer exists in Jellyfin.' : 'They can sign in again, with the default permissions.'}</p>
           <button class="danger" onClick={remove}><Icon name="trash" size={16} />Remove from seer</button>
         </div>
       )}

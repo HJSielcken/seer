@@ -14,20 +14,19 @@ const Titles = ({ list }) => <ul class="plain-list small">{list.map((t) => <li k
 function Found({ app, qualities, setQuality, defaults }) {
   const [open, setOpen] = useState(false);
   const lost = app.files - app.filesFound;
-  const byHash = app.blocked - app.blockedByName;
   return (
     <fieldset>
       <legend>{app.app}</legend>
       <ul class="steps">
         <Line><strong>{app.titles} {kind(app)}</strong> {app.monitored} with auto-download on{app.known ? `, ${app.known} already in seer` : ''}</Line>
-        <Line icon="search"><strong>{app.missing} missing</strong> {app.missing ? 'seer starts looking for these after the import' : 'nothing to look for now'}{app.upcoming ? `. ${app.upcoming} more ${app.upcoming === 1 ? 'is' : 'are'} not out yet` : ''}</Line>
+        <Line icon="search"><strong>{app.missing} missing</strong> {app.missing ? 'searched after the import' : ''}{app.upcoming ? `. ${app.upcoming} more ${app.upcoming === 1 ? 'is' : 'are'} not out yet` : ''}</Line>
         {app.files > 0 && (
           <Line icon={lost ? 'warn' : 'check'} status={lost ? 'warn' : 'ok'}>
             <strong>{lost ? `${app.filesFound} of ${plural(app.files, 'file')} found on disk` : `${plural(app.files, 'file')} found on disk`}</strong>{' '}
-            {lost ? `The others are marked as present, so they are not downloaded again, but seer can't look for their subtitles. For example ${app.fileExample}` : 'none of these are downloaded again'}
+            {lost ? `The rest isn't downloaded again, but gets no subtitles. For example ${app.fileExample}` : 'none of these are downloaded again'}
           </Line>
         )}
-        <Line icon="info"><strong>{plural(app.blocked, 'blocked release')}</strong> {app.blocked > 0 && (app.blockedByName ? `${byHash} by torrent hash and name, ${app.blockedByName} by name only` : 'by torrent hash and name')}</Line>
+        <Line icon="info"><strong>{plural(app.blocked, 'blocked download')}</strong></Line>
         {app.notFound.length > 0 && <Line icon="warn" status="warn"><strong>{app.notFound.length} not on TMDB</strong> these are left out</Line>}
       </ul>
       {app.notFound.length > 0 && <Drawer small title="Titles not on TMDB" open={open} onToggle={() => setOpen(!open)}><Titles list={app.notFound} /></Drawer>}
@@ -53,7 +52,7 @@ function Outcome({ st, again }) {
           ? <Line icon="x" status="fail"><strong>The import stopped after {st.done} of {st.total}</strong> {st.error}. You can run it again; nothing is added twice.</Line>
           : <Line><strong>Import finished</strong> {st.series} series and {plural(st.movies, 'movie')} are in your library</Line>}
         <Line><strong>{plural(st.requests, 'new request')}</strong> for what is missing or not out yet</Line>
-        <Line><strong>{plural(st.files, 'file')} added</strong> and {plural(st.blocked, 'release')} blocked</Line>
+        <Line><strong>{plural(st.files, 'file')} added</strong> and {plural(st.blocked, 'download')} blocked</Line>
       </ul>
       {st.problems.length > 0 && (
         <>
@@ -125,12 +124,10 @@ export function ArrImport({ defaults }) {
     const blocked = preview.apps.reduce((n, a) => n + a.blocked, 0);
     return (
       <>
-        <p>This is what was found. Nothing has been added to seer yet.</p>
         {preview.apps.map((a) => <Found key={a.app} app={a} qualities={qualities} defaults={defaults} setQuality={(k, v) => setQualities({ ...qualities, [k]: v })} />)}
         <ul class="steps">
-          <Line icon="warn" status="warn"><strong>Stop Sonarr and Radarr before you import.</strong> Otherwise they and seer download the same missing titles.</Line>
-          <Line icon="info"><strong>Titles already in seer</strong> get the quality chosen above. What you requested there stays requested.</Line>
-          <Line icon="info"><strong>Subtitles</strong> seer checks the files it found for subtitles, if you have that switched on.</Line>
+          <Line icon="warn" status="warn"><strong>Stop Sonarr and Radarr first</strong>, or everything is downloaded twice.</Line>
+          <Line icon="info"><strong>Titles already in seer</strong> get the quality chosen above.</Line>
         </ul>
         <Error error={err} />
         <div class="actions arr-actions">
@@ -144,7 +141,7 @@ export function ArrImport({ defaults }) {
   const filled = APPS.some(([k]) => form[k].url.trim() && form[k].apiKey.trim());
   return (
     <form onSubmit={look}>
-      <p>Bring over your series and movies, what is monitored there (seer calls that auto-download), their quality and the blocklist. seer only reads from Sonarr and Radarr, and shows what it found before it adds anything.</p>
+      <p>Copies your titles, quality and blocked downloads. Monitored titles get auto-download. You see a preview first.</p>
       {APPS.map(([k, name, url]) => (
         <fieldset key={k}>
           <legend>{name}</legend>
@@ -159,7 +156,7 @@ export function ArrImport({ defaults }) {
       ))}
       <p class="muted">Leave one empty to import only the other.</p>
       <Error error={err} />
-      <button type="submit" class="primary" disabled={busy || !filled}>{busy ? 'Reading your library…' : 'Show what would be imported'}</button>
+      <button type="submit" class="primary" disabled={busy || !filled}>{busy ? 'Reading your library…' : 'Preview'}</button>
     </form>
   );
 }

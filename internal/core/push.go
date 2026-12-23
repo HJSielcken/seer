@@ -46,10 +46,11 @@ func (s *Service) pushEvent(ctx context.Context, e store.Event, users []store.Us
 	if len(list) == 0 {
 		return
 	}
+	head, about := headline(e)
 	go func() {
 		for _, x := range list {
 			cctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-			err := s.SendPush(cctx, x.sub, eventTitles[e.Kind], strings.TrimSpace(e.Title+"\n"+e.Detail), x.page)
+			err := s.SendPush(cctx, x.sub, head, strings.TrimSpace(about+"\n"+e.Detail), x.page)
 			cancel()
 			if err != nil && !errors.Is(err, webpush.ErrGone) {
 				s.Log.Warn("push", "device", x.sub.Device, "err", err)
@@ -62,7 +63,7 @@ func (s *Service) pushEvent(ctx context.Context, e store.Event, users []store.Us
 // longer wants any.
 func (s *Service) SendPush(ctx context.Context, sub store.PushSubscription, title, body, page string) error {
 	if s.Push == nil {
-		return errors.New("push notifications are off, the log says why")
+		return errors.New("push notifications are off. The log says why")
 	}
 	if r := []rune(body); len(r) > 500 { // fits in a message, whatever the characters
 		body = string(r[:500]) + "…"

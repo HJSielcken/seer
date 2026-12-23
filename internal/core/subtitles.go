@@ -217,14 +217,23 @@ func (s *Service) writeSubtitle(ctx context.Context, f store.File, lang, dst str
 	}
 	s.Log.Info("subtitle downloaded", "file", filepath.Base(f.Path), "lang", lang, "provider", sub.Provider, "release", sub.Release,
 		"score", sub.Score, "hashMatch", sub.HashMatch)
-	s.mediaEvent(ctx, EventSubtitle, f.MediaID, lang+" · "+filepath.Base(dst))
+	text := languageName(lang)
+	if f.Season != nil {
+		var eps []int
+		if f.Episode != nil {
+			eps = []int{*f.Episode}
+		}
+		part := partName(f.Season, eps)
+		text += ", for " + strings.ToLower(part[:1]) + part[1:]
+	}
+	s.mediaEvent(ctx, EventSubtitle, f.MediaID, lang+" · "+filepath.Base(dst), text)
 	return nil
 }
 
 // Errors of choosing a subtitle by hand.
 var (
 	ErrSubtitleLanguage = errors.New("seer doesn't know this language")
-	ErrNoProvider       = errors.New("turn on a subtitle provider in Settings first")
+	ErrNoProvider       = errors.New("turn on a subtitle site in Settings first")
 )
 
 // subtitleChoice checks that a subtitle in lang can be picked for a file. The

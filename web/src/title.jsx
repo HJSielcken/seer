@@ -12,7 +12,7 @@ import { Icon } from './icons.jsx';
 import { ManageFiles } from './files.jsx';
 import { Menu } from './menu.jsx';
 import { Subtitles } from './subtitle.jsx';
-import { MonitorSeries, regularSeasons, RequestSeries, SeasonList, searchesFor } from './monitor.jsx';
+import { MonitorSeries, regularSeasons, requested, RequestSeries, SeasonList } from './monitor.jsx';
 import { canReport, Report, TitleProblems } from './problems.jsx';
 import { Collection } from './collection.jsx';
 import { Releases } from './releases.jsx';
@@ -136,28 +136,18 @@ function Facts({ item, type, dates }) {
 
 const epLabels = { have: 'Ready', downloading: 'Downloading', future: 'Not out yet', tba: 'No date yet', searching: 'Searching', skipped: 'Not downloaded' };
 
-// summary says in a sentence or two what you have and what happens next.
-function summary(m, states, active, releases) {
+// summary says what the badge and the seasons don't, or nothing.
+function summary(m, active, releases) {
+  if (['pending', 'declined'].includes(m.status)) return '';
   const next = active.map(finish).filter(Boolean).sort((a, b) => a - b)[0];
-  const when = next ? ` It should be ready ${finishAt(next)}.` : '';
-  if (m.status === 'pending') return 'Someone has to approve this first. seer starts looking after that.';
-  if (m.status === 'declined') return 'The request for this was declined, so seer is not looking for it.';
   if (m.type === 'movie') {
-    if (active.length) return `Downloading now.${when}`;
-    if (m.status === 'available') return 'You can watch it.';
-    if (m.monitored && releases?.searchFrom) {
-      return `Not available at home yet. seer starts looking on ${day(releases.searchFrom)}${releases.estimated ? ', or earlier if a digital or disc date is announced' : ''}.`;
-    }
-    return m.monitored ? 'Not here yet. seer keeps looking for it.' : 'Auto-download is off, so seer is not looking for it.';
+    if (active.length) return next ? `Ready ${finishAt(next, 'around')}.` : '';
+    if (m.status === 'available' || !m.monitored || !releases?.searchFrom) return '';
+    return `Searching starts on ${day(releases.searchFrom)}${releases.estimated ? ' at the latest' : ''}.`;
   }
-  const n = (s) => states.filter((x) => x === s).length;
   return [
-    m.episodeFiles || (m.monitored && m.episodeCount) ? `You have ${m.episodeFiles} of ${plural(m.episodeCount, 'episode')}.` : 'No episodes yet.',
-    n('downloading') ? `${n('downloading')} downloading${next ? `, the first ready ${finishAt(next)}` : ''}.` : null,
-    n('searching') ? `seer is looking for ${n('searching')} more.` : null,
-    n('future') ? `${n('future')} not out yet.` : null,
-    m.monitored && m.newEpisodes === 'episodes' && !n('searching') ? 'seer gets new episodes when they air.' : null,
-    m.monitored ? null : 'Auto-download is off, so seer is not looking for anything.',
+    m.episodeFiles || (m.monitored && m.episodeCount) ? `${m.episodeFiles} of ${plural(m.episodeCount, 'episode')}.` : null,
+    next ? `Next one ready ${finishAt(next)}.` : null,
   ].filter(Boolean).join(' ');
 }
 
@@ -218,42 +208,26 @@ export function Title({ from, ...at }) {
     try { const text = await fn(); await reloadAll(); if (text) toast(text); } catch (e) { toast(e.message, true); }
     setBusy(false);
   };
-  const search = () => run(async () => { await api.post(`/media/${id}/search`); setTimeout(reload, 5000); return 'Searching in the background.'; });
+  const search = () => run(async () => { await api.post(`/media/${id}/search`); setTimeout(reload, 5000); return `Searching for ${title}.`; });
   const monitor = () => {
     if (type === 'tv' && !m.monitored) { setChoosing(true); return; }
-    run(async () => {
-      await api.patch(`/media/${id}`, { monitored: !m.monitored });
-      return m.monitored ? `Auto-download is off for ${title}.`
-        : m.status === 'available' ? `Auto-download is on for ${title}.`
-        : releases?.searchFrom ? `seer starts looking for ${title} on ${day(releases.searchFrom)}.` : `seer is looking for ${title}.`;
-    });
+    run(async () => { await api.patch(`/media/${id}`, { monitored: !m.monitored }); });
   };
   const monitorSeries = (choice) => run(async () => {
-    const n = searchesFor(data.episodes, choice);
     await api.patch(`/media/${id}`, { monitored: true, ...(Array.isArray(choice) ? { seasons: choice } : choice === 'before' ? {} : { monitor: choice }) });
     setChoosing(false);
-    return n ? `seer is looking for ${plural(n, 'episode')} of ${title}.` : `Auto-download is on for ${title}.`;
   });
-  const monitorSeason = (sn, name, monitored) => run(async () => {
-    await api.patch(`/media/${id}/seasons/${sn}`, { monitored });
-    return monitored ? `Auto-download is on for ${name.toLowerCase()}.` : `Auto-download is off for ${name.toLowerCase()}.`;
-  });
-  const monitorEpisode = (e, monitored) => run(async () => {
-    await api.patch(`/media/${id}/episodes/${e.id}`, { monitored });
-    return `Auto-download is ${monitored ? 'on' : 'off'} for episode ${e.episode}.`;
-  });
+  const monitorSeason = (sn, monitored) => run(async () => { await api.patch(`/media/${id}/seasons/${sn}`, { monitored }); });
+  const monitorEpisode = (e, monitored) => run(async () => { await api.patch(`/media/${id}/episodes/${e.id}`, { monitored }); });
   const setQuality = (resolutions) => run(async () => { await api.patch(`/media/${id}`, { resolutions }); return 'Quality saved.'; });
   const remove = async () => {
     if (!await ask({ title: `Remove ${title} from seer?`, text: 'Files on disk are not touched.', options: [{ label: 'Remove', value: true, kind: 'delete' }] })) return;
     try { await api.del(`/media/${id}`); clearCache(); location.hash = '#/library'; } catch (e) { toast(e.message, true); }
   };
-  const addOnly = () => run(async () => { await api.post('/library', { type, tmdbId }); return `${title} is in the library. seer doesn't look for it yet.`; });
+  const addOnly = () => run(async () => { await api.post('/library', { type, tmdbId }); return `${title} added to the library.`; });
   // With auto-approve a request starts right away, otherwise it waits.
-  const requestNow = (seasons, what) => run(async () => {
-    const res = await api.post('/requests', { type, tmdbId, seasons });
-    return can('auto_approve') || res?.monitored ? `${what} requested. seer is searching for it.` : `${what} requested. It waits for approval.`;
-  });
-  const request = () => (type === 'tv' ? setRequesting(true) : requestNow([], title));
+  const requestNow = (seasons) => run(async () => { await api.post('/requests', { type, tmdbId, seasons }); return requested(); });
+  const request = () => (type === 'tv' ? setRequesting(true) : requestNow([]));
 
   const { episodes = [], downloads = [], files = [], subtitleLanguages = [], canFindSubtitles, releases } = data || {};
   const pick = (season, episode) => setManual({ season, episode });
@@ -294,9 +268,9 @@ export function Title({ from, ...at }) {
     canRequest && { label: requestLabel, icon: 'plus', lead: true, run: request },
     m && manage && { label: `Turn ${m.monitored ? 'off' : 'on'} auto-download`, icon: 'activity', words: 'monitor unmonitor', lead: true, auto: true, run: monitor },
     m && manage && type === 'movie' && { label: 'Pick download', icon: 'list', words: 'choose release manual search by hand', lead: true, calm: true, run: () => pick(0, 0) },
-    !m && manage && { label: 'Add to library', icon: 'library', hint: 'Without searching for it', words: 'track', lead: true, calm: true, run: addOnly },
+    !m && manage && { label: 'Add to library', icon: 'library', words: 'track', lead: true, calm: true, run: addOnly },
     rich.trailer && { label: 'Trailer', icon: 'play', lead: true, calm: true, trailer: true },
-    searchable && { label: 'Download now', icon: 'search', hint: 'Looks for it right away', words: 'search find missing', run: search },
+    searchable && { label: 'Download now', icon: 'search', words: 'search find missing', run: search },
     m && manage && { label: 'Quality', icon: 'settings', hint: m.resolutions?.length ? qualityName(m.resolutions) : asInSettings(data.defaultResolutions), words: 'resolution', run: () => setSettingQuality(true) },
     m && canReport(m, episodes) && { label: 'Report a problem', icon: 'warn', words: 'audio subtitles video broken', run: () => setReporting(true) },
     ...(m && manage ? [] : own.map((r) => ({ label: `Withdraw request${own.length > 1 && requestPart(r) ? ` for ${requestPart(r)}` : ''}`, icon: 'x', danger: true, run: async () => { await withdraw(r); reloadAll(); } }))),
@@ -315,7 +289,7 @@ export function Title({ from, ...at }) {
   if (error && !data) return <section>{back}<Error error={error} /></section>;
   if (loading) return <Skeleton kind="title" />;
 
-  const states = episodes.map(epState);
+  const lead = m && summary(m, active, releases);
   // A series that is off keeps what its seasons were set to, but does nothing with it.
   const isOn = (e) => m.monitored && e.monitored;
   // Until you choose, the season with something going on is open.
@@ -328,14 +302,14 @@ export function Title({ from, ...at }) {
       <ExtLinks links={links} />
     </>
   );
-  const seasonActions = (sn, name, eps) => {
+  const seasonActions = (sn, eps) => {
     const monitored = eps.some(isOn);
     const gettable = sn > 0 && eps.some((e) => !e.hasFile && !isOn(e));
     return [
       // seer doesn't look for specials.
-      sn > 0 && (!monitored || gettable) && { label: monitored ? 'Auto-download all episodes' : 'Turn on auto-download', icon: 'activity', run: () => monitorSeason(sn, name, true) },
-      { label: 'Pick download', icon: 'list', hint: 'See what there is and pick one yourself', run: () => pick(sn, 0) },
-      monitored && { label: 'Turn off auto-download', icon: 'x', run: () => monitorSeason(sn, name, false) },
+      sn > 0 && (!monitored || gettable) && { label: monitored ? 'Auto-download all episodes' : 'Turn on auto-download', icon: 'activity', run: () => monitorSeason(sn, true) },
+      { label: 'Pick download', icon: 'list', run: () => pick(sn, 0) },
+      monitored && { label: 'Turn off auto-download', icon: 'x', run: () => monitorSeason(sn, false) },
     ];
   };
 
@@ -346,8 +320,8 @@ export function Title({ from, ...at }) {
     return `, auto-download ${part ? `on for ${on}` : on ? 'on' : 'off'}`;
   };
   const episodeActions = (e) => [
-    e.season > 0 && !e.hasFile && !isOn(e) && { label: 'Turn on auto-download', icon: 'activity', hint: 'Only this episode', run: () => monitorEpisode(e, true) },
-    { label: 'Pick download', icon: 'list', hint: 'See what there is and pick one yourself', run: () => pick(e.season, e.episode) },
+    e.season > 0 && !e.hasFile && !isOn(e) && { label: 'Turn on auto-download', icon: 'activity', run: () => monitorEpisode(e, true) },
+    { label: 'Pick download', icon: 'list', run: () => pick(e.season, e.episode) },
     isOn(e) && { label: 'Turn off auto-download', icon: 'x', run: () => monitorEpisode(e, false) },
   ];
 
@@ -370,7 +344,7 @@ export function Title({ from, ...at }) {
       )}
       head={<>
         {m && <p class="inline"><Badge status={m.status} />{isLeftAlone(m) && <span class="muted">Auto-download off</span>}</p>}
-        {m ? <p class="lead">{summary(m, states, active, releases)}</p> : item.tagline && <p class="tagline">{item.tagline}</p>}
+        {m ? lead && <p class="lead">{lead}</p> : item.tagline && <p class="tagline">{item.tagline}</p>}
         <p class="overview">{item?.overview || m?.overview}</p>
         <div class="actions">
           {buttons.map((a, i) => (a.trailer
@@ -430,8 +404,8 @@ export function Title({ from, ...at }) {
               </button>
               {waits && !pending.some(whole) && <span class="tag">Waiting for approval</span>}
               {!waits && !manage && can('request') && sn > 0 && eps.some((e) => !e.hasFile && !isOn(e))
-                && <button disabled={busy} aria-label={`Request ${name.toLowerCase()}`} onClick={() => requestNow([sn], name)}><Icon name="plus" size={16} />Request</button>}
-              {manage && <Menu small label={`More for ${name.toLowerCase()}`} items={seasonActions(sn, name, eps)} />}
+                && <button disabled={busy} aria-label={`Request ${name.toLowerCase()}`} onClick={() => requestNow([sn])}><Icon name="plus" size={16} />Request</button>}
+              {manage && <Menu small label={`More for ${name.toLowerCase()}`} items={seasonActions(sn, eps)} />}
             </div>
             {isOpen && (
               <div class="episodes">

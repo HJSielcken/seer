@@ -130,7 +130,6 @@ function Palette({ mode, setMode, close, ...ctx }) {
             </li>
           </Fragment>
         ))}
-        {search && !q && <li role="presentation" class="palette-note muted">Type a title. Your library comes first, then everything on TMDB.</li>}
         {loading && <li role="presentation" class="palette-note muted">Searching…</li>}
         {search && q && !loading && hits.error && <li role="presentation" class="palette-note bad">{hits.error.message}</li>}
         {!search && !items.length && <li role="presentation" class="palette-note muted">No command matches that.</li>}
@@ -139,7 +138,6 @@ function Palette({ mode, setMode, close, ...ctx }) {
         <button class="link" onClick={() => { setMode(search ? 'command' : 'search'); setSel(0); setText(''); }}>
           {search ? 'Commands' : 'Search titles'} <kbd>{search ? keys.command : keys.search}</kbd>
         </button>
-        <span class="hints"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>Enter</kbd> open <kbd>Esc</kbd> close</span>
       </div>
     </>
   );

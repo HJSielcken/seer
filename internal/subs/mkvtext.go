@@ -14,7 +14,7 @@ import (
 )
 
 // ErrNotText is returned for subtitle tracks that are pictures or styled.
-var ErrNotText = errors.New("this subtitle track holds pictures or styled text, which seer can't clean")
+var ErrNotText = errors.New("seer can't open subtitles made of pictures or styled text")
 
 // More Matroska element ids, for reading the subtitles themselves.
 const (

@@ -23,13 +23,13 @@ function MonitorDialog({ titles, onChoose, onClose }) {
   const series = titles.filter((m) => m.type === 'tv').length;
   return (
     <Modal title={`Turn on auto-download for ${plural(titles.length, 'title')}?`} class="ask" onClose={onClose}>
-      <p>seer looks for what is missing right away.{series > 0 ? ` What do you want of the ${series} series?` : ''}</p>
+      {series > 0 && <p>Which episodes of the {series} series?</p>}
       {series > 0 && (
         <div role="radiogroup" aria-label="What to download of the series">
           {Object.entries(monitorChoices).map(([k, [label, hint]]) => (
             <label class="manage-option" key={k}>
               <input type="radio" name="bulk-monitor" checked={choice === k} onChange={() => setChoice(k)} />
-              <span><strong>{label}</strong><span class="muted small">{hint}</span></span>
+              <span><strong>{label}</strong>{hint && <span class="muted small">{hint}</span>}</span>
             </label>
           ))}
         </div>
@@ -59,8 +59,8 @@ export function BulkBar({ titles, total, onAll, onNone, onDone }) {
     setAsking('');
     const failed = await each(list, act, setStep);
     setStep('');
-    if (list.length > failed.length) toast(`${plural(list.length - failed.length, 'title')} ${done}.`);
-    if (failed.length) toast(`This failed for ${failed.map((f) => `${f.m.title} (${f.message})`).join(', ')}.`, true);
+    if (list.length > failed.length) toast(done(plural(list.length - failed.length, 'title')));
+    if (failed.length) toast(`This failed for ${failed.map((f) => `${f.m.title} (${f.message.replace(/\.$/, '')})`).join(', ')}.`, true);
     onDone(failed.map((f) => f.m.id));
   };
   const patch = (body) => (m) => api.patch(`/media/${m.id}`, typeof body === 'function' ? body(m) : body);
@@ -68,7 +68,7 @@ export function BulkBar({ titles, total, onAll, onNone, onDone }) {
     const v = await ask({ title: `Remove ${plural(titles.length, 'title')} from seer?`,
       text: `${titles.slice(0, 8).map((m) => m.title).join(', ')}${titles.length > 8 ? ` and ${titles.length - 8} more` : ''}. Files on disk are not touched.`,
       options: [{ label: 'Remove', value: true, kind: 'delete' }] });
-    if (v) run(titles, (m) => api.del(`/media/${m.id}`), 'removed from seer');
+    if (v) run(titles, (m) => api.del(`/media/${m.id}`), (n) => `${n} removed from seer.`);
   };
   return (
     <>
@@ -76,13 +76,13 @@ export function BulkBar({ titles, total, onAll, onNone, onDone }) {
         <span class="grow" role="status">{step || (titles.length ? `${titles.length} chosen` : 'Choose titles to change')}</span>
         {titles.length < total ? <button disabled={!!step} onClick={onAll}>All {total}</button> : <button disabled={none} onClick={onNone}>None</button>}
         <button disabled={none} onClick={() => setAsking('monitor')}>Auto-download on</button>
-        <button disabled={none} onClick={() => run(titles, patch({ monitored: false }), 'no longer download by themselves')}>Auto-download off</button>
+        <button disabled={none} onClick={() => run(titles, patch({ monitored: false }), (n) => `Auto-download is off for ${n}.`)}>Auto-download off</button>
         <button disabled={none} onClick={() => setAsking('quality')}>Quality</button>
         <button disabled={none} onClick={remove}>Remove</button>
       </div>
       {asking === 'monitor' && <MonitorDialog titles={titles} onClose={() => setAsking('')}
-        onChoose={(choice) => run(titles, patch((m) => (m.type === 'tv' ? { monitored: true, monitor: choice } : { monitored: true })), 'set to auto-download')} />}
-      {asking === 'quality' && <BulkQuality titles={titles} onClose={() => setAsking('')} onChoose={(r) => run(titles, patch({ resolutions: r }), 'changed')} />}
+        onChoose={(choice) => run(titles, patch((m) => (m.type === 'tv' ? { monitored: true, monitor: choice } : { monitored: true })), (n) => `Auto-download is on for ${n}.`)} />}
+      {asking === 'quality' && <BulkQuality titles={titles} onClose={() => setAsking('')} onChoose={(r) => run(titles, patch({ resolutions: r }), (n) => `Quality changed for ${n}.`)} />}
     </>
   );
 }

@@ -16,30 +16,28 @@ function CancelDownloads({ items, title, about, onClose, reload }) {
   const what = movie ? 'this movie' : episodes === 1 ? 'this episode' : episodes ? `these ${episodes} episodes` : 'these episodes';
   const auto = items.some((d) => d.auto);
   const choices = [
-    ['off', `Turn auto-download off for ${what}`, `seer won't download ${movie || episodes === 1 ? 'it' : 'them'} again.${movie ? '' : ' Other episodes stay as they are.'}`],
-    ['another', n > 1 ? 'Find other downloads' : 'Find another download',
-      `seer blocks ${n > 1 ? `these ${n} releases` : pack ? 'this pack' : 'this release'} and searches again right away${pack ? ', for another pack or separate episodes' : ''}.`],
+    ['off', `Don't download ${what} again`],
+    ['another', n > 1 ? 'Find other downloads' : 'Find another download'],
   ];
   const go = async () => {
     setBusy(true);
     const another = auto && next === 'another';
     try {
       const { cancelled } = await api.post('/downloads/cancel', { ids: items.map((d) => d.id), another });
-      toast(`${plural(cancelled, 'download')} cancelled.${!cancelled || !auto ? '' : another ? ' seer is looking for something else.' : ` Auto-download is off for ${what}.`}`);
+      toast(`${plural(cancelled, 'download')} cancelled.`);
       onClose();
     } catch (e) { toast(e.message, true); setBusy(false); }
     reload();
   };
   return (
     <Modal title={title} about={about} class="ask" busy={busy} onClose={onClose}>
-      <p>{pack && `This is one download with ${plural(episodes, 'episode')}, so they can only be cancelled together. `}
-        What came in so far is deleted.{!movie && !pack && ' Episodes you already have stay.'}</p>
+      {pack && episodes > 1 && <p>All {episodes} episodes are in this one download.</p>}
       {auto && (
         <div role="radiogroup" aria-label="What happens next">
-          {choices.map(([k, label, hint]) => (
+          {choices.map(([k, label]) => (
             <label class="manage-option" key={k}>
               <input type="radio" name="cancel-next" checked={next === k} onChange={() => setNext(k)} />
-              <span><strong>{label}</strong><span class="muted small">{hint}</span></span>
+              <strong>{label}</strong>
             </label>
           ))}
         </div>

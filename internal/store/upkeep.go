@@ -288,7 +288,7 @@ func Check(ctx context.Context, path string) error {
 		return fmt.Errorf("the database in it is not one of seer")
 	}
 	if version > len(migrations) {
-		return fmt.Errorf("it was made by a newer version of seer, update seer first")
+		return fmt.Errorf("it was made by a newer version of seer. Update seer first")
 	}
 	if tables < 7 && version == len(migrations) {
 		return fmt.Errorf("the database in it is not complete")

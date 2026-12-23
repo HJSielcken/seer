@@ -149,7 +149,7 @@ func (s *Service) addNewFilms(ctx context.Context, f store.Collection, c tmdb.Co
 			if err := s.Store.AddRequest(ctx, &req); err != nil {
 				return n, err
 			}
-			s.event(ctx, EventRequested, m, "by "+f.UserName+" · new in "+f.Name)
+			s.event(ctx, EventRequested, m, "by "+f.UserName+" · new in "+f.Name, "New in "+f.Name+", which "+f.UserName+" follows.")
 			s.Enqueue(m.ID)
 			n++
 		}

@@ -247,6 +247,7 @@ func (s *Service) Request(ctx context.Context, typ string, tmdbID int64, seasons
 	}
 	s.Log.Info("requested", "title", media.Title, "seasons", seasons, "by", who.Name, "status", status)
 	detail := "by " + who.Name
+	text := requestText(who.Name, requestPart(seasons, choice))
 	if len(seasons) > 0 {
 		detail = seasonList(seasons) + " · " + detail
 	} else if choice != "" {
@@ -259,7 +260,7 @@ func (s *Service) Request(ctx context.Context, typ string, tmdbID int64, seasons
 	if status == store.RequestPending {
 		pending = req.ID
 	}
-	s.requestEvent(ctx, EventRequested, media, detail, pending)
+	s.tell(ctx, EventRequested, media, detail, telling{text: text, pending: pending})
 	if who.Approved {
 		s.Enqueue(media.ID)
 	}
@@ -298,7 +299,8 @@ func (s *Service) decide(ctx context.Context, id int64, approve bool, by, reason
 			return req, err
 		}
 		// Others can have asked for the same title; this isn't about theirs.
-		s.tell(ctx, EventDeclined, m, "requested by "+req.RequestedBy+" · declined by "+by, telling{note: reason, page: "requests", only: req.UserID})
+		s.tell(ctx, EventDeclined, m, "requested by "+req.RequestedBy+" · declined by "+by,
+			telling{text: "Requested by " + req.RequestedBy + ", declined by " + by + ".", note: reason, page: "requests", only: req.UserID})
 		return req, nil
 	}
 	if m.Type == "tv" {
@@ -313,7 +315,8 @@ func (s *Service) decide(ctx context.Context, id int64, approve bool, by, reason
 	if err := s.Store.SetRequestStatus(ctx, id, req.Status, by); err != nil {
 		return req, err
 	}
-	s.event(ctx, EventApproved, m, "requested by "+req.RequestedBy+" · approved by "+by)
+	s.event(ctx, EventApproved, m, "requested by "+req.RequestedBy+" · approved by "+by,
+		"Requested by "+req.RequestedBy+", approved by "+by+".")
 	s.Enqueue(m.ID)
 	return req, nil
 }
@@ -417,7 +420,7 @@ func (s *Service) recordRequest(ctx context.Context, m store.Media, season int, 
 	if err := s.Store.AddRequest(ctx, &req); err != nil {
 		return err
 	}
-	s.event(ctx, EventRequested, m, detail)
+	s.event(ctx, EventRequested, m, detail, requestText(who.Name, requestPart(req.Seasons, "")))
 	return nil
 }
 
@@ -783,14 +786,14 @@ func (s *Service) Grab(ctx context.Context, m store.Media, r release.Release, sc
 // grab is Grab, also for a release that replaces files (upgrade).
 func (s *Service) grab(ctx context.Context, m store.Media, r release.Release, score int, resolution string, season *int, episodes []int, upgrade bool) (store.Download, error) {
 	if r.InfoHash == "" {
-		return store.Download{}, errors.New("release has no info hash")
+		return store.Download{}, errors.New("this download can't be tracked, because it has no info hash")
 	}
 	link := r.Magnet
 	if link == "" {
 		link = r.TorrentURL
 	}
 	if link == "" {
-		return store.Download{}, errors.New("release has no magnet or torrent link")
+		return store.Download{}, errors.New("this download has no link")
 	}
 	st := s.Settings()
 	savePath, category := st.Paths.MoviesSavePath, st.QBittorrent.MovieCategory
@@ -837,7 +840,7 @@ func (s *Service) grab(ctx context.Context, m store.Media, r release.Release, sc
 		return d, nil
 	}
 	s.space.forget(m.ID)
-	s.event(ctx, EventGrabbed, m, detail)
+	s.event(ctx, EventGrabbed, m, detail, downloadPart(season, episodes, r.Title))
 	return d, nil
 }
 
@@ -1204,11 +1207,19 @@ func (s *Service) PollDownloads(ctx context.Context) error {
 				continue
 			}
 			d.Status = store.DownloadRemoved
-			d.Error = "torrent is no longer in qBittorrent"
+			d.Error = "Removed in qBittorrent"
+			text := "Removed in qBittorrent."
+			if part := downloadPart(d.Season, d.Episodes, d.Title); part != "" {
+				text = part + " was removed in qBittorrent."
+			}
 			s.Log.Warn("download missing from qBittorrent, marking removed", "release", d.Title, "hash", d.InfoHash)
-			s.mediaEvent(ctx, EventRemoved, d.MediaID, d.Title+noteGone)
+			s.mediaEvent(ctx, EventRemoved, d.MediaID, d.Title+noteGone, text)
 		case t.Errored():
-			s.fail(ctx, &d, "qBittorrent state: "+t.State)
+			reason := "qBittorrent reports an error"
+			if t.State == "missingFiles" {
+				reason = "qBittorrent can't find the files"
+			}
+			s.fail(ctx, &d, reason)
 		default:
 			d.Progress, d.ETA = t.Progress, t.ETA
 			if t.ETA >= 8640000 { // qBittorrent's "infinity"
@@ -1230,16 +1241,20 @@ func (s *Service) PollDownloads(ctx context.Context) error {
 				break
 			}
 			if strikeDue {
+				limit := s.Settings().Import.StrikeLimit
 				if t.Stalled() && t.Progress <= d.StrikeProgress {
 					d.Strikes++
-					d.Error = fmt.Sprintf("stalled (%s), strike %d", t.State, d.Strikes)
+					d.Error = "No progress"
+					if limit > 0 {
+						d.Error = fmt.Sprintf("No progress, check %d of %d", d.Strikes, limit)
+					}
 				} else {
 					d.Strikes, d.Error = 0, ""
 				}
 				d.StrikeProgress = t.Progress
 				d.StrikeCheckedAt = &now
-				if limit := s.Settings().Import.StrikeLimit; limit > 0 && d.Strikes >= limit {
-					s.fail(ctx, &d, fmt.Sprintf("stalled for %d checks", d.Strikes))
+				if limit > 0 && d.Strikes >= limit {
+					s.fail(ctx, &d, "No progress for "+howLong(time.Duration(d.Strikes)*strikeEvery))
 				}
 			}
 		}
@@ -1261,7 +1276,7 @@ func (s *Service) importOrStrike(ctx context.Context, d *store.Download, now tim
 	paths, err := s.ImportDownload(ctx, *d)
 	if err != nil {
 		d.Strikes++
-		d.Error = "import failed: " + err.Error()
+		d.Error = "Can't add this to the library: " + err.Error()
 		s.Log.Warn("import failed", "release", d.Title, "strike", d.Strikes, "err", err)
 		if limit := s.Settings().Import.StrikeLimit; limit > 0 && d.Strikes >= limit {
 			s.fail(ctx, d, d.Error)
@@ -1270,7 +1285,7 @@ func (s *Service) importOrStrike(ctx context.Context, d *store.Download, now tim
 	}
 	d.Status, d.Error, d.Strikes = store.DownloadImported, "", 0
 	s.Log.Info("imported", "release", d.Title, "files", len(paths))
-	s.mediaEvent(ctx, kind, d.MediaID, epLabel(d.Season, d.Episodes)+d.Title)
+	s.mediaEvent(ctx, kind, d.MediaID, epLabel(d.Season, d.Episodes)+d.Title, downloadPart(d.Season, d.Episodes, d.Title))
 	s.afterImport(ctx, *d, paths)
 	s.kickSubtitles()
 }
@@ -1324,21 +1339,33 @@ func (s *Service) afterImport(ctx context.Context, d store.Download, paths []str
 // unless its title is no longer monitored.
 func (s *Service) fail(ctx context.Context, d *store.Download, reason string) {
 	d.Status, d.Error = store.DownloadFailed, reason
+	m, err := s.Store.Media(ctx, d.MediaID)
+	again := err != nil || m.Monitored
 	s.Log.Warn("download failed", "release", d.Title, "reason", reason)
 	if d.Upgrade {
-		m, _ := s.Store.Media(ctx, d.MediaID)
 		s.note(ctx, EventFailed, m, d.Title+": "+reason+noteKept)
 	} else {
-		s.mediaEvent(ctx, EventFailed, d.MediaID, d.Title+": "+reason)
+		s.mediaEvent(ctx, EventFailed, d.MediaID, d.Title+": "+reason,
+			failedText(downloadPart(d.Season, d.Episodes, d.Title), reason, again && s.wanted(ctx, *d)))
 	}
 	if err := s.Torrent().Delete(ctx, true, d.QbitID()); err != nil {
 		s.Log.Warn("remove failed torrent", "err", err)
 	}
 	_ = s.Store.Block(ctx, d.InfoHash, d.MediaID, d.Title, reason)
-	if m, err := s.Store.Media(ctx, d.MediaID); err == nil && !m.Monitored {
-		return
+	if again {
+		s.Enqueue(d.MediaID)
 	}
-	s.Enqueue(d.MediaID)
+}
+
+// wanted reports whether auto-download is on for something in a download.
+func (s *Service) wanted(ctx context.Context, d store.Download) bool {
+	if d.Season == nil {
+		return true
+	}
+	eps, err := s.Store.Episodes(ctx, d.MediaID)
+	return err != nil || slices.ContainsFunc(eps, func(e store.Episode) bool {
+		return e.Monitored && !e.HasFile && e.Season == *d.Season && slices.Contains(d.Episodes, e.Episode)
+	})
 }
 
 // TorrentFile is a file of a download with seer's view on it.
@@ -1416,14 +1443,14 @@ func (s *Service) checkContent(ctx context.Context, hash string) string {
 	for _, f := range files {
 		ext := strings.ToLower(filepath.Ext(f.Name))
 		if blocked[ext] {
-			return "contains blocked file: " + filepath.Base(f.Name)
+			return "Contains a blocked file: " + filepath.Base(f.Name)
 		}
 		if isVideo(f.Name, f.Size) {
 			videos++
 		}
 	}
 	if videos == 0 {
-		return "contains no video file"
+		return "Contains no video"
 	}
 	return ""
 }
@@ -1547,12 +1574,12 @@ func (s *Service) digitalWait(m store.Media, homeDate func() string) (bool, stri
 }
 
 // mediaEvent records an event for a media id.
-func (s *Service) mediaEvent(ctx context.Context, kind string, mediaID int64, detail string) {
+func (s *Service) mediaEvent(ctx context.Context, kind string, mediaID int64, detail, text string) {
 	m, _ := s.Store.Media(ctx, mediaID)
 	if m.ID == 0 {
 		m.ID = mediaID
 	}
-	s.event(ctx, kind, m, detail)
+	s.event(ctx, kind, m, detail, text)
 }
 
 // epLabel renders "S01E02 · " / "S01 · " for history lines.

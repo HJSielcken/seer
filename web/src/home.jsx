@@ -5,7 +5,7 @@ import { useFetch, useList, useParam, usePatience } from './hooks.js';
 import { Badge, Error, HitCard, Seg, Skeleton, Thumb } from './components.jsx';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
-import { RequestSeries } from './monitor.jsx';
+import { requested, RequestSeries } from './monitor.jsx';
 import { addDays, dlEpisodes, epCode, finish, finishText, inTrouble, iso, isPaused } from './format.js';
 
 export const entryLabel = (e) => e.kind === 'episode'
@@ -82,7 +82,7 @@ function Ranked({ row, reload }) {
     setBusy(r.tmdbId);
     try {
       await api.post('/requests', { type: r.type, tmdbId: r.tmdbId, seasons: [] });
-      toast(can('auto_approve') ? `${r.title} requested. seer is searching for it.` : `${r.title} requested. It waits for approval.`);
+      toast(requested());
       await reload();
     } catch (e) { toast(e.message, true); }
     setBusy(null);

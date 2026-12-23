@@ -83,7 +83,7 @@ type DeletedFiles struct {
 }
 
 // ErrFilesChanged means the request names files seer no longer has.
-var ErrFilesChanged = errors.New("these files have changed, open Manage files again")
+var ErrFilesChanged = errors.New("these files have changed. Open Manage files again")
 
 var subtitleExts = map[string]bool{".srt": true, ".ass": true, ".ssa": true, ".sub": true, ".idx": true, ".vtt": true,
 	".sup": true, ".smi": true}
@@ -277,7 +277,7 @@ func (s *Service) DeleteFiles(ctx context.Context, mediaID int64, req DeleteFile
 		}
 		if err := s.deleteFile(f); err != nil {
 			s.Log.Warn("delete file", "file", f.Path, "err", err)
-			res.Problems = append(res.Problems, filepath.Base(f.Path)+" was not deleted: "+err.Error())
+			res.Problems = append(res.Problems, filepath.Base(f.Path)+" was not deleted: "+Sentence(err.Error()))
 			continue
 		}
 		s.Log.Info("deleted file", "file", f.Path, "by", by)
@@ -307,8 +307,13 @@ func (s *Service) DeleteFiles(ctx context.Context, mediaID int64, req DeleteFile
 		go s.jellyfinChanged(dirs)
 	}
 
-	detail := "by " + by
+	detail, text := "by "+by, "Removed by "+by+"."
 	if res.Deleted > 0 {
+		text = fmt.Sprintf("%d %s deleted by %s", res.Deleted, pluralWord(res.Deleted, "file"), by)
+		if l := episodeList(episodes); l != "" {
+			text += ": " + l
+		}
+		text += "."
 		detail = fmt.Sprintf("%d %s deleted · by %s", res.Deleted, pluralWord(res.Deleted, "file"), by)
 		if l := episodeList(episodes); l != "" {
 			detail = l + " · " + detail
@@ -316,7 +321,7 @@ func (s *Service) DeleteFiles(ctx context.Context, mediaID int64, req DeleteFile
 	}
 	if req.RemoveTitle && len(res.Problems) == 0 {
 		if err := s.cancelDownloads(ctx, mediaID, by); err != nil {
-			res.Problems = append(res.Problems, m.Title+" stays in seer, because its download could not be cancelled: "+err.Error())
+			res.Problems = append(res.Problems, m.Title+" stays in seer, because its download could not be cancelled: "+Sentence(err.Error()))
 		} else {
 			if err := s.Store.DeleteMedia(ctx, mediaID, by); err != nil {
 				return res, err
@@ -326,7 +331,7 @@ func (s *Service) DeleteFiles(ctx context.Context, mediaID int64, req DeleteFile
 		}
 	}
 	if res.Deleted > 0 || res.Removed {
-		s.event(ctx, EventDeleted, m, detail)
+		s.event(ctx, EventDeleted, m, detail, text)
 	}
 	return res, nil
 }
@@ -461,7 +466,7 @@ func (s *Service) cancelUpgrades(ctx context.Context, mediaID int64, by string, 
 		return
 	}
 	if err := s.cancel(ctx, slices.DeleteFunc(dls, func(d store.Download) bool { return !d.Upgrade }), by); err != nil {
-		res.Problems = append(res.Problems, "The download of a better version was not cancelled: "+err.Error())
+		res.Problems = append(res.Problems, "The download of a better version was not cancelled: "+Sentence(err.Error()))
 	}
 }
 

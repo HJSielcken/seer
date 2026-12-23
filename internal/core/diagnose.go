@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -147,12 +148,12 @@ func (s *Service) diagQbit(ctx context.Context, out *steps) {
 		case err != nil && !exists && cat.override == "":
 			// Nothing downloaded there yet; check the parent instead.
 			if _, perr := os.Stat(filepath.Dir(local)); perr != nil {
-				out.fail(cat.label+" folder", "seer can't see %s or its parent folder. Mount the downloads into seer at the same path, or set the path mapping under Library and import.", local)
+				out.fail(cat.label+" folder", "seer can't see %s or its parent folder. Mount it, or set its path under Library and import.", local)
 			} else {
 				out.ok(cat.label+" folder", "seer can see the parent folder %s.", filepath.Dir(local))
 			}
 		case err != nil:
-			out.fail(cat.label+" folder", "seer can't see %s: %v. Mount the downloads into seer at the same path, or set the path mapping under Library and import.", local, err)
+			out.fail(cat.label+" folder", "seer can't see %s: %v. Mount it, or set its path under Library and import.", local, err)
 		case !fi.IsDir():
 			out.fail(cat.label+" folder", "%s is not a folder.", local)
 		default:
@@ -227,7 +228,11 @@ func (s *Service) diagLibrary(out *steps) {
 				out.warn(p.label+" hardlinks", "Can't write a test file in %s (%v); imports will still work if seer can read it.", p.dl, err)
 			} else {
 				if err := os.Link(src, dst); err != nil {
-					out.warn(p.label+" hardlinks", "Can't hardlink from %s to %s (%v). Imports will copy instead, which uses double the space. Put downloads and library on the same filesystem and mount them as one volume.", p.dl, p.lib, linkReason(err))
+					if errors.Is(err, syscall.EXDEV) {
+						out.warn(p.label+" hardlinks", "Imports use double the space, because %s and %s are separate mounts. Mount them as one volume.", p.dl, p.lib)
+					} else {
+						out.warn(p.label+" hardlinks", "Imports use double the space, because seer can't hardlink from %s to %s: %v", p.dl, p.lib, err)
+					}
 				} else {
 					out.ok(p.label+" hardlinks", "Hardlinks from %s work: imports are instant and use no extra space.", p.dl)
 				}
@@ -240,13 +245,6 @@ func (s *Service) diagLibrary(out *steps) {
 	if m := st.Paths.JellyfinMap; m.From != "" {
 		out.ok("Jellyfin paths", "%s here is %s in Jellyfin (e.g. %s → %s).", m.From, m.To, st.Paths.MoviesLibrary, m.Apply(st.Paths.MoviesLibrary))
 	}
-}
-
-func linkReason(err error) string {
-	if le, ok := err.(*os.LinkError); ok && le.Err == syscall.EXDEV {
-		return "different filesystems"
-	}
-	return err.Error()
 }
 
 func (s *Service) diagJellyfin(ctx context.Context, out *steps) {
@@ -290,7 +288,7 @@ func (s *Service) diagJellyfin(ctx context.Context, out *steps) {
 		if found != "" {
 			out.ok(p.label+" folder", "Jellyfin's %q library covers %s.", found, want)
 		} else {
-			out.fail(p.label+" folder", "No Jellyfin library contains %s, so imports won't show up. Add that folder to a library in Jellyfin, or fix the path mapping under Library and import.", want)
+			out.fail(p.label+" folder", "No Jellyfin library has %s. Add it in Jellyfin, or fix its path under Library and import.", want)
 		}
 	}
 	if users, _, err := j.Users(ctx); err == nil {
@@ -336,22 +334,17 @@ func (s *Service) diagSubtitles(ctx context.Context, out *steps) {
 		out.warn("Subtitles", "Turned off.")
 		return
 	}
-	var bad []string
-	for _, l := range st.Languages {
-		if len(strings.TrimSpace(l)) != 2 {
-			bad = append(bad, l)
+	if len(st.Languages) == 0 {
+		out.fail("Languages", "Choose a language first.")
+	} else {
+		names := make([]string, len(st.Languages))
+		for i, l := range st.Languages {
+			names[i] = languageName(l)
 		}
-	}
-	switch {
-	case len(st.Languages) == 0:
-		out.fail("Languages", "No languages set; add e.g. en or en, nl.")
-	case len(bad) > 0:
-		out.warn("Languages", "Use two-letter codes; not sure about %s.", strings.Join(bad, ", "))
-	default:
-		out.ok("Languages", "%s. A track inside the video or an .srt next to it counts.", strings.Join(st.Languages, ", "))
+		out.ok("Languages", "%s.", strings.Join(names, ", "))
 	}
 	if !s.Subtitles().Configured() {
-		out.warn("Providers", "None is turned on: missing languages can't be downloaded.")
+		out.warn("Subtitle sites", "No subtitle site is on.")
 		return
 	}
 	var wg sync.WaitGroup

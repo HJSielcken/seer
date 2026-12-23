@@ -262,8 +262,8 @@ is already there is never replaced.
 
 A subtitle for the hearing-impaired says **HI** under Manage. seer
 looks at the text for this, so it also works for tracks that aren't marked.
-**Remove HI tags** shows the sounds, names of speakers and song lyrics in it
-struck out, with what is left. **Use cleaned version** puts that in place of the
+Opening it shows the sounds, names of speakers and song lyrics in it
+struck out, with what is left. **Remove HI tags** puts that in place of the
 file, or in a file next to the video for a track inside it;
 **Restore original** goes back.
 
@@ -271,7 +271,7 @@ file, or in a file next to the video for a track inside it;
   Jellyfin prefer the file next to it.
 - Pictures (PGS, VobSub) and styled subtitles (ASS) can't be cleaned.
 - Only downloads that their site marks as hearing-impaired are cleaned by
-  themselves, and only while **Prefer subtitles without hearing-impaired cues**
+  themselves, and only while **No hearing-impaired (HI) tags**
   is on. Their original is kept too.
 
 `go run ./dev/subscan /data/Movies /data/Series` tries the rules on a whole

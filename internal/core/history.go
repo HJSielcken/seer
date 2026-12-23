@@ -124,7 +124,7 @@ const (
 var (
 	reEpLabel = regexp.MustCompile(`^S(\d{2,})(?:E(\d{2,}))? · `)
 	// Where the reason starts: a release name can have a colon of its own.
-	reFailure = regexp.MustCompile(`: (?:import failed: |qBittorrent state: |stalled for |contains (?:blocked file: |no video))`)
+	reFailure = regexp.MustCompile(`: (?:import failed: |qBittorrent state: |stalled for |contains (?:blocked file: |no video)|No progress for |Can't add this to the library: |qBittorrent (?:can't find|reports an error)|Contains (?:a blocked file: |no video))`)
 )
 
 // releaseOf reads the detail that grab, importOrStrike, fail, SyncDownloads

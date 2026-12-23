@@ -35,7 +35,7 @@ export function Cleanup() {
     try {
       if (s.keptBy) await api.del(`/cleanup/${s.media.id}/keep`);
       else await api.put(`/cleanup/${s.media.id}/keep`, {});
-      toast(s.keptBy ? `${s.media.title} can be suggested again.` : `${s.media.title} stays, and is no longer suggested.`);
+      toast(s.keptBy ? `${s.media.title} can be suggested again.` : `${s.media.title} is kept.`);
     } catch (e) { toast(e.message, true); }
   };
   return (
@@ -43,7 +43,6 @@ export function Cleanup() {
       <div class="page-head"><h1>Clean up</h1>{size > 0 && <p class="lead">{bytes(size)} you could free.</p>}</div>
       <aside class="side-col" aria-label="Summary and filters">
         <Filters label="Show" value={show} onChange={setShow} options={[['all', 'All suggestions', n('all')], ['watched', 'Watched', n('watched')], ['unused', 'Not watched in a year', n('unused')], ['kept', 'Kept', n('kept')]]} />
-        <p class="muted">Titles that everyone who started them has watched, or that nobody watched in a year, going by Jellyfin. Nothing is deleted until you do it yourself.</p>
         <div class="actions"><button disabled={busy} onClick={again}><Icon name="refresh" size={16} />{busy ? 'Checking…' : 'Check again'}</button></div>
       </aside>
       <div class="main-col">
@@ -58,7 +57,7 @@ export function Cleanup() {
                 <div><a href={`#/media/${s.media.id}`}><strong>{s.media.title}</strong></a> <span class="muted">{s.media.year || ''}</span></div>
                 <div class="muted small">{why(s)}{s.keptBy ? ` Kept by ${s.keptBy}.` : ''}</div>
                 {s.waiting.length > 0 && <div class="small warn"><Icon name="warn" size={16} /><span>Requested by {names(s.waiting)}, who {s.waiting.length > 1 ? 'haven\'t' : 'hasn\'t'} started it.</span></div>}
-                {!s.files && <div class="muted small">seer doesn't know where its files are, so you can only delete it in Jellyfin.</div>}
+                {!s.files && <div class="muted small">Can only be deleted in Jellyfin.</div>}
               </div>
               {s.size > 0 && <b class="cleanup-size">{bytes(s.size)}</b>}
               <div class="actions">

@@ -190,14 +190,14 @@ func (s *Service) ImportDownload(ctx context.Context, d store.Download) ([]strin
 	st := s.Settings()
 	src := st.Paths.DownloadMap.Apply(d.ContentPath)
 	if src == "" {
-		return nil, errors.New("qBittorrent did not report a content path")
+		return nil, errors.New("qBittorrent doesn't say where the files are")
 	}
 	videos, subs, err := collect(src)
 	if err != nil {
-		return nil, fmt.Errorf("read download: %w", err)
+		return nil, fmt.Errorf("seer can't read the files: %w", err)
 	}
 	if len(videos) == 0 {
-		return nil, errors.New("no video files found (samples are ignored)")
+		return nil, errors.New("it has no video")
 	}
 	relInfo := release.Parse(d.Title)
 	var imported []string
@@ -302,7 +302,7 @@ func (s *Service) ImportDownload(ctx context.Context, d store.Download) ([]strin
 		}
 	}
 	if len(imported) == 0 {
-		return nil, errors.New("no video file matched a known episode")
+		return nil, errors.New("no file matches an episode")
 	}
 	s.replaceFiles(ctx, d, before, eps, added)
 	return imported, nil

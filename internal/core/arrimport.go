@@ -26,7 +26,7 @@ import (
 var (
 	ErrArrInput   = errors.New("fill in the URL and API key of Sonarr, Radarr or both")
 	ErrArrRunning = errors.New("an import is already running")
-	ErrArrExpired = errors.New("this preview is no longer current, make a new one")
+	ErrArrExpired = errors.New("this preview is out of date. Make a new one")
 )
 
 // ArrSource is where Sonarr or Radarr runs.
