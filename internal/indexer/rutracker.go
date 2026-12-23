@@ -26,9 +26,8 @@ type RuTracker struct {
 	Password string
 	Site     Site
 
-	mu       sync.Mutex // held while signing in
-	session  int        // counts the times seer signed in
-	refused  error      // why the last time failed
+	mu       sync.Mutex // held while reading a list, and signing in for it
+	refused  error      // why signing in failed the last time
 	refusedT time.Time
 }
 
@@ -44,6 +43,10 @@ var (
 	// Only someone who isn't signed in gets the form to do so.
 	ruSignedOut = regexp.MustCompile(`name="login_username"`)
 	ruCaptcha   = regexp.MustCompile(`name="cap_sid"`)
+	// A list is in this table, also when nothing was found.
+	ruList    = regexp.MustCompile(`id="tor-tbl"|Не найдено`)
+	ruMessage = regexp.MustCompile(`(?s)<div[^>]*class="[^"]*\bmsg-main\b[^"]*"[^>]*>(.*?)</div>`)
+	ruHead    = regexp.MustCompile(`(?s)<title>(.*?)</title>`)
 )
 
 func (t *RuTracker) Search(ctx context.Context, q Query) ([]release.Release, error) {
@@ -79,34 +82,65 @@ func (t *RuTracker) list(ctx context.Context, query, title string) ([]release.Re
 	if t.Username == "" || t.Password == "" {
 		return nil, errors.New("RuTracker login failed: it needs a user name and password")
 	}
+	// One at a time: two that find out together that they have to sign in
+	// would get in each other's way.
 	t.mu.Lock()
-	session := t.session
-	t.mu.Unlock()
-	page, err := t.Site.Get(ctx, t.url("tracker.php?"+query))
+	defer t.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err // it waited too long
+	}
+	u := t.url("tracker.php?" + query)
+	page, err := t.Site.Get(ctx, u)
 	if err != nil {
 		return nil, err
 	}
 	if ruSignedOut.MatchString(page) {
-		if err := t.signIn(ctx, session); err != nil {
+		if err := t.signIn(ctx); err != nil {
 			return nil, err
 		}
-		if page, err = t.Site.Get(ctx, t.url("tracker.php?"+query)); err != nil {
+		if page, err = t.Site.Get(ctx, u); err != nil {
 			return nil, err
 		}
-		if ruSignedOut.MatchString(page) {
-			return nil, errors.New("RuTracker login failed: signed out again right away")
+	}
+	// Now and then it answers with something else, and with the list a moment
+	// later. That isn't the same as finding nothing.
+	if !ruList.MatchString(page) && !ruSignedOut.MatchString(page) {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(ruRetry):
 		}
+		if page, err = t.Site.Get(ctx, u); err != nil {
+			return nil, err
+		}
+	}
+	if ruSignedOut.MatchString(page) {
+		return nil, errors.New("RuTracker login failed: signed out again right away")
+	}
+	if !ruList.MatchString(page) {
+		return nil, fmt.Errorf("RuTracker answered without a list of results%s", ruSays(page))
 	}
 	return t.parse(page, title), nil
 }
 
-// signIn starts a session, unless another search did since.
-func (t *RuTracker) signIn(ctx context.Context, session int) error {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.session != session {
-		return nil
+// ruRetry is how long to wait before asking again for a list.
+var ruRetry = 2 * time.Second
+
+// ruSays is what a page that isn't a list says, as ": the message".
+func ruSays(page string) string {
+	for _, re := range []*regexp.Regexp{ruMessage, ruHead} {
+		if m := re.FindStringSubmatch(page); m != nil {
+			text := []rune(strings.Join(strings.Fields(html.UnescapeString(stripTags(m[1]))), " "))
+			if len(text) > 0 {
+				return ": " + string(text[:min(len(text), 150)])
+			}
+		}
 	}
+	return ""
+}
+
+// signIn starts a session. t.mu is held.
+func (t *RuTracker) signIn(ctx context.Context) error {
 	// Every wrong try brings a captcha closer. New settings start afresh.
 	if t.refused != nil && time.Since(t.refusedT) < time.Hour {
 		return t.refused
@@ -128,7 +162,6 @@ func (t *RuTracker) signIn(ctx context.Context, session int) error {
 		return t.refused
 	}
 	t.refused = nil
-	t.session++
 	return nil
 }
 

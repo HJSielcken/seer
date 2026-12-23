@@ -249,7 +249,7 @@ export function System() {
       <div class="section-head"><h2>Indexers</h2><button disabled={testing} onClick={test}>{testing ? 'Testing…' : 'Test all'}</button></div>
       <div class="table-wrap">
         <table class="list">
-          <thead><tr><th>Indexer</th><th>Status</th><th>Last search</th><th>Last problem</th></tr></thead>
+          <thead><tr><th>Indexer</th><th>Status</th><th>Last search</th><th>Problem</th></tr></thead>
           <tbody>
             {data.indexers.map((ix) => (
               <tr key={ix.name}>
@@ -257,7 +257,7 @@ export function System() {
                 <td><span class={`tag ${ix.status === 'ok' ? 'have' : ix.status === 'failing' ? 'missing' : ''}`}>
                   {ix.status === 'failing' ? `Failing (${ix.failures}×)` : ix.status === 'ok' ? 'Working' : 'Not used yet'}</span></td>
                 <td data-label="Last search" class="small">{ix.lastOk ? `${ago(ix.lastOk)}, ${plural(ix.lastResults, 'result')}, ${ix.lastDuration}` : <span class="muted">never</span>}</td>
-                <td data-label="Last problem" class="small">{ix.lastError ? <span class="bad wrap">{ix.lastError} <span class="muted">{ago(ix.lastErrorAt)}</span></span> : ''}</td>
+                <td data-label="Problem" class="small">{ix.status === 'failing' ? <span class="bad wrap">{ix.lastError} <span class="muted">{ago(ix.lastErrorAt)}</span></span> : ''}</td>
               </tr>
             ))}
           </tbody>

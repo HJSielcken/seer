@@ -6,7 +6,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"golang.org/x/text/encoding/charmap"
 
@@ -205,6 +208,68 @@ func TestRuTrackerBehindCheck(t *testing.T) {
 	rs, err := ru.Latest(context.Background())
 	if err != nil || len(rs) != 1 || calls != 3 {
 		t.Errorf("%v, %d releases, %d calls", err, len(rs), calls)
+	}
+}
+
+// A page without a list isn't the same as nothing found.
+func TestRuTrackerWithoutList(t *testing.T) {
+	defer func(d time.Duration) { ruRetry = d }(ruRetry)
+	ruRetry = time.Millisecond
+	const other = `<title>x</title><div class="msg-main">Попробуйте <b>позже</b></div>`
+	for _, c := range []struct {
+		name  string
+		pages []string
+		found int
+		err   string
+	}{
+		{"list the second time", []string{other, ruPage}, 1, ""},
+		{"never a list", []string{other, other}, 0, "without a list of results: Попробуйте позже"},
+		{"empty list", []string{`<table id="tor-tbl"></table>`}, 0, ""},
+		{"signed out in between", []string{other, ruLogin}, 0, "login failed"},
+	} {
+		asked := 0
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte(c.pages[min(asked, len(c.pages)-1)]))
+			asked++
+		}))
+		rs, err := (&RuTracker{BaseURL: srv.URL, Username: "me", Password: "x"}).Latest(context.Background())
+		srv.Close()
+		if len(rs) != c.found || asked != len(c.pages) || (err == nil) != (c.err == "") || err != nil && !strings.Contains(err.Error(), c.err) {
+			t.Errorf("%s: %d found, %v, asked %d times", c.name, len(rs), err, asked)
+		}
+	}
+}
+
+// Searches that start together sign in once.
+func TestRuTrackerSignsInOnce(t *testing.T) {
+	var logins, busy, most atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		most.Store(max(most.Load(), busy.Add(1)))
+		defer busy.Add(-1)
+		time.Sleep(5 * time.Millisecond)
+		if r.URL.Path == "/forum/login.php" {
+			logins.Add(1)
+			http.SetCookie(w, &http.Cookie{Name: "bb_session", Value: "in", Path: "/forum/"})
+			w.Write([]byte("welcome"))
+		} else if _, err := r.Cookie("bb_session"); err == nil {
+			w.Write([]byte(ruPage))
+		} else {
+			w.Write([]byte(ruLogin))
+		}
+	}))
+	defer srv.Close()
+	ru := &RuTracker{BaseURL: srv.URL, Username: "me", Password: "x"}
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			if rs, err := ru.Latest(context.Background()); err != nil || len(rs) != 1 {
+				t.Errorf("%d found, %v", len(rs), err)
+			}
+		})
+	}
+	wg.Wait()
+	if logins.Load() != 1 || most.Load() != 1 {
+		t.Errorf("%d logins, %d requests at once", logins.Load(), most.Load())
 	}
 }
 
