@@ -302,7 +302,7 @@ function Indexers() {
         </Group>
       ))}
       <Group>
-        <Toggle path="indexers.rutracker.enabled" label="RuTracker" hint="Needs a free account there" />
+        <Toggle path="indexers.rutracker.enabled" label="RuTracker" hint="Needs FlareSolverr and a free account there" />
         <Field path="indexers.rutracker.baseUrl" label="Base URL" />
         <Field path="indexers.rutracker.username" label="Username" />
         <Field path="indexers.rutracker.password" label="Password" type="password" />

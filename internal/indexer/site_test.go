@@ -32,11 +32,11 @@ func flareSolverr(t *testing.T, calls *int, page func(url string) string) *Solve
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
-			Cmd, URL   string
-			MaxTimeout int
+			Cmd, URL, PostData string
+			MaxTimeout         int
 		}
 		_ = json.NewDecoder(r.Body).Decode(&in)
-		if r.URL.Path != "/v1" || in.Cmd != "request.get" || in.MaxTimeout <= 0 {
+		if r.URL.Path != "/v1" || (in.Cmd == "request.post") != (in.PostData != "") || in.MaxTimeout <= 0 {
 			t.Errorf("asked %s %+v", r.URL.Path, in)
 		}
 		*calls++
@@ -183,23 +183,27 @@ func TestRuTracker(t *testing.T) {
 	}
 }
 
+// Cloudflare can stop seer even with the cookies, so signing in has to work
+// with the solver alone.
 func TestRuTrackerBehindCheck(t *testing.T) {
-	in := false
-	srv := httptest.NewServer(guarded(func(r *http.Request) string {
-		if r.Method == http.MethodPost {
-			in = true
-		}
-		if in {
-			return ruPage
-		}
-		return ruLogin
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		w.Write([]byte(challengePage))
 	}))
 	defer srv.Close()
-	calls := 0
+	calls, in := 0, false
 	ru := &RuTracker{BaseURL: srv.URL, Username: "me", Password: "x",
-		Site: Site{Solver: flareSolverr(t, &calls, func(string) string { return ruLogin })}}
+		Site: Site{Solver: flareSolverr(t, &calls, func(u string) string {
+			if strings.HasSuffix(u, "/forum/login.php") {
+				in = true
+				return "welcome"
+			} else if in {
+				return ruPage
+			}
+			return ruLogin
+		})}}
 	rs, err := ru.Latest(context.Background())
-	if err != nil || len(rs) != 1 || calls != 1 {
+	if err != nil || len(rs) != 1 || calls != 3 {
 		t.Errorf("%v, %d releases, %d calls", err, len(rs), calls)
 	}
 }

@@ -39,15 +39,20 @@ type solution struct {
 	UserAgent string         `json:"userAgent"`
 }
 
-// get has the browser open a page. It takes seconds, up to what ctx allows.
-func (s *Solver) get(ctx context.Context, u string, cookies []*http.Cookie) (solution, error) {
+// open has the browser open a page, or send it a form. It takes seconds, up to
+// what ctx allows.
+func (s *Solver) open(ctx context.Context, u, form string, cookies []*http.Cookie) (solution, error) {
 	timeout := time.Minute
 	if t, ok := ctx.Deadline(); ok {
 		// It gives up just before we do, so that we hear why.
 		timeout = max(time.Until(t)-2*time.Second, time.Second)
 	}
 	in := map[string]any{"cmd": "request.get", "url": u, "maxTimeout": timeout.Milliseconds()}
-	if len(cookies) > 0 {
+	if form != "" {
+		// It reads %20 as a space but not +, and returns without waiting for
+		// the answer to the form.
+		in["cmd"], in["postData"], in["waitInSeconds"] = "request.post", strings.ReplaceAll(form, "+", "%20"), 3
+	} else if len(cookies) > 0 { // it would send a form twice with these
 		list := []solverCookie{}
 		for _, c := range cookies {
 			list = append(list, solverCookie{Name: c.Name, Value: c.Value})
@@ -162,11 +167,10 @@ func (s *Site) Get(ctx context.Context, u string) (string, error) {
 	if page, err = s.send(ctx, u, ""); !errors.Is(err, errChallenge) {
 		return page, err
 	}
-	return s.solve(ctx, u)
+	return s.solve(ctx, u, "")
 }
 
-// Post sends a form. The solver can't send it with our cookies, so it opens
-// the front page and the form goes along with the cookies of that.
+// Post sends a form.
 func (s *Site) Post(ctx context.Context, u, form string) (string, error) {
 	s.init()
 	page, err := s.send(ctx, u, form)
@@ -175,18 +179,15 @@ func (s *Site) Post(ctx context.Context, u, form string) (string, error) {
 	}
 	s.solving.Lock()
 	defer s.solving.Unlock()
-	if _, err := s.solve(ctx, u); err != nil {
-		return "", err
-	}
-	return s.send(ctx, u, form)
+	return s.solve(ctx, u, form)
 }
 
-func (s *Site) solve(ctx context.Context, u string) (string, error) {
+func (s *Site) solve(ctx context.Context, u, form string) (string, error) {
 	at, err := url.Parse(u)
 	if err != nil {
 		return "", err
 	}
-	got, err := s.Solver.get(ctx, u, s.client.Jar.Cookies(at))
+	got, err := s.Solver.open(ctx, u, form, s.client.Jar.Cookies(at))
 	if err != nil {
 		return "", err
 	}

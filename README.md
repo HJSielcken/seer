@@ -107,12 +107,11 @@ Running it again adds nothing twice.
 
 Both are off until you turn them on under Settings → **Indexers**.
 
-- **1337x** is behind Cloudflare's check, which only a real browser passes.
+- Both are behind Cloudflare's check, which only a real browser passes.
   [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) is one, in a
   container of its own: see `docker-compose.example.yml`, and fill in its URL
   under Settings → Indexers. Byparr has the same API and works too.
-- **RuTracker** needs a free account, and FlareSolverr only when Cloudflare
-  checks there as well. When it wants a captcha, sign in there once with your
+- **RuTracker** also needs a free account. When it wants a captcha, sign in there once with your
   browser from the same network, and save the settings in seer again. Its names
   are rewritten to what releases are usually called, such as
   `Breaking Bad S01 2008 BDRip 1080p MULTi RUSSIAN`. What doesn't say that it has

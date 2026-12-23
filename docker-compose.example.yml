@@ -44,7 +44,7 @@ services:
       SEER_JELLYFIN_URL: http://jellyfin:8096
       SEER_JELLYFIN_API_KEY: ""
 
-      # Gets past Cloudflare, for 1337x. See flaresolverr below.
+      # Gets past Cloudflare, for 1337x and RuTracker. See flaresolverr below.
       SEER_FLARESOLVERR_URL: http://flaresolverr:8191
 
       # Folders, as seen inside the containers.
