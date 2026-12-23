@@ -24,7 +24,8 @@ Other sites can be added through a Torznab feed from Jackett or Prowlarr.
    seasons you pick), from Discover. seer stores it
    with its TMDB/IMDb/TVDB ids and the episode list.
 2. **Search**: every enabled indexer is queried in parallel (by IMDb id where
-   the site supports it). Each release is parsed (resolution, source, codec,
+   the site supports it, otherwise by title without accents, "&" and other signs;
+   a season also as "Season 1" and "Season 01"). Each release is parsed (resolution, source, codec,
    season/episode) and checked against the quality profile: resolutions in
    order of preference (default 2160p then 1080p for movies, 1080p then 720p for TV), size limits per hour of running time, a good size that follows the resolution (smaller releases score lower), minimum seeders, blocked
    and preferred words, and the languages you accept. Cams are always rejected. A title can have its own

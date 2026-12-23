@@ -6,8 +6,12 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/HJSielcken/seer/internal/config"
 )
@@ -53,6 +57,11 @@ type Info struct {
 	Dubbed    bool     `json:"dubbed"` // the name says so
 }
 
+const (
+	ordinals  = "first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth"
+	cardinals = "one|two|three|four|five|six|seven|eight|nine|ten"
+)
+
 var (
 	reResolution = regexp.MustCompile(`(?i)\b(2160p|4k|uhd|1080[pi]|720p|576p|480p)\b`)
 	reYear       = regexp.MustCompile(`\b(19[2-9]\d|20[0-4]\d)\b`)
@@ -60,7 +69,12 @@ var (
 	reNxN        = regexp.MustCompile(`(?i)\b(\d{1,2})x(\d{2,3})\b`)
 	reSeasonRng  = regexp.MustCompile(`(?i)\bS(\d{1,2})[ ._-]?-[ ._-]?S?(\d{1,2})\b`)
 	reSeason     = regexp.MustCompile(`(?i)\b(?:S|Season[ ._-]?)(\d{1,2})\b`)
-	reComplete   = regexp.MustCompile(`(?i)\bcomplete\b`)
+	// "Season 1-5", "Seasons 1 to 5", "Season 1 & 2".
+	reSeasonsRng = regexp.MustCompile(`(?i)\bSeasons?[ ._-]*(\d{1,2})((?:[ ._]*(?:-|–|&|\+|\bto\b|\bthru\b|\bthrough\b|\band\b)[ ._]*(?:S(?:eason)?[ ._]*)?\d{1,2}\b)+)`)
+	reNumber     = regexp.MustCompile(`\d+`)
+	// "The Complete First Season", "2nd Season", "Season One".
+	reSeasonWord = regexp.MustCompile(`(?i)\b(?:the[ ._-]+)?(?:complete[ ._-]+)?(?:(` + ordinals + `|\d{1,2}(?:st|nd|rd|th))[ ._-]+season|season[ ._-]+(` + cardinals + `))\b`)
+	reComplete   = regexp.MustCompile(`(?i)\b(?:the[ ._-]+)?complete\b`)
 	reProper     = regexp.MustCompile(`(?i)\b(proper|repack)\b`)
 	rePack       = regexp.MustCompile(`(?i)\b(collection|pack|trilogy|duology|quadrilogy|anthology|saga|box ?set)\b`)
 	reCam        = regexp.MustCompile(`(?i)\b(cam|camrip|hdcam|ts|hdts|telesync|tc|telecine|hdtc|scr|screener|dvdscr)\b`)
@@ -160,12 +174,31 @@ func Parse(name string) Info {
 		for sn := a; sn <= b && b-a < 50; sn++ {
 			in.Seasons = append(in.Seasons, sn)
 		}
+	} else if m := reSeasonsRng.FindStringSubmatchIndex(s); m != nil {
+		mark(m)
+		a, _ := strconv.Atoi(s[m[2]:m[3]])
+		b := a
+		for _, v := range reNumber.FindAllString(s[m[4]:m[5]], -1) {
+			n, _ := strconv.Atoi(v)
+			a, b = min(a, n), max(b, n)
+		}
+		for sn := a; sn <= b; sn++ {
+			in.Seasons = append(in.Seasons, sn)
+		}
 	} else if all := reSeason.FindAllStringSubmatchIndex(s, -1); all != nil {
 		mark(all[0])
 		for _, m := range all {
 			sn, _ := strconv.Atoi(s[m[2]:m[3]])
 			in.Seasons = appendUnique(in.Seasons, sn)
 		}
+	} else if m := reSeasonWord.FindStringSubmatch(s); m != nil {
+		mark(reSeasonWord.FindStringIndex(s))
+		word := strings.ToLower(m[1] + m[2])
+		sn, _ := strconv.Atoi(reNumber.FindString(word))
+		if sn == 0 {
+			sn = 1 + max(slices.Index(strings.Split(ordinals, "|"), word), slices.Index(strings.Split(cardinals, "|"), word))
+		}
+		in.Seasons = []int{sn}
 	}
 	in.Complete = reComplete.MatchString(s)
 	if in.Complete {
@@ -192,9 +225,27 @@ func Parse(name string) Info {
 	return in
 }
 
+var foldLetters = strings.NewReplacer("ß", "ss", "æ", "ae", "Æ", "AE", "œ", "oe", "Œ", "OE", "ø", "o", "Ø", "O",
+	"ł", "l", "Ł", "L", "đ", "d", "Đ", "D", "ð", "d", "Ð", "D", "þ", "th", "Þ", "Th", "ı", "i", "’", "'", "‘", "'", "`", "'", "´", "'")
+
+// Fold takes the accents off Latin letters, as release names don't have them.
+// Other scripts stay as they are: й is a letter of its own.
+func Fold(s string) string {
+	var out strings.Builder
+	latin := false
+	for _, r := range norm.NFD.String(foldLetters.Replace(s)) {
+		if unicode.Is(unicode.Mn, r) && latin {
+			continue
+		}
+		latin = unicode.Is(unicode.Latin, r)
+		out.WriteRune(r)
+	}
+	return norm.NFC.String(out.String())
+}
+
 // Normalize lowercases a title and strips punctuation for comparisons.
 func Normalize(t string) string {
-	t = strings.ToLower(t)
+	t = strings.ToLower(Fold(t))
 	t = strings.ReplaceAll(t, "&", " and ")
 	t = strings.ReplaceAll(t, "'", "")
 	t = reNonWord.ReplaceAllString(t, " ")

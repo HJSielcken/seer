@@ -120,3 +120,22 @@ func TestLatest(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchText(t *testing.T) {
+	for _, c := range []struct {
+		q    Query
+		want string
+	}{
+		{Query{Type: "tv", Title: "Law & Order: Special Victims Unit", Season: 16}, "Law Order Special Victims Unit S16"},
+		{Query{Text: "Law & order: special victims unit season 16"}, "Law order special victims unit season 16"},
+		{Query{Type: "tv", Title: "Grey’s Anatomy", Season: 1, Episode: 2}, "Greys Anatomy S01E02"},
+		{Query{Type: "movie", Title: "Amélie – Le Fabuleux", Year: 2001}, "Amelie Le Fabuleux 2001"},
+		{Query{Type: "movie", Title: "Spider-Man: No Way Home", Year: 2021}, "Spider-Man No Way Home 2021"},
+		{Query{Text: "Свой Сезон: 1"}, "Свой Сезон 1"},
+		{Query{Type: "tv", Title: "And"}, "And"},
+	} {
+		if got := SearchText(c.q); got != c.want {
+			t.Errorf("got %q, want %q", got, c.want)
+		}
+	}
+}
