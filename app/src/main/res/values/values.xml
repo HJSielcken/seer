@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The name under the icon. All other text is in core/strings/en.json. -->
+    <string name="app_name" translatable="false">seer</string>
+    <color name="ground">#E9EDF3</color>
+    <color name="icon_ground">#11141B</color>
+    <style name="Theme.Seer" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
