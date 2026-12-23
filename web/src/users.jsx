@@ -2,7 +2,7 @@
 import { useState } from 'preact/hooks';
 import { api, can, session } from './api.js';
 import { clearCache, useFetch, useParam } from './hooks.js';
-import { Error, Filters, SaveBar, Skeleton, Switch } from './components.jsx';
+import { BackButton, Error, Filters, SaveBar, Skeleton, Switch } from './components.jsx';
 import { ask, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { ago } from './format.js';
@@ -181,7 +181,7 @@ export function UserEdit({ id }) {
   };
   return (
     <section class="narrow">
-      <a class="back" href="#/users"><Icon name="left" size={16} />Users</a>
+      <BackButton label="Back to Users" href="#/users" />
       <UserHead u={u} />
       <div class="panel">
         <h2>Permissions</h2>

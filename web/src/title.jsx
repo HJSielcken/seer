@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { api, img, bytes, can } from './api.js';
 import { clearCache, isTitle, useFetch, useWide } from './hooks.js';
-import { asInSettings, Badge, Drawer, Error, ExtLinks, HitCard, isLeftAlone, Poster, QualityDialog, qualityName, Skeleton } from './components.jsx';
+import { asInSettings, BackButton, Badge, Drawer, Error, ExtLinks, HitCard, isLeftAlone, Poster, QualityDialog, qualityName, Skeleton } from './components.jsx';
 import { pages, useCommands } from './commands.js';
 import { ask, toast } from './dialog.jsx';
 import { DownloadList } from './activity.jsx';
@@ -37,9 +37,8 @@ function Back({ from, known }) {
   const path = (from || (known ? '/library' : '/search')).split('?')[0];
   const label = isTitle(path) ? 'Back' : pages.find((p) => p.path !== '/' && path.startsWith(p.path))?.label || (path === '/' ? pages[0].label : 'Back');
   return (
-    <a class="back" href={`#${from || path}`} onClick={(e) => { if (from && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); history.back(); } }}>
-      <Icon name="left" size={16} />{label}
-    </a>
+    <BackButton label={label === 'Back' ? label : `Back to ${label}`} href={`#${from || path}`}
+      onClick={(e) => { if (from && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); history.back(); } }} />
   );
 }
 
@@ -48,8 +47,7 @@ function Back({ from, known }) {
 function TitlePage({ back, poster, backdrop, title, year, head, side, children }) {
   return (
     <section class="full title-page">
-      {back}
-      {backdrop && <img class="backdrop" src={img(backdrop, 'w1280')} alt="" />}
+      {backdrop ? <div class="banner">{back}<img class="backdrop" src={img(backdrop, 'w1280')} alt="" /></div> : back}
       <div class={side ? 'with-side' : ''}>
         <div class="main-col">
           <div class={`hero ${backdrop ? 'over' : ''}`}>
