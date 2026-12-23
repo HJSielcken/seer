@@ -57,8 +57,8 @@ settings is listed below it with the reason, and you can download any of them.
 A release is recognised by the title, the original title and the other titles
 TMDB has for English-speaking countries and the country it is from, such as a
 Korean title in Latin letters. seer doesn't search with those other titles, but
-offers them as buttons when nothing fits. A movie without a year in its name
-isn't picked automatically.
+offers them under the search field, and as buttons when nothing fits. A movie
+without a year in its name isn't picked automatically.
 
 ## Running
 

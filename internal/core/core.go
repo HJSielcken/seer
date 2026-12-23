@@ -891,13 +891,17 @@ func (s *Service) resolve(ctx context.Context, r release.Release) (release.Relea
 	return r, fmt.Errorf("%s is off", r.Indexer)
 }
 
-// SearchTitles are the other titles to search with when nothing fits.
-func (s *Service) SearchTitles(m store.Media) []string {
-	out := s.altTitles(m)
+// SearchTitles are the other titles that someone can search with.
+func (s *Service) SearchTitles(ctx context.Context, mediaID int64) ([]string, error) {
+	m, err := s.Store.Media(ctx, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	out := s.altTitles(s.withDetails(ctx, m))
 	if out == nil {
 		out = []string{}
 	}
-	return out[:min(len(out), 6)]
+	return out[:min(len(out), 6)], nil
 }
 
 // ManualSearch returns scored releases for a movie, a season (episode 0) or

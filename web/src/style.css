@@ -953,6 +953,10 @@ tr.picking { cursor: pointer; }
 .offer.unfit b, .offer.unfit strong { color: var(--muted); }
 .offer-more { display: flex; flex-direction: column; gap: 12px; padding: 4px 0 16px; }
 .offer-more p { margin: 0; }
+.suggestions { flex-basis: 100%; width: 100%; grid-column: 1 / -1; }
+.suggestions button { width: 100%; min-height: 44px; padding: 8px 0; justify-content: flex-start; text-align: left; border: 0; border-radius: 0; background: none; color: var(--text); font-weight: 400; }
+.suggestions .suggestions-head { font-weight: 600; }
+.suggestions .suggestion { border-top: 1px solid var(--line); gap: 10px; }
 .other-titles { display: flex; flex-direction: column; gap: 8px; }
 .releases-picker .site { display: inline-flex; align-items: center; gap: 4px; padding: 4px 0; }
 .unfits { margin-top: 14px; border-top: 2px solid var(--edge); }
