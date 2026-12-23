@@ -152,6 +152,27 @@ func (c *Client) ItemPaths(ctx context.Context, id string) ([]string, error) {
 	return items[0].Paths(), nil
 }
 
+// Find lists the movies or series with this TMDB id, or with this in their
+// name when tmdbID is 0.
+func (c *Client) Find(ctx context.Context, mediaType string, tmdbID int64, name string) ([]Item, error) {
+	q := url.Values{"IncludeItemTypes": {"Movie"}, "Fields": {"ProviderIds,Path,MediaSources"}}
+	if mediaType == "tv" {
+		q = url.Values{"IncludeItemTypes": {"Series"}, "Fields": {"ProviderIds,Path"}}
+	}
+	if tmdbID == 0 {
+		q.Set("searchTerm", name)
+		return c.items(ctx, q)
+	}
+	q.Set("AnyProviderIdEquals", fmt.Sprintf("tmdb.%d", tmdbID))
+	items, err := c.items(ctx, q)
+	return slices.DeleteFunc(items, func(i Item) bool { return i.Provider("Tmdb") != fmt.Sprint(tmdbID) }), err
+}
+
+// EpisodesOf lists the episodes of a series that have a file.
+func (c *Client) EpisodesOf(ctx context.Context, seriesID string) ([]Item, error) {
+	return c.items(ctx, url.Values{"ParentId": {seriesID}, "IncludeItemTypes": {"Episode"}, "Fields": {"Path,MediaSources"}, "IsMissing": {"false"}})
+}
+
 // Watched lists the movies and episodes a user finished or stopped halfway.
 func (c *Client) Watched(ctx context.Context, userID string) ([]Item, error) {
 	var out []Item

@@ -109,6 +109,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/arr/import", s.arrStatus)
 	mux.HandleFunc("POST /api/arr/import", s.arrStart)
 	s.peopleRoutes(mux)
+	s.mcpRoutes(mux)
 	mux.Handle("/", s.static())
 	return s.logging(s.auth(mux))
 }
@@ -121,6 +122,9 @@ type statusWriter struct {
 }
 
 func (w *statusWriter) WriteHeader(code int) { w.status = code; w.ResponseWriter.WriteHeader(code) }
+
+// Unwrap lets the MCP server flush.
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func (s *Server) logging(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -813,11 +817,12 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	old := s.Svc.Settings()
-	// A page from before the limits were per hour doesn't send them.
+	// A page from before these settings were there doesn't send them.
 	var st config.Settings
 	st.Profile.MovieMinHour, st.Profile.MovieMaxHour = old.Profile.MovieMinHour, old.Profile.MovieMaxHour
 	st.Profile.EpisodeMinHour, st.Profile.EpisodeMaxHour = old.Profile.EpisodeMinHour, old.Profile.EpisodeMaxHour
 	st.Profile.GoodHour = old.Profile.GoodHour
+	st.MCP = old.MCP
 	if err := json.NewDecoder(r.Body).Decode(&st); err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return

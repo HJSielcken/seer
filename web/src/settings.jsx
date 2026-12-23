@@ -10,6 +10,7 @@ import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { ArrImport } from './arr.jsx';
 import { Backup } from './backup.jsx';
+import { Address, Connections } from './claude.jsx';
 import { SECTIONS } from './settings-sections.js';
 import { allLanguages } from './subtitle.jsx';
 import { languageName } from './format.js';
@@ -513,7 +514,20 @@ function Arr() {
   return <ArrImport defaults={{ movie: resolutions, tv: tvResolutions?.length ? tvResolutions : resolutions }} />;
 }
 
-const bodies = { general: General, quality: Quality, indexers: Indexers, qbittorrent: QBittorrent, import: Import, jellyfin: Jellyfin, arr: Arr, subtitles: Subtitles, tmdb: TMDB, users: UsersSection, email: Email, webhooks: Webhooks };
+function Claude() {
+  const { s, saved } = useContext(Draft);
+  return (
+    <>
+      <Group>
+        <div class="wide"><Toggle path="mcp.enabled" label="Let Claude use seer" hint="Claude can look at your library, history and logs, search, add titles and start downloads. Only administrators can connect it, and it never sees passwords or API keys." /></div>
+        {saved.mcp?.enabled && <Address url={`${(s.notify?.seerUrl || location.origin).replace(/\/+$/, '')}/mcp`} />}
+      </Group>
+      {can('admin') && <Group title="Connected apps"><Connections /></Group>}
+    </>
+  );
+}
+
+const bodies = { general: General, quality: Quality, indexers: Indexers, qbittorrent: QBittorrent, import: Import, jellyfin: Jellyfin, arr: Arr, subtitles: Subtitles, tmdb: TMDB, users: UsersSection, email: Email, webhooks: Webhooks, claude: Claude };
 
 // ---------------------------------------------------------------- what needs a look
 
@@ -576,6 +590,7 @@ function stateOf(key, s, system) {
     case 'users': return ['on', s.users?.weeklyLimit ? `${count(s.users.weeklyLimit, 'request')} a week` : 'No weekly limit'];
     case 'email': return s.notify?.email?.enabled ? ['on', `On, through ${s.notify.email.host || 'no server yet'}`] : ['off', 'Off'];
     case 'webhooks': return hooks ? ['on', `${hooks} set up`] : ['off', 'None'];
+    case 'claude': return s.mcp?.enabled ? ['on', 'On'] : ['off', 'Off'];
     case 'arr': return ['off', 'Move your library over'];
     default: return checked;
   }

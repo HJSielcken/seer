@@ -13,7 +13,9 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=web /src/web/dist ./web/dist
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/seer ./cmd/seer
+# What seer calls itself under System.
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X github.com/HJSielcken/seer/internal/core.Version=$VERSION" -o /out/seer ./cmd/seer
 
 # --- runtime: static binary, CA certs and tzdata only
 FROM gcr.io/distroless/static-debian12:nonroot

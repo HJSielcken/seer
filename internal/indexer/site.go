@@ -187,7 +187,9 @@ func (s *Site) solve(ctx context.Context, u, form string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	start := time.Now()
 	got, err := s.Solver.open(ctx, u, form, s.client.Jar.Cookies(at))
+	traceOf(ctx).add(Solve{URL: redact(u), Took: time.Since(start), Err: err})
 	if err != nil {
 		return "", err
 	}

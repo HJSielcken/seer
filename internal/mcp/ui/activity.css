@@ -1,0 +1,5 @@
+.day { margin: 16px 0 4px; }
+.day:first-child { margin-top: 0; }
+.ev { display: grid; grid-template-columns: 34px 1fr auto; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); align-items: start; }
+.ev .poster { padding: 0; font-size: 0; }
+.ev .tag { justify-self: end; }

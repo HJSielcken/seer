@@ -189,6 +189,39 @@ passwords and API keys as plain text, so keep it somewhere safe. **Restore a
 backup** checks the file, replaces everything and restarts seer; everyone signs in
 again. What was there before stays in the data folder as
 `seer.db.before-restore`. Media files are not part of it.
+### Claude
+
+seer has an MCP server, so [Claude](https://claude.ai) can use it: to find out
+why something did or didn't download, and to find, add and download titles.
+
+1. Turn on **Let Claude use seer** under Settings → Claude. It is off by default.
+2. In Claude, open Settings → Connectors and add a custom connector with
+   `https://<your seer>/mcp`. claude.ai has to reach seer over https, from the
+   internet. For Claude Code: `claude mcp add --transport http seer https://<your seer>/mcp`.
+3. Sign in with your seer account on the page that opens. Only administrators
+   can connect it.
+
+What it can do:
+
+- **Look**: status, logs, history, settings, library, downloads, torrents and
+  their files, requests, blocked releases, the files Jellyfin has for a title
+  and whether seer can reach them, the library folders, and anything TMDB knows.
+- **Explain**: what each indexer answered, how long it took (also in
+  FlareSolverr), how fast each was over the last 1000 searches, and why seer picks or rejects a release for a title.
+- **Find**: popular, new, coming, recommended and related titles.
+- **Do**: add titles, search again, start one of the downloads found, cancel
+  downloads, and switch auto-download. The only way it can
+  remove a file from the library is by replacing it with a download you picked for that.
+
+In Claude's apps the answers come as posters, a list of downloads to pick from,
+running downloads, a timeline and more, with buttons that do these things.
+
+Passwords, API keys, cookies, magnet links and the like are taken out of
+everything it says, also out of log lines. Settings → Claude shows what is
+connected, and disconnects it. Someone who is no longer an administrator is out
+at once. A backup doesn't have the connections. Sign-in is OAuth 2.1 with PKCE;
+only claude.ai, claude.com and apps on your own computer can connect.
+
 ### Problems, requests and collections
 
 - **Report a problem** on a title's page tells the people who manage the library
@@ -344,4 +377,4 @@ go test ./...
 Layout: `cmd/seer` (main), `internal/core` (requests, search, grab, poll),
 `internal/release` (name parsing + scoring), `internal/indexer`,
 `internal/qbit`, `internal/arr` (reads Sonarr and Radarr), `internal/tmdb`, `internal/jellyfin`, `internal/store`
-(SQLite), `internal/webpush` (notifications to browsers), `internal/api` (HTTP), `web/` (Preact UI, embedded in the binary).
+(SQLite), `internal/webpush` (notifications to browsers), `internal/api` (HTTP), `internal/mcp` (the MCP server, its sign-in and the components it shows, in `ui/`), `web/` (Preact UI, embedded in the binary).

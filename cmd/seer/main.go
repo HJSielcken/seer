@@ -28,7 +28,7 @@ func main() {
 	if os.Getenv("SEER_DEBUG") != "" {
 		level = slog.LevelDebug
 	}
-	logs := core.NewLogBuffer(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: level}), 1000)
+	logs := core.NewLogBuffer(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: level}), 5000)
 	log := slog.New(logs)
 	if err := run(log, logs); err != nil {
 		log.Error("fatal", "err", err)

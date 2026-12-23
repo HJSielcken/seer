@@ -362,6 +362,26 @@ var migrations = []string{
 	// Other titles from TMDB, to recognise releases by.
 	`ALTER TABLE media ADD COLUMN alt_titles TEXT NOT NULL DEFAULT '[]';
 	ALTER TABLE media ADD COLUMN alt_titles_at TIMESTAMP;`,
+	// Claude's sign-ins to the MCP server. Tokens are kept as hashes.
+	`CREATE TABLE mcp_key (
+		id INTEGER PRIMARY KEY CHECK (id = 1),
+		key BLOB NOT NULL
+	);
+	CREATE TABLE mcp_connections (
+		id INTEGER PRIMARY KEY,
+		user_id TEXT NOT NULL,
+		client TEXT NOT NULL,
+		client_hash TEXT NOT NULL,
+		created_at TIMESTAMP NOT NULL,
+		used_at TIMESTAMP NOT NULL
+	);
+	CREATE TABLE mcp_tokens (
+		hash TEXT PRIMARY KEY,
+		connection_id INTEGER NOT NULL REFERENCES mcp_connections(id) ON DELETE CASCADE,
+		kind TEXT NOT NULL,
+		expires TIMESTAMP NOT NULL
+	);
+	CREATE INDEX mcp_tokens_connection ON mcp_tokens(connection_id);`,
 }
 
 // perHour turns a size limit in the settings into one per hour.
@@ -1040,8 +1060,12 @@ func (s *Store) MarkGone(ctx context.Context, keep []string) (int, error) {
 		return 0, err
 	}
 	n, _ := res.RowsAffected()
-	_, err = s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE gone = 1 OR disabled = 1)`)
-	return int(n), err
+	for _, table := range []string{"sessions", "mcp_connections"} {
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM `+table+` WHERE user_id IN (SELECT id FROM users WHERE gone = 1 OR disabled = 1)`); err != nil {
+			return int(n), err
+		}
+	}
+	return int(n), nil
 }
 
 // DeleteUser forgets a user, their sessions and their devices; their requests stay.
@@ -1050,6 +1074,9 @@ func (s *Store) DeleteUser(ctx context.Context, id string) error {
 		return err
 	}
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM push_subscriptions WHERE user_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM mcp_connections WHERE user_id = ?`, id); err != nil {
 		return err
 	}
 	_, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id)

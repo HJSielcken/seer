@@ -51,13 +51,15 @@ type Service struct {
 	// Push sends to browsers that asked for it; nil when it can't.
 	Push *webpush.Client
 
-	health  healthBook
-	space   spaceWait
-	digital digitalCache
-	films   collectionCache
-	watched watchCache
-	lookups jellyfinLookups
-	arr     arrImport
+	health healthBook
+	// searches are the last ones, to see how fast indexers are.
+	searches searchBook
+	space    spaceWait
+	digital  digitalCache
+	films    collectionCache
+	watched  watchCache
+	lookups  jellyfinLookups
+	arr      arrImport
 	// Logs holds recent log lines for the system page (may be nil).
 	Logs *LogBuffer
 
@@ -585,12 +587,30 @@ const searchTimeout = 55 * time.Second
 // SearchReleases queries all indexers that support the media type in
 // parallel and returns de-duplicated releases.
 func (s *Service) SearchReleases(ctx context.Context, q indexer.Query) ([]release.Release, []error) {
-	var (
-		mu   sync.Mutex
-		wg   sync.WaitGroup
-		all  []release.Release
-		errs []error
-	)
+	var all []release.Release
+	var errs []error
+	for _, r := range s.searchEach(ctx, q, "") {
+		if r.Err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", r.Indexer, r.Err))
+		}
+		all = append(all, r.Releases...)
+	}
+	return dedupe(all), errs
+}
+
+// IndexerSearch is one query to one indexer, with what came of it.
+type IndexerSearch struct {
+	Indexer  string
+	Query    indexer.Query
+	Releases []release.Release
+	Took     time.Duration
+	Solves   []indexer.Solve // pages that went through FlareSolverr
+	Err      error
+}
+
+// searchEach queries all indexers that support the media type in parallel, or
+// only the one with the name.
+func (s *Service) searchEach(ctx context.Context, q indexer.Query, only string) []IndexerSearch {
 	// Season packs are often named "Season 1" or "Season 01" instead of "S01".
 	// Text-only indexers and Torznab look for whole words, so they get those as
 	// extra queries. Duplicates (same info hash) are removed.
@@ -606,8 +626,11 @@ func (s *Service) SearchReleases(ctx context.Context, q indexer.Query) ([]releas
 			alt = append(alt, a)
 		}
 	}
+	began := time.Now()
+	var wg sync.WaitGroup
+	var out []*IndexerSearch
 	for _, ix := range s.Indexers() {
-		if !ix.Supports(q.Type) {
+		if !ix.Supports(q.Type) || only != "" && !strings.EqualFold(only, ix.Name()) {
 			continue
 		}
 		queries := []indexer.Query{q}
@@ -616,26 +639,29 @@ func (s *Service) SearchReleases(ctx context.Context, q indexer.Query) ([]releas
 			queries = append(queries, alt...)
 		}
 		for _, q := range queries {
-			wg.Add(1)
-			go func(ix indexer.Indexer, q indexer.Query) {
-				defer wg.Done()
+			r := &IndexerSearch{Indexer: ix.Name(), Query: q}
+			out = append(out, r)
+			wg.Go(func() {
 				cctx, cancel := context.WithTimeout(ctx, searchTimeout)
 				defer cancel()
+				cctx, trace := indexer.WithTrace(cctx)
 				start := time.Now()
-				rs, err := ix.Search(cctx, q)
-				s.health.record(ix.Name(), len(rs), time.Since(start), err, s.Now().UTC())
-				mu.Lock()
-				defer mu.Unlock()
-				if err != nil {
-					s.Log.Warn("indexer search failed", "indexer", ix.Name(), "err", err)
-					errs = append(errs, fmt.Errorf("%s: %w", ix.Name(), err))
+				r.Releases, r.Err = ix.Search(cctx, q)
+				r.Took, r.Solves = time.Since(start), trace.Solves()
+				s.health.record(r.Indexer, len(r.Releases), r.Took, r.Err, s.Now().UTC())
+				if r.Err != nil {
+					s.Log.Warn("indexer search failed", "indexer", r.Indexer, "err", r.Err)
 				}
-				all = append(all, rs...)
-			}(ix, q)
+			})
 		}
 	}
 	wg.Wait()
-	return dedupe(all), errs
+	done := make([]IndexerSearch, len(out))
+	for i, r := range out {
+		done[i] = *r
+	}
+	s.noteSearch(q, time.Since(began), done)
+	return done
 }
 
 // withDetails fills in what a title was made in and how long a movie is when
@@ -869,6 +895,11 @@ func (s *Service) ManualSearch(ctx context.Context, mediaID int64, season, episo
 		return nil, nil, err
 	}
 	m = s.withDetails(ctx, m)
+	rs, errs := s.SearchReleases(ctx, s.manualQuery(m, season, episode, text, title))
+	return s.evaluate(ctx, rs, m.ID, s.target(m, season, episode)), errStrings(errs), nil
+}
+
+func (s *Service) manualQuery(m store.Media, season, episode int, text, title string) indexer.Query {
 	q := s.query(m, season, episode)
 	if text = strings.TrimSpace(text); text != "" {
 		// Custom text is sent as-is to text indexers; EZTV and YTS keep
@@ -878,8 +909,7 @@ func (s *Service) ManualSearch(ctx context.Context, mediaID int64, season, episo
 		// By IMDb id it would find the same as before.
 		q.Title, q.IMDBID, q.TVDBID = title, "", 0
 	}
-	rs, errs := s.SearchReleases(ctx, q)
-	return s.evaluate(ctx, rs, m.ID, s.target(m, season, episode)), errStrings(errs), nil
+	return q
 }
 
 func errStrings(errs []error) []string {

@@ -72,6 +72,7 @@ type Settings struct {
 	Subtitles   Subtitles   `json:"subtitles"`
 	Notify      Notify      `json:"notify"`
 	Users       Users       `json:"users"`
+	MCP         MCP         `json:"mcp"`
 	// SearchIntervalMinutes controls how often wanted items are searched.
 	SearchIntervalMinutes int `json:"searchIntervalMinutes"`
 	// FeedIntervalMinutes is how often the newest releases of the indexers are
@@ -264,6 +265,11 @@ type Webhook struct {
 	Events []string `json:"events"`
 }
 
+// MCP is the server that lets Claude look into seer (internal/mcp).
+type MCP struct {
+	Enabled bool `json:"enabled"`
+}
+
 // Users controls who may sign in with Jellyfin and what they may request.
 type Users struct {
 	// DefaultPermissions are given to Jellyfin users seen for the first
@@ -391,6 +397,21 @@ func splitList(s string) []string {
 		if p = strings.TrimSpace(p); p != "" {
 			out = append(out, p)
 		}
+	}
+	return out
+}
+
+// Secrets are the values in the settings that nobody else may see. A new
+// password, key or token has to be added here (TestSecrets).
+func (s Settings) Secrets() []string {
+	out := []string{s.TMDB.APIKey, s.QBittorrent.Password, s.Jellyfin.APIKey, s.Indexers.RuTracker.Password,
+		s.Subtitles.OpenSubtitlesAPIKey, s.Subtitles.OpenSubtitlesPassword, s.Notify.Email.Password}
+	for _, t := range s.Indexers.Torznab {
+		out = append(out, t.APIKey)
+	}
+	for _, w := range s.Notify.Webhooks {
+		// Whoever has the address of a Discord webhook can post to it.
+		out = append(out, w.Token, w.URL)
 	}
 	return out
 }

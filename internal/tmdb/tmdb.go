@@ -41,7 +41,7 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 	if q == nil {
 		q = url.Values{}
 	}
-	if c.Language != "" {
+	if c.Language != "" && !q.Has("language") {
 		q.Set("language", c.Language)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+path, nil)
@@ -69,6 +69,13 @@ func (c *Client) get(ctx context.Context, path string, q url.Values, out any) er
 		return fmt.Errorf("tmdb %s: %s %s", path, resp.Status, e.StatusMessage)
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// Raw returns TMDB's own answer to a GET, for looking into what it has.
+func (c *Client) Raw(ctx context.Context, path string, q url.Values) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := c.get(ctx, path, q, &out)
+	return out, err
 }
 
 // Result is a search or trending hit, normalised across movies and shows.
