@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/HJSielcken/seer/internal/indexer"
 	"github.com/HJSielcken/seer/internal/subs"
 )
 
@@ -306,6 +307,16 @@ func (s *Service) diagIndexers(ctx context.Context, out *steps) {
 	if len(ixs) == 0 {
 		out.fail("Indexers", "None enabled.")
 		return
+	}
+	if u := s.Settings().Indexers.FlareSolverrURL; u != "" {
+		cctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		version, err := (&indexer.Solver{URL: u}).Version(cctx)
+		cancel()
+		if err != nil {
+			out.fail("FlareSolverr", "%s", err)
+		} else {
+			out.ok("FlareSolverr", "Version %s.", version)
+		}
 	}
 	for _, h := range s.TestIndexers(ctx) {
 		switch {

@@ -4,9 +4,11 @@ package indexer
 import (
 	"context"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -40,9 +42,16 @@ type Indexer interface {
 }
 
 // Feed is implemented by indexers that can list their newest releases. It
-// takes a single request.
+// takes one request, or two.
 type Feed interface {
 	Latest(ctx context.Context) ([]release.Release, error)
+}
+
+// Resolver is implemented by indexers whose lists have no magnet link. It is
+// on the page of each release, which is only read for one that is wanted.
+type Resolver interface {
+	// Resolve fills in the magnet link and the info hash.
+	Resolve(ctx context.Context, r release.Release) (release.Release, error)
 }
 
 // Public trackers added to magnets built from a bare info hash.
@@ -76,18 +85,10 @@ var defaultClient = &http.Client{Timeout: 20 * time.Second}
 
 const userAgent = "seer/0.1 (+https://github.com/HJSielcken/seer)"
 
-func getBody(ctx context.Context, c *http.Client, u string) ([]byte, error) {
-	return get(ctx, c, u, userAgent)
-}
-
 // browserAgent is used for sites that serve HTML to browsers only.
 const browserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
-func getBodyBrowser(ctx context.Context, c *http.Client, u string) ([]byte, error) {
-	return get(ctx, c, u, browserAgent)
-}
-
-func get(ctx context.Context, c *http.Client, u, agent string) ([]byte, error) {
+func getBody(ctx context.Context, c *http.Client, u string) ([]byte, error) {
 	if c == nil {
 		c = defaultClient
 	}
@@ -95,11 +96,7 @@ func get(ctx context.Context, c *http.Client, u, agent string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", agent)
-	if agent == browserAgent {
-		req.Header.Set("Accept", "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8")
-		req.Header.Set("Accept-Language", "en-US,en;q=0.9")
-	}
+	req.Header.Set("User-Agent", userAgent)
 	resp, err := c.Do(req)
 	if err != nil {
 		return nil, err
@@ -149,4 +146,25 @@ func SearchText(q Query) string {
 func cleanTitle(t string) string {
 	t = strings.NewReplacer(":", " ", "'", "", "&", "and", "!", "", "?", "", ",", "", ".", " ").Replace(t)
 	return strings.Join(strings.Fields(t), " ")
+}
+
+var pageMagnet = regexp.MustCompile(`(?i)href="(magnet:\?[^"]*urn:btih:([a-z0-9]{32,40})[^"]*)"`)
+
+// resolve reads the magnet link from the page of a release. The address may
+// come from the browser, so it has to be on the site itself.
+func resolve(ctx context.Context, s *Site, base string, r release.Release) (release.Release, error) {
+	base = strings.TrimRight(base, "/") + "/"
+	if !strings.HasPrefix(r.PageURL, base) {
+		return r, fmt.Errorf("%s: not a page of %s", r.PageURL, base)
+	}
+	page, err := s.Get(ctx, r.PageURL)
+	if err != nil {
+		return r, err
+	}
+	m := pageMagnet.FindStringSubmatch(page)
+	if m == nil {
+		return r, fmt.Errorf("%s: no magnet link on the page", r.PageURL)
+	}
+	r.Magnet, r.InfoHash = html.UnescapeString(m[1]), strings.ToLower(m[2])
+	return r, nil
 }

@@ -77,7 +77,7 @@ func (s *Service) latestReleases(ctx context.Context) []release.Release {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			cctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+			cctx, cancel := context.WithTimeout(ctx, searchTimeout)
 			defer cancel()
 			start := time.Now()
 			rs, err := feed.Latest(cctx)

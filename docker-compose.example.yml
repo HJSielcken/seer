@@ -44,6 +44,9 @@ services:
       SEER_JELLYFIN_URL: http://jellyfin:8096
       SEER_JELLYFIN_API_KEY: ""
 
+      # Gets past Cloudflare, for 1337x. See flaresolverr below.
+      SEER_FLARESOLVERR_URL: http://flaresolverr:8191
+
       # Folders, as seen inside the containers.
       SEER_MOVIES_SAVE_PATH: /data/torrents/Movies
       SEER_TV_SAVE_PATH: /data/torrents/Series
@@ -54,6 +57,15 @@ services:
       # `/data:/media`, make this /media.
       SEER_JELLYFIN_MAP_FROM: /data
       SEER_JELLYFIN_MAP_TO: /data
+    restart: unless-stopped
+
+  # Only seer talks to it, so it needs no port. It starts a browser for each
+  # check, which takes a few hundred MB of memory for that moment.
+  flaresolverr:
+    image: ghcr.io/flaresolverr/flaresolverr:latest
+    container_name: flaresolverr
+    environment:
+      TZ: Europe/Amsterdam
     restart: unless-stopped
 
   # qBittorrent and Jellyfin need the same folder. If you already run them, only

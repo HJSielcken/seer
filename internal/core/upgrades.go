@@ -258,6 +258,17 @@ func (s *Service) bestUpgrade(ctx context.Context, rs []release.Release, mediaID
 			slices.ContainsFunc(have, func(h release.Info) bool { return !release.Better(sc.Info, h, t, p) }) {
 			continue
 		}
+		if sc.InfoHash == "" {
+			r, err := s.resolve(ctx, sc.Release)
+			if err != nil {
+				s.Log.Warn("release page", "indexer", sc.Indexer, "release", sc.Title, "err", err)
+				continue
+			}
+			// The hash can turn out to be a blocked one.
+			if sc.Release = r; !s.evaluate(ctx, []release.Release{r}, mediaID, t)[0].Accepted() {
+				continue
+			}
+		}
 		if had, err := s.Store.HasDownload(ctx, strings.ToLower(sc.InfoHash)); err != nil || had {
 			continue
 		}

@@ -194,7 +194,7 @@ func (s *Service) TestIndexers(ctx context.Context) []IndexerHealth {
 			if !ix.Supports("movie") {
 				q = indexer.Query{Type: "tv", Title: "Breaking Bad", Season: 1, Episode: 1, IMDBID: "tt0903747"}
 			}
-			cctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+			cctx, cancel := context.WithTimeout(ctx, searchTimeout)
 			defer cancel()
 			start := time.Now()
 			rs, err := ix.Search(cctx, q)

@@ -162,6 +162,10 @@ func (s *Service) Indexers() []indexer.Indexer {
 // BuildIndexers creates the enabled indexers from settings.
 func BuildIndexers(st config.Settings) []indexer.Indexer {
 	var out []indexer.Indexer
+	var solver *indexer.Solver
+	if st.Indexers.FlareSolverrURL != "" {
+		solver = &indexer.Solver{URL: st.Indexers.FlareSolverrURL}
+	}
 	if st.Indexers.YTS.Enabled && st.Indexers.YTS.BaseURL != "" {
 		out = append(out, &indexer.YTS{BaseURL: st.Indexers.YTS.BaseURL})
 	}
@@ -172,7 +176,13 @@ func BuildIndexers(st config.Settings) []indexer.Indexer {
 		out = append(out, &indexer.Apibay{BaseURL: st.Indexers.TPB.BaseURL})
 	}
 	if st.Indexers.Lime.Enabled && st.Indexers.Lime.BaseURL != "" {
-		out = append(out, &indexer.LimeTorrents{BaseURL: st.Indexers.Lime.BaseURL})
+		out = append(out, &indexer.LimeTorrents{BaseURL: st.Indexers.Lime.BaseURL, Site: indexer.Site{Solver: solver}})
+	}
+	if st.Indexers.Leetx.Enabled && st.Indexers.Leetx.BaseURL != "" {
+		out = append(out, &indexer.Leetx{BaseURL: st.Indexers.Leetx.BaseURL, Site: indexer.Site{Solver: solver}})
+	}
+	if ru := st.Indexers.RuTracker; ru.Enabled && ru.BaseURL != "" {
+		out = append(out, &indexer.RuTracker{BaseURL: ru.BaseURL, Username: ru.Username, Password: ru.Password, Site: indexer.Site{Solver: solver}})
 	}
 	for _, t := range st.Indexers.Torznab {
 		if t.Enabled && t.URL != "" {
@@ -567,6 +577,10 @@ func (s *Service) refreshShow(ctx context.Context, tmdbID int64) (store.Media, t
 
 // ---------------------------------------------------------------- searching
 
+// searchTimeout is how long an indexer gets. FlareSolverr often needs 10 to 30
+// seconds for a page.
+const searchTimeout = 55 * time.Second
+
 // SearchReleases queries all indexers that support the media type in
 // parallel and returns de-duplicated releases.
 func (s *Service) SearchReleases(ctx context.Context, q indexer.Query) ([]release.Release, []error) {
@@ -598,7 +612,7 @@ func (s *Service) SearchReleases(ctx context.Context, q indexer.Query) ([]releas
 			wg.Add(1)
 			go func(ix indexer.Indexer, q indexer.Query) {
 				defer wg.Done()
-				cctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+				cctx, cancel := context.WithTimeout(ctx, searchTimeout)
 				defer cancel()
 				start := time.Now()
 				rs, err := ix.Search(cctx, q)
@@ -731,7 +745,11 @@ func (s *Service) evaluate(ctx context.Context, rs []release.Release, mediaID in
 	for _, r := range rs {
 		sc := release.Evaluate(r, t, p)
 		if r.InfoHash == "" {
-			sc.Rejected = append(sc.Rejected, "no info hash")
+			if r.PageURL == "" {
+				sc.Rejected = append(sc.Rejected, "no info hash")
+			} else if blocked, _ := s.Store.NameBlocked(ctx, release.Normalize(r.Title)); blocked {
+				sc.Rejected = append(sc.Rejected, "blocklisted by name")
+			}
 		} else if blocked, _ := s.Store.Blocked(ctx, strings.ToLower(r.InfoHash)); blocked {
 			sc.Rejected = append(sc.Rejected, "blocklisted")
 		} else if wrong, _ := s.Store.BlockedFor(ctx, strings.ToLower(r.InfoHash), mediaID); wrong {
@@ -748,6 +766,48 @@ func (s *Service) evaluate(ctx context.Context, rs []release.Release, mediaID in
 		return out[i].Score > out[j].Score
 	})
 	return out
+}
+
+// evaluateToGrab is evaluate for when seer picks by itself. The best release
+// may still need its info hash looked up, and be a blocked one after all. What it
+// finds is kept in rs, for when the next episode is picked from the same list.
+func (s *Service) evaluateToGrab(ctx context.Context, rs []release.Release, mediaID int64, t release.Target) []release.Scored {
+	for tries := 0; ; tries++ {
+		scored := s.evaluate(ctx, rs, mediaID, t)
+		if len(scored) == 0 || !scored[0].Accepted() || scored[0].InfoHash != "" {
+			return scored
+		}
+		best := scored[0].Release
+		var err error
+		if tries < 5 { // a site that is down has more of them
+			if best, err = s.resolve(ctx, best); err != nil {
+				s.Log.Warn("release page", "indexer", best.Indexer, "release", best.Title, "err", err)
+			}
+		}
+		if best.InfoHash == "" {
+			rs = slices.DeleteFunc(slices.Clone(rs), func(r release.Release) bool {
+				return r.InfoHash == "" && (tries >= 5 || r.PageURL == best.PageURL)
+			})
+			continue
+		}
+		for i := range rs {
+			if rs[i].PageURL == best.PageURL && rs[i].Indexer == best.Indexer {
+				rs[i] = best
+			}
+		}
+	}
+}
+
+// resolve looks up the magnet and info hash of a release that has only a page.
+func (s *Service) resolve(ctx context.Context, r release.Release) (release.Release, error) {
+	for _, ix := range s.Indexers() {
+		if res, ok := ix.(indexer.Resolver); ok && ix.Name() == r.Indexer {
+			ctx, cancel := context.WithTimeout(ctx, searchTimeout)
+			defer cancel()
+			return res.Resolve(ctx, r)
+		}
+	}
+	return r, fmt.Errorf("%s is off", r.Indexer)
 }
 
 // ManualSearch returns scored releases for a movie, a season (episode 0) or
@@ -785,6 +845,12 @@ func (s *Service) Grab(ctx context.Context, m store.Media, r release.Release, sc
 
 // grab is Grab, also for a release that replaces files (upgrade).
 func (s *Service) grab(ctx context.Context, m store.Media, r release.Release, score int, resolution string, season *int, episodes []int, upgrade bool) (store.Download, error) {
+	if r.InfoHash == "" && r.PageURL != "" {
+		var err error
+		if r, err = s.resolve(ctx, r); err != nil {
+			return store.Download{}, err
+		}
+	}
 	if r.InfoHash == "" {
 		return store.Download{}, errors.New("this download can't be tracked, because it has no info hash")
 	}
@@ -1013,7 +1079,7 @@ func (s *Service) searchMovie(ctx context.Context, m store.Media, rs []release.R
 	if !feed {
 		rs, _ = s.SearchReleases(ctx, s.query(m, 0, 0))
 	}
-	scored := s.evaluate(ctx, rs, m.ID, s.target(m, 0, 0))
+	scored := s.evaluateToGrab(ctx, rs, m.ID, s.target(m, 0, 0))
 	if len(scored) == 0 || !scored[0].Accepted() {
 		if !feed {
 			s.Log.Info("no acceptable release", "media", m.Title, "candidates", len(scored))
@@ -1082,7 +1148,7 @@ func (s *Service) searchSeason(ctx context.Context, m store.Media, season int, a
 		rs, _ = s.SearchReleases(ctx, s.query(m, season, 0))
 	}
 	if finished && haveOrActive == 0 {
-		scored := s.evaluate(ctx, rs, m.ID, s.target(m, season, 0))
+		scored := s.evaluateToGrab(ctx, rs, m.ID, s.target(m, season, 0))
 		if len(scored) > 0 && scored[0].Accepted() {
 			best := scored[0]
 			_, err := s.Grab(ctx, m, best.Release, best.Score, best.Info.Resolution, &sn, missing)
@@ -1097,7 +1163,7 @@ func (s *Service) searchSeason(ctx context.Context, m store.Media, season int, a
 		remaining[e] = true
 	}
 	grabFrom := func(rs []release.Release, ep int) (bool, error) {
-		scored := s.evaluate(ctx, rs, m.ID, s.target(m, season, ep))
+		scored := s.evaluateToGrab(ctx, rs, m.ID, s.target(m, season, ep))
 		for _, sc := range scored {
 			if !sc.Accepted() {
 				break
