@@ -27,6 +27,7 @@ const reasons = {
   'different IMDb id': 'a different title',
   'title does not match': 'a different title',
   'wrong year': 'from another year',
+  'no year in name': 'no year in the name, so it may be another movie',
   'movie collection': 'a collection of movies',
   'no season or episode in name': 'no episode number in the name',
   'wrong season': 'another season',
@@ -80,6 +81,7 @@ function Row({ r, open, onToggle, ...get }) {
 export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
+  const [other, setOther] = useState(''); // one of its other titles, searched with instead
   const [searching, setSearching] = useState(false);
   const [only, setOnly] = useState('');
   const [sort, setSort] = useState('score');
@@ -91,11 +93,12 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
   const params = new URLSearchParams();
   if (season || episode) { params.set('season', season); params.set('episode', episode); }
   if (q) params.set('q', q);
+  if (other) params.set('title', other);
   const qs = params.toString() ? `?${params}` : '';
   const { data, error, loading } = useFetch(`/media/${mediaId}/releases${qs}`, 0, { fresh: true });
 
-  const search = (words) => {
-    setText(words); setQ(words); setSearching(false);
+  const search = (words, title = '') => {
+    setText(words); setQ(words); setOther(title); setSearching(false);
     setOnly(''); setOpen(''); setShowUnfit(false); setErr(null);
     // The field or button that had the focus goes away.
     toggle.current?.focus();
@@ -129,6 +132,8 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
   const [best, ...others] = only ? fit.filter((r) => quality(r) === only) : fit;
   const row = (r) => <Row key={keyOf(r)} r={r} open={open === keyOf(r)} onToggle={() => setOpen(open === keyOf(r) ? '' : keyOf(r))} busy={busy} onGrab={grab} />;
   const failed = (data?.errors || []).map((e) => e.split(': ')[0]);
+  const asked = q || other;
+  const titles = (data?.titles || []).filter((t) => t !== other);
   const unfitOpen = showUnfit || !fit.length;
   const label = episode ? `, ${epCode(season, episode)}` : season ? `, season ${season}` : '';
 
@@ -142,8 +147,8 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
           <button type="submit">Search</button>
         </form>
       )}
-      {q && !searching && (
-        <div class="picker-bar"><p class="searched"><span class="wrap">Results for <strong>{q}</strong></span><button type="button" class="link" onClick={() => search('')}>Clear</button></p></div>
+      {asked && !searching && (
+        <div class="picker-bar"><p class="searched"><span class="wrap">Results for <strong>{asked}</strong></span><button type="button" class="link" onClick={() => search('')}>Clear</button></p></div>
       )}
       {qualities.length > 1 && (
         <div class="picker-bar"><Seg label="Quality" value={only} onChange={(v) => { setOnly(v); setOpen(''); }}
@@ -151,7 +156,7 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
       )}
       <div class="picker-list">
         <Error error={error || err} />
-        {loading && <div class="release-wait" role="status"><div class="spinner" /><p class="muted">{q ? `Searching for ${q}…` : 'Searching…'}</p></div>}
+        {loading && <div class="release-wait" role="status"><div class="spinner" /><p class="muted">{asked ? `Searching for ${asked}…` : 'Searching…'}</p></div>}
         {failed.length > 0 && (
           <div class="warn small"><Icon name="warn" size={16} /><div>No answer from {failed.join(' and ')}.
             <details class="muted"><summary>What went wrong</summary>{data.errors.map((e) => <div class="wrap" key={e}>{e}</div>)}</details></div></div>
@@ -178,9 +183,13 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
         )}
         {data && !fit.length && (
           <div class="best">
-            <h3 class="wrap">{unfit.length ? 'Nothing fits your settings' : q ? `Nothing for ${q}` : 'No indexer has this yet'}</h3>
+            <h3 class="wrap">{unfit.length ? 'Nothing fits your settings' : asked ? `Nothing for ${asked}` : 'No indexer has this yet'}</h3>
             {!unfit.length && q && <span class="muted">Try fewer words.</span>}
             {!unfit.length && !searching && <button type="button" onClick={() => setSearching(true)}><Icon name="search" size={16} />Search with other words</button>}
+            {titles.length > 0 && (
+              <div class="other-titles"><span class="muted small">Search with another title</span>
+                {titles.map((t) => <button type="button" key={t} onClick={() => search('', t)}><Icon name="search" size={16} /><span class="wrap">{t}</span></button>)}</div>
+            )}
           </div>
         )}
         {unfit.length > 0 && (

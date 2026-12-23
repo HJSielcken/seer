@@ -601,7 +601,7 @@ func (s *Server) releases(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	rs, errs, err := s.Svc.ManualSearch(r.Context(), id, queryInt(r, "season"), queryInt(r, "episode"), r.URL.Query().Get("q"))
+	rs, errs, err := s.Svc.ManualSearch(r.Context(), id, queryInt(r, "season"), queryInt(r, "episode"), r.URL.Query().Get("q"), r.URL.Query().Get("title"))
 	if err != nil {
 		fail(w, err)
 		return
@@ -616,7 +616,7 @@ func (s *Server) releases(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, map[string]any{"releases": rs, "errors": errs, "current": len(files)})
+	writeJSON(w, map[string]any{"releases": rs, "errors": errs, "current": len(files), "titles": s.Svc.SearchTitles(m)})
 }
 
 func (s *Server) grab(w http.ResponseWriter, r *http.Request) {

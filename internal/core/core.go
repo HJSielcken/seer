@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/HJSielcken/seer/internal/config"
 	"github.com/HJSielcken/seer/internal/indexer"
@@ -643,7 +644,11 @@ func (s *Service) withDetails(ctx context.Context, m store.Media) store.Media {
 	c := s.TMDB()
 	language := m.OriginalLanguage == "" && slices.Contains(s.Settings().Profile.Languages, release.LanguageOriginal)
 	runtime := m.Type == "movie" && m.Runtime == 0
-	if !language && !runtime || c == nil || c.APIKey == "" {
+	if c == nil || c.APIKey == "" {
+		return m
+	}
+	m = s.withAltTitles(ctx, c, m)
+	if !language && !runtime {
 		return m
 	}
 	var err error
@@ -672,12 +677,60 @@ func (s *Service) withDetails(ctx context.Context, m store.Media) store.Media {
 	return m
 }
 
+// altTitlesAge is how old the other titles may be before TMDB is asked again.
+const altTitlesAge = 30 * 24 * time.Hour
+
+func (s *Service) withAltTitles(ctx context.Context, c *tmdb.Client, m store.Media) store.Media {
+	now := s.Now()
+	if m.AltTitlesAt != nil && now.Sub(*m.AltTitlesAt) < altTitlesAge {
+		return m
+	}
+	titles, err := c.AlternativeTitles(ctx, m.Type, m.TMDBID)
+	if err != nil {
+		s.Log.Debug("alternative titles", "media", m.Title, "err", err)
+		return m
+	}
+	// Those that differ only in spaces or signs are the same to people, and
+	// releases aren't named in other scripts.
+	key := func(t string) string { return strings.ReplaceAll(release.TitleKey(t), " ", "") }
+	keys := map[string]bool{key(m.Title): true, key(m.OriginalTitle): true}
+	m.AltTitles = slices.DeleteFunc(titles, func(t string) bool {
+		k := key(t)
+		drop := keys[k] || k == "" || strings.ContainsFunc(t, func(r rune) bool { return unicode.IsLetter(r) && !unicode.Is(unicode.Latin, r) })
+		keys[k] = true
+		return drop
+	})
+	m.AltTitlesAt = &now
+	_ = s.Store.SetAltTitles(ctx, m.ID, m.AltTitles, now)
+	return m
+}
+
+// altTitles are the other titles of m that no other title in the library has.
+func (s *Service) altTitles(m store.Media) []string {
+	if len(m.AltTitles) == 0 {
+		return nil
+	}
+	all, err := s.Store.ListMedia(context.Background())
+	if err != nil {
+		return nil
+	}
+	taken := map[string]bool{}
+	for _, o := range all {
+		if o.ID != m.ID {
+			for _, t := range append([]string{o.Title, o.OriginalTitle}, o.AltTitles...) {
+				taken[release.TitleKey(t)] = true
+			}
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(m.AltTitles), func(t string) bool { return taken[release.TitleKey(t)] })
+}
+
 func (s *Service) target(m store.Media, season, episode int) release.Target {
 	titles := []string{m.Title}
 	if m.OriginalTitle != "" && m.OriginalTitle != m.Title {
 		titles = append(titles, m.OriginalTitle)
 	}
-	t := release.Target{Type: m.Type, Titles: titles, Year: m.Year, IMDBID: m.IMDBID, Season: season, Episode: episode,
+	t := release.Target{Type: m.Type, Titles: titles, AltTitles: s.altTitles(m), Year: m.Year, IMDBID: m.IMDBID, Season: season, Episode: episode,
 		Resolutions: m.Resolutions, OriginalLanguage: m.OriginalLanguage, Runtime: m.Runtime}
 	if m.Type == "tv" {
 		eps, _ := s.Store.Episodes(context.Background(), m.ID)
@@ -796,11 +849,21 @@ func (s *Service) resolve(ctx context.Context, r release.Release) (release.Relea
 	return r, fmt.Errorf("%s is off", r.Indexer)
 }
 
+// SearchTitles are the other titles to search with when nothing fits.
+func (s *Service) SearchTitles(m store.Media) []string {
+	out := s.altTitles(m)
+	if out == nil {
+		out = []string{}
+	}
+	return out[:min(len(out), 6)]
+}
+
 // ManualSearch returns scored releases for a movie, a season (episode 0) or
 // an episode, best first. Rejected releases are included with reasons.
 // A non-empty text replaces the title in the query (and drops the IMDb id),
-// for releases named differently from TMDB.
-func (s *Service) ManualSearch(ctx context.Context, mediaID int64, season, episode int, text string) ([]release.Scored, []string, error) {
+// for releases named differently from TMDB. A non-empty title is one of the
+// other titles of the media, to search with instead of its own.
+func (s *Service) ManualSearch(ctx context.Context, mediaID int64, season, episode int, text, title string) ([]release.Scored, []string, error) {
 	m, err := s.Store.Media(ctx, mediaID)
 	if err != nil {
 		return nil, nil, err
@@ -811,6 +874,9 @@ func (s *Service) ManualSearch(ctx context.Context, mediaID int64, season, episo
 		// Custom text is sent as-is to text indexers; EZTV and YTS keep
 		// looking up the IMDb id.
 		q.Text = text
+	} else if slices.Contains(m.AltTitles, title) {
+		// By IMDb id it would find the same as before.
+		q.Title, q.IMDBID, q.TVDBID = title, "", 0
 	}
 	rs, errs := s.SearchReleases(ctx, q)
 	return s.evaluate(ctx, rs, m.ID, s.target(m, season, episode)), errStrings(errs), nil

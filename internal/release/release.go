@@ -273,12 +273,15 @@ func appendUnique(xs []int, v int) []int {
 
 // Target describes what we are looking for.
 type Target struct {
-	Type    string   // movie | tv
-	Titles  []string // title and alternatives
-	Year    int
-	IMDBID  string
-	Season  int // tv: season wanted
-	Episode int // tv: 0 = season pack wanted
+	Type   string   // movie | tv
+	Titles []string // title and original title
+	// AltTitles are less certain: they count only with the right year in the
+	// name. A series with a title of several words doesn't need it.
+	AltTitles []string
+	Year      int
+	IMDBID    string
+	Season    int // tv: season wanted
+	Episode   int // tv: 0 = season pack wanted
 	// Runtime in minutes of the movie, the episode or the whole season; 0
 	// when it isn't known.
 	Runtime int
@@ -349,11 +352,16 @@ func Evaluate(r Release, t Target, p config.Profile) Scored {
 	if t.IMDBID != "" && r.IMDBID != "" && !strings.EqualFold(t.IMDBID, r.IMDBID) {
 		reject("different IMDb id")
 	}
-	if !titleMatches(in.Title, t.Titles) {
+	if !titleMatches(in.Title, t.Titles) && !altMatches(in, t) {
 		reject("title does not match")
 	}
-	if t.Type == "movie" && t.Year > 0 && in.Year > 0 && abs(in.Year-t.Year) > 1 {
-		reject("wrong year")
+	if t.Type == "movie" && t.Year > 0 {
+		sameID := t.IMDBID != "" && strings.EqualFold(t.IMDBID, r.IMDBID)
+		if in.Year > 0 && abs(in.Year-t.Year) > 1 {
+			reject("wrong year")
+		} else if in.Year == 0 && !sameID {
+			reject("no year in name") // there may be several with this title
+		}
 	}
 	if t.Type == "movie" && rePack.MatchString(r.Title) {
 		reject("movie collection")
@@ -480,6 +488,16 @@ func titleMatches(got string, want []string) bool {
 		}
 	}
 	return false
+}
+
+func altMatches(in Info, t Target) bool {
+	if !titleMatches(in.Title, t.AltTitles) {
+		return false
+	}
+	if t.Type == "tv" && strings.Contains(stripArticles(in.Title), " ") {
+		return true
+	}
+	return t.Year > 0 && in.Year > 0 && abs(in.Year-t.Year) <= 1
 }
 
 func stripArticles(s string) string {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -187,6 +188,45 @@ func (c *Client) Recommendations(ctx context.Context, typ string, id int64) ([]R
 	c.recommended.m[path] = e
 	c.recommended.mu.Unlock()
 	return e.results, nil
+}
+
+// AlternativeTitles returns the other titles of a movie or show in the United
+// States, in the countries it is from and in other English-speaking countries,
+// in that order.
+func (c *Client) AlternativeTitles(ctx context.Context, typ string, id int64) ([]string, error) {
+	type title struct {
+		Country string `json:"iso_3166_1"`
+		Title   string `json:"title"`
+	}
+	var d struct {
+		Origin    []string `json:"origin_country"`
+		Producers []struct {
+			Country string `json:"iso_3166_1"`
+		} `json:"production_countries"`
+		Alternative struct {
+			Titles  []title `json:"titles"`  // of a movie
+			Results []title `json:"results"` // of a show
+		} `json:"alternative_titles"`
+	}
+	q := url.Values{"append_to_response": {"alternative_titles"}}
+	if err := c.get(ctx, fmt.Sprintf("/%s/%d", typ, id), q, &d); err != nil {
+		return nil, err
+	}
+	if len(d.Origin) == 0 {
+		for _, p := range d.Producers {
+			d.Origin = append(d.Origin, p.Country)
+		}
+	}
+	countries := append(append([]string{"US"}, d.Origin...), "GB", "CA", "AU", "NZ", "IE")
+	var out []string
+	for _, country := range countries {
+		for _, t := range append(d.Alternative.Titles, d.Alternative.Results...) {
+			if name := strings.TrimSpace(t.Title); t.Country == country && name != "" && !slices.Contains(out, name) {
+				out = append(out, name)
+			}
+		}
+	}
+	return out, nil
 }
 
 type Genre struct {

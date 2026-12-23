@@ -36,6 +36,9 @@ func (s *Service) PollFeeds(ctx context.Context) {
 		if key := release.TitleKey(m.OriginalTitle); key != "" && key != release.TitleKey(m.Title) {
 			found = append(found[:len(found):len(found)], byTitle[key]...)
 		}
+		for _, t := range m.AltTitles {
+			found = append(found[:len(found):len(found)], byTitle[release.TitleKey(t)]...)
+		}
 		if len(found) == 0 {
 			continue
 		}
