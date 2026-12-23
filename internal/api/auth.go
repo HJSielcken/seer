@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/HJSielcken/seer/internal/core"
 	"github.com/HJSielcken/seer/internal/jellyfin"
 	"github.com/HJSielcken/seer/internal/store"
 )
@@ -104,7 +105,7 @@ func (s *Server) auth(next http.Handler) http.Handler {
 			writeErr(w, http.StatusForbidden, errors.New("you don't have permission for that"))
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, u)))
+		next.ServeHTTP(w, r.WithContext(core.By(context.WithValue(r.Context(), ctxKey{}, u), u.ID)))
 	})
 }
 

@@ -504,3 +504,72 @@ func TestCleanup(t *testing.T) {
 }
 
 func writeObj(w http.ResponseWriter, v any) { _ = json.NewEncoder(w).Encode(v) }
+
+// Nobody gets a message about what they do themselves, but they do hear how
+// it ends.
+func TestNoMessageToYourself(t *testing.T) {
+	svc, _ := newService(t, nil)
+	ctx, st := context.Background(), svc.Store
+	port, got := fakeSMTP(t)
+	set := svc.Settings()
+	set.Notify.Email = config.Email{Enabled: true, Host: "127.0.0.1", Port: port, From: "seer@example.com", To: []string{"Boss@example.com"}}
+	if err := svc.SaveSettings(ctx, set); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"boss", "other"} {
+		addUser(t, st, id, []string{EventRequested, EventApproved, EventDeclined, EventGrabbed, EventImported}, store.PermManageRequests)
+	}
+	m := store.Media{Type: "movie", TMDBID: 1, Title: "Dune"}
+	if err := st.UpsertMedia(ctx, &m); err != nil {
+		t.Fatal(err)
+	}
+	to := func(n int) []string {
+		t.Helper()
+		var out []string
+		for range n {
+			msg := strings.ToLower(next(t, got))
+			_, rest, _ := strings.Cut(msg, "\nto: ")
+			who, _, _ := strings.Cut(rest, "@")
+			out = append(out, who)
+		}
+		select {
+		case msg := <-got:
+			t.Errorf("one email too many:\n%s", msg)
+		case <-time.After(100 * time.Millisecond):
+		}
+		slices.Sort(out)
+		return out
+	}
+
+	boss := By(ctx, "boss")
+	if err := svc.recordRequest(boss, m, 0, Requester{ID: "boss", Name: "boss", Approved: true}); err != nil {
+		t.Fatal(err)
+	}
+	if l := to(1); !slices.Equal(l, []string{"other"}) {
+		t.Errorf("the boss added a title: %v", l)
+	}
+	svc.event(boss, EventGrabbed, m, "", "")
+	if l := to(0); len(l) != 0 {
+		t.Errorf("the boss picked a download: %v", l)
+	}
+	req := store.Request{MediaID: m.ID, UserID: "boss", RequestedBy: "boss", Status: store.RequestPending}
+	if err := st.AddRequest(ctx, &req); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.DeclineRequest(boss, req.ID, "boss", ""); err != nil {
+		t.Fatal(err)
+	}
+	if l := to(0); len(l) != 0 {
+		t.Errorf("the boss declined their own request: %v", l)
+	}
+
+	// In the background, or while the boss looks at the downloads.
+	svc.event(ctx, EventGrabbed, m, "", "")
+	if l := to(1); !slices.Equal(l, []string{"boss"}) {
+		t.Errorf("seer started a download: %v", l)
+	}
+	svc.event(boss, EventImported, m, "", "")
+	if l := to(1); !slices.Equal(l, []string{"boss"}) {
+		t.Errorf("ready to watch: %v", l)
+	}
+}

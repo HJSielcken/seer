@@ -75,6 +75,26 @@ func (s *Service) event(ctx context.Context, kind string, m store.Media, detail,
 	s.tell(ctx, kind, m, detail, telling{text: text})
 }
 
+type byKey struct{}
+
+// By marks what is done with ctx as the work of a user, who then gets no
+// message about it.
+func By(ctx context.Context, userID string) context.Context {
+	return context.WithValue(ctx, byKey{}, userID)
+}
+
+// doneBy is the user who does something with ctx right now, or empty. How a
+// download ends and what breaks is news for everyone, also when it comes out
+// because someone pressed a button.
+func doneBy(ctx context.Context, kind string) string {
+	switch kind {
+	case EventImported, EventUpgraded, EventFailed, EventRemoved, EventBroken, EventSolved:
+		return ""
+	}
+	id, _ := ctx.Value(byKey{}).(string)
+	return id
+}
+
 // telling says who hears about an event, and what they get to read. The
 // history has a line of its own.
 type telling struct {
@@ -84,10 +104,13 @@ type telling struct {
 	page    string // where links go; the title's page when empty
 	only    string // the user it is about, instead of everyone who requested the title
 	asked   bool   // that user wants this one, whatever they chose
-	except  string // the user who did it
+	except  string // the user who did it; whoever ctx is By when empty
 }
 
 func (s *Service) tell(ctx context.Context, kind string, m store.Media, detail string, t telling) {
+	if t.except == "" {
+		t.except = doneBy(ctx, kind)
+	}
 	e := s.note(ctx, kind, m, detail)
 	e.Detail = strings.TrimSpace(t.text + "\n" + t.note)
 	n := s.Settings().Notify
@@ -108,7 +131,13 @@ func (s *Service) tell(ctx context.Context, kind string, m store.Media, detail s
 	}
 	users := s.recipients(ctx, kind, e.MediaID, t)
 	if n.Email.Enabled {
-		s.mailEvent(n, e, users, poster, link, t.pending)
+		own := ""
+		if t.except != "" {
+			if u, err := s.Store.User(ctx, t.except); err == nil {
+				own = u.Email
+			}
+		}
+		s.mailEvent(n, e, users, own, poster, link, t.pending)
 	}
 	s.pushEvent(ctx, e, users, page, t.pending)
 	hooks := n.Webhooks
@@ -241,7 +270,9 @@ func SendWebhook(ctx context.Context, h config.Webhook, e store.Event, poster, l
 	return nil
 }
 
-func (s *Service) mailEvent(n config.Notify, e store.Event, users []store.User, poster, link string, pending int64) {
+// mailEvent emails an event to users and to the addresses in the settings,
+// except own: the address of who did it.
+func (s *Service) mailEvent(n config.Notify, e store.Event, users []store.User, own, poster, link string, pending int64) {
 	seen := map[string]bool{}
 	var deciders, others []string
 	add := func(a string, decides bool) {
@@ -258,7 +289,9 @@ func (s *Service) mailEvent(n config.Notify, e store.Event, users []store.User, 
 	// Addresses in the email settings get everything they're set up for.
 	if len(n.Email.To) > 0 && (len(n.Email.Events) == 0 || wantsKind(n.Email.Events, e.Kind)) {
 		for _, a := range n.Email.To {
-			add(a, true)
+			if own == "" || !strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(own)) {
+				add(a, true)
+			}
 		}
 	}
 	for _, u := range users {
