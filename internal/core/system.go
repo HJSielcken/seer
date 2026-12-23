@@ -202,6 +202,9 @@ func (s *Service) TestIndexers(ctx context.Context) []IndexerHealth {
 			if err == nil && len(rs) == 0 {
 				err = fmt.Errorf("no results for a test search (%s)", q.Title)
 			}
+			if err != nil {
+				s.Log.Warn("indexer test failed", "indexer", ix.Name(), "err", err)
+			}
 			s.health.record(ix.Name(), len(rs), time.Since(start), err, s.Now().UTC())
 		}(ix)
 	}

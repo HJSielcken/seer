@@ -215,6 +215,20 @@ export function Calendar() {
 
 // ---------------------------------------------------------------- system
 
+// Indexer is one line while it works. What is wrong is under it, only as long
+// as it is.
+function Indexer({ ix }) {
+  const failing = ix.status === 'failing';
+  return (
+    <li class={failing ? 'failing' : ''}>
+      <Icon name={failing ? 'warn' : ix.status === 'ok' ? 'check' : 'minus'} />
+      <strong class="grow">{ix.name}</strong>
+      <span class="small when">{failing ? `Failing, ${ago(ix.lastErrorAt)}` : ix.status === 'ok' ? `${plural(ix.lastResults, 'result')}, ${ago(ix.lastOk)}` : 'Not used yet'}</span>
+      {failing && <div class="small why">{ix.trouble}<details class="muted"><summary>Details</summary><span class="wrap">{ix.lastError}</span></details></div>}
+    </li>
+  );
+}
+
 export function System() {
   const { data, error, reload } = useFetch('/system', 30000);
   const [level, setLevel] = useParam('logs');
@@ -247,22 +261,9 @@ export function System() {
       </div>
 
       <div class="section-head"><h2>Indexers</h2><button disabled={testing} onClick={test}>{testing ? 'Testing…' : 'Test all'}</button></div>
-      <div class="table-wrap">
-        <table class="list">
-          <thead><tr><th>Indexer</th><th>Status</th><th>Last search</th><th>Last problem</th></tr></thead>
-          <tbody>
-            {data.indexers.map((ix) => (
-              <tr key={ix.name}>
-                <td class="cell-title"><strong>{ix.name}</strong><div class="muted small">{[ix.movies && 'movies', ix.tv && 'series'].filter(Boolean).join(', ')}</div></td>
-                <td><span class={`tag ${ix.status === 'ok' ? 'have' : ix.status === 'failing' ? 'missing' : ''}`}>
-                  {ix.status === 'failing' ? `Failing (${ix.failures}×)` : ix.status === 'ok' ? 'Working' : 'Not used yet'}</span></td>
-                <td data-label="Last search" class="small">{ix.lastOk ? `${ago(ix.lastOk)}, ${plural(ix.lastResults, 'result')}, ${ix.lastDuration}` : <span class="muted">never</span>}</td>
-                <td data-label="Last problem" class="small">{ix.lastError ? <span class="bad wrap">{ix.lastError} <span class="muted">{ago(ix.lastErrorAt)}</span></span> : ''}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <ul class="indexers">
+        {data.indexers.map((ix) => <Indexer key={ix.name} ix={ix} />)}
+      </ul>
 
       <h2>Storage</h2>
       {data.disks.map((d) => (
