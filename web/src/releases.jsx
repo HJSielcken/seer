@@ -2,7 +2,7 @@
 // one is on top, the others are short rows that open. Searching with other
 // words and what doesn't fit your settings stay folded away.
 import { Fragment } from 'preact';
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, bytes } from './api.js';
 import { Error, Seg } from './components.jsx';
 import { ask, Modal, toast } from './dialog.jsx';
@@ -19,6 +19,7 @@ const sorters = {
 const quality = (r) => qualityName(r.info);
 const kind = (r) => releaseKind(r.info) || 'Unknown kind';
 const size = (r) => [bytes(r.size), r.mbPerHour > 0 && `${(r.mbPerHour / 1000).toFixed(1)} GB per hour`, plural(r.seeders, 'seeder')].filter(Boolean).join(' · ');
+const same = (r) => r.infoHash || `${r.indexer} ${r.title}`;
 const keyOf = (r) => `${r.infoHash} ${r.indexer} ${r.title}`;
 
 // The server's reasons (internal/release and internal/core) as people say
@@ -60,6 +61,39 @@ const Sites = ({ r }) => [r, ...(r.also || [])].map((p, i, all) => (
   <Fragment key={p.indexer}><span class="nowrap"><Site indexer={p.indexer} infoUrl={p.infoUrl} />{i < all.length - 1 && ','}</span> </Fragment>
 ));
 
+// How long new results still go in place by themselves after the first ones.
+const SETTLE_MS = 3000;
+
+const listed = (names) => names.length > 2 ? `${names.length} sites` : names.join(' and ');
+
+// useSearch follows a search while the sites answer. What is on screen stays
+// where it is once you use it or had it for a moment: a new release that fits
+// then waits in `fresh` until you ask for it.
+function useSearch(path) {
+  const [state, set] = useState({ loading: true });
+  const held = useRef({});
+  useEffect(() => {
+    const stop = new AbortController();
+    held.current = {};
+    set({ loading: true });
+    const on = (now) => set((s) => {
+      const shown = s.data?.releases || [];
+      const fits = shown.some((r) => !r.rejected.length);
+      if (fits && !held.current.since) held.current.since = Date.now();
+      const hold = fits && (held.current.touched || Date.now() - held.current.since > SETTLE_MS);
+      if (!hold) return { data: now, latest: now, fresh: 0 };
+      const known = new Set(shown.map(same));
+      const more = now.releases.filter((r) => !known.has(same(r)));
+      const misfits = more.filter((r) => r.rejected.length);
+      return { data: { ...now, releases: [...shown, ...misfits] }, latest: now, fresh: more.length - misfits.length };
+    });
+    api.stream(path, on, stop.signal).catch((error) => { if (!stop.signal.aborted) set((s) => ({ ...s, error, loading: false })); });
+    return () => stop.abort();
+  }, [path]);
+  const show = () => set((s) => ({ data: s.latest, latest: s.latest, fresh: 0 }));
+  return { ...state, show, touch: () => { held.current.touched = true; } };
+}
+
 function Get({ r, busy, onGrab }) {
   return <button class="primary" disabled={busy} onClick={() => onGrab(r)}><Icon name="activity" size={16} />Download</button>;
 }
@@ -97,7 +131,8 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
   if (q) params.set('q', q);
   if (other) params.set('title', other);
   const qs = params.toString() ? `?${params}` : '';
-  const { data, error, loading } = useFetch(`/media/${mediaId}/releases${qs}`, 0, { fresh: true });
+  const { data, error, loading, fresh, show, touch } = useSearch(`/media/${mediaId}/releases${qs}`);
+  const list = useRef();
   const { data: alternate } = useFetch(`/media/${mediaId}/titles`);
 
   const search = (words, title = '') => {
@@ -137,7 +172,9 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
   const failed = (data?.errors || []).map((e) => e.split(': ')[0]);
   const asked = q || other;
   const titles = (alternate || []).filter((t) => t !== other);
-  const unfitOpen = showUnfit || !fit.length;
+  const waiting = data?.waiting || [];
+  const done = data && !waiting.length;
+  const unfitOpen = showUnfit || (done && !fit.length);
   const label = episode ? `, ${epCode(season, episode)}` : season ? `, season ${season}` : '';
 
   return (
@@ -164,13 +201,16 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
         <div class="picker-bar"><Seg label="Quality" value={only} onChange={(v) => { setOnly(v); setOpen(''); }}
           options={[['', `All (${fit.length})`], ...qualities.map((x) => [x, `${x} (${fit.filter((r) => quality(r) === x).length})`])]} /></div>
       )}
-      <div class="picker-list">
+      {data && (
+        <div class="picker-bar"><div class="search-state" role="status">
+          {waiting.length > 0 ? <span class="spinner" /> : <Icon name={failed.length ? 'warn' : 'check'} size={18} />}
+          <span class="grow">{waiting.length > 0 ? `Still searching ${listed(waiting)}` : failed.length ? `No answer from ${listed(failed)}` : `All ${data.sites} sites searched`}</span>
+          {fresh > 0 && <button type="button" class="primary" onClick={() => { show(); setOpen(''); list.current.scrollTo({ top: 0 }); }}>Show {fresh} new {fresh === 1 ? 'result' : 'results'}</button>}
+        </div></div>
+      )}
+      <div class="picker-list" ref={list} onScroll={touch} onPointerDown={touch} onKeyDown={touch}>
         <Error error={error || err} />
         {loading && <div class="release-wait" role="status"><div class="spinner" /><p class="muted">{asked ? `Searching for ${asked}…` : 'Searching…'}</p></div>}
-        {failed.length > 0 && (
-          <div class="warn small"><Icon name="warn" size={16} /><div>No answer from {failed.join(' and ')}.
-            <details class="muted"><summary>What went wrong</summary>{data.errors.map((e) => <div class="wrap" key={e}>{e}</div>)}</details></div></div>
-        )}
         {best && (
           <div class="best">
             <div class="best-head"><b>{quality(best)}</b><span class="tag have">{only ? `Best in ${only}` : 'Best match'}</span></div>
@@ -191,7 +231,8 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
             {[...others].sort(sorters[sort]).map(row)}
           </>
         )}
-        {data && !fit.length && (
+        {data && !done && !fit.length && <div class="best"><h3>Nothing that fits yet</h3><span class="muted">Results show up here as soon as a site has them.</span></div>}
+        {done && !fit.length && (
           <div class="best">
             <h3 class="wrap">{unfit.length ? 'Nothing fits your settings' : asked ? `Nothing for ${asked}` : 'No indexer has this yet'}</h3>
             {!unfit.length && q && <span class="muted">Try fewer words.</span>}
@@ -205,8 +246,8 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
         )}
         {unfit.length > 0 && (
           <div class="unfits">
-            <button class="unfits-head" aria-expanded={unfitOpen} disabled={!fit.length} onClick={() => setShowUnfit(!showUnfit)}>
-              {unfit.length} that {unfit.length === 1 ? "doesn't" : "don't"} fit your settings{fit.length > 0 && <Icon name={unfitOpen ? 'open' : 'right'} />}</button>
+            <button class="unfits-head" aria-expanded={unfitOpen} disabled={done && !fit.length} onClick={() => setShowUnfit(!showUnfit)}>
+              {unfit.length} that {unfit.length === 1 ? "doesn't" : "don't"} fit your settings{!(done && !fit.length) && <Icon name={unfitOpen ? 'open' : 'right'} />}</button>
             {unfitOpen && unfit.map(row)}
           </div>
         )}
