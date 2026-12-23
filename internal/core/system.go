@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -358,8 +359,8 @@ func (s *Service) System(ctx context.Context, dataDir string) SystemStatus {
 	if lib, err := s.Library(ctx); err == nil {
 		for _, m := range lib {
 			out.Counts[m.Type]++
-			// The same titles as Searching in the library.
-			if m.Status == StatusWanted || (m.Status == StatusPartial && m.Monitored) {
+			// The same titles as Not found yet in the library.
+			if slices.Contains([]string{StatusWanted, StatusNotFound, StatusSpace}, m.Status) || (m.Status == StatusPartial && m.Monitored) {
 				out.Counts["missing"]++
 			}
 		}

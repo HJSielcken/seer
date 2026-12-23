@@ -16,6 +16,8 @@ const (
 	StatusPartial     = "partial"     // some episodes on disk
 	StatusDownloading = "downloading" // at least one active download
 	StatusWanted      = "wanted"      // monitored, out and not here: seer searches for it
+	StatusNotFound    = "notfound"    // the same, and the last search found nothing that fits
+	StatusSpace       = "space"       // the same, and it waits for disk space
 	StatusWaiting     = "waiting"     // monitored, and nothing of it is out yet
 	StatusUnmonitored = "unmonitored"
 	StatusPending     = "pending"  // nothing here, and a request waits for approval
@@ -151,7 +153,7 @@ func (s *Service) Summarize(ctx context.Context, m store.Media) (Summary, error)
 	case m.Monitored && m.Type == "tv" && sum.EpisodeCount == 0 && waiting, m.Monitored && s.notOutYet(m):
 		sum.Status = StatusWaiting
 	case m.Monitored && (m.Type != "tv" || sum.EpisodeCount > 0):
-		sum.Status = StatusWanted
+		sum.Status = s.wantedStatus(m.ID)
 	default:
 		sum.Status, err = s.requestStatus(ctx, m.ID)
 	}
