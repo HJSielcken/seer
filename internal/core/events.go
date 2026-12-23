@@ -152,6 +152,8 @@ func (s *Service) tell(ctx context.Context, kind string, m store.Media, detail s
 			cctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			if err := SendWebhook(cctx, h, e, poster, link); err != nil {
 				s.Log.Warn("webhook", "name", h.Name, "err", err)
+			} else {
+				s.Log.Info("webhook sent", "name", h.Name, "about", e.Kind, "media", e.Title)
 			}
 			cancel()
 		}

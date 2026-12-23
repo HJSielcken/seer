@@ -135,40 +135,40 @@ func fileOf(files []store.DownloadFile, name string) int {
 
 // linkOrCopy hardlinks src to dst (replacing an older file), falling back to
 // a copy when they are on different filesystems.
-func linkOrCopy(src, dst string) error {
+func linkOrCopy(src, dst string) (noLink, err error) {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o775); err != nil {
-		return err
+		return nil, err
 	}
 	if si, err := os.Stat(src); err == nil {
 		if di, err := os.Stat(dst); err == nil && os.SameFile(si, di) {
-			return nil
+			return nil, nil
 		}
 	}
 	// An older file stays until the new one is complete.
 	tmp := dst + ".seer-partial"
 	_ = os.Remove(tmp)
-	if err := os.Link(src, tmp); err == nil {
-		return os.Rename(tmp, dst)
+	if noLink = os.Link(src, tmp); noLink == nil {
+		return nil, os.Rename(tmp, dst)
 	}
 	in, err := os.Open(src)
 	if err != nil {
-		return err
+		return noLink, err
 	}
 	defer in.Close()
 	out, err := os.Create(tmp)
 	if err != nil {
-		return err
+		return noLink, err
 	}
 	if _, err := io.Copy(out, in); err != nil {
 		out.Close()
 		os.Remove(tmp)
-		return err
+		return noLink, err
 	}
 	if err := out.Close(); err != nil {
 		os.Remove(tmp)
-		return err
+		return noLink, err
 	}
-	return os.Rename(tmp, dst)
+	return noLink, os.Rename(tmp, dst)
 }
 
 // subtitleSuffix keeps the language part of a sidecar, e.g. ".en.srt".
@@ -214,7 +214,7 @@ func (s *Service) ImportDownload(ctx context.Context, d store.Download) ([]strin
 		sort.Slice(videos, func(i, j int) bool { return videos[i].size > videos[j].size })
 		v := videos[0]
 		dst := s.movieTarget(ctx, m, d, filepath.Base(v.path), others)
-		if err := linkOrCopy(v.path, dst); err != nil {
+		if err := s.putFile(v.path, dst); err != nil {
 			return nil, err
 		}
 		imported = append(imported, dst)
@@ -278,7 +278,7 @@ func (s *Service) ImportDownload(ctx context.Context, d store.Download) ([]strin
 			}
 			dst = freePath(dir, episodeName(m, season, in.Episodes, first.Title, q), strings.ToLower(filepath.Ext(dst)), relInfo, d, others)
 		}
-		if err := linkOrCopy(v.path, dst); err != nil {
+		if err := s.putFile(v.path, dst); err != nil {
 			return imported, err
 		}
 		imported = append(imported, dst)
@@ -352,7 +352,7 @@ func (s *Service) importSubs(files []sourceFile, v sourceFile, dst string, renam
 			continue
 		}
 		taken[target] = true
-		if err := linkOrCopy(sub.path, target); err != nil {
+		if err := s.putFile(sub.path, target); err != nil {
 			s.Log.Warn("import subtitle", "file", sub.rel, "err", err)
 		}
 	}

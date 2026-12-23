@@ -349,7 +349,7 @@ library without changing anything.
 | `SEER_MOVIES_SAVE_PATH`, `SEER_TV_SAVE_PATH` | empty | Download folders, first start only. Empty uses the folder of the qBittorrent category |
 | `SEER_MOVIES_LIBRARY`, `SEER_TV_LIBRARY` | `/data/Movies`, `/data/Series` | Library folders, first start only |
 | `SEER_JELLYFIN_MAP_FROM`, `SEER_JELLYFIN_MAP_TO` | `/data`, `/media` | Where Jellyfin sees seer's `/data`, first start only |
-| `SEER_DEBUG` | | Verbose logs |
+| `SEER_DEBUG` | | Verbose logs, with every API call |
 
 To block password guessing at Cloudflare with fail2ban, see
 [deploy/fail2ban](deploy/fail2ban/README.md).

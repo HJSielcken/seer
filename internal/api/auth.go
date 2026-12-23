@@ -103,6 +103,9 @@ func (s *Server) auth(next http.Handler) http.Handler {
 			}
 			u = store.User{ID: "local", Name: "local", Admin: true}
 		}
+		if sw, ok := w.(*statusWriter); ok {
+			sw.user = u.Name
+		}
 		if p := permFor(r.Method, path); p != "" && !u.Can(p) {
 			writeErr(w, http.StatusForbidden, errors.New("you don't have permission for that"))
 			return

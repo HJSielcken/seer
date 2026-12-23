@@ -63,6 +63,7 @@ type Service struct {
 	// Logs holds recent log lines for the system page (may be nil).
 	Logs *LogBuffer
 
+	skips     skipBook
 	searchMu  sync.Mutex // one automatic search at a time keeps grabs consistent
 	importMu  sync.Mutex // one import or move at a time; taken before filesMu
 	filesMu   sync.Mutex // one deletion at a time
@@ -112,8 +113,13 @@ func (s *Service) apply(st config.Settings) {
 	defer s.mu.Unlock()
 	s.settings = st
 	s.tmdb = tmdb.New(st.TMDB.APIKey, st.TMDB.Language, st.TMDB.Region)
+	s.tmdb.HTTP.Transport = slowCalls{s, "TMDB", slowCall}
 	s.torrent = s.NewTorrent(st)
+	if q, ok := s.torrent.(*qbit.Client); ok {
+		q.SetTransport(slowCalls{s, "qBittorrent", slowCall})
+	}
 	s.jelly = jellyfin.New(st.Jellyfin.URL, st.Jellyfin.APIKey)
+	s.jelly.HTTP.Transport = slowCalls{s, "Jellyfin", slowCall}
 	s.indexers = s.NewIndexers(st)
 	s.subs = s.NewSubs(st)
 }
@@ -133,6 +139,9 @@ func (s *Service) Settings() config.Settings {
 func (s *Service) SaveSettings(ctx context.Context, st config.Settings) error {
 	if err := s.Store.SaveSettings(ctx, st); err != nil {
 		return err
+	}
+	if changed := changedSettings(s.Settings(), st); len(changed) > 0 {
+		s.Log.Info("settings changed", "parts", strings.Join(changed, ", "))
 	}
 	s.apply(st)
 	return nil
@@ -560,6 +569,7 @@ func (s *Service) refreshShow(ctx context.Context, tmdbID int64) (store.Media, t
 		maxSeason = max(maxSeason, e.Season)
 	}
 	current, _ := s.Store.Media(ctx, media.ID)
+	fresh := 0
 	for _, sn := range show.Seasons {
 		season, err := client.Season(ctx, tmdbID, sn.SeasonNumber)
 		if err != nil {
@@ -567,6 +577,9 @@ func (s *Service) refreshShow(ctx context.Context, tmdbID int64) (store.Media, t
 		}
 		for _, ep := range season.Episodes {
 			e := store.Episode{MediaID: media.ID, Season: ep.SeasonNumber, Episode: ep.EpisodeNumber, Title: ep.Name, AirDate: ep.AirDate, Runtime: ep.Runtime}
+			if len(prev) > 0 && !known[[2]int{e.Season, e.Episode}] {
+				fresh++
+			}
 			if len(prev) > 0 && current.Monitored && !known[[2]int{e.Season, e.Episode}] {
 				e.Monitored = s.monitorsNew(current, e, monSeason[e.Season], maxSeason)
 			}
@@ -574,6 +587,9 @@ func (s *Service) refreshShow(ctx context.Context, tmdbID int64) (store.Media, t
 				return media, show, err
 			}
 		}
+	}
+	if fresh > 0 {
+		s.Log.Info("new episodes known", "media", media.Title, "count", fresh)
 	}
 	return media, show, nil
 }
@@ -979,9 +995,12 @@ func (s *Service) grab(ctx context.Context, m store.Media, r release.Release, sc
 	}
 	if existing != "" && existing != hash {
 		d.ClientHash = existing
-		_ = s.Store.UpdateDownload(ctx, &d)
+		if err := s.Store.UpdateDownload(ctx, &d); err != nil {
+			s.Log.Warn("remember the id in qBittorrent", "release", d.Title, "err", err)
+		}
 	}
-	s.Log.Info("grabbed release", "media", m.Title, "release", r.Title, "indexer", r.Indexer, "score", score, "upgrade", upgrade)
+	s.Log.Info("grabbed release", "media", m.Title, "release", r.Title, "indexer", r.Indexer, "size", gigabytes(uint64(max(r.Size, 0))),
+		"seeders", r.Seeders, "score", score, "upgrade", upgrade)
 	detail := epLabel(season, episodes) + r.Title + " · " + r.Indexer
 	if upgrade {
 		s.note(ctx, EventGrabbed, m, detail+noteReplaces)
@@ -1145,18 +1164,23 @@ func (s *Service) searchMovie(ctx context.Context, m store.Media, rs []release.R
 		return nil
 	}
 	if active, err := s.Store.Downloads(ctx, m.ID, activeStatuses...); err != nil || len(active) > 0 {
+		if err == nil {
+			s.skipped(m, "it is downloading")
+		}
 		return err
 	}
 	if m.ReleaseDate != "" && m.ReleaseDate > s.Now().UTC().Format("2006-01-02") {
-		return nil // not released yet
+		s.skipped(m, "it comes out on "+m.ReleaseDate)
+		return nil
 	}
 	if wait, until := s.awaitingDigital(ctx, m); wait {
-		s.Log.Debug("waiting for digital release", "media", m.Title, "until", until)
+		s.skipped(m, "it waits for the digital release: "+until)
 		return nil
 	}
 	if err := s.checkSpace(ctx, m.Type, 0); err != nil {
 		return err
 	}
+	s.skipped(m, "")
 	feed := rs != nil
 	if !feed {
 		rs, _ = s.SearchReleases(ctx, s.query(m, 0, 0))
@@ -1164,7 +1188,7 @@ func (s *Service) searchMovie(ctx context.Context, m store.Media, rs []release.R
 	scored := s.evaluateToGrab(ctx, rs, m.ID, s.target(m, 0, 0))
 	if len(scored) == 0 || !scored[0].Accepted() {
 		if !feed {
-			s.Log.Info("no acceptable release", "media", m.Title, "candidates", len(scored))
+			s.Log.Info("no acceptable release", append([]any{"media", m.Title, "candidates", len(scored)}, whyNot(scored)...)...)
 		}
 		return nil
 	}
@@ -1292,7 +1316,7 @@ func (s *Service) searchSeason(ctx context.Context, m store.Media, season int, a
 		return nil // the search has looked for them already
 	}
 	if len(stragglers) > 5 {
-		s.Log.Info("episodes without release", "media", m.Title, "season", season, "count", len(stragglers))
+		s.noEpisodes(ctx, m, season, stragglers, rs)
 		return nil
 	}
 	for _, ep := range stragglers {
@@ -1300,11 +1324,20 @@ func (s *Service) searchSeason(ctx context.Context, m store.Media, season int, a
 			continue
 		}
 		rs, _ := s.SearchReleases(ctx, s.query(m, season, ep))
-		if _, err := grabFrom(rs, ep); err != nil {
+		if ok, err := grabFrom(rs, ep); err != nil {
 			return err
+		} else if !ok {
+			s.noEpisodes(ctx, m, season, []int{ep}, rs)
 		}
 	}
 	return nil
+}
+
+// noEpisodes logs that nothing fits for episodes, and why for the first.
+func (s *Service) noEpisodes(ctx context.Context, m store.Media, season int, episodes []int, rs []release.Release) {
+	scored := s.evaluate(ctx, rs, m.ID, s.target(m, season, episodes[0]))
+	s.Log.Info("episodes without release", append([]any{"media", m.Title, "season", season, "episodes", episodes,
+		"candidates", len(scored)}, whyNot(scored)...)...)
 }
 
 // ---------------------------------------------------------------- downloads
@@ -1384,7 +1417,7 @@ func (s *Service) PollDownloads(ctx context.Context) error {
 			if t.Done() {
 				d.Status = store.DownloadCompleted
 				d.Progress, d.ETA = 1, 0
-				s.Log.Info("download completed", "release", d.Title)
+				s.Log.Info("download completed", "release", d.Title, "size", gigabytes(uint64(max(d.Size, 0))), "after", howLong(now.Sub(d.AddedAt)))
 				s.importOrStrike(ctx, &d, now)
 				break
 			}
@@ -1396,7 +1429,13 @@ func (s *Service) PollDownloads(ctx context.Context) error {
 					if limit > 0 {
 						d.Error = fmt.Sprintf("No progress, check %d of %d", d.Strikes, limit)
 					}
+					if d.Strikes == 1 {
+						s.Log.Info("download stands still", "release", d.Title, "percent", int(t.Progress*100), "state", t.State)
+					}
 				} else {
+					if d.Strikes > 0 {
+						s.Log.Info("download goes on", "release", d.Title, "percent", int(t.Progress*100))
+					}
 					d.Strikes, d.Error = 0, ""
 				}
 				d.StrikeProgress = t.Progress
@@ -1421,6 +1460,7 @@ func (s *Service) importOrStrike(ctx context.Context, d *store.Download, now tim
 	if d.Upgrade && !s.bringsNew(ctx, *d) {
 		kind = EventUpgraded
 	}
+	start := time.Now()
 	paths, err := s.ImportDownload(ctx, *d)
 	if err != nil {
 		d.Strikes++
@@ -1432,7 +1472,7 @@ func (s *Service) importOrStrike(ctx context.Context, d *store.Download, now tim
 		return
 	}
 	d.Status, d.Error, d.Strikes = store.DownloadImported, "", 0
-	s.Log.Info("imported", "release", d.Title, "files", len(paths))
+	s.Log.Info("imported", "release", d.Title, "files", len(paths), "seconds", inSeconds(time.Since(start)))
 	s.mediaEvent(ctx, kind, d.MediaID, epLabel(d.Season, d.Episodes)+d.Title, downloadPart(d.Season, d.Episodes, d.Title))
 	s.afterImport(ctx, *d, paths)
 	s.kickSubtitles()
@@ -1499,7 +1539,9 @@ func (s *Service) fail(ctx context.Context, d *store.Download, reason string) {
 	if err := s.Torrent().Delete(ctx, true, d.QbitID()); err != nil {
 		s.Log.Warn("remove failed torrent", "err", err)
 	}
-	_ = s.Store.Block(ctx, d.InfoHash, d.MediaID, d.Title, reason)
+	if err := s.Store.Block(ctx, d.InfoHash, d.MediaID, d.Title, reason); err != nil {
+		s.Log.Warn("block the failed release, so it may be tried again", "release", d.Title, "err", err)
+	}
 	if again {
 		s.Enqueue(d.MediaID)
 	}
@@ -1616,6 +1658,7 @@ func (s *Service) Run(ctx context.Context) {
 	nextCollections := s.Now().Add(7 * time.Minute)
 	nextFeed := s.Now().Add(3 * time.Minute)
 	go s.watchOutages(ctx)
+	pollFails := false
 	tick := time.NewTicker(30 * time.Second)
 	defer tick.Stop()
 	for {
@@ -1623,11 +1666,21 @@ func (s *Service) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-poll.C:
-			if err := s.PollDownloads(ctx); err != nil {
-				s.Log.Debug("poll downloads", "err", err)
+			var err error
+			s.timed("look at the downloads", func() { err = s.PollDownloads(ctx) })
+			if ctx.Err() != nil {
+				return
+			}
+			// Every ten seconds, so only when it starts and when it is over.
+			if fails := err != nil; fails != pollFails {
+				if pollFails = fails; fails {
+					s.Log.Warn("can't look at the downloads", "err", err)
+				} else {
+					s.Log.Info("can look at the downloads again")
+				}
 			}
 		case <-s.subsKick:
-			s.SubtitleSweep(ctx)
+			s.timed("subtitles", func() { s.SubtitleSweep(ctx) })
 			nextSubs = s.Now().Add(time.Hour)
 		case id := <-s.queue:
 			if err := s.SearchMedia(ctx, id); err != nil {
@@ -1635,34 +1688,37 @@ func (s *Service) Run(ctx context.Context) {
 			}
 		case <-tick.C:
 			now := s.Now()
-			s.FillInfo(ctx)
+			s.timed("genres and ratings", func() { s.FillInfo(ctx) })
 			if now.After(nextSearch) {
-				s.SearchWanted(ctx)
-				s.SearchUpgrades(ctx)
+				s.timed("search what is missing", func() { s.SearchWanted(ctx) })
+				s.timed("search better versions", func() { s.SearchUpgrades(ctx) })
 				every := time.Duration(max(s.Settings().SearchIntervalMinutes, 15)) * time.Minute
 				nextSearch = now.Add(every)
 			}
 			s.spaceFreed(ctx)
 			if every := s.Settings().FeedIntervalMinutes; every > 0 && now.After(nextFeed) {
-				s.PollFeeds(ctx)
+				s.timed("new releases", func() { s.PollFeeds(ctx) })
 				nextFeed = now.Add(time.Duration(max(every, 10)) * time.Minute)
 			}
 			if now.After(nextSubs) {
-				s.SubtitleSweep(ctx)
-				s.UpgradeSubtitles(ctx)
+				s.timed("subtitles", func() { s.SubtitleSweep(ctx) })
+				s.timed("better subtitles", func() { s.UpgradeSubtitles(ctx) })
 				nextSubs = now.Add(time.Hour)
 			}
 			if now.After(nextRefresh) {
-				s.RefreshShows(ctx)
+				s.timed("refresh shows", func() { s.RefreshShows(ctx) })
 				nextRefresh = now.Add(12 * time.Hour)
 			}
 			if now.After(nextCollections) {
-				s.CheckCollections(ctx)
+				s.timed("collections", func() { s.CheckCollections(ctx) })
 				nextCollections = now.Add(12 * time.Hour)
 			}
 			if now.After(nextSync) {
 				if j := s.Jellyfin(); j.Configured() {
-					if n, err := s.SyncJellyfin(ctx); err != nil {
+					var n int
+					var err error
+					s.timed("jellyfin sync", func() { n, err = s.SyncJellyfin(ctx) })
+					if err != nil {
 						s.Log.Warn("jellyfin sync", "err", err)
 					} else {
 						s.Log.Info("jellyfin sync", "matched", n)

@@ -75,11 +75,14 @@ func run(log *slog.Logger, logs *core.LogBuffer) error {
 		Handler: (&api.Server{Svc: svc, Env: env, Log: log, Web: web.Dist(), Base: ctx,
 			Restart: func() { restart.Store(true); stop() }}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
+		// A crash while answering is logged with the rest.
+		ErrorLog: slog.NewLogLogger(logs, slog.LevelWarn),
 	}
 	stopped := make(chan struct{})
 	go func() {
 		defer close(stopped)
 		<-ctx.Done()
+		log.Info("seer stops", "restart", restart.Load())
 		shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(shutdown)
@@ -87,7 +90,7 @@ func run(log *slog.Logger, logs *core.LogBuffer) error {
 	if env.AuthPassword == "" && svc.Settings().Jellyfin.URL == "" {
 		log.Warn("no sign-in configured: set up Jellyfin or SEER_AUTH_PASSWORD, until then the web UI is open to anyone who can reach it")
 	}
-	log.Info("seer listening", "addr", env.Listen, "data", env.DataDir)
+	log.Info("seer listening", "version", core.Version, "addr", env.Listen, "data", env.DataDir)
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
