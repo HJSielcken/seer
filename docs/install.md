@@ -8,8 +8,8 @@ How to run seer, where it keeps things, and every environment variable.
 docker run -p 8484:8484 -v ./seer:/config -v /data:/data -e SEER_AUTH_PASSWORD=secret ghcr.io/hjsielcken/seer:latest
 ```
 
-Every merge to main publishes a new `latest` image (amd64), also tagged with
-its commit as `sha-<commit>`. A [release](https://github.com/HJSielcken/seer/releases)
+Every merge to main that changes the server or the web app publishes a new `latest`
+image (amd64), also tagged with its commit as `sha-<commit>`. A [release](https://github.com/HJSielcken/seer/releases)
 also has its version as a tag, such as `0.1.0`, to stay on it. To build it yourself: `docker build -t seer .`
 
 See [`docker-compose.example.yml`](../docker-compose.example.yml); update with

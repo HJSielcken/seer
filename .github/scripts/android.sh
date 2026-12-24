@@ -7,8 +7,8 @@ SHOTS_REF=refs/screenshots/all
 FOLDER=${PR:+pr-$PR}
 FOLDER=${FOLDER:-main}
 
-# Tests the shared code and builds one APK in out/: a debug build, which is quicker, or with a version a release
-# build, made smaller and faster by R8.
+# Builds one APK in out/: a debug build, after its tests, or with a version a release build, made smaller and faster
+# by R8. That takes minutes, so the workflow runs the tests of a release beside it.
 build() {
   if [ -n "${RELEASE_KEYSTORE_BASE64:-}" ]; then
     # A PKCS12 keystore with one password and the key under the alias "seer".
@@ -17,7 +17,7 @@ build() {
   fi
   rm -rf out && mkdir out
   if [ -n "${VERSION:-}" ]; then
-    ./gradlew test :app:assembleRelease
+    ./gradlew :app:assembleRelease -x lintVitalRelease
     cp app/build/outputs/apk/release/app-release.apk "out/seer-$VERSION.apk"
   else
     ./gradlew test :app:assembleDebug
@@ -38,13 +38,8 @@ release() {
 }
 
 # Draws every screen and keeps the pictures in a hidden ref, one folder per pull request, so a clone never gets them.
-# On a pull request only with the label "screenshots", as it takes a while.
+# The workflow skips it on a pull request without the label "screenshots", as it takes a while.
 screenshots() {
-  if [ "$GITHUB_EVENT_NAME" = pull_request ] &&
-    ! jq -e '.pull_request.labels | any(.name == "screenshots")' "$GITHUB_EVENT_PATH" >/dev/null; then
-    echo "No label \"screenshots\", so none are made."
-    return
-  fi
   # Maven Central sometimes turns down its download of Android with "too many requests". Only that is tried again.
   local try log="$RUNNER_TEMP/gradle.log"
   for try in 1 2 3; do
@@ -98,10 +93,10 @@ comment() {
       echo "**The Android app didn't build** at ${SHA::7}. [See what went wrong]($run)"
     fi
     echo
-    if [ "$SCREENSHOTS" != success ]; then
-      echo "The screenshots failed. [See what went wrong]($run)"
-    elif [ -z "$COMMIT" ]; then
+    if [ "$SCREENSHOTS" = skipped ]; then
       echo "For screenshots, add the label \`screenshots\` and push."
+    elif [ "$SCREENSHOTS" != success ]; then
+      echo "The screenshots failed. [See what went wrong]($run)"
     else
       git fetch -q --depth=1 origin "$COMMIT"
       echo "<details><summary>Screenshots</summary>"

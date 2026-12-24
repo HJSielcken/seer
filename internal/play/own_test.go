@@ -76,6 +76,7 @@ func TestOwnPlayer(t *testing.T) {
 
 // A TV that can't open it, such as with an app that isn't published, gets Google's.
 func TestGooglePlayerInstead(t *testing.T) {
+	t.Parallel()
 	l, ctx := newLab(t, nil), context.Background()
 	l.settings.Play.CastApp = ownID
 	tv, id := l.newTV(t)
