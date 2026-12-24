@@ -43,6 +43,8 @@ import nl.sielcken.seer.core.model.HistoryRelease
 import nl.sielcken.seer.core.model.Permission
 import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.about
+import nl.sielcken.seer.core.model.at
+import nl.sielcken.seer.core.model.by
 import nl.sielcken.seer.core.model.byDay
 import nl.sielcken.seer.core.model.bytes
 import nl.sielcken.seer.core.model.capital
@@ -56,6 +58,7 @@ import nl.sielcken.seer.core.model.line
 import nl.sielcken.seer.core.model.mainOf
 import nl.sielcken.seer.core.model.shownTitle
 import nl.sielcken.seer.core.model.summary
+import nl.sielcken.seer.core.model.text
 
 private val w = Strings.History
 

@@ -59,6 +59,7 @@ import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.TorrentFile
 import nl.sielcken.seer.core.model.Transfer
 import nl.sielcken.seer.core.model.about
+import nl.sielcken.seer.core.model.by
 import nl.sielcken.seer.core.model.bytes
 import nl.sielcken.seer.core.model.episodeLabel
 import nl.sielcken.seer.core.model.episodeNumbers
@@ -69,6 +70,7 @@ import nl.sielcken.seer.core.model.icon
 import nl.sielcken.seer.core.model.inTrouble
 import nl.sielcken.seer.core.model.isPack
 import nl.sielcken.seer.core.model.isPaused
+import nl.sielcken.seer.core.model.items
 import nl.sielcken.seer.core.model.kind
 import nl.sielcken.seer.core.model.label
 import nl.sielcken.seer.core.model.line
@@ -79,7 +81,9 @@ import nl.sielcken.seer.core.model.seasonsText
 import nl.sielcken.seer.core.model.sizeOr0
 import nl.sielcken.seer.core.model.sortFiles
 import nl.sielcken.seer.core.model.speed
+import nl.sielcken.seer.core.model.state
 import nl.sielcken.seer.core.model.stateLabel
+import nl.sielcken.seer.core.model.text
 import nl.sielcken.seer.core.model.timeLeft
 
 private val w = Strings.Downloads
@@ -448,7 +452,7 @@ fun DownloadsPage(route: String) {
     PageList {
         item {
             PageHead(Page.DOWNLOADS.label, if (list != null && list.isEmpty()) w.nothing else null)
-            Btn(Strings.Blocked.title, Modifier.fillMaxWidth().padding(bottom = 16.dp)) { app.go("/downloads/blocked") }
+            Btn(Strings.Blocked.title, Modifier.padding(bottom = 16.dp)) { app.go("/downloads/blocked") }
         }
         item {
             transfer.data?.takeIf { it.connection_status.isNotEmpty() }?.let { t ->

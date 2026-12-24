@@ -44,9 +44,11 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.datetime.plus
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -80,6 +82,8 @@ import nl.sielcken.seer.core.model.Tone
 import nl.sielcken.seer.core.model.WatchProgress
 import nl.sielcken.seer.core.model.Withdrawal
 import nl.sielcken.seer.core.model.about
+import nl.sielcken.seer.core.model.at
+import nl.sielcken.seer.core.model.by
 import nl.sielcken.seer.core.model.bytes
 import nl.sielcken.seer.core.model.canWithdraw
 import nl.sielcken.seer.core.model.clock
@@ -88,18 +92,25 @@ import nl.sielcken.seer.core.model.facts
 import nl.sielcken.seer.core.model.heading
 import nl.sielcken.seer.core.model.icon
 import nl.sielcken.seer.core.model.isWhole
+import nl.sielcken.seer.core.model.items
 import nl.sielcken.seer.core.model.key
 import nl.sielcken.seer.core.model.kind
 import nl.sielcken.seer.core.model.label
 import nl.sielcken.seer.core.model.line
 import nl.sielcken.seer.core.model.listed
+import nl.sielcken.seer.core.model.missing
+import nl.sielcken.seer.core.model.number
+import nl.sielcken.seer.core.model.on
 import nl.sielcken.seer.core.model.part
 import nl.sielcken.seer.core.model.releases
 import nl.sielcken.seer.core.model.seasonName
 import nl.sielcken.seer.core.model.shownTitle
 import nl.sielcken.seer.core.model.stars
+import nl.sielcken.seer.core.model.state
 import nl.sielcken.seer.core.model.summary
+import nl.sielcken.seer.core.model.text
 import nl.sielcken.seer.core.model.watchRoute
+import nl.sielcken.seer.core.model.with
 import nl.sielcken.seer.core.model.withdrawQuestion
 
 private val w = Strings.Title
@@ -139,7 +150,7 @@ private fun BackBtn(library: Boolean, modifier: Modifier = Modifier) {
     val before = app.pages.getOrNull(app.pages.size - 2)
     val page = before?.takeIf { !it.isTitle }?.let { b -> Page.entries.lastOrNull { if (it == Page.WEEK) b.route.substringBefore('?') == it.path else b.route.startsWith(it.path) } }
         ?: if (before == null) (if (library) Page.LIBRARY else Page.SEARCH) else null
-    Btn(page?.let { Strings.Common.backTo(it.label) } ?: Strings.Common.back, modifier.background(colours.ground, rounded), icon = "left") {
+    IconBtn("left", page?.let { Strings.Common.backTo(it.label) } ?: Strings.Common.back, modifier.background(colours.ground, rounded), size = 20.dp) {
         if (before == null && page != null) app.go(page.path) else app.back()
     }
 }
@@ -250,8 +261,8 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
         val tmdbUrl = m?.links?.tmdb?.ifEmpty { null } ?: "https://www.themoviedb.org/$type/$tmdbId"
         val imdb = m?.links?.imdb?.ifEmpty { null } ?: (item?.imdb_id?.ifEmpty { null } ?: item?.external_ids?.imdb_id?.ifEmpty { null })?.let { "https://www.imdb.com/title/$it/" }
         Row(Modifier.padding(vertical = 14.dp), Arrangement.spacedBy(20.dp)) {
-            LinkBtn("TMDB", icon = "link") { app.platform.open(tmdbUrl) }
-            if (imdb != null) LinkBtn("IMDb", icon = "link") { app.platform.open(imdb) }
+            SiteLink("TMDB", tmdbUrl)
+            if (imdb != null) SiteLink("IMDb", imdb)
         }
     }
 
@@ -275,9 +286,9 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
                     Txt(
                         buildAnnotatedString {
                             append(title)
-                            if (year.isNotEmpty()) withStyle(SpanStyle(c.muted, Size.h2 * .5f, FontWeight.SemiBold)) { append(" $year") }
+                            if (year.isNotEmpty()) { append(" "); withStyle(SpanStyle(c.muted, Size.h2 * .5f, FontWeight.SemiBold)) { append(year) } }
                         },
-                        Modifier.weight(1f).semantics { heading() }, Size.h2, FontWeight.ExtraBold, leading = 1f, family = LocalFonts.current.head,
+                        Modifier.weight(1f).padding(bottom = 9.dp).semantics { heading() }, Size.h2, FontWeight.ExtraBold, leading = 1f, family = LocalFonts.current.head, spacing = (-.01).em,
                     )
                 }
                 Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(16.dp)) {
@@ -351,7 +362,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
             if (item == null && tmdbError != null) Txt(w.unavailable(tmdbError), color = c.muted)
             if (movie) CollectionPart(tmdbId)
             val rich = item?.rich
-            if (!rich?.cast.isNullOrEmpty()) { SectionTitle(w.cast, Modifier.padding(top = 40.dp, bottom = 14.dp)); Scroller(rich!!.cast, 112.dp) { Person(it) } }
+            if (!rich?.cast.isNullOrEmpty()) { SectionTitle(w.cast, Modifier.padding(top = 40.dp, bottom = 14.dp)); Scroller(rich!!.cast) { Person(it) } }
             listOf(w.recommended to rich?.recommendations.orEmpty(), w.similar to rich?.similar.orEmpty()).forEach { (name, list) ->
                 if (list.isNotEmpty()) {
                     SectionTitle(name, Modifier.padding(top = 40.dp, bottom = 14.dp))
@@ -379,7 +390,7 @@ private fun TitleButtons(actions: List<TitleButton>, title: String, movie: Boole
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { a ->
                     if (a.what == TitleAction.AUTO) BtnBox(
-                        Modifier.weight(1f).semantics { toggleableState = ToggleableState(monitored) }, enabled = !busy, padding = 6.dp, onTap = a.run,
+                        Modifier.weight(1.4f).semantics { toggleableState = ToggleableState(monitored) }, enabled = !busy, padding = 6.dp, onTap = a.run,
                     ) { Txt(a.label, weight = FontWeight.SemiBold, lines = 1); SwitchMark(monitored, small = true) }
                     else Btn(a.label, Modifier.weight(1f), icon = a.what.icon, enabled = !busy, padding = 6.dp, onTap = a.run)
                 }
@@ -431,7 +442,7 @@ fun App.withdraw(r: SeerRequest) = launch {
 
 @Composable
 private fun ViewSwitch(watch: Boolean, modifier: Modifier = Modifier, onPick: (String) -> Unit) =
-    Seg(listOf("watch" to Strings.Pages.watch, "manage" to Strings.Pages.manage), if (watch) "watch" else "manage", modifier.background(colours.ground, rounded), onPick = onPick)
+    Seg(listOf("watch" to Strings.Pages.watch, "manage" to Strings.Pages.manage), if (watch) "watch" else "manage", modifier.background(colours.ground, rounded), icons = listOf("play", "settings"), onPick = onPick)
 
 /** What somebody can do with the episodes: watch them ([play]), or manage them. */
 private class Viewer(val id: Long, val title: String, val play: PlayInfo?, val canWatch: Boolean, val tvs: List<TV>, val manages: Boolean) {
@@ -450,12 +461,12 @@ private fun SeasonHead(m: Media, state: TitleState, season: Int, open: Boolean, 
     val gettable = season > 0 && eps.any { !it.hasFile && !state.isOn(it) }
     val waits = asked != false
     fun monitor(yes: Boolean) = app.launch { app.client.patch("/media/${m.id}/seasons/$season", buildJsonObject { put("monitored", yes) }) }
-    Row(Modifier.fillMaxWidth().lineTop(colours.edge, 2.dp).padding(vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().lineTop(colours.edge, 2.dp).padding(vertical = 4.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Row(Modifier.weight(1f).heightIn(min = Size.c3).tap(onTap = onToggle).padding(vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Icon(if (open) "open" else "right")
             Column(Modifier.weight(1f)) {
                 Head(seasonName(season))
-                Small(if (viewer.manages) state.line(season) else state.watchLine(season, play), Modifier.padding(top = 4.dp))
+                Small(if (viewer.manages) state.line(season) else state.watchLine(season, play), Modifier.padding(top = 2.dp))
             }
             if (!waits) state.label(season)?.takeIf { viewer.manages || it != EpisodeState.HAVE }?.let { Tag(it.label, tone = it.tone) }
         }
@@ -500,7 +511,7 @@ private fun EpisodeLine(m: Media, state: TitleState, e: Episode, viewer: Viewer)
             if (at != null && at.position > 0) WatchedPart(at.part, Modifier.padding(top = 5.dp).widthIn(max = 220.dp))
         }
         if (at?.isSeen == true) Icon("check", 16.dp, color = colours.muted, label = p.seen)
-        if (how != EpisodeState.SKIPPED && how != EpisodeState.TBA && (viewer.manages || how != EpisodeState.HAVE)) Tag(how.label, tone = how.tone)
+        if (how != EpisodeState.SKIPPED && (viewer.manages || how != EpisodeState.HAVE)) Tag(how.label, tone = how.tone)
         val items = if (viewer.manages) {
             if (!app.can(Permission.LIBRARY)) emptyList() else listOf(
                 if (e.season > 0 && !e.hasFile && !on) MenuItem(w.turnOn, "activity") { monitor(true) } else null,

@@ -18,6 +18,9 @@ enum class Monitor(val key: String, val label: String, val hint: String = "") {
         /** What a request can ask for. */
         val forRequest = listOf(FUTURE, ALL, FIRST, LATEST, SEASONS)
 
+        /** What auto-download of several series at once can be set to: what doesn't depend on their seasons. */
+        val forMany = listOf(FUTURE, ALL, MISSING, FIRST, LATEST)
+
         /** What auto-download can be set to; [before] when some seasons still have it on. */
         fun forSeries(before: Boolean) = entries.filter { it != BEFORE || before }
 

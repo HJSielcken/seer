@@ -39,6 +39,14 @@ enum class NotifyInfo(val key: String, val label: String, val hint: String = "",
     companion object {
         /** One that was chosen before stays, to be able to switch it off. */
         fun of(u: User): List<NotifyInfo> = entries.filter { it.permission == null || u.can(it.permission) || u.jellyfinAdmin || it.key in u.notifyEvents }
+
+        /** What a webhook can be sent for: everything, with a name that is about anyone. */
+        val forWebhooks: List<Pair<String, String>> = with(Strings.Notify) {
+            listOf(
+                "requested" to requested, "approved" to approved, "declined" to declined, "withdrawn" to withdrawn, "grabbed" to grabbed, "imported" to imported, "failed" to failed,
+                "removed" to removed, "subtitle" to subtitle, "deleted" to deleted, "upgraded" to upgraded, "broken" to brokenBoth, "problem" to problem, "answered" to problemAnswered,
+            )
+        }
     }
 }
 

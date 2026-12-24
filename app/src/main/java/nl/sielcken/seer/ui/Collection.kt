@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.map
+import kotlinx.datetime.plus
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
@@ -30,9 +31,12 @@ import nl.sielcken.seer.core.model.Monitor
 import nl.sielcken.seer.core.model.MovieCollection
 import nl.sielcken.seer.core.model.Permission
 import nl.sielcken.seer.core.model.Strings
+import nl.sielcken.seer.core.model.by
 import nl.sielcken.seer.core.model.icon
 import nl.sielcken.seer.core.model.kind
 import nl.sielcken.seer.core.model.line
+import nl.sielcken.seer.core.model.missing
+import nl.sielcken.seer.core.model.on
 import nl.sielcken.seer.core.model.yearText
 
 private val w = Strings.Collection

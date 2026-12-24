@@ -705,7 +705,13 @@
     "withdraw": "Withdraw",
     "withdrawnToast": "The request for {title} is withdrawn.",
     "thisTitle": "this title",
-    "moreFor": "More for the request for {title}"
+    "moreFor": "More for the request for {title}",
+    "cannotApprove": "Your account can't approve requests.",
+    "notWaiting": "This request is no longer waiting for approval.",
+    "alreadyDecided": "This request is already {status} by {name}.",
+    "approveSure": "Approve the request for {title}?",
+    "approvedToast": "The request for {title} is approved.",
+    "find": "Find something to request."
   },
   "problems": {
     "mine": "My problems",
@@ -756,7 +762,9 @@
     "wanted": "Searching or not out yet",
     "off": "Auto-download off",
     "nothing": "Nothing today",
-    "episodes": "{season} · {n} episodes"
+    "episodes": "{season} · {n} episodes",
+    "previousWeek": "Previous week",
+    "nextWeek": "Next week"
   },
   "cleanup": {
     "couldFree": "{size} you could free.",
@@ -999,11 +1007,6 @@
     "on": "On",
     "none": "None",
     "noAddress": "Not set, so emails have no links",
-    "noIndexers": "No indexer is on",
-    "allWork": "All {n} work",
-    "failing": "Failing: {names}",
-    "noFolders": "No folders set",
-    "moviesIn": "Movies in {movies}, series in {series}",
     "weekly": "{requests} a week",
     "noLimit": "No weekly limit",
     "through": "On, through {host}",
@@ -1029,7 +1032,19 @@
     "saveAndTest": "Save and {test}",
     "works": "Works",
     "failed": "Failed",
-    "sent": "Sent. Check your inbox or channel."
+    "sent": "Sent. Check your inbox or channel.",
+    "play": "Playing",
+    "qualityState": "Movies in {movies}, series in {series}",
+    "nothing": "nothing",
+    "theSame": "the same",
+    "inUse": "{n} in use",
+    "noneFinds": "None, so seer finds nothing",
+    "diskFull": "{path} is nearly full, so downloads wait",
+    "noMovies": "No movies folder",
+    "noSeries": "no series folder",
+    "noFolders": "No folders yet",
+    "playBoth": "On your own screen and on TVs",
+    "playOwn": "On your own screen"
   },
   "form": {
     "address": "Address",
@@ -1187,7 +1202,22 @@
     "backup": "Backup",
     "backupText": "Has everything except your media files. Keep it safe: it holds your passwords and API keys.",
     "backupWeb": "Making and restoring a backup, and importing from Sonarr and Radarr, is done in the browser.",
-    "openBrowser": "Open in the browser"
+    "openBrowser": "Open in the browser",
+    "playOn": "Play in seer",
+    "playHint": "Movies and series on your own screen, for everyone with the permission Watch. Jellyfin converts what a screen can't play.",
+    "tvs": "TVs",
+    "castOn": "Play on a TV",
+    "castHint": "On a Chromecast or a TV with Google Cast, from the app and every browser. The app and Chrome also find TVs that seer can't reach. For everyone with the permission Cast.",
+    "tvAddresses": "Addresses of TVs",
+    "tvAddressesHint": "Only for TVs that seer doesn't find by itself. In a container it finds none, unless it has network_mode: host.",
+    "castUrl": "Address of seer for TVs",
+    "castUrlHint": "Where the TVs listed above get the video. Every other TV uses the public URL, or seer itself when both are in the same network.",
+    "found": "Found",
+    "noTV": "No TV found",
+    "saveToLook": "Save to look again.",
+    "looks": "seer looks every half a minute.",
+    "notAllow": "Do not allow {name}",
+    "arr": "Copies your titles, quality and blocked downloads from Sonarr and Radarr. You see a preview first, in the browser."
   },
   "fileDetails": {
     "title": "File details",

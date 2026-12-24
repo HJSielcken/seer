@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -213,18 +214,19 @@ fun LinkBtn(text: String, modifier: Modifier = Modifier, icon: String? = null, c
 
 /** One choice of a few, side by side. */
 @Composable
-fun <T> Seg(options: List<Pair<T, String>>, value: T, modifier: Modifier = Modifier, fill: Boolean = false, counts: Map<T, Int> = emptyMap(), onPick: (T) -> Unit) {
+fun <T> Seg(options: List<Pair<T, String>>, value: T, modifier: Modifier = Modifier, fill: Boolean = false, counts: Map<T, Int> = emptyMap(), icons: List<String> = emptyList(), onPick: (T) -> Unit) {
     val c = colours
     Row(modifier.clip(rounded).border(2.dp, c.edge, rounded).padding(2.dp)) {
-        options.forEach { (key, label) ->
+        options.forEachIndexed { i, (key, label) ->
             val on = key == value
             Ink(if (on) c.onSolid else LocalInk.current) {
                 Row(
-                    Modifier.then(if (fill) Modifier.weight(1f) else Modifier.weight(1f, false))
+                    Modifier.then(if (fill) Modifier.weight(label.length + 4f) else Modifier.weight(1f, false))
                         .heightIn(min = 40.dp).background(if (on) c.solid else Color.Transparent)
                         .tap(role = Role.RadioButton) { if (!on) onPick(key) }.semantics { selected = on }.padding(horizontal = if (fill) 4.dp else 12.dp),
                     Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
                 ) {
+                    icons.getOrNull(i)?.let { Icon(it, 16.dp) }
                     Txt(label, weight = FontWeight.SemiBold, leading = 1.2f, lines = 1)
                     counts[key]?.let { Txt("$it", Modifier.alpha(.75f), weight = FontWeight.Bold, lines = 1) }
                 }
@@ -447,7 +449,7 @@ fun CheckMark(on: Boolean, partly: Boolean = false, enabled: Boolean = true) {
         Modifier.alpha(if (enabled) 1f else .55f).size(24.dp).clip(shape).background(if (on) c.blue else c.card).border(2.dp, if (on) c.blue else c.edge, shape),
         Alignment.Center,
     ) {
-        if (on) Icon("check", 16.dp, color = c.onBlue)
+        if (on) Icon("check", 20.dp, color = c.onBlue, stroke = 3f)
         else if (partly) Box(Modifier.size(12.dp, 3.dp).background(c.text))
     }
 }
@@ -462,7 +464,7 @@ fun SwitchMark(on: Boolean, small: Boolean = false, enabled: Boolean = true) {
     val c = colours
     val knob = if (small) 14.dp else 20.dp
     Box(
-        Modifier.alpha(if (enabled) 1f else .55f).size(if (small) 38.dp else 54.dp, if (small) 22.dp else 30.dp).clip(rounded)
+        Modifier.alpha(if (enabled) 1f else .55f).requiredSize(if (small) 38.dp else 54.dp, if (small) 22.dp else 30.dp).clip(rounded)
             .background(if (on) c.blue else if (small) Color.Transparent else c.card).border(2.dp, if (on) c.blue else c.edge, rounded).padding(if (small) 4.dp else 5.dp),
         if (on) Alignment.CenterEnd else Alignment.CenterStart,
     ) { Box(Modifier.size(knob).clip(RoundedCornerShape(2.dp)).background(if (on) c.onBlue else c.edge)) }
@@ -516,17 +518,18 @@ fun SwitchRow(text: String, on: Boolean, modifier: Modifier = Modifier, hint: St
 
 @Composable
 fun PageTitle(text: String, modifier: Modifier = Modifier) =
-    Txt(text, modifier.semantics { heading() }, Size.h1, FontWeight.ExtraBold, leading = .95f, family = LocalFonts.current.head)
+    // The letters stand a little lower in their line here than in a browser.
+    Txt(text, modifier.offset(y = (-3).dp).semantics { heading() }, Size.h1, FontWeight.ExtraBold, leading = .95f, family = LocalFonts.current.head)
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) = Head(text, modifier.semantics { heading() }, Size.h2)
 
 /** The title of a page with its buttons beside it, and a sentence under both. */
 @Composable
-fun PageHead(title: String, lead: String? = null, actions: @Composable RowScope.() -> Unit = {}) = Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+fun PageHead(title: String, lead: String? = null, bottom: Dp = 20.dp, actions: (@Composable RowScope.() -> Unit)? = null) = Column(Modifier.fillMaxWidth().padding(bottom = bottom)) {
+    Row(Modifier.fillMaxWidth().heightIn(min = if (actions == null) 0.dp else 44.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         PageTitle(title, Modifier.weight(1f))
-        actions()
+        actions?.invoke(this)
     }
     if (!lead.isNullOrEmpty()) Txt(lead, Modifier.padding(top = 10.dp))
 }

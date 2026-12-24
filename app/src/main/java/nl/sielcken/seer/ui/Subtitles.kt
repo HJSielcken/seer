@@ -35,6 +35,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.datetime.plus
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.encodeToJsonElement
@@ -53,10 +54,12 @@ import nl.sielcken.seer.core.model.SubtitleSearch
 import nl.sielcken.seer.core.model.SubtitleView
 import nl.sielcken.seer.core.model.Tone
 import nl.sielcken.seer.core.model.allLanguages
+import nl.sielcken.seer.core.model.by
 import nl.sielcken.seer.core.model.bytes
 import nl.sielcken.seer.core.model.dotted
 import nl.sielcken.seer.core.model.doubt
 import nl.sielcken.seer.core.model.icon
+import nl.sielcken.seer.core.model.items
 import nl.sielcken.seer.core.model.key
 import nl.sielcken.seer.core.model.kind
 import nl.sielcken.seer.core.model.label
@@ -64,11 +67,13 @@ import nl.sielcken.seer.core.model.languageName
 import nl.sielcken.seer.core.model.line
 import nl.sielcken.seer.core.model.madeFor
 import nl.sielcken.seer.core.model.match
+import nl.sielcken.seer.core.model.missing
 import nl.sielcken.seer.core.model.numbersText
 import nl.sielcken.seer.core.model.opinions
 import nl.sielcken.seer.core.model.plainSubtitle
 import nl.sielcken.seer.core.model.releases
 import nl.sielcken.seer.core.model.sameLanguage
+import nl.sielcken.seer.core.model.text
 import nl.sielcken.seer.core.model.trackLanguage
 
 private val w = Strings.Subtitles

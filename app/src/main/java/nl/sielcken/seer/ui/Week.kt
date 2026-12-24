@@ -76,8 +76,8 @@ fun WeekPage() {
     val running = downloads.data.orEmpty().map { it to format.finish(it) }
 
     PageList {
-        item { PageHead(words.thisWeek) }
         item("continue") { ContinueWatching() }
+        item { PageHead(words.thisWeek) }
         week.error?.let { item { ErrorBox(it) } }
         itemsIndexed(days, { _, day -> "$day" }) { i, day ->
             // Without a time to finish it belongs to today.

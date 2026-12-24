@@ -32,6 +32,8 @@ import nl.sielcken.seer.core.model.SeerJson
 import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.TV
 import nl.sielcken.seer.core.model.key
+import nl.sielcken.seer.core.model.on
+import nl.sielcken.seer.core.model.with
 
 /** A TV the phone found itself. */
 data class NearbyTV(val id: String, val name: String, val model: String)

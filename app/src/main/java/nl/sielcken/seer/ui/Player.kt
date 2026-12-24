@@ -95,6 +95,8 @@ import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.SubtitleLook
 import nl.sielcken.seer.core.model.TV
 import nl.sielcken.seer.core.model.VideoCue
+import nl.sielcken.seer.core.model.at
+import nl.sielcken.seer.core.model.by
 import nl.sielcken.seer.core.model.cueParts
 import nl.sielcken.seer.core.model.heading
 import nl.sielcken.seer.core.model.icon
@@ -105,7 +107,11 @@ import nl.sielcken.seer.core.model.part
 import nl.sielcken.seer.core.model.quality
 import nl.sielcken.seer.core.model.readCues
 import nl.sielcken.seer.core.model.screenBars
+import nl.sielcken.seer.core.model.shown
+import nl.sielcken.seer.core.model.state
+import nl.sielcken.seer.core.model.text
 import nl.sielcken.seer.core.model.watchRoute
+import nl.sielcken.seer.core.model.with
 
 private val w = Strings.Play
 

@@ -26,12 +26,15 @@ import nl.sielcken.seer.core.model.BlockedRelease
 import nl.sielcken.seer.core.model.Count
 import nl.sielcken.seer.core.model.Permission
 import nl.sielcken.seer.core.model.Strings
+import nl.sielcken.seer.core.model.by
 import nl.sielcken.seer.core.model.dotted
 import nl.sielcken.seer.core.model.icon
+import nl.sielcken.seer.core.model.items
 import nl.sielcken.seer.core.model.kind
 import nl.sielcken.seer.core.model.line
 import nl.sielcken.seer.core.model.part
 import nl.sielcken.seer.core.model.partOf
+import nl.sielcken.seer.core.model.why
 import nl.sielcken.seer.core.model.yearText
 
 /** Downloads that failed and that seer can't replace itself. */

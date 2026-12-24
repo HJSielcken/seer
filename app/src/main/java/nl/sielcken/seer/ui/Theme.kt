@@ -139,4 +139,4 @@ fun Head(
     color: Color = LocalInk.current,
     lines: Int = Int.MAX_VALUE,
     align: TextAlign = TextAlign.Start,
-) = Txt(text, modifier, size, weight, color, lines, 1f, align, LocalFonts.current.head)
+) = Txt(text, modifier, size, weight, color, lines, 1f, align, LocalFonts.current.head, (-.01).em)

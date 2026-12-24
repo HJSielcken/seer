@@ -23,8 +23,14 @@ val SeerRequest.withdrawQuestion: String
     get() = (media?.title ?: w.thisTitle).let { if (seasons.isEmpty()) w.withdrawSure(it) else w.withdrawPart(seasonList(seasons), it) }
 
 enum class RequestFilter(val key: String, val label: String) {
-    PENDING("pending", w.waiting), APPROVED("approved", w.approved), DECLINED("declined", w.declined), WITHDRAWN("withdrawn", w.withdrawn), ALL("", Strings.Common.all)
+    ALL("", Strings.Common.all), PENDING("pending", w.waiting), APPROVED("approved", w.approved), DECLINED("declined", w.declined), WITHDRAWN("withdrawn", w.withdrawn);
+
+    /** What the page says when there is none. */
+    val none: String get() = when (this) { ALL -> w.none; PENDING -> w.noneWaiting; APPROVED -> w.noneApproved; DECLINED -> w.noneDeclined; WITHDRAWN -> w.noneWithdrawn }
 }
+
+/** Who asked for it. */
+val SeerRequest.by: String get() = requestedBy.ifEmpty { w.someone }
 
 /** The qualities a title can have, best first in each; empty follows Settings. */
 object Quality {

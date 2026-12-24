@@ -38,6 +38,9 @@ class Format(private val zone: TimeZone = TimeZone.currentSystemDefault(), priva
     fun clock(at: Instant): String = local(at).let { "${pad(it.hour)}:${pad(it.minute)}" }
     fun clock(text: String?): String = instant(text)?.let(::clock).orEmpty()
 
+    /** To the second, for the logs. */
+    fun clockSeconds(text: String?): String = instant(text)?.let { "${clock(it)}:${pad(local(it).second)}" }.orEmpty()
+
     fun ago(text: String?): String {
         val at = instant(text) ?: return ""
         val s = (now() - at).inWholeSeconds
@@ -53,6 +56,9 @@ class Format(private val zone: TimeZone = TimeZone.currentSystemDefault(), priva
     /** "23 December", with the year when it isn't this one. */
     fun day(date: LocalDate): String =
         "${date.day} ${months[date.month.number - 1]}" + if (date.year != today().year) " ${date.year}" else ""
+
+    /** "23 December", whatever the year. */
+    fun dayMonth(date: LocalDate): String = "${date.day} ${month(date)}"
 
     /** The same for a date (2026-12-23) or a moment as the server writes it. */
     fun day(text: String?): String {

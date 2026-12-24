@@ -38,6 +38,7 @@ import nl.sielcken.seer.core.model.ReleaseSort
 import nl.sielcken.seer.core.model.SeerJson
 import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.Tone
+import nl.sielcken.seer.core.model.by
 import nl.sielcken.seer.core.model.capital
 import nl.sielcken.seer.core.model.episodeCode
 import nl.sielcken.seer.core.model.icon
@@ -50,8 +51,12 @@ import nl.sielcken.seer.core.model.part
 import nl.sielcken.seer.core.model.places
 import nl.sielcken.seer.core.model.quality
 import nl.sielcken.seer.core.model.releases
+import nl.sielcken.seer.core.model.shown
 import nl.sielcken.seer.core.model.sizeText
+import nl.sielcken.seer.core.model.state
 import nl.sielcken.seer.core.model.summary
+import nl.sielcken.seer.core.model.text
+import nl.sielcken.seer.core.model.with
 
 private val w = Strings.Releases
 

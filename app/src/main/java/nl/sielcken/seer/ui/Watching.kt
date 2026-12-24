@@ -52,6 +52,8 @@ import kotlin.time.TimeSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
@@ -67,6 +69,8 @@ import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.SubtitleLook
 import nl.sielcken.seer.core.model.TV
 import nl.sielcken.seer.core.model.about
+import nl.sielcken.seer.core.model.at
+import nl.sielcken.seer.core.model.by
 import nl.sielcken.seer.core.model.clock
 import nl.sielcken.seer.core.model.heading
 import nl.sielcken.seer.core.model.icon
@@ -77,7 +81,10 @@ import nl.sielcken.seer.core.model.label
 import nl.sielcken.seer.core.model.line
 import nl.sielcken.seer.core.model.part
 import nl.sielcken.seer.core.model.quality
+import nl.sielcken.seer.core.model.state
+import nl.sielcken.seer.core.model.text
 import nl.sielcken.seer.core.model.watchRoute
+import nl.sielcken.seer.core.model.with
 
 private val w = Strings.Play
 
@@ -223,14 +230,14 @@ fun PlaybackDetails(p: Playback, more: List<Pair<String, String>> = emptyList())
 
 /** A line to drag along, of 0 to 1. [ready] is how much of it is there already. */
 @Composable
-fun Slide(value: Float, label: String, modifier: Modifier = Modifier, ready: Float = 0f, done: Color = colours.blue, rest: Color = colours.line, readyColour: Color = rest, onHold: (Float) -> Unit, onDone: (Float) -> Unit) {
+fun Slide(value: Float, label: String, modifier: Modifier = Modifier, ready: Float = 0f, done: Color = colours.blue, rest: Color = colours.line, readyColour: Color = rest, knob: Dp = 8.5.dp, knobColour: Color = done, onHold: (Float) -> Unit, onDone: (Float) -> Unit) {
     val hold by rememberUpdatedState(onHold)
     val finish by rememberUpdatedState(onDone)
     Canvas(
         modifier.height(Size.c1).pointerInput(Unit) {
             awaitEachGesture {
-                val knob = 8.5.dp.toPx()
-                fun at(x: Float) = ((x - knob) / (size.width - 2 * knob)).coerceIn(0f, 1f)
+                val edge = knob.toPx()
+                fun at(x: Float) = ((x - edge) / (size.width - 2 * edge)).coerceIn(0f, 1f)
                 val first = awaitFirstDown()
                 var last = at(first.position.x)
                 hold(last)
@@ -249,15 +256,15 @@ fun Slide(value: Float, label: String, modifier: Modifier = Modifier, ready: Flo
             setProgress { finish(it.coerceIn(0f, 1f)); true }
         },
     ) {
-        val knob = 8.5.dp.toPx()
+        val edge = knob.toPx()
         val thick = 5.dp.toPx()
         val y = size.height / 2
-        val x = knob + (size.width - 2 * knob) * value.coerceIn(0f, 1f)
+        val x = edge + (size.width - 2 * edge) * value.coerceIn(0f, 1f)
         fun line(from: Float, to: Float, color: Color) { if (to > from) drawLine(color, Offset(from, y), Offset(to, y), thick, StrokeCap.Round) }
         line(thick / 2, size.width - thick / 2, rest)
         line(x, size.width * ready.coerceIn(0f, 1f) - thick / 2, readyColour)
         line(thick / 2, x, done)
-        drawCircle(done, knob, Offset(x, y))
+        drawCircle(knobColour, edge, Offset(x, y))
     }
 }
 
@@ -272,7 +279,7 @@ fun TimeLine(position: Double, duration: Double, buffered: Double = 0.0, onVideo
         val white = Color.White
         Slide(
             at, w.position, Modifier.weight(1f), (buffered / all).toFloat(), if (onVideo) white else colours.blue, if (onVideo) white.copy(alpha = .25f) else colours.line, if (onVideo) white.copy(alpha = .5f) else colours.line,
-            { held = it; onHold(true) },
+            onHold = { held = it; onHold(true) },
         ) { held = null; onHold(false); onSeek(it * all) }
         Txt(clock(duration), size = Size.t2, weight = FontWeight.SemiBold)
     }

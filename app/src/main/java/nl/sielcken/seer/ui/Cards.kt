@@ -22,14 +22,14 @@ import nl.sielcken.seer.core.model.stars
 import nl.sielcken.seer.core.model.typeName
 import nl.sielcken.seer.core.model.yearText
 
-/** A poster with its title, year and how it is doing. */
+/** A poster with its title, year (or what [about] says) and how it is doing. */
 @Composable
-fun Card(poster: String, title: String, year: Int, type: String?, status: String, rating: Double, modifier: Modifier = Modifier, small: Boolean = false, onTap: () -> Unit) =
+fun Card(poster: String, title: String, year: Int, type: String?, status: String, rating: Double, modifier: Modifier = Modifier, small: Boolean = false, about: String? = null, onTap: () -> Unit) =
     Column(modifier.fillMaxWidth().tap(onTap = onTap), horizontalAlignment = Alignment.Start) {
         Poster(poster, title)
         Strong(title, Modifier.padding(top = 9.dp), lines = 2, leading = 1.25f)
         Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp)) {
-            Small(dotted(yearText(year), type?.let(::typeName).orEmpty()), Modifier.weight(1f), lines = 1)
+            Small(dotted(about ?: yearText(year), type?.let(::typeName).orEmpty()), Modifier.weight(1f), lines = 1)
             if (rating > 0) Small(stars(rating), lines = 1)
         }
         Badge(status, small = small)

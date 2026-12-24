@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,13 +35,16 @@ import nl.sielcken.seer.core.model.ProblemKind
 import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.Tone
 import nl.sielcken.seer.core.model.about
+import nl.sielcken.seer.core.model.by
 import nl.sielcken.seer.core.model.dotted
 import nl.sielcken.seer.core.model.isOpen
+import nl.sielcken.seer.core.model.items
 import nl.sielcken.seer.core.model.key
 import nl.sielcken.seer.core.model.kind
 import nl.sielcken.seer.core.model.label
 import nl.sielcken.seer.core.model.line
 import nl.sielcken.seer.core.model.seasonName
+import nl.sielcken.seer.core.model.text
 import nl.sielcken.seer.core.model.where
 
 private val w = Strings.Problems
@@ -149,7 +153,7 @@ private fun ProblemRow(p: Problem, titled: Boolean) {
                     }, Modifier.tap { app.go("/media/${p.mediaId}") },
                 ) else Txt(kind)
                 val who = if (mine) w.you else p.userName
-                Small("${w.reportedBy(who)} · ${app.format.ago(p.createdAt)}")
+                Txt(emphasised("${w.reportedBy(who)} · ${app.format.ago(p.createdAt)}", who), size = Size.t2, color = colours.muted)
                 if (p.text.isNotEmpty()) Note(p.text)
                 if (p.answer.isNotEmpty() || solved) Column(Modifier.padding(top = 10.dp)) {
                     Small("${if (solved) w.solvedBy(p.answeredBy) else w.answeredBy(p.answeredBy)} · ${app.format.ago(p.answeredAt)}")

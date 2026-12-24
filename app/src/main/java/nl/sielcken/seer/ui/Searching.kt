@@ -36,10 +36,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.serializer
 import nl.sielcken.seer.core.model.Strings
+import nl.sielcken.seer.core.model.by
 import nl.sielcken.seer.core.model.icon
 import nl.sielcken.seer.core.model.label
 import nl.sielcken.seer.core.model.line
 import nl.sielcken.seer.core.model.listed
+import nl.sielcken.seer.core.model.state
+import nl.sielcken.seer.core.model.text
 
 /** A search that answers in parts: with every site that is done, the results so far. */
 @Stable

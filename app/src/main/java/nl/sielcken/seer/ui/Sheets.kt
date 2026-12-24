@@ -42,6 +42,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -104,11 +105,12 @@ fun SheetFrame(
     foot: (@Composable ColumnScope.() -> Unit)? = null,
     fill: Boolean = false,
     scroll: Boolean = true,
+    big: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) = Column(if (fill) Modifier.fillMaxHeight() else Modifier) {
     Row(Modifier.fillMaxWidth().swipeDown(sheet).padding(start = 18.dp, top = 16.dp, end = 10.dp, bottom = 10.dp), Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
-            Head(title, Modifier.padding(top = 6.dp, bottom = 4.dp).semantics { heading() })
+            Head(title, Modifier.padding(top = 6.dp, bottom = 4.dp).semantics { heading() }, if (big) Size.h2 else Size.h3)
             if (!about.isNullOrEmpty()) Small(about)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -167,25 +169,25 @@ fun MenuBtn(title: String, items: List<MenuItem?>, modifier: Modifier = Modifier
 /** Picks one of [options]; the one in use has a tick. */
 fun <T> App.pick(title: String, options: List<Triple<T, String, String?>>, value: T, about: String? = null, onPick: (T) -> Unit) = show { sheet ->
     SheetFrame(sheet, title, about) {
-        options.forEachIndexed { i, (key, label, hint) ->
-            Row(
-                Modifier.fillMaxWidth().then(if (i > 0) Modifier.lineTop(colours.line) else Modifier).heightIn(min = Size.c3)
-                    .tap { sheet.close(); onPick(key) }.padding(vertical = 8.dp),
-                Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Txt(label, weight = FontWeight.Bold)
-                    if (!hint.isNullOrEmpty()) Small(hint)
-                }
-                if (key == value) Icon("check", 20.dp)
-            }
-        }
+        options.forEachIndexed { i, (key, label, hint) -> PickRow(label, hint, key == value, i == 0) { sheet.close(); onPick(key) } }
     }
+}
+
+@Composable
+fun PickRow(label: String, hint: String?, on: Boolean, first: Boolean, onTap: () -> Unit) = Row(
+    Modifier.fillMaxWidth().then(if (first) Modifier else Modifier.lineTop(colours.line)).heightIn(min = Size.c3).tap(onTap = onTap).semantics { selected = on }.padding(vertical = 8.dp),
+    Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) {
+        Txt(label, weight = FontWeight.Bold)
+        if (!hint.isNullOrEmpty()) Small(hint)
+    }
+    if (on) Icon("check", 20.dp)
 }
 
 /** The web app's select: the choice in use in a field, and the others in a sheet. */
 @Composable
-fun <T> Select(label: String, options: List<Pair<T, String>>, value: T, modifier: Modifier = Modifier, onPanel: Boolean = false, enabled: Boolean = true, onPick: (T) -> Unit) {
+fun <T> Select(label: String, options: List<Pair<T, String>>, value: T, modifier: Modifier = Modifier, onPanel: Boolean = false, enabled: Boolean = true, strong: Boolean = false, onPick: (T) -> Unit) {
     val app = LocalApp.current
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)).background(if (onPanel) colours.ground else colours.card)
@@ -194,7 +196,7 @@ fun <T> Select(label: String, options: List<Pair<T, String>>, value: T, modifier
             .padding(horizontal = 12.dp),
         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) {
-        Txt(options.find { it.first == value }?.second.orEmpty(), Modifier.weight(1f), lines = 1)
+        Txt(options.find { it.first == value }?.second.orEmpty(), Modifier.weight(1f), weight = if (strong) FontWeight.SemiBold else FontWeight.Normal, lines = 1)
         Icon("open", 16.dp)
     }
 }
