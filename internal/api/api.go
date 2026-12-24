@@ -16,6 +16,8 @@ import (
 
 	"github.com/HJSielcken/seer/internal/config"
 	"github.com/HJSielcken/seer/internal/core"
+	"github.com/HJSielcken/seer/internal/jellyfin"
+	"github.com/HJSielcken/seer/internal/play"
 	"github.com/HJSielcken/seer/internal/qbit"
 	"github.com/HJSielcken/seer/internal/release"
 	"github.com/HJSielcken/seer/internal/store"
@@ -31,6 +33,7 @@ type Server struct {
 	Log     *slog.Logger
 	Web     fs.FS // built frontend (index.html at the root)
 	Base    context.Context
+	Play    *play.Player
 
 	limiter loginLimiter
 }
@@ -113,6 +116,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/arr/import", s.arrStart)
 	s.peopleRoutes(mux)
 	s.mcpRoutes(mux)
+	s.playRoutes(mux)
 	mux.Handle("/", s.static())
 	return s.logging(s.auth(mux))
 }
@@ -156,6 +160,8 @@ func (s *Server) logCall(r *http.Request, w *statusWriter, took time.Duration) {
 	switch {
 	case w.status >= 500 && r.Context().Err() == nil: // else the browser left
 		level, msg = slog.LevelWarn, "call failed"
+	case isPlaying(r):
+		// A video takes as long as it takes, and the player calls all the time.
 	case r.Method != http.MethodGet && w.user != "":
 		level, msg = slog.LevelInfo, "call"
 	case took >= slowAnswer:
@@ -230,8 +236,12 @@ func fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.As(err, &bad):
 		writeErr(w, http.StatusBadRequest, err)
-	case errors.Is(err, store.ErrNotFound):
+	case errors.Is(err, store.ErrNotFound), errors.Is(err, play.ErrNoPlay), errors.Is(err, play.ErrNoFile), errors.Is(err, play.ErrNoTV):
 		writeErr(w, http.StatusNotFound, err)
+	case errors.Is(err, play.ErrStopped):
+		writeErr(w, http.StatusGone, err)
+	case errors.Is(err, play.ErrOff), errors.Is(err, play.ErrCastOff), errors.Is(err, play.ErrNotOwn), errors.Is(err, jellyfin.ErrNotVisible):
+		writeErr(w, http.StatusForbidden, err)
 	case errors.Is(err, tmdb.ErrNoKey):
 		writeErr(w, http.StatusPreconditionFailed, errors.New("add a TMDB API key in Settings first"))
 	default:
@@ -936,6 +946,9 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	if err := s.Svc.SaveSettings(r.Context(), st); err != nil {
 		fail(w, err)
 		return
+	}
+	if s.Play != nil {
+		s.Play.Finder.Look()
 	}
 	s.getSettings(w, r)
 }

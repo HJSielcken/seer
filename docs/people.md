@@ -1,0 +1,51 @@
+# Requests, problems and notifications
+
+For everyone who uses seer.
+
+## Problems, requests and collections
+
+- **Report a problem** on a title's page tells the people who manage the library
+  about wrong audio, bad subtitles or a broken video, for one episode or the
+  whole title. They answer or solve it under **Problems**. The person who
+  reported it sees the answer there, and gets a message if they left that ticked.
+- **Declining a request** can come with a reason. The person who asked sees it
+  under Requests and in the message about it.
+- A movie shows the **collection** it belongs to, with what you have. **Request
+  missing** asks for the rest, under the usual limits and approval. People who
+  manage the library can **follow** a collection: films that aren't out yet, and
+  new ones as they are announced, are then added by themselves (checked every 12
+  hours).
+
+## seer as an app, with notifications
+
+Install seer from the browser's menu (on an iPhone or iPad: Share → Add to Home
+Screen). Each person can then turn on notifications for that device on their
+profile page; it gets the same events they chose there for messages.
+
+- Browsers only allow this over https, and on an iPhone or iPad only for the
+  installed app.
+- seer sends them through the push service of the browser's maker, encrypted so
+  that only the device can read them. It needs to reach the internet for that,
+  on port 443.
+- The key for this is made on the first start and kept as `vapid.pem` next to the
+  database. Without that file every device has to turn notifications on again.
+
+## When something breaks
+
+seer can send a message when an indexer, qBittorrent or Jellyfin has not worked
+for a while or the disk is nearly full, and another when it works again. People
+who manage settings turn on **Something breaks** for their emails under their own
+account; for a webhook, tick it under Settings → Webhooks. A webhook without any
+event ticked gets everything, so this too.
+
+## Search, commands and theme
+
+- **Ctrl+K** searches your library and TMDB, **Ctrl+Shift+K** opens the
+  commands (pages, actions, settings and whatever the open page can do). Use
+  Cmd on a Mac. Typing `>` in search also switches to commands.
+- Search lists what you have first, then everything else on TMDB.
+- Before you type, search recommends titles you don't have yet, based on your
+  latest requests and the newest titles in the library.
+- Light and dark theme, following the device unless you pick one. With the
+  Dark Reader extension on, seer shows its own dark theme and asks Dark Reader
+  to leave the page alone. When you pick the light theme, it stays light.

@@ -1,0 +1,127 @@
+// What is on a TV: a bar at the bottom of every page, and the whole remote
+// behind it.
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { can, img } from './api.js';
+import { serve } from './chromecast.js';
+import { useCommands } from './commands.js';
+import { Modal, toast } from './dialog.jsx';
+import { Icon } from './icons.jsx';
+import { Choice, Details, Slider, subtitleOptions, SubtitleStyle, TVChoice } from './player.jsx';
+import { clock, control, qualityNames, remember, trackName, useNow, useTVs } from './playing.js';
+
+const states = { loading: 'Starting on', buffering: 'Loading on', playing: 'On', paused: 'Paused on' };
+
+function useRemote(cast, reload) {
+  const now = useNow(cast);
+  const tv = cast.device.id;
+  const press = async (action, body) => { try { await control(tv, action, body); reload(); } catch (e) { toast(e.message, true); } };
+  const ready = cast.state !== 'loading' && !cast.error && !!cast.play;
+  return {
+    now, press, ready, paused: cast.state === 'paused',
+    toggle: () => press(cast.state === 'paused' ? 'play' : 'pause'),
+    seek: (position) => press('seek', { position: Math.max(0, position) }),
+    here: async () => {
+      const p = cast.play;
+      await press('stop');
+      location.hash = `#/watch/${p.mediaId}/${p.season}/${p.episode}?at=${Math.floor(now)}`;
+    },
+  };
+}
+
+export function CastBars() {
+  const { casts, reload } = useTVs();
+  useEffect(() => { serve(); }, []); // what this browser casts goes on after a reload
+  if (!casts.length) return null;
+  return <div class="castbars">{casts.map((c) => <CastBar key={c.device.id} cast={c} reload={reload} />)}</div>;
+}
+
+function CastBar({ cast, reload }) {
+  const [open, setOpen] = useState(false);
+  const r = useRemote(cast, reload);
+  const p = cast.play;
+  useCommands([
+    r.ready && { group: 'On the TV', label: r.paused ? 'Go on on the TV' : 'Pause the TV', icon: r.paused ? 'play' : 'pause', run: r.toggle },
+    { group: 'On the TV', label: `Stop ${cast.device.name}`, icon: 'stop', words: 'cast tv', run: () => r.press('stop') },
+  ]);
+  return (
+    <>
+      <div class={`castbar ${cast.error ? 'bad' : ''}`} role="region" aria-label={`On ${cast.device.name}`}>
+        <i class="castbar-line" style={{ width: `${p?.duration ? (r.now / p.duration) * 100 : 0}%` }} aria-hidden="true" />
+        <button type="button" class="castbar-what plain" onClick={() => setOpen(true)} aria-label={`Remote of ${cast.device.name}`}>
+          {p?.poster ? <img src={img(p.poster, 'w92')} alt="" /> : <Icon name="cast" size={24} />}
+          <span class="grow">
+            <strong>{p ? [p.title, p.line].filter(Boolean).join(' ') : cast.device.name}</strong>
+            <span class="small">{cast.error || `${states[cast.state]} ${cast.device.name}`}</span>
+          </span>
+        </button>
+        {r.ready && (
+          <>
+            <button type="button" class="icon plain wide-only" aria-label="Back 10 seconds" title="Back 10 seconds" onClick={() => r.seek(r.now - 10)}><Icon name="back10" size={24} /></button>
+            <button type="button" class="icon plain" aria-label={r.paused ? 'Play' : 'Pause'} title={r.paused ? 'Play' : 'Pause'} onClick={r.toggle}><Icon name={r.paused ? 'play' : 'pause'} size={24} /></button>
+            <button type="button" class="icon plain wide-only" aria-label="On 30 seconds" title="On 30 seconds" onClick={() => r.seek(r.now + 30)}><Icon name="on30" size={24} /></button>
+            <span class="small wide-only">{clock(r.now)} of {clock(p.duration)}</span>
+          </>
+        )}
+        <button type="button" class="icon plain" aria-label="Stop" title="Stop" onClick={() => r.press('stop')}><Icon name={cast.error ? 'x' : 'stop'} size={22} /></button>
+      </div>
+      {open && <Remote cast={cast} r={r} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function Remote({ cast, r, onClose }) {
+  const p = cast.play;
+  const [style, setStyle] = useState(p?.style);
+  const [volume, setVolume] = useState(null);
+  const sending = useRef();
+  // Pressing a button a few times is one change for the TV.
+  const later = (fn) => { clearTimeout(sending.current); sending.current = setTimeout(fn, 300); };
+  useEffect(() => { if (p?.style) setStyle(p.style); }, [p?.id]);
+  const restyle = (next) => { setStyle(next); later(() => r.press('style', { style: next })); };
+  const loud = volume ?? cast.volume;
+  return (
+    <Modal title={cast.device.name} about={p ? [p.title, p.line].filter(Boolean).join(' ') : ''} class="ask remote" onClose={onClose}>
+      {cast.error && <p class="error">{cast.error}</p>}
+      {!r.ready && !cast.error && <p class="muted">Starting…</p>}
+      {r.ready && (
+        <>
+          <Slider value={r.now} max={p.duration} onChange={r.seek} />
+          <div class="remote-buttons">
+            <button type="button" class="icon plain" aria-label="Back 10 seconds" title="Back 10 seconds" onClick={() => r.seek(r.now - 10)}><Icon name="back10" size={28} /></button>
+            <button type="button" class="icon primary" aria-label={r.paused ? 'Play' : 'Pause'} title={r.paused ? 'Play' : 'Pause'} onClick={r.toggle}><Icon name={r.paused ? 'play' : 'pause'} size={30} /></button>
+            <button type="button" class="icon plain" aria-label="On 30 seconds" title="On 30 seconds" onClick={() => r.seek(r.now + 30)}><Icon name="on30" size={28} /></button>
+            {p.next && <button type="button" class="icon plain" aria-label={`Next: ${p.next.title}`} title={`Next: ${p.next.title}`} onClick={() => r.press('next')}><Icon name="skip" size={26} /></button>}
+          </div>
+          <div class="timeline">
+            <button type="button" class="icon plain" aria-label={cast.muted ? 'Sound on' : 'Sound off'} title={cast.muted ? 'Sound on' : 'Sound off'} onClick={() => r.press('mute', { muted: !cast.muted })}><Icon name={cast.muted ? 'mute' : 'volume'} size={22} /></button>
+            <input type="range" min={0} max={1} step={0.02} aria-label="Volume of the TV" value={loud} style={{ '--at': `${loud * 100}%` }}
+              onInput={(e) => { const v = Number(e.currentTarget.value); setVolume(v); later(() => r.press('volume', { volume: v }).then(() => setVolume(null))); }} />
+            <span>{Math.round(loud * 100)}%</span>
+          </div>
+          <div class="remote-more">
+            {can('watch') && <button type="button" onClick={r.here}><Icon name="screen" size={16} />Play here</button>}
+            <button type="button" onClick={() => { onClose(); r.press('stop'); }}><Icon name="stop" size={16} />Stop</button>
+          </div>
+          {p.subtitles.length > 0 && <>
+            <h3>Subtitles</h3>
+            {p.subtitle >= 0 && !p.subtitles.find((t) => t.index === p.subtitle)?.image && style && <SubtitleStyle style={style} onChange={restyle} />}
+            <Choice label="Subtitles" options={subtitleOptions(p)} value={p.subtitle}
+              onPick={(subtitle) => { remember('subtitles', p.subtitles.find((t) => t.index === subtitle)?.lang || ''); r.press('tracks', { subtitle }); }} />
+          </>}
+          {p.audioTracks.length > 1 && <><h3>Sound</h3><Choice label="Sound" options={p.audioTracks.map((t) => [t.index, trackName(t)])} value={p.audio} onPick={(audio) => r.press('tracks', { audio })} /></>}
+          <h3>Quality</h3>
+          <Choice label="Quality" options={p.qualities.map((q) => [q, qualityNames[q]])} value={p.quality} onPick={(quality) => r.press('tracks', { quality })} />
+          <h3>Playback details</h3>
+          <Details p={p} more={[['Started by', cast.user]]} />
+        </>
+      )}
+    </Modal>
+  );
+}
+
+// PickTV asks which TV, for the button on a title.
+export const PickTV = ({ title, request, onClose }) => (
+  <Modal title="Play on a TV" about={title} class="ask" onClose={onClose}>
+    <TVChoice request={request} onPick={onClose} />
+  </Modal>
+);

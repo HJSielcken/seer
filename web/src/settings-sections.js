@@ -13,6 +13,8 @@ export const SECTIONS = [
     terms: ['Movies library', 'Series library', 'Different paths per app', 'Path mapping', 'Rename files', 'Delete the download after import', 'Blocked file extensions', 'Stuck downloads', 'Free disk space'] },
   { key: 'jellyfin', label: 'Jellyfin',
     terms: ['URL', 'API key', 'Public URL for links', 'Import library now'] },
+  { key: 'play', label: 'Playing',
+    terms: ['Play in seer', 'Watch', 'Chromecast', 'Cast', 'TV', 'Addresses of Chromecasts', 'Address for TVs'] },
   { key: 'arr', label: 'Sonarr and Radarr',
     terms: ['Import from Sonarr', 'Import from Radarr', 'Monitored', 'Quality profiles', 'Blocked downloads', 'Migrate'] },
   { key: 'subtitles', label: 'Subtitles',

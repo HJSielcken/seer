@@ -17,6 +17,12 @@ type Source struct {
 	Bitrate      int64    `json:"Bitrate"`
 	Size         int64    `json:"Size"`
 	Streams      []Stream `json:"MediaStreams"`
+
+	// Only PlaybackInfo's answer has these: how Jellyfin wants to send it.
+	DirectPlay      bool   `json:"SupportsDirectPlay"`
+	TranscodingURL  string `json:"TranscodingUrl"`
+	DefaultAudio    *int   `json:"DefaultAudioStreamIndex"`
+	DefaultSubtitle *int   `json:"DefaultSubtitleStreamIndex"`
 }
 
 // Seconds is how long the file plays.

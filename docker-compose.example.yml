@@ -18,6 +18,10 @@ services:
     user: "1000:1000"                       # must be able to write to ./seer and /data
     ports:
       - "8484:8484"
+    # Instead of ports, this lets seer find Chromecasts by itself. The other
+    # containers have no names then: use the address of the server for them below,
+    # such as http://192.168.1.10:8096, and open port 8191 of flaresolverr.
+    # network_mode: host
     volumes:
       - ./seer:/config                      # database and settings; run `mkdir seer` first
       - /data:/data                         # left: the folder on your server, right: keep /data
@@ -46,6 +50,11 @@ services:
 
       # Gets past Cloudflare, for 1337x and RuTracker. See flaresolverr below.
       SEER_FLARESOLVERR_URL: http://flaresolverr:8191
+
+      # Without network_mode: host: the addresses of your Chromecasts, and where
+      # those reach seer. Other TVs use the public URL. Both are optional.
+      SEER_CHROMECASTS: ""                  # 192.168.1.20,192.168.1.21
+      SEER_CAST_URL: ""                     # http://192.168.1.10:8484
 
       # Folders, as seen inside the containers.
       SEER_MOVIES_SAVE_PATH: /data/torrents/Movies
