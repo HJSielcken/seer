@@ -6,6 +6,7 @@ import { castHere, chrome, load, needsHTTPS } from './chromecast.js';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { canMove, choices, cleanDelay, clock, delayText, filled, howSent, placeSubtitle, qualityNames, remember, skipAt, skipLabel, spoken, stepDelay, trackName, useTVs, usualStyle } from './playing.js';
+import { parseVTT, screenBars, styled } from './screen.jsx';
 import { Seg, Spinner } from './components.jsx';
 import { bitRate } from './format.js';
 import { fill as words, strings } from './strings.js';
@@ -60,37 +61,6 @@ async function attach(video, p, failed) {
 
 // ---------------------------------------------------------------- subtitles
 
-const seconds = (t) => t.split(':').reduce((n, x) => n * 60 + Number(x), 0);
-
-function parseVTT(text) {
-  const cues = [];
-  text.replace(/\r\n?/g, '\n').split('\n\n').forEach((block) => {
-    const lines = block.split('\n');
-    const i = lines.findIndex((l) => l.includes('-->'));
-    const m = i >= 0 && lines[i].match(/([\d:.]+)\s+-->\s+([\d:.]+)/);
-    if (m) cues.push({ from: seconds(m[1]), to: seconds(m[2]), text: lines.slice(i + 1).join('\n') });
-  });
-  return cues;
-}
-
-const entities = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&nbsp;': '\u00a0', '&lrm;': '', '&rlm;': '' };
-
-// styled makes elements of a cue, which only knows bold, italics and underline.
-function styled(text) {
-  const open = [];
-  return text.split(/(<[^>]*>)/).map((part, i) => {
-    const tag = part.match(/^<(\/?)([a-z]*)/i);
-    if (tag) {
-      const name = tag[2].toLowerCase();
-      if (['b', 'i', 'u'].includes(name)) { if (tag[1]) open.splice(open.lastIndexOf(name), 1); else open.push(name); }
-      return null;
-    }
-    if (!part) return null;
-    const plain = part.replace(/&[a-z]+;/g, (e) => entities[e] ?? e);
-    return open.reduce((inside, T) => <T key={i}>{inside}</T>, plain);
-  });
-}
-
 // useCues reads the subtitle that is on.
 function useCues(p, index) {
   const [cues, setCues] = useState([]);
@@ -127,16 +97,6 @@ function findBars() {
     // A strip of a line or two is an uneven edge, not a bar.
     return ++seen < 6 ? null : { top: top > 4 ? top / 1.8 : 0, bottom: bottom > 4 ? bottom / 1.8 : 0 };
   };
-}
-
-// screenBars are the bars on the screen: around the video and in it. A video that
-// fills the screen loses what sticks out, bars first.
-function screenBars(box, video, own, fill) {
-  const { width: w, height: h } = box;
-  if (!w || !h || !video?.videoWidth) return { top: 0, bottom: 0 };
-  const part = Math[fill ? 'max' : 'min'](1, (w * video.videoHeight) / video.videoWidth / h);
-  const around = ((1 - part) / 2) * 100;
-  return { top: Math.max(0, around + own.top * part), bottom: Math.max(0, around + own.bottom * part) };
 }
 
 function Subtitle({ text, style, bars, box, lift, onMove }) {

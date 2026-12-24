@@ -1,0 +1,36 @@
+/* A TV is looked at from far, so everything is in parts of the height of the
+   screen. */
+html { font-size: 2.6vh; background: #000; }
+body { margin: 0; overflow: hidden; color: #fff; font: 400 1rem/1.35 Inter, system-ui, sans-serif; cursor: none; }
+* { box-sizing: border-box; }
+strong { font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 700; line-height: 1.1; }
+.ic { width: 1.4rem; height: 1.4rem; flex: none; }
+video { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+
+.idle { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #000; }
+.idle img { width: 9rem; margin-bottom: 1rem; }
+.idle strong { font-size: 3rem; }
+
+.sub-text { position: absolute; z-index: 1; left: 4%; right: 4%; text-align: center; font-weight: 600; line-height: 1.25; white-space: pre-line;
+  text-shadow: 0 0 .12em #000, .05em .05em .05em #000, -.05em .05em .05em #000, .05em -.05em .05em #000, -.05em -.05em .05em #000; }
+
+.wait { position: absolute; top: 50%; left: 50%; width: 4rem; height: 4rem; margin: -2rem; border: .35rem solid rgba(255, 255, 255, .25); border-top-color: #fff; border-radius: 50%; animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+
+.info { position: absolute; left: 0; right: 0; bottom: 0; padding: 6rem 5vw 5vh; background: linear-gradient(transparent, rgba(0, 0, 0, .75) 60%); transition: opacity .3s; }
+.info.away { opacity: 0; }
+.info strong { display: block; font-size: 2rem; }
+.info > span { display: block; color: #c9ced8; }
+.line { display: flex; align-items: center; margin-top: .8rem; font-variant-numeric: tabular-nums; }
+.line .ic { margin-right: 1rem; }
+.line i { flex: 1; height: .35rem; margin: 0 1rem; border-radius: 3px; background: rgba(255, 255, 255, .3); overflow: hidden; }
+.line b { display: block; height: 100%; background: #fff; }
+
+.corner { position: absolute; right: 5vw; bottom: 7vh; transition: bottom .3s; }
+.corner.up { bottom: 29vh; }
+button { display: inline-flex; align-items: center; padding: .7rem 1.2rem; border: 2px solid rgba(255, 255, 255, .4); border-radius: 3px; background: #171a22; color: #fff; font: 600 1rem/1.35 Inter, system-ui, sans-serif; }
+button:focus { outline: none; border-color: #fff; background: #fff; color: #11141b; }
+button .ic { margin-right: .6rem; }
+.next { width: 21rem; padding: 1.2rem 1.4rem 1.4rem; border: 1px solid rgba(255, 255, 255, .28); border-radius: 3px; background: #171a22; }
+.next strong { display: block; margin: .3rem 0 1rem; font-size: 1.6rem; }
+.next button + button { margin-left: .6rem; }

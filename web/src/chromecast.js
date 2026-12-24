@@ -4,7 +4,8 @@
 import { api } from './api.js';
 import { fill, strings } from './strings.js';
 
-const playerApp = 'CC1AD845'; // Google's own player for videos
+const googlePlayer = 'CC1AD845'; // for videos, on every TV
+const space = 'urn:x-cast:nl.sielcken.seer'; // where seer's own player on the TV listens (web/tv)
 const kept = 'seer.casting'; // the key of what this browser casts
 
 const get = () => { try { return localStorage.getItem(kept); } catch { return null; } };
@@ -19,8 +20,9 @@ let loading;
 export function load() {
   loading ||= new Promise((resolve, reject) => {
     const failed = () => { loading = null; reject(new Error('Chrome can\'t cast from here.')); };
-    window.__onGCastApiAvailable = (ok) => {
+    window.__onGCastApiAvailable = async (ok) => {
       if (!ok) { failed(); return; }
+      const playerApp = (await api.get('/cast').catch(() => null))?.app || googlePlayer;
       const context = window.cast.framework.CastContext.getInstance();
       context.setOptions({ receiverApplicationId: playerApp, autoJoinPolicy: window.chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED });
       resolve(context);
@@ -55,7 +57,7 @@ export async function castHere(request) {
     session.endSession(true);
     throw new Error(fill(strings.play.noScreen, { tv: name }));
   }
-  const { key } = await api.post('/cast/links', { ...request, name, address: location.origin });
+  const { key } = await api.post('/cast/links', { ...request, name, address: location.origin, app: session.getSessionObj().appId });
   keep(key);
   serve();
   return name;
@@ -123,6 +125,8 @@ async function follow(context, key) {
   const { SESSION_STATE_CHANGED } = CastContextEventType;
   context.addEventListener(SESSION_STATE_CHANGED, left);
   session.addEventListener(VOLUME_CHANGED, changed);
+  const said = (_, text) => { try { const m = JSON.parse(text); tell(() => ({ said: m })); } catch { /* not for seer */ } };
+  session.addMessageListener(space, said);
   watch();
   if (media) changed();
   const beat = setInterval(changed, 10000);
@@ -147,6 +151,7 @@ async function follow(context, key) {
   over = true;
   context.removeEventListener(SESSION_STATE_CHANGED, left);
   session.removeEventListener(VOLUME_CHANGED, changed);
+  session.removeMessageListener(space, said);
   media?.removeUpdateListener(changed);
 }
 
@@ -164,6 +169,7 @@ function order(session, media, m) {
     case 'SEEK': return press('seek', Object.assign(new types.SeekRequest(), { currentTime: m.currentTime }));
     case 'EDIT_TRACKS_INFO': return press('editTracksInfo', new types.EditTracksInfoRequest(m.activeTrackIds, m.textTrackStyle));
     case 'SET_VOLUME': return m.volume.level === undefined ? session.setMute(m.volume.muted) : session.setVolume(m.volume.level);
+    case 'SEER': return session.sendMessage(space, m.message);
     case 'STOP': session.endSession(true); return null;
     default: throw new Error('this page is too old for that');
   }

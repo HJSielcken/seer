@@ -3,6 +3,7 @@ package play
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -28,6 +29,9 @@ type screen interface {
 	Volume(ctx context.Context, level float64) error
 	Mute(ctx context.Context, on bool) error
 	Tracks(ctx context.Context, track int, style map[string]any) error
+	// Own tells whether seer's own player runs there, which listens to Say.
+	Own() bool
+	Say(ctx context.Context, v map[string]any) error
 	Refresh(context.Context) error
 	Stop(context.Context) error
 	Close()
@@ -45,8 +49,8 @@ const (
 var errAway = errors.New("the browser or app that casts this is not open")
 
 // Order is what a browser or app has to do on its TV: a message as the TV's
-// own player takes it (LOAD, PLAY, PAUSE, SEEK, EDIT_TRACKS_INFO), SET_VOLUME
-// or STOP.
+// own player takes it (LOAD, PLAY, PAUSE, SEEK, EDIT_TRACKS_INFO), SET_VOLUME,
+// STOP, or SEER with a message for seer's own player.
 type Order struct {
 	ID      int64          `json:"id"`
 	Message map[string]any `json:"message"`
@@ -58,6 +62,8 @@ type Answer struct {
 	Done   int64        `json:"done"`  // the order it did
 	Error  string       `json:"error"` // when that failed
 	Gone   bool         `json:"gone"`  // the TV is let go of
+	// Said is a message of seer's own player.
+	Said json.RawMessage `json:"said"`
 }
 
 // RelayStatus is what the TV does.
@@ -75,7 +81,9 @@ type RelayStatus struct {
 // passes it on, so everything else is as with a TV that seer casts to.
 type relay struct {
 	key, owner, base string
+	own              bool
 	changed          func()
+	said             func(json.RawMessage)
 	s                atomic.Pointer[session] // what it plays
 
 	mu      sync.Mutex
@@ -91,7 +99,7 @@ type relay struct {
 }
 
 func newRelay(key, owner, base string, c *casting) *relay {
-	return &relay{key: key, owner: owner, base: base, changed: c.happened, last: time.Now().UnixMilli(), more: make(chan struct{}),
+	return &relay{key: key, owner: owner, base: base, changed: c.happened, said: c.said, last: time.Now().UnixMilli(), more: make(chan struct{}),
 		waiting: map[int64]chan string{}, heard: time.Now(), status: cast.Status{Player: "IDLE"}, done: make(chan struct{})}
 }
 
@@ -200,6 +208,11 @@ func (r *relay) Tracks(ctx context.Context, track int, style map[string]any) err
 	return r.ask(ctx, cast.TracksMessage(track, style))
 }
 
+func (r *relay) Own() bool { return r.own }
+func (r *relay) Say(ctx context.Context, v map[string]any) error {
+	return r.ask(ctx, map[string]any{"type": "SEER", "message": v})
+}
+
 func (r *relay) Stop(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -268,6 +281,9 @@ func (r *relay) hear(a Answer) {
 	if a.Status != nil {
 		r.changed()
 	}
+	if len(a.Said) > 0 {
+		r.said(a.Said)
+	}
 }
 
 // Link is a TV that a browser or app is connected to by itself.
@@ -276,6 +292,7 @@ type Link struct {
 	Model   string `json:"model"`   // when it knows
 	Host    string `json:"host"`    // the TV's address, when it knows
 	Address string `json:"address"` // where it reaches seer itself, for without a public URL
+	App     string `json:"app"`     // the player that runs there, when it isn't Google's
 }
 
 // Linked is what the browser or app needs to go on.
@@ -303,7 +320,9 @@ func (p *Player) CastThrough(ctx context.Context, u store.User, l Link, r Reques
 	}
 	c := p.newCasting(d, u, r)
 	c.loading = true
-	c.conn = newRelay(key, u.ID, outside(l.Address), c)
+	link := newRelay(key, u.ID, outside(l.Address), c)
+	link.own = l.App != "" && l.App == p.ownApp()
+	c.conn = link
 	p.mu.Lock()
 	p.casts[d.ID] = c
 	p.mu.Unlock()

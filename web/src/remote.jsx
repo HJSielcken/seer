@@ -104,6 +104,7 @@ function Remote({ cast, r, onClose }) {
             {p.next && <button type="button" class="icon plain" aria-label={`Next: ${p.next.title}`} title={`Next: ${p.next.title}`} onClick={() => r.press('next')}><Icon name="skip" size={26} /></button>}
           </div>
           {skip && <button type="button" class="remote-skip" onClick={() => (skip.last ? r.press('next') : r.seek(skip.end))}><Icon name="skip" size={18} />{skip.last ? strings.play.nextEpisode : skipLabel(skip)}</button>}
+          {cast.counting && <button type="button" class="remote-skip" onClick={() => r.press('stay')}>{strings.play.notNow}</button>}
           <div class="timeline">
             <button type="button" class="icon plain" aria-label={cast.muted ? 'Sound on' : 'Sound off'} title={cast.muted ? 'Sound on' : 'Sound off'} onClick={() => r.press('mute', { muted: !cast.muted })}><Icon name={cast.muted ? 'mute' : 'volume'} size={22} /></button>
             <input type="range" min={0} max={1} step={0.02} aria-label="Volume of the TV" value={loud} style={{ '--at': `${loud * 100}%` }}

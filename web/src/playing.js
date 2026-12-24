@@ -5,18 +5,7 @@ import { useFetch } from './hooks.js';
 import { languageName } from './format.js';
 import { fill, strings } from './strings.js';
 
-export const clock = (s) => {
-  s = Math.max(0, Math.floor(s || 0));
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = String(s % 60).padStart(2, '0');
-  return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`;
-};
-
-const skipLabels = { intro: strings.play.skipIntro, recap: strings.play.skipRecap, credits: strings.play.skipCredits };
-export const skipLabel = (s) => skipLabels[s.type];
-
-// skipAt is what can be skipped now. The last credits only make way for a next
-// episode. The Android app does the same (Playback.skipAt).
-export const skipAt = (p, time) => p?.skips?.find((s) => time >= s.start && time < s.end - 1 && (!s.last || p.next));
+export { clock, placeSubtitle, skipAt, skipLabel } from './screen.jsx';
 
 // spoken is a time for a screen reader.
 export const spoken = (s) => {
@@ -60,22 +49,6 @@ export const delayText = (d) => fill(strings.play.seconds, { n: `${d > 0 ? '+' :
 // canMove tells whether a subtitle is text, which seer puts where and when you
 // want it.
 export const canMove = (track) => !!track && !track.image;
-
-const gap = 1;
-
-// placeSubtitle gives how far the bottom of a text of this height is from the
-// bottom of the screen, everything in percent of the screen. It never lets
-// text stand halfway in a black bar. The server does the same for a TV
-// (Style.place in internal/play).
-export function placeSubtitle(style, height, bars) {
-  let at = style.position;
-  const top = 100 - bars.top;
-  if (bars.bottom > gap && at < bars.bottom + gap && (style.avoidBars || at + height > bars.bottom)) {
-    at = !style.avoidBars && height + gap <= bars.bottom ? bars.bottom - height : bars.bottom + gap;
-  }
-  if (at + height > top && (bars.top <= gap || style.avoidBars || at < top)) at = top - height - (bars.top > gap ? gap : 0);
-  return Math.max(at, 0);
-}
 
 // ---------------------------------------------------------------- TVs
 

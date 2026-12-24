@@ -55,10 +55,11 @@ services:
       # Gets past Cloudflare, for 1337x and RuTracker. See flaresolverr below.
       SEER_FLARESOLVERR_URL: http://flaresolverr:8191
 
-      # Without network_mode: host: the addresses of your Chromecasts, and where
-      # those reach seer. Other TVs use the public URL. Both are optional.
+      # Without network_mode: host: the addresses of your Chromecasts.
       SEER_CHROMECASTS: ""                  # 192.168.1.20,192.168.1.21
-      SEER_CAST_URL: ""                     # http://192.168.1.10:8484
+      # The app ID of seer's own player on the TV, see docs/playing.md. Without it
+      # TVs use Google's player.
+      SEER_CAST_APP: ""                     # 1A2B3C4D
 
       # Folders, as seen inside the containers.
       SEER_MOVIES_SAVE_PATH: /data/torrents/Movies

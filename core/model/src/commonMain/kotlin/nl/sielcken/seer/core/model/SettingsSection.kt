@@ -27,7 +27,7 @@ enum class SettingsSection(val key: String, val label: String, val terms: List<S
     QBITTORRENT("qbittorrent", w.qbittorrent, connection + listOf(f.movieCategory, f.seriesCategory, f.moviesFolder, f.seriesFolder)),
     IMPORT("import", w.importing, listOf(f.moviesLibrary, f.seriesLibrary, f.differentPaths, f.rename, f.removeAfter, f.strikes, f.keepFree, f.blockedExtensions)),
     JELLYFIN("jellyfin", w.jellyfin, listOf(f.url, f.apiKey, f.publicLinks, f.importNow)),
-    PLAY("play", w.play, listOf(f.playOn, Strings.Users.watch, "Chromecast", Strings.Users.castName, f.tvs, f.tvAddresses, f.castUrl)),
+    PLAY("play", w.play, listOf(f.playOn, Strings.Users.watch, "Chromecast", Strings.Users.castName, f.tvs, f.tvAddresses, f.castApp)),
     ARR("arr", w.arr, listOf("Sonarr", "Radarr")),
     SUBTITLES("subtitles", w.subtitles, listOf(f.findAfter, f.subtitleLanguages, "SubVault", "YIFY Subtitles", f.openSubtitles, f.noHi, f.betterSubtitles)),
     TMDB("tmdb", w.tmdb, listOf(f.tmdbKey, f.language, f.region)),

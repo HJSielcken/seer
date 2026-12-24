@@ -29,8 +29,10 @@ Everybody else only sees what there is to watch or request.
   the screen or change the volume.
 - **Skip intro**, **Skip recap** and **Skip credits** show while there is something to
   skip. When the credits of an episode begin, the next one starts after 10 seconds, unless
-  you press **Not now**. A TV gets these buttons in its remote and plays the credits to
-  the end by itself. Jellyfin (10.10 or newer) has to know where these parts are, which
+  you press **Not now**. A TV gets these buttons in its remote. With
+  [seer's own player](#seers-own-player-on-the-tv) they are on the TV itself too, and
+  the next episode starts there after 10 seconds as well; Google's player plays the
+  credits to the end. Jellyfin (10.10 or newer) has to know where these parts are, which
   takes a plugin such as Intro Skipper. Without it the next episode comes at the very end.
 - System shows what is playing and can stop it.
 
@@ -51,9 +53,7 @@ port 8009, and the TV has to reach seer. There are two ways to run it in a conta
   port.
 - **The normal network.** seer can't find TVs, so give their addresses under
   Settings → Playing, or as `SEER_CHROMECASTS`. Let your router always give a TV the
-  same address. Also fill in **Address of seer for TVs**, such as
-  `http://192.168.1.10:8484`, which only the TVs in that list use. Every other TV uses
-  the public URL.
+  same address. The TVs get the video from the public URL (Settings → General).
 
 **Play on TV** always asks which TV, also when there is only one. Devices without a
 screen, such as a Chromecast Audio, a speaker or a group of them, are left out.
@@ -71,5 +71,24 @@ save up answers there or under `/api/play/` (`proxy_buffering off;` in nginx, th
 seer also asks it not to).
 
 seer first sends the original, with HDR and Dolby sound where the model should play
-that, and a simpler version when the TV can't. What Google's player can show depends
-on the TV.
+that, and a simpler version when the TV can't. What the player can show depends on
+the TV.
+
+### seer's own player on the TV
+
+Without more, a TV plays with Google's player. seer has one of its own, with **Skip
+intro**, the countdown to the next episode and the subtitles as they look in the
+browser. Google starts it only when you register it, which costs $5 once:
+
+1. In the [Google Cast SDK Developer Console](https://cast.google.com/publish), add an
+   application of the type **Custom Receiver**, with the URL
+   `https://<your seer>/play/tv/`. It has to be `https`, and `/play/` has to work without
+   a sign-in in front of it.
+2. Fill in the application ID under Settings → Playing, or as `SEER_CAST_APP`.
+3. Until you publish the application, it opens only on TVs whose serial number you add
+   in the same console. That takes about 15 minutes; then restart the TV. While it isn't
+   published, Chrome and the Android app find only those TVs by themselves.
+
+A TV that can't open it gets Google's player, and seer tries again after an hour. That
+is for the TVs seer casts to itself. The player loads the video from your public URL when
+the TV doesn't let it use an address in your own network.
