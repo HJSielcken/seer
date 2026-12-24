@@ -193,7 +193,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
         .filter { it.media?.type == type && it.media?.tmdbId == tmdbId && it.canWithdraw(app.user) }
     // What can be played, and where you are in it.
     val canWatch = app.can(Permission.WATCH)
-    val play = fetch<PlayInfo>(if (m != null && (canWatch || app.can(Permission.CAST))) "/play/info/$id" else null).data
+    val play = fetch<PlayInfo>(if (m != null && (canWatch || app.can(Permission.CAST))) "/play/info/$id" else null, 30_000).data
     val tvs = tvs().devices
     val castable = tvs.isNotEmpty()
     val next = play?.next
@@ -327,19 +327,21 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
                 }
             }
         }
-        if (state != null && state.seasons.isNotEmpty()) {
+        // To watch, only what can be played is listed. The rest is under Manage, or behind Request.
+        val seasons = state?.shownSeasons(viewer.play).orEmpty()
+        if (state != null && seasons.isNotEmpty()) {
             item { SectionTitle(w.seasons, Modifier.padding(top = 40.dp, bottom = 14.dp)) }
-            state.seasons.forEach { s ->
-                val open = openSeasons[s] ?: (s == state.openSeason(play))
+            seasons.forEach { s ->
+                val open = openSeasons[s] ?: (s == state.openSeason(play, toManage))
                 val asked = pending.any { it.isWhole || s in it.seasons }
                 val whole = pending.any { it.isWhole }
                 item(key = "s$s") { SeasonHead(data!!.media, state, s, open, viewer, if (asked) (if (whole) null else true) else false, { requestSeason(s) }) { openSeasons[s] = !open } }
                 if (open) {
-                    if (state.isMissing(s)) item(key = "m$s") {
+                    if (toManage && state.isMissing(s)) item(key = "m$s") {
                         val pick = { app.pickDownload(id, title, s, state.outcome(s)?.episodes?.singleOrNull() ?: 0) }
                         Box(Modifier.padding(bottom = 14.dp)) { MissingBox(data!!.search, state.outcome(s), if (manage) pick else null) }
                     }
-                    items(state.of(s), { "e${it.id}" }) { EpisodeLine(data!!.media, state, it, viewer) }
+                    items(state.shown(s, viewer.play), { "e${it.id}" }) { EpisodeLine(data!!.media, state, it, viewer) }
                 }
             }
         }

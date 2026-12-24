@@ -25,6 +25,10 @@ class TitleState(private val page: MediaPage, private val today: String) {
     val seasons: List<Int> = episodes.map { it.season }.distinct().sortedWith(compareBy({ it == 0 }, { it }))
     fun of(season: Int) = episodes.filter { it.season == season }
 
+    /** What the page lists: to watch, only what [play] can play, and everything without it. */
+    fun shown(season: Int, play: PlayInfo?) = of(season).filter { play == null || play.of(it) != null }
+    fun shownSeasons(play: PlayInfo?) = seasons.filter { shown(it, play).isNotEmpty() }
+
     private fun plain(e: Episode): EpisodeState = when {
         e.hasFile -> EpisodeState.HAVE
         (e.season to e.episode) in downloading -> EpisodeState.DOWNLOADING
@@ -60,12 +64,11 @@ class TitleState(private val page: MediaPage, private val today: String) {
         }
     }
 
-    /** "10 episodes, 2 not out yet, 3 watched": what matters to who watches. */
+    /** "10 episodes, 3 watched", of the ones that can be played. */
     fun watchLine(season: Int, play: PlayInfo?): String {
-        val eps = of(season)
-        val unaired = eps.count { it.airDate.isEmpty() || it.airDate > today }
+        val eps = shown(season, play)
         val seen = play?.watched(eps).orEmpty()
-        return Count.episodes(eps.size) + (if (unaired > 0) Strings.Title.notOutYet(unaired) else "") + if (seen.isEmpty()) "" else ", $seen"
+        return Count.episodes(eps.size) + if (seen.isEmpty()) "" else ", $seen"
     }
 
     /** "8 of 10 episodes, 2 not out yet, auto-download on". */
@@ -78,9 +81,10 @@ class TitleState(private val page: MediaPage, private val today: String) {
             if (on > 0 && eps.any { !it.hasFile && !isOn(it) }) w.autoOnFor(on) else if (on > 0) w.autoOn else w.autoOff
     }
 
-    /** Until somebody chooses, the season with something going on is open, else the one you are watching. */
-    fun openSeason(play: PlayInfo?): Int? = seasons.lastOrNull { s -> of(s).any { plain(it) in setOf(EpisodeState.DOWNLOADING, EpisodeState.SEARCHING) } }
-        ?: play?.takeIf { p -> p.items.any { it.played || it.position > 0 } }?.next?.season ?: seasons.singleOrNull()
+    /** Until somebody chooses, the season you are watching is open. To manage, one with something going on comes first. */
+    fun openSeason(play: PlayInfo?, manages: Boolean): Int? =
+        seasons.takeIf { manages }?.lastOrNull { s -> of(s).any { plain(it) in setOf(EpisodeState.DOWNLOADING, EpisodeState.SEARCHING) } }
+            ?: play?.takeIf { p -> p.items.any { it.played || it.position > 0 } }?.next?.season ?: shownSeasons(play.takeIf { !manages }).singleOrNull()
 
     /** What the badge and the seasons don't say, or nothing. */
     fun summary(format: Format): String {
