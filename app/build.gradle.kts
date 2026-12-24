@@ -85,8 +85,20 @@ tasks.configureEach {
 // The screenshots are slow, so they only run when asked for, and then alone:
 // ./gradlew recordRoborazziDebug -Pscreenshots
 val screenshots = providers.gradleProperty("screenshots").isPresent
+
+// Robolectric would fetch its Android by itself, without a cache, and Maven Central then says "too many requests".
+val robolectricAndroid = configurations.create("robolectricAndroid") { isTransitive = false }
+val robolectricJars = tasks.register<Sync>("robolectricJars") {
+    from(robolectricAndroid)
+    into(layout.buildDirectory.dir("robolectric"))
+}
 tasks.withType<Test>().configureEach {
     maxHeapSize = "3g"
+    if (screenshots) {
+        dependsOn(robolectricJars)
+        systemProperty("robolectric.offline", "true")
+        systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric").get().asFile.path)
+    }
     filter {
         isFailOnNoMatchingTests = false
         if (screenshots) includeTestsMatching("*.screenshots.*") else excludeTestsMatching("*.screenshots.*")
@@ -120,6 +132,7 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    robolectricAndroid(libs.robolectric.android)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
     testImplementation(platform(libs.androidx.compose.bom))
