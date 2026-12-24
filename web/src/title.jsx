@@ -288,7 +288,7 @@ export function Title({ from, ...at }) {
   const review = can('manage_requests') && pending.length > 0;
 
   // What can be played, and where you are in it.
-  const { data: playable, reload: reloadPlayable } = useFetch(m && (can('watch') || can('cast')) ? `/play/info/${id}` : null);
+  const { data: playable, reload: reloadPlayable } = useFetch(m && (can('watch') || can('cast')) ? `/play/info/${id}` : null, 30000);
   const { devices: tvs } = useTVs();
   const progress = (e) => playable?.items.find((x) => x.season === e.season && x.episode === e.episode);
   const next = playable?.next;
@@ -306,6 +306,9 @@ export function Title({ from, ...at }) {
   const split = watching && manage;
   const toWatch = watching && (!split || view !== 'manage');
   const toManage = !toWatch;
+  // To watch, only what can be played is listed. The rest is under Manage, or behind Request.
+  const shown = toWatch ? episodes.filter(progress) : episodes;
+  const shownSeasons = seasons.filter((sn) => shown.some((e) => e.season === sn));
   // Those with lead are buttons, the first of them the big one. What you need
   // less often is in the menu.
   const actions = m || item ? [
@@ -344,10 +347,10 @@ export function Title({ from, ...at }) {
   const lead = m && summary(m, active, releases);
   // A series that is off keeps what its seasons were set to, but does nothing with it.
   const isOn = (e) => m.monitored && e.monitored;
-  // Until you choose, the season with something going on is open.
-  const lively = [...seasons].reverse().find((sn) => episodes.some((e) => e.season === sn && ['downloading', 'searching'].includes(epState(e))));
-  // Otherwise the one you are watching.
-  const openByDefault = lively ?? (next && type === 'tv' && playable.items.some((x) => x.played || x.position) ? next.season : null) ?? (seasons.length === 1 ? seasons[0] : null);
+  // Until you choose, the season you are watching is open. To manage, one with
+  // something going on comes first.
+  const lively = toManage ? [...seasons].reverse().find((sn) => episodes.some((e) => e.season === sn && ['downloading', 'searching'].includes(epState(e)))) : null;
+  const openByDefault = lively ?? (next && type === 'tv' && playable.items.some((x) => x.played || x.position) ? next.season : null) ?? (shownSeasons.length === 1 ? shownSeasons[0] : null);
   const about = (
     <>
       {item ? <Facts item={item} type={type} dates={releases} /> : releases && <ReleaseDates {...releases} />}
@@ -452,14 +455,15 @@ export function Title({ from, ...at }) {
       )}
 
       {!m && regularSeasons(item).length > 0 && <><h2>Seasons</h2><SeasonList seasons={regularSeasons(item)} /></>}
-      {seasons.length > 0 && (
+      {shownSeasons.length > 0 && (
         <>
           <h2>Seasons</h2>
           {toManage && <p class="legend small of-strip">{['have', 'downloading', 'searching', 'future', 'skipped'].map((s) => <span key={s}><i class={`cell ${s}`} />{epLabels[s === 'searching' && !isBusy ? 'notfound' : s]}</span>)}</p>}
         </>
       )}
-      {seasons.map((sn) => {
+      {shownSeasons.map((sn) => {
         const eps = episodes.filter((e) => e.season === sn);
+        const listed = shown.filter((e) => e.season === sn);
         const have = eps.filter((e) => e.hasFile).length;
         const unaired = eps.filter((e) => !e.airDate || e.airDate > now).length;
         const isOpen = open[sn] ?? sn === openByDefault;
@@ -473,7 +477,8 @@ export function Title({ from, ...at }) {
               <button class="season-toggle" aria-expanded={isOpen} onClick={() => setOpen({ ...open, [sn]: !isOpen })}>
                 <Icon name={isOpen ? 'open' : 'right'} />
                 <span class="season-title"><strong>{name}</strong>
-                  <span class="muted small">{toWatch ? plural(eps.length, 'episode') : `${have} of ${plural(eps.length, 'episode')}`}{unaired ? `, ${unaired} not out yet` : ''}{toWatch ? watchedOf(eps, progress) && `, ${watchedOf(eps, progress)}` : seasonState(eps)}</span></span>
+                  <span class="muted small">{toWatch ? [plural(listed.length, 'episode'), watchedOf(listed, progress)].filter(Boolean).join(', ')
+                    : `${have} of ${plural(eps.length, 'episode')}${unaired ? `, ${unaired} not out yet` : ''}${seasonState(eps)}`}</span></span>
  {toManage && <span class="strip" aria-hidden="true">{eps.map((e) => <i key={e.id} class={`cell ${epState(e)}`} />)}</span>}
                 {!waits && label && (toManage || label !== 'have') && <span class={`tag ${label}`}>{epLabels[label]}</span>}
               </button>
@@ -482,13 +487,13 @@ export function Title({ from, ...at }) {
                 && <button disabled={busy} aria-label={`Request ${name.toLowerCase()}`} onClick={() => requestNow([sn])}><Icon name="plus" size={16} />Request</button>}
               {(toManage ? manage : eps.some(progress)) && <Menu small label={`More for ${name.toLowerCase()}`} items={seasonActions(sn, eps)} />}
             </div>
-            {isOpen && seasonMissing(sn) && (
+            {isOpen && toManage && seasonMissing(sn) && (
               <MissingSearch state={state} outcome={outcome(sn)}
                 onPick={manage && (() => pick(sn, outcome(sn).episodes.length === 1 ? outcome(sn).episodes[0] : 0))} />
             )}
             {isOpen && (
               <div class="episodes">
-                {eps.map((e) => {
+                {listed.map((e) => {
                   const st = epState(e);
                   const at = progress(e);
                   const name = e.title || `Episode ${e.episode}`;
