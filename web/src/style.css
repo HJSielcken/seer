@@ -1087,7 +1087,7 @@ html:has(.playing) { overflow: hidden; scrollbar-gutter: auto; }
 @media (max-width: 760px) and (orientation: portrait) { .player-panel { inset: auto 0 0; width: auto; max-height: 33%; border-width: 1px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); } }
 
 .stepper { display: flex; align-items: center; gap: 8px; min-height: 52px; font-weight: 600; }
-.stepper output { min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; }
+.stepper output { min-width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
 .sub-style { border-bottom: 1px solid var(--line); margin-bottom: 8px; padding-bottom: 6px; }
 .player .sub-style { border-color: var(--video-line); }
 .sub-style .switch { padding: 8px 0; font-weight: 600; }

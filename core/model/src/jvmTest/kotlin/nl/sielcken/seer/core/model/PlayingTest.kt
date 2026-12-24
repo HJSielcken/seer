@@ -23,6 +23,22 @@ class PlayingTest {
         assertEquals(0, generateSequence(SubtitleLook()) { it.lower() }.elementAt(50).position)
     }
 
+    @Test fun `a delay goes in quarters of a second`() {
+        assertEquals("0 s", delayText(0.0))
+        assertEquals("+0.25 s", delayText(moreDelay(0.0)))
+        assertEquals("\u22121 s", delayText(lessDelay(-.75)))
+        assertEquals("0 s", delayText(lessDelay(.25)))
+        assertEquals(60.0, moreDelay(60.0), 0.0)
+        assertEquals(-60.0, lessDelay(-60.0), 0.0)
+    }
+
+    @Test fun `a delay is of one subtitle`() {
+        val p = Playback(subtitles = listOf(PlayTrack(3), PlayTrack(4))).withDelay(4, 1.5)
+        assertEquals(0.0, p.delayOf(3), 0.0)
+        assertEquals(1.5, p.delayOf(4), 0.0)
+        assertEquals(0.0, p.delayOf(-1), 0.0)
+    }
+
     @Test fun `a wide film has bars on a screen, and its own come on top`() {
         assertEquals(Bars(12.5, 12.5), screenBars(1600.0, 1200.0, 1600, 900, Bars()))
         assertEquals(Bars(10.0, 0.0), screenBars(1600.0, 900.0, 1600, 900, Bars(10.0, 0.0)))

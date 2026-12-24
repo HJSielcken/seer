@@ -7,7 +7,7 @@ import { useCommands } from './commands.js';
 import { Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { Choice, Details, Slider, subtitleOptions, SubtitleStyle, TVChoice } from './player.jsx';
-import { clock, control, qualityNames, remember, trackName, useNow, useTVs } from './playing.js';
+import { canMove, clock, control, qualityNames, remember, trackName, useNow, useTVs } from './playing.js';
 
 const states = { loading: 'Starting on', buffering: 'Loading on', playing: 'On', paused: 'Paused on' };
 
@@ -73,11 +73,19 @@ function Remote({ cast, r, onClose }) {
   const p = cast.play;
   const [style, setStyle] = useState(p?.style);
   const [volume, setVolume] = useState(null);
-  const sending = useRef();
+  const [delay, setDelay] = useState(null); // until the TV has it
+  const sending = useRef(), delaying = useRef();
   // Pressing a button a few times is one change for the TV.
   const later = (fn) => { clearTimeout(sending.current); sending.current = setTimeout(fn, 300); };
   useEffect(() => { if (p?.style) setStyle(p.style); }, [p?.id]);
   const restyle = (next) => { setStyle(next); later(() => r.press('style', { style: next })); };
+  const track = p?.subtitles.find((t) => t.index === p.subtitle);
+  useEffect(() => setDelay(null), [p?.id, p?.subtitle]);
+  const redelay = (next) => {
+    setDelay(next);
+    clearTimeout(delaying.current);
+    delaying.current = setTimeout(() => r.press('delay', { subtitle: p.subtitle, delay: next }), 300);
+  };
   const loud = volume ?? cast.volume;
   return (
     <Modal title={cast.device.name} about={p ? [p.title, p.line].filter(Boolean).join(' ') : ''} class="ask remote" onClose={onClose}>
@@ -104,7 +112,7 @@ function Remote({ cast, r, onClose }) {
           </div>
           {p.subtitles.length > 0 && <>
             <h3>Subtitles</h3>
-            {p.subtitle >= 0 && !p.subtitles.find((t) => t.index === p.subtitle)?.image && style && <SubtitleStyle style={style} onChange={restyle} />}
+            {canMove(track) && style && <SubtitleStyle style={style} delay={delay ?? track.delay ?? 0} onChange={restyle} onDelay={redelay} />}
             <Choice label="Subtitles" options={subtitleOptions(p)} value={p.subtitle}
               onPick={(subtitle) => { remember('subtitles', p.subtitles.find((t) => t.index === subtitle)?.lang || ''); r.press('tracks', { subtitle }); }} />
           </>}

@@ -5,9 +5,10 @@ import { api, can } from './api.js';
 import { castHere, chrome, load, needsHTTPS } from './chromecast.js';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
-import { choices, clock, howSent, placeSubtitle, qualityNames, remember, spoken, trackName, useTVs, usualStyle } from './playing.js';
+import { canMove, choices, cleanDelay, clock, delayText, howSent, placeSubtitle, qualityNames, remember, spoken, stepDelay, trackName, useTVs, usualStyle } from './playing.js';
 import { Spinner } from './components.jsx';
 import { bitRate } from './format.js';
+import { strings } from './strings.js';
 
 // ---------------------------------------------------------------- what this browser plays
 
@@ -160,9 +161,10 @@ function Subtitle({ text, style, bars, box, lift, onMove }) {
   );
 }
 
-// SubtitleStyle is the size and the place of subtitles, for the player and for
-// a TV.
-export function SubtitleStyle({ style, onChange }) {
+// SubtitleStyle is the size and the place of subtitles and the delay of the one
+// that is on, for the player and for a TV.
+export function SubtitleStyle({ style, delay, onChange, onDelay }) {
+  const words = strings.play;
   const set = (more) => onChange({ ...style, ...more });
   const Row = ({ label, value, less, more, onLess, onMore, icons = ['minus', 'plus'] }) => (
     <div class="stepper">
@@ -174,15 +176,17 @@ export function SubtitleStyle({ style, onChange }) {
   );
   return (
     <div class="sub-style">
-      <Row label="Size" value={`${style.size}%`} less="Smaller" more="Bigger"
+      <Row label={words.size} value={`${style.size}%`} less={words.smaller} more={words.bigger}
         onLess={() => set({ size: Math.max(50, style.size - 10) })} onMore={() => set({ size: Math.min(300, style.size + 10) })} />
-      <Row label="Height on the screen" value={`${style.position}%`} less="Lower" more="Higher" icons={['down', 'up']}
+      <Row label={words.height} value={`${style.position}%`} less={words.lower} more={words.higher} icons={['down', 'up']}
         onLess={() => set({ position: Math.max(0, style.position - 2) })} onMore={() => set({ position: Math.min(90, style.position + 2) })} />
+      <Row label={words.delay} value={delayText(delay)} less={words.earlier} more={words.later}
+        onLess={() => onDelay(cleanDelay(delay - stepDelay))} onMore={() => onDelay(cleanDelay(delay + stepDelay))} />
       <label class="switch">
-        <span>Keep out of the black bars<small class="muted">Off lets them stand in a bar. They never stand halfway.</small></span>
+        <span>{words.avoidBars}<small class="muted">{words.avoidBarsHint}</small></span>
         <input type="checkbox" role="switch" checked={style.avoidBars} onChange={() => set({ avoidBars: !style.avoidBars })} />
       </label>
-      <button type="button" class="small plain" onClick={() => onChange(usualStyle)}>Back to normal</button>
+      <button type="button" class="small plain" onClick={() => { onChange(usualStyle); if (delay) onDelay(0); }}>{words.usual}</button>
     </div>
   );
 }
@@ -297,11 +301,14 @@ export function Player({ mediaId, season, episode, at }) {
   const back = () => { if (history.length > 1) history.back(); else location.hash = `#/media/${mediaId}`; };
   const go = (n) => location.replace(`#/watch/${mediaId}/${n.season}/${n.episode}`);
 
+  const delaying = useRef(Promise.resolve()); // the delay that is being saved
+
   // start asks for the video, at first or because something else is wanted.
   const start = async (more = {}) => {
     const old = now.current.p;
     setError(''); setEnded(false); setState((s) => ({ ...s, waiting: true }));
     try {
+      await delaying.current; // or the new one still has the old delay
       const wish = old ? { audio: old.audio < 0 ? undefined : old.audio, subtitle: now.current.subtitle, quality: old.quality, position: video.current.currentTime || old.position } : { ...choices(), position: at };
       const next = await api.quiet('POST', '/play', { mediaId, season, episode, device: thisDevice(), ...wish, ...more });
       if (now.current.gone) { api.quiet('POST', `/play/${next.id}/stop`, {}).catch(() => {}); return; }
@@ -417,6 +424,16 @@ export function Player({ mediaId, season, episode, at }) {
   };
   const move = (position, done) => { if (done) restyle(now.current.style, 0); else setStyle({ ...now.current.style, position }); };
 
+  // The delay of the subtitle that is on. One is saved after the other, so the
+  // last press counts.
+  const track = p?.subtitles.find((t) => t.index === subtitle);
+  const delay = track?.delay || 0;
+  const setDelay = (next) => {
+    const { id } = p;
+    setP({ ...p, subtitles: p.subtitles.map((t) => (t === track ? { ...t, delay: next } : t)) });
+    delaying.current = delaying.current.then(() => api.quiet('POST', `/play/${id}/delay`, { subtitle, delay: next })).catch((e) => toast(e.message, true));
+  };
+
   const pickSubtitle = (index) => {
     const to = p.subtitles.find((t) => t.index === index), was = p.subtitles.find((t) => t.index === subtitle);
     remember('subtitles', to?.lang || '');
@@ -443,6 +460,7 @@ export function Player({ mediaId, season, episode, at }) {
       c: p && (() => { if (subtitle >= 0) pickSubtitle(-1); else { const t = p.subtitles.find((x) => x.index === lastSubtitle.current) || p.subtitles[0]; if (t) pickSubtitle(t.index); } }),
       '+': () => restyle({ ...style, size: Math.min(300, style.size + 10) }), '=': () => restyle({ ...style, size: Math.min(300, style.size + 10) }), '-': () => restyle({ ...style, size: Math.max(50, style.size - 10) }),
       PageUp: () => restyle({ ...style, position: Math.min(90, style.position + 2) }), PageDown: () => restyle({ ...style, position: Math.max(0, style.position - 2) }),
+      g: canMove(track) && (() => setDelay(cleanDelay(delay - stepDelay))), h: canMove(track) && (() => setDelay(cleanDelay(delay + stepDelay))),
       Escape: () => { if (panel) setPanel(''); else if (!document.fullscreenElement) back(); },
     }[e.key];
     if (!does) return;
@@ -455,7 +473,8 @@ export function Player({ mediaId, season, episode, at }) {
   useEffect(() => { const on = (e) => latest.current(e); addEventListener('keydown', on); return () => removeEventListener('keydown', on); }, []);
 
   const cues = useCues(p, subtitle);
-  let text = cues.filter((c) => state.time >= c.from && state.time < c.to).map((c) => c.text).join('\n');
+  const time = state.time - delay;
+  let text = cues.filter((c) => time >= c.from && time < c.to).map((c) => c.text).join('\n');
   if (!text && panel === 'subtitles' && subtitle >= 0) text = 'This is how subtitles look.\nHere is a second line.';
   // Smooth enough for text, which timeupdate (four times a second) isn't.
   useEffect(() => {
@@ -520,7 +539,7 @@ export function Player({ mediaId, season, episode, at }) {
           <div class="player-panel-head"><h2>{names[panel]}</h2><button type="button" class="icon plain" aria-label="Close" onClick={() => setPanel('')}><Icon name="x" /></button></div>
           {panel === 'subtitles' && (
             <>
-              {subtitle >= 0 && !p.subtitles.find((t) => t.index === subtitle)?.image && <SubtitleStyle style={style} onChange={restyle} />}
+              {canMove(track) && <SubtitleStyle style={style} delay={delay} onChange={restyle} onDelay={setDelay} />}
               <Choice label="Subtitles" options={subtitleOptions(p)} value={subtitle} onPick={pickSubtitle} />
               {!p.subtitles.length && <p class="muted">This file has none. You can find some on the page of the title.</p>}
             </>

@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Style is how somebody wants subtitles, on every screen.
@@ -71,9 +73,50 @@ func (s Style) place(height float64, bars Bars) float64 {
 	return max(at, 0)
 }
 
+// A delay goes in steps of this, up to the most, in seconds. Below zero the
+// text comes earlier.
+const (
+	stepDelay = .25
+	maxDelay  = 60
+)
+
+func cleanDelay(d float64) float64 {
+	return min(max(math.Round(d/stepDelay)*stepDelay, -maxDelay), maxDelay)
+}
+
 type cue struct {
-	timing string // "00:00:01.000 --> 00:00:03.000"
-	text   string
+	from, to time.Duration
+	text     string
+}
+
+// vttTime reads "01:02:03.456", of which the hours can be missing.
+func vttTime(s string) time.Duration {
+	var seconds float64
+	for _, part := range strings.Split(s, ":") {
+		n, _ := strconv.ParseFloat(part, 64)
+		seconds = seconds*60 + n
+	}
+	return time.Duration(math.Round(seconds*1000)) * time.Millisecond
+}
+
+func writeTime(d time.Duration) string {
+	ms := d.Milliseconds()
+	return fmt.Sprintf("%02d:%02d:%02d.%03d", ms/3600000, ms/60000%60, ms/1000%60, ms%1000)
+}
+
+// delayed moves the cues in time. What would end before the video starts goes.
+func delayed(cues []cue, delay float64) []cue {
+	if delay == 0 {
+		return cues
+	}
+	by := time.Duration(delay * float64(time.Second))
+	out := make([]cue, 0, len(cues))
+	for _, c := range cues {
+		if c.to+by > 0 {
+			out = append(out, cue{max(c.from+by, 0), c.to + by, c.text})
+		}
+	}
+	return out
 }
 
 var cueTiming = regexp.MustCompile(`^\s*((?:\d+:)?\d{2}:\d{2}\.\d{3})\s+-->\s+((?:\d+:)?\d{2}:\d{2}\.\d{3})`)
@@ -87,7 +130,7 @@ func readVTT(s string) []cue {
 		for i, l := range lines {
 			if m := cueTiming.FindStringSubmatch(l); m != nil {
 				if text := strings.TrimSpace(strings.Join(lines[i+1:], "\n")); text != "" {
-					out = append(out, cue{m[1] + " --> " + m[2], text})
+					out = append(out, cue{vttTime(m[1]), vttTime(m[2]), text})
 				}
 				break
 			}
@@ -100,7 +143,7 @@ func writeVTT(cues []cue, settings func(lines int) string) string {
 	var b strings.Builder
 	b.WriteString("WEBVTT\n")
 	for _, c := range cues {
-		fmt.Fprintf(&b, "\n%s%s\n%s\n", c.timing, settings(strings.Count(c.text, "\n")+1), c.text)
+		fmt.Fprintf(&b, "\n%s --> %s%s\n%s\n", writeTime(c.from), writeTime(c.to), settings(strings.Count(c.text, "\n")+1), c.text)
 	}
 	return b.String()
 }
@@ -123,6 +166,9 @@ const (
 	stepPosition = 2
 	maxPosition  = 50
 )
+
+// It also gets it this many steps earlier and later, at the height it has.
+const delaySteps = 16
 
 // nearest picks from those heights the one that brings text of the size the TV
 // has now closest to where the style wants it. loaded is the style the TV got

@@ -1,5 +1,6 @@
 package nl.sielcken.seer.core.model
 
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -72,7 +73,7 @@ data class PlayWish(
 )
 
 @Serializable
-data class PlayTrack(val index: Int, val name: String = "", val lang: String = "", val forced: Boolean = false, val image: Boolean = false, val url: String = "") {
+data class PlayTrack(val index: Int, val name: String = "", val lang: String = "", val forced: Boolean = false, val image: Boolean = false, val url: String = "", val delay: Double = 0.0) {
     /** The language, and what the file calls it when that says more. */
     val label: String get() {
         val language = if (lang.isEmpty()) "" else languageName(lang)
@@ -131,6 +132,10 @@ data class Playback(
     val soundChoices get() = audioTracks.map { Triple(it.index, it.label, null as String?) }
     val qualityChoices get() = qualities.map { Triple(it, playQuality(it), null as String?) }
 
+    /** How many seconds later the text of [track] comes, or earlier when it is below zero. */
+    fun delayOf(track: Int) = subtitles.find { it.index == track }?.delay ?: 0.0
+    fun withDelay(track: Int, delay: Double) = copy(subtitles = subtitles.map { if (it.index == track) it.copy(delay = delay) else it })
+
     /** Whether [track] is one of the texts that seer's own players draw, with the size and the place you chose. */
     fun isText(track: Int) = track >= 0 && subtitles.find { it.index == track }?.image == false
 }
@@ -161,6 +166,22 @@ data class SubtitleLook(val size: Int = 100, val position: Int = 6, val avoidBar
         if (at + height > top && (bars.top <= gap || avoidBars || at < top)) at = top - height - if (bars.top > gap) gap else 0.0
         return max(at, 0.0)
     }
+}
+
+/**
+ * A delay is in seconds and belongs to one subtitle of one file. Below zero the text comes earlier. The server keeps to
+ * the same steps (`cleanDelay` in internal/play).
+ */
+const val DELAY_STEP = .25
+private const val DELAY_MOST = 60.0
+
+fun moreDelay(delay: Double) = minOf(DELAY_MOST, delay + DELAY_STEP)
+fun lessDelay(delay: Double) = maxOf(-DELAY_MOST, delay - DELAY_STEP)
+
+/** "+0.25 s", or "0 s" for none. */
+fun delayText(delay: Double): String {
+    val sign = if (delay > 0) "+" else if (delay < 0) "\u2212" else ""
+    return w.seconds(sign + abs(delay).toString().removeSuffix(".0"))
 }
 
 /** The bars on a screen: around the video, which is fitted in it, and in the video itself. */

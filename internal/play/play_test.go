@@ -264,7 +264,7 @@ func TestPlayInBrowser(t *testing.T) {
 	if w := l.get(kid, p.ID, "v0-1.mp4", "bytes=0-4"); w.Code != http.StatusPartialContent || w.Body.String() != "piece" {
 		t.Errorf("piece = %d %q", w.Code, w.Body)
 	}
-	if w := l.get(kid, p.ID, "subtitles/3.vtt", ""); !strings.Contains(w.Body.String(), "00:01.000 --> 00:02.000\nHello\nthere") {
+	if w := l.get(kid, p.ID, "subtitles/3.vtt", ""); !strings.Contains(w.Body.String(), "00:00:01.000 --> 00:00:02.000\nHello\nthere") {
 		t.Errorf("subtitle = %q", w.Body)
 	}
 	for _, part := range []string{"v1.m3u8", "v0-99.mp4", "x", "../../Users", "subtitles/4.vtt"} {
@@ -312,6 +312,55 @@ func TestPlayInBrowser(t *testing.T) {
 	l.settings.Play.Enabled = false
 	if _, err := l.Start(ctx, kid, Request{MediaID: l.film}); !errors.Is(err, ErrOff) {
 		t.Errorf("turned off = %v", err)
+	}
+}
+
+func TestSubtitleDelay(t *testing.T) {
+	l, ctx := newLab(t, nil), context.Background()
+	start := func(u store.User, episode int) Playback {
+		t.Helper()
+		p, err := l.Start(ctx, u, Request{MediaID: l.shown, Season: 1, Episode: episode})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	p := start(kid, 2)
+	if err := l.SetDelay(ctx, kid, p.ID, Delay{3, -1.3}); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.SetDelay(ctx, kid, p.ID, Delay{p.Subtitles[1].Index, 1}); err == nil {
+		t.Error("a subtitle of pictures can't have a delay")
+	}
+	if err := l.SetDelay(ctx, store.User{ID: "local"}, p.ID, Delay{3, 1}); !errors.Is(err, ErrNoPlay) {
+		t.Errorf("somebody else's = %v", err)
+	}
+	// The next time this file has it still, another file doesn't.
+	if d := start(kid, 2).Subtitles[0].Delay; d != -1.25 {
+		t.Errorf("kept %v", d)
+	}
+	if d := start(kid, 3).Subtitles[0].Delay; d != 0 {
+		t.Errorf("another episode has %v", d)
+	}
+	if err := l.SetDelay(ctx, kid, p.ID, Delay{3, 0}); err != nil {
+		t.Fatal(err)
+	}
+	if d := start(kid, 2).Subtitles[0].Delay; d != 0 {
+		t.Errorf("back to normal is %v", d)
+	}
+}
+
+func TestDelayedText(t *testing.T) {
+	cues := readVTT("WEBVTT\n\n00:01.000 --> 00:02.000 line:90%\nOne\n\n1:00:00.500 --> 1:00:03.000\nTwo")
+	for delay, want := range map[float64]string{
+		0:    "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nOne\n\n01:00:00.500 --> 01:00:03.000\nTwo\n",
+		.25:  "WEBVTT\n\n00:00:01.250 --> 00:00:02.250\nOne\n\n01:00:00.750 --> 01:00:03.250\nTwo\n",
+		-1.5: "WEBVTT\n\n00:00:00.000 --> 00:00:00.500\nOne\n\n00:59:59.000 --> 01:00:01.500\nTwo\n",
+		-2:   "WEBVTT\n\n00:59:58.500 --> 01:00:01.000\nTwo\n",
+	} {
+		if got := writeVTT(delayed(cues, delay), func(int) string { return "" }); got != want {
+			t.Errorf("%v seconds:\n%s", delay, got)
+		}
 	}
 }
 
@@ -378,6 +427,22 @@ func TestPlayOnTV(t *testing.T) {
 	if s := l.Style(ctx, "kid"); s.Size != 150 || s.Position != 20 {
 		t.Errorf("style not kept: %+v", s)
 	}
+
+	// Nor does a delay, within what the TV has: it goes on with another file.
+	do("style", Control{Style: &usualStyle})
+	three, later, edits := 3, .75, len(tv.Edits())
+	do("delay", Control{Subtitle: &three, Delay: &later})
+	until(t, "subtitles later", func() bool { return len(tv.Edits()) > edits })
+	list := tv.Edits()
+	if ids, _ := list[len(list)-1]["activeTrackIds"].([]any); len(ids) != 1 || ids[0] != 171.0 || len(tv.Loads()) != 1 {
+		t.Errorf("a delay turns on %v, %d loads", ids, len(tv.Loads()))
+	}
+	if d := l.cast().Playback.Subtitles[0].Delay; d != .75 {
+		t.Errorf("delay on the TV = %v", d)
+	}
+	much := 20.0
+	do("delay", Control{Subtitle: &three, Delay: &much})
+	until(t, "a load for a long delay", func() bool { return len(tv.Loads()) == 2 && l.cast().State == "playing" })
 
 	// The end of an episode starts the next one.
 	tv.End("FINISHED")

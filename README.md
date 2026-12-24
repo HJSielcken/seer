@@ -27,8 +27,8 @@ qBittorrent, in the place of Sonarr, Radarr, Prowlarr, Bazarr and Jellyseerr.
   details tell what is converted, and why.
 - **On your TV.** Cast to a Chromecast or a TV with Google Cast, also from Firefox
   and Safari, because seer talks to the TV itself. Every page then has a remote.
-- **Subtitles you can read.** Choose their size and how high they stand. They never
-  hang halfway in a black bar.
+- **Subtitles you can read.** Choose their size and how high they stand, and move them
+  in time when they don't match. They never hang halfway in a black bar.
 
 ![The player, with the size and height of the subtitles](docs/images/player.webp)
 

@@ -156,6 +156,7 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
     private var gone = false
     private var starting: Job? = null
     private var saving: Job? = null
+    private var delaying: Job? = null
     private var reading: Job? = null
 
     init {
@@ -177,6 +178,7 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
         starting?.cancel()
         starting = scope.launch {
             try {
+                delaying?.join() // or the new one still has the old delay
                 val next = SeerJson.decodeFromJsonElement<Playback>(app.client.quiet("POST", "/play", SeerJson.encodeToJsonElement(wish)))
                 if (gone) { stop(next.id, 0.0); return@launch }
                 if (old != null) stop(old.id, position)
@@ -256,6 +258,18 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
         if (save) saving = app.scope.launch { delay(400); try { app.client.quiet("PUT", "/play/style", SeerJson.encodeToJsonElement(to)) } catch (e: ApiError) { app.toast(problem(e), true) } }
     }
 
+    /** Moves the subtitle that is on in time. One is saved after the other, so the last press counts. */
+    fun later(to: Double) {
+        val now = p ?: return
+        val track = subtitle
+        p = now.withDelay(track, to)
+        val before = delaying
+        delaying = app.scope.launch {
+            before?.join()
+            try { app.client.quiet("POST", "/play/${now.id}/delay", buildJsonObject { put("subtitle", track); put("delay", to) }) } catch (e: CancellationException) { throw e } catch (e: Exception) { app.toast(problem(e), true) }
+        }
+    }
+
     /** Looks for black bars in the video itself. */
     suspend fun findBars() {
         val finder = BarFinder()
@@ -307,7 +321,7 @@ private fun PlayerScreen(watch: Watch, wide: Boolean, onWide: (Boolean) -> Unit)
         }) { watch.video.Picture(Modifier.fillMaxSize()) }
 
         if (watch.error == null) {
-            val now = state.position
+            val now = state.position - (p?.delayOf(watch.subtitle) ?: 0.0)
             val text = watch.cues.filter { now >= it.from && now < it.to }.joinToString("\n") { it.text }
                 .ifEmpty { if (panel == PanelKind.SUBTITLES && p?.isText(watch.subtitle) == true) w.example else "" }
             val bars = screenBars(width.value.toDouble(), height.value.toDouble(), state.width, state.height, watch.bars)
@@ -377,7 +391,7 @@ private fun PlayerScreen(watch: Watch, wide: Boolean, onWide: (Boolean) -> Unit)
                 }
                 when (open) {
                     PanelKind.SUBTITLES -> {
-                        if (p.isText(watch.subtitle)) SubtitleStyle(watch.look) { watch.restyle(it) }
+                        if (p.isText(watch.subtitle)) SubtitleStyle(watch.look, p.delayOf(watch.subtitle), { watch.later(it) }) { watch.restyle(it) }
                         Choices(p.subtitleChoices, watch.subtitle) { watch.pick(it) }
                         if (p.subtitles.isEmpty()) Txt(w.noSubtitles, color = colours.muted)
                     }

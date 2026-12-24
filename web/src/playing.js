@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { api, can } from './api.js';
 import { useFetch } from './hooks.js';
 import { languageName } from './format.js';
+import { fill, strings } from './strings.js';
 
 export const clock = (s) => {
   s = Math.max(0, Math.floor(s || 0));
@@ -40,6 +41,17 @@ export const trackName = (t) => {
 // ---------------------------------------------------------------- subtitles
 
 export const usualStyle = { size: 100, position: 6, avoidBars: true };
+
+// A delay is in seconds and belongs to one subtitle of one file. Below zero the
+// text comes earlier. The server keeps to the same steps (internal/play).
+export const stepDelay = 0.25;
+const maxDelay = 60;
+export const cleanDelay = (d) => Math.min(maxDelay, Math.max(-maxDelay, d));
+export const delayText = (d) => fill(strings.play.seconds, { n: `${d > 0 ? '+' : d < 0 ? '\u2212' : ''}${Math.abs(d)}` });
+
+// canMove tells whether a subtitle is text, which seer puts where and when you
+// want it.
+export const canMove = (track) => !!track && !track.image;
 
 const gap = 1;
 

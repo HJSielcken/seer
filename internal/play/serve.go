@@ -312,9 +312,9 @@ func (p *Player) subtitle(ctx context.Context, s *session, index int) ([]cue, er
 }
 
 // serveSubtitle sends a subtitle as text. A TV gets one that says where the
-// lines go: ?position=&size=&avoid=, see tvTracks.
+// lines go and has the delay in it: ?position=&size=&avoid=&delay=, see tvTracks.
 func (p *Player) serveSubtitle(w http.ResponseWriter, r *http.Request, s *session, index int) {
-	if t, ok := byIndex(s.Subtitles, index); !ok || t.Image {
+	if t, ok := byIndex(s.subtitles(), index); !ok || t.Image {
 		http.NotFound(w, r)
 		return
 	}
@@ -331,6 +331,7 @@ func (p *Player) serveSubtitle(w http.ResponseWriter, r *http.Request, s *sessio
 	}
 	position, _ := strconv.Atoi(q.Get("position"))
 	size, _ := strconv.Atoi(q.Get("size"))
+	delay, _ := strconv.ParseFloat(q.Get("delay"), 64)
 	style := Style{Size: size, Position: position, AvoidBars: q.Get("avoid") == "1"}.clean()
-	_, _ = io.WriteString(w, tvVTT(cues, style, s.Bars.onScreen(s.Width, s.Height)))
+	_, _ = io.WriteString(w, tvVTT(delayed(cues, cleanDelay(delay)), style, s.Bars.onScreen(s.Width, s.Height)))
 }

@@ -71,13 +71,16 @@ import nl.sielcken.seer.core.model.about
 import nl.sielcken.seer.core.model.at
 import nl.sielcken.seer.core.model.by
 import nl.sielcken.seer.core.model.clock
+import nl.sielcken.seer.core.model.delayText
 import nl.sielcken.seer.core.model.heading
 import nl.sielcken.seer.core.model.icon
 import nl.sielcken.seer.core.model.isPaused
 import nl.sielcken.seer.core.model.key
 import nl.sielcken.seer.core.model.kind
 import nl.sielcken.seer.core.model.label
+import nl.sielcken.seer.core.model.lessDelay
 import nl.sielcken.seer.core.model.line
+import nl.sielcken.seer.core.model.moreDelay
 import nl.sielcken.seer.core.model.part
 import nl.sielcken.seer.core.model.quality
 import nl.sielcken.seer.core.model.state
@@ -194,13 +197,14 @@ fun <T> Choices(options: List<Triple<T, String, String?>>, value: T?, onPick: (T
     }
 }
 
-/** The size and the place of subtitles. */
+/** The size and the place of subtitles, and the delay of the one that is on. */
 @Composable
-fun SubtitleStyle(look: SubtitleLook, onChange: (SubtitleLook) -> Unit) = Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).lineBottom(colours.line).padding(bottom = 6.dp)) {
+fun SubtitleStyle(look: SubtitleLook, delay: Double, onDelay: (Double) -> Unit, onChange: (SubtitleLook) -> Unit) = Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).lineBottom(colours.line).padding(bottom = 6.dp)) {
     Stepper(w.size, "${look.size}%", "minus" to w.smaller, "plus" to w.bigger, { onChange(look.smaller()) }) { onChange(look.bigger()) }
     Stepper(w.height, "${look.position}%", "down" to w.lower, "up" to w.higher, { onChange(look.lower()) }) { onChange(look.higher()) }
+    Stepper(w.delay, delayText(delay), "minus" to w.earlier, "plus" to w.later, { onDelay(lessDelay(delay)) }) { onDelay(moreDelay(delay)) }
     SwitchRow(w.avoidBars, look.avoidBars, hint = w.avoidBarsHint) { onChange(look.copy(avoidBars = it)) }
-    LinkBtn(w.usual, color = LocalInk.current, size = Size.t2) { onChange(SubtitleLook()) }
+    LinkBtn(w.usual, color = LocalInk.current, size = Size.t2) { onChange(SubtitleLook()); if (delay != 0.0) onDelay(0.0) }
 }
 
 @Composable
@@ -208,7 +212,7 @@ private fun Stepper(label: String, value: String, less: Pair<String, String>, mo
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Strong(label, Modifier.weight(1f))
         IconBtn(less.first, less.second, onTap = onLess)
-        Txt(value, Modifier.widthIn(min = 48.dp), weight = FontWeight.SemiBold, align = TextAlign.Center)
+        Txt(value, Modifier.widthIn(min = 64.dp), weight = FontWeight.SemiBold, align = TextAlign.Center)
         IconBtn(more.first, more.second, onTap = onMore)
     }
 
@@ -359,9 +363,14 @@ private fun Remote(sheet: Sheet, cast: Cast) {
     val now = counting(cast)
     val control = Control(app, cast, now)
     var look by remember(p?.id) { mutableStateOf(p?.style ?: SubtitleLook()) }
+    var delayed by remember(p?.id, p?.subtitle) { mutableStateOf<Double?>(null) } // until the TV has it
     var volume by remember { mutableStateOf<Float?>(null) }
     // Pressing a button a few times is one change for the TV.
     LaunchedEffect(look) { if (p != null && look != p.style) { delay(300); control.press("style", buildJsonObject { put("style", SeerJson.encodeToJsonElement(look)) }) } }
+    LaunchedEffect(delayed) {
+        val to = delayed
+        if (p != null && to != null) { delay(300); control.press("delay", buildJsonObject { put("subtitle", p.subtitle); put("delay", to) }) }
+    }
     SheetFrame(sheet, cast.device.name, p?.name) {
         if (cast.error.isNotEmpty()) ErrorBox(cast.error)
         else if (!cast.isReady || p == null) Txt(w.startingNow, color = colours.muted)
@@ -387,7 +396,7 @@ private fun Remote(sheet: Sheet, cast: Cast) {
         }
         if (p.subtitles.isNotEmpty()) {
             Part(w.subtitles)
-            if (p.isText(p.subtitle)) SubtitleStyle(look) { look = it }
+            if (p.isText(p.subtitle)) SubtitleStyle(look, delayed ?: p.delayOf(p.subtitle), { delayed = it }) { look = it }
             Choices(p.subtitleChoices, p.subtitle) { i ->
                 app.remember(Remembered.SUBTITLES, p.subtitles.find { it.index == i }?.lang.orEmpty())
                 control.press("tracks", buildJsonObject { put("subtitle", i) })
