@@ -189,6 +189,9 @@ data class NextEpisode(
 
 /** What TMDB says of a movie or a series: one shape for both, as the page shows them alike. */
 @Serializable
+data class ExternalIds(val imdb_id: String = "")
+
+@Serializable
 data class TmdbTitle(
     val id: Long = 0,
     val title: String = "",
@@ -205,6 +208,8 @@ data class TmdbTitle(
     val poster_path: String? = null,
     val backdrop_path: String? = null,
     val status: String = "",
+    val imdb_id: String = "",
+    val external_ids: ExternalIds = ExternalIds(),
     val vote_average: Double = 0.0,
     val vote_count: Int = 0,
     val genres: List<Genre> = emptyList(),

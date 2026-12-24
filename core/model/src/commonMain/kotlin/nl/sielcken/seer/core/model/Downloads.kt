@@ -192,4 +192,6 @@ data class ReleaseSearch(
     val errors: List<String> = emptyList(),
     val sites: Int = 0,
     val waiting: List<String> = emptyList(),
+    /** How many files are in the way of a new one. */
+    val current: Int = 0,
 )

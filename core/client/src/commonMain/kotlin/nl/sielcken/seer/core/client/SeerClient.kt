@@ -57,6 +57,15 @@ class SeerClient(val base: String, private val http: HttpTransport) {
         }
     }
 
+    /** What a player says all the time, which changes nothing that is on another page. */
+    suspend fun quiet(method: String, path: String, body: JsonElement): JsonElement = call(method, path, body).let { if (it.isBlank()) JsonNull else SeerJson.parseToJsonElement(it) }
+
+    /** Has every page load again, after something that [quiet] did. */
+    fun changed() = counted.update { it + 1 }
+
+    /** A text of the server at an [address] it gave, which starts with /. */
+    suspend fun text(address: String): String = http.send("GET", base + address).also { check(address, it) }.body
+
     suspend fun post(path: String, body: JsonElement = JsonObject(emptyMap())) = send("POST", path, body)
     suspend fun put(path: String, body: JsonElement = JsonObject(emptyMap())) = send("PUT", path, body)
     suspend fun patch(path: String, body: JsonElement) = send("PATCH", path, body)

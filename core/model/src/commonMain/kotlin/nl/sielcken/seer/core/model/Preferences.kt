@@ -3,6 +3,8 @@ package nl.sielcken.seer.core.model
 /** What somebody can be allowed, in the order both apps list it. */
 enum class PermissionInfo(val key: String, val label: String, val hint: String = "") {
     ADMIN(Permission.ADMIN, Strings.Users.admin),
+    WATCH(Permission.WATCH, Strings.Users.watch, Strings.Users.watchHint),
+    CAST(Permission.CAST, Strings.Users.castName, Strings.Users.castHint),
     REQUEST(Permission.REQUEST, Strings.Users.request),
     AUTO_APPROVE(Permission.AUTO_APPROVE, Strings.Users.autoApprove, Strings.Users.autoApproveHint),
     REQUESTS(Permission.REQUESTS, Strings.Users.manageRequests, Strings.Users.manageRequestsHint),

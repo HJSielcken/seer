@@ -177,3 +177,7 @@ data class SubtitleSearch(
     val sites: Int = 0,
     val waiting: List<String> = emptyList(),
 )
+
+/** `/api/files/{id}/subtitles`. */
+@Serializable
+data class FileSubtitles(val items: List<SubtitleItem> = emptyList(), val blocked: List<BlockedSubtitle> = emptyList())

@@ -1,0 +1,407 @@
+package nl.sielcken.seer.ui
+
+//imports
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+import kotlin.time.TimeSource
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.put
+import nl.sielcken.seer.core.model.Cast
+import nl.sielcken.seer.core.model.CastState
+import nl.sielcken.seer.core.model.Continuing
+import nl.sielcken.seer.core.model.MOVIE
+import nl.sielcken.seer.core.model.Permission
+import nl.sielcken.seer.core.model.Playback
+import nl.sielcken.seer.core.model.SeerJson
+import nl.sielcken.seer.core.model.Strings
+import nl.sielcken.seer.core.model.SubtitleLook
+import nl.sielcken.seer.core.model.TV
+import nl.sielcken.seer.core.model.about
+import nl.sielcken.seer.core.model.clock
+import nl.sielcken.seer.core.model.heading
+import nl.sielcken.seer.core.model.icon
+import nl.sielcken.seer.core.model.isPaused
+import nl.sielcken.seer.core.model.key
+import nl.sielcken.seer.core.model.kind
+import nl.sielcken.seer.core.model.label
+import nl.sielcken.seer.core.model.line
+import nl.sielcken.seer.core.model.part
+import nl.sielcken.seer.core.model.quality
+import nl.sielcken.seer.core.model.watchRoute
+
+private val w = Strings.Play
+
+/** The TVs there are, and what is on them. */
+@Composable
+fun tvs(): CastState {
+    val app = LocalApp.current
+    var busy by remember { mutableStateOf(false) }
+    val state = fetch<CastState>(if (app.can(Permission.CAST)) "/cast" else null, if (busy) 2_000 else 15_000).data ?: CastState()
+    val nearby by app.platform.tvs.nearby
+    LaunchedEffect(state.casts.isEmpty()) { busy = state.casts.isNotEmpty() }
+    return if (app.can(Permission.CAST)) state.copy(devices = state.with(nearby)) else state
+}
+
+/** The languages and the quality somebody chose last are for the next title too. */
+internal enum class Remembered { SOUND, SUBTITLES, QUALITY }
+
+internal fun App.remember(what: Remembered, value: String) = platform.write("play ${what.name}", value)
+internal fun App.remembered(what: Remembered) = platform.read("play ${what.name}")
+
+/** Marks a title, a season or an episode. */
+suspend fun App.markWatched(mediaId: Long, watched: Boolean, season: Int? = null, episode: Int? = null) {
+    client.put("/play/watched", buildJsonObject { put("mediaId", mediaId); put("watched", watched); if (season != null) put("season", season); if (episode != null) put("episode", episode) })
+}
+
+/** Starts it on the TV; asks which one when there are more. */
+fun App.playOnTV(mediaId: Long, title: String, season: Int, episode: Int) = show { sheet ->
+    val devices = tvs().devices
+    fun start(tv: TV) {
+        sheet.close()
+        launch {
+            casting.start(tv.id, buildJsonObject {
+                put("mediaId", mediaId); put("season", season); put("episode", episode)
+                remembered(Remembered.SOUND)?.let { put("audioLang", it) }
+                remembered(Remembered.SUBTITLES)?.let { put("subtitleLang", it) }
+                remembered(Remembered.QUALITY)?.let { put("quality", it) }
+            })
+            toast(w.playingOn(tv.name))
+        }
+    }
+    LaunchedEffect(devices.size) { devices.singleOrNull()?.let(::start) }
+    SheetFrame(sheet, w.onATV, title) {
+        Choices(devices.map { Triple(it.id, it.name, it.model) }, null) { id -> devices.find { it.id == id }?.let(::start) }
+        if (devices.isEmpty()) Txt(w.noTV, color = colours.muted)
+    }
+}
+
+/** How far you are, as a thin line. */
+@Composable
+fun WatchedPart(part: Double, modifier: Modifier = Modifier, height: Dp = 4.dp) = Box(modifier.fillMaxWidth().height(height).clip(rounded).background(colours.track)) {
+    Box(Modifier.fillMaxHeight().fillMaxWidth(part.toFloat().coerceIn(0f, 1f)).background(colours.blue))
+}
+
+/** What you were watching, to go on with. */
+@Composable
+fun ContinueWatching() {
+    val app = LocalApp.current
+    val list = fetchList<Continuing>(if (app.can(Permission.WATCH)) "/play/continue" else null, 60_000, keep = true).data
+    if (list.isNullOrEmpty()) return
+    fun mark(x: Continuing, watched: Boolean) = app.launch { if (x.type == MOVIE) app.markWatched(x.mediaId, watched) else app.markWatched(x.mediaId, watched, x.season, x.episode) }
+    Column(Modifier.padding(bottom = 26.dp), Arrangement.spacedBy(14.dp)) {
+        SectionTitle(w.goOn)
+        Scroller(list, 232.dp) { x ->
+            Column {
+                Box(
+                    Modifier.fillMaxWidth().aspectRatio(16 / 9f).clip(rounded).background(colours.sunk)
+                        .tap(label = "${if (x.position > 0) w.resume else w.play} ${x.title} ${x.line}") { app.go(watchRoute(x.mediaId, x.season, x.episode)) },
+                    Alignment.Center,
+                ) {
+                    Picture(tmdbPicture(x.backdrop.ifEmpty { x.poster }, "w500"), Modifier.fillMaxSize())
+                    Box(Modifier.size(52.dp).clip(rounded).background(videoShade), Alignment.Center) { Icon("play", 26.dp, color = Color.White) }
+                    if (x.position > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(6.dp).background(colours.track)) {
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(x.part.toFloat().coerceIn(0f, 1f)).background(colours.blue))
+                    }
+                }
+                Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(4.dp)) {
+                    Column(Modifier.weight(1f).tap { app.go("/media/${x.mediaId}") }) {
+                        Strong(x.title, lines = 1)
+                        Small(x.about, lines = 1)
+                    }
+                    MenuBtn(Strings.Common.moreFor(x.title), listOf(
+                        if (x.position > 0) MenuItem(w.fromStart, "play") { app.go(watchRoute(x.mediaId, x.season, x.episode, 0.0)) } else null,
+                        MenuItem(w.markSeen, "check") { mark(x, true) },
+                        if (x.type == MOVIE) MenuItem(w.forget, "x") { mark(x, false) } else null,
+                    ), small = true)
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------ parts the player and the remote share
+
+/** A list to pick one from, in the sheet or panel it is in. */
+@Composable
+fun <T> Choices(options: List<Triple<T, String, String?>>, value: T?, onPick: (T) -> Unit) = Column {
+    options.forEach { (key, label, hint) ->
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = Size.c2).tap(role = Role.RadioButton) { onPick(key) }.semantics { selected = key == value }.padding(horizontal = 4.dp, vertical = 8.dp),
+            Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+        ) {
+            if (key == value) Icon("check") else Box(Modifier.size(18.dp))
+            Column(Modifier.weight(1f)) {
+                Strong(label)
+                if (!hint.isNullOrEmpty()) Small(hint)
+            }
+        }
+    }
+}
+
+/** The size and the place of subtitles. */
+@Composable
+fun SubtitleStyle(look: SubtitleLook, onChange: (SubtitleLook) -> Unit) = Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).lineBottom(colours.line).padding(bottom = 6.dp)) {
+    Stepper(w.size, "${look.size}%", "minus" to w.smaller, "plus" to w.bigger, { onChange(look.smaller()) }) { onChange(look.bigger()) }
+    Stepper(w.height, "${look.position}%", "down" to w.lower, "up" to w.higher, { onChange(look.lower()) }) { onChange(look.higher()) }
+    SwitchRow(w.avoidBars, look.avoidBars, hint = w.avoidBarsHint) { onChange(look.copy(avoidBars = it)) }
+    LinkBtn(w.usual, color = LocalInk.current, size = Size.t2) { onChange(SubtitleLook()) }
+}
+
+@Composable
+private fun Stepper(label: String, value: String, less: Pair<String, String>, more: Pair<String, String>, onLess: () -> Unit, onMore: () -> Unit) =
+    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Strong(label, Modifier.weight(1f))
+        IconBtn(less.first, less.second, onTap = onLess)
+        Txt(value, Modifier.widthIn(min = 48.dp), weight = FontWeight.SemiBold, align = TextAlign.Center)
+        IconBtn(more.first, more.second, onTap = onMore)
+    }
+
+/** What is in the file, what is sent and why that differs. [more] is about this screen alone. */
+@Composable
+fun PlaybackDetails(p: Playback, more: List<Pair<String, String>> = emptyList()) = Column {
+    Txt(p.howSent, Modifier.padding(bottom = 8.dp))
+    (p.detailRows + more.map { Triple(it.first, it.second, "") }).forEach { (name, text, becomes) ->
+        Row(Modifier.padding(vertical = 5.dp), Arrangement.spacedBy(12.dp)) {
+            Txt(name, Modifier.width(78.dp), Size.t2, FontWeight.SemiBold)
+            Column(Modifier.weight(1f)) {
+                Txt(text, size = Size.t2)
+                if (becomes.isNotEmpty()) Txt(w.becomes(becomes), size = Size.t2, weight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+/** A line to drag along, of 0 to 1. [ready] is how much of it is there already. */
+@Composable
+fun Slide(value: Float, label: String, modifier: Modifier = Modifier, ready: Float = 0f, done: Color = colours.blue, rest: Color = colours.line, readyColour: Color = rest, onHold: (Float) -> Unit, onDone: (Float) -> Unit) {
+    val hold by rememberUpdatedState(onHold)
+    val finish by rememberUpdatedState(onDone)
+    Canvas(
+        modifier.height(Size.c1).pointerInput(Unit) {
+            awaitEachGesture {
+                val knob = 8.5.dp.toPx()
+                fun at(x: Float) = ((x - knob) / (size.width - 2 * knob)).coerceIn(0f, 1f)
+                val first = awaitFirstDown()
+                var last = at(first.position.x)
+                hold(last)
+                while (true) {
+                    val change = awaitPointerEvent().changes.firstOrNull { it.id == first.id } ?: break
+                    if (!change.pressed) break
+                    change.consume()
+                    last = at(change.position.x)
+                    hold(last)
+                }
+                finish(last)
+            }
+        }.semantics {
+            contentDescription = label
+            progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
+            setProgress { finish(it.coerceIn(0f, 1f)); true }
+        },
+    ) {
+        val knob = 8.5.dp.toPx()
+        val thick = 5.dp.toPx()
+        val y = size.height / 2
+        val x = knob + (size.width - 2 * knob) * value.coerceIn(0f, 1f)
+        fun line(from: Float, to: Float, color: Color) { if (to > from) drawLine(color, Offset(from, y), Offset(to, y), thick, StrokeCap.Round) }
+        line(thick / 2, size.width - thick / 2, rest)
+        line(x, size.width * ready.coerceIn(0f, 1f) - thick / 2, readyColour)
+        line(thick / 2, x, done)
+        drawCircle(done, knob, Offset(x, y))
+    }
+}
+
+/** The time line: where it is, the line, and how long it takes. */
+@Composable
+fun TimeLine(position: Double, duration: Double, buffered: Double = 0.0, onVideo: Boolean = false, onHold: (Boolean) -> Unit = {}, onSeek: (Double) -> Unit) {
+    var held by remember { mutableStateOf<Float?>(null) }
+    val all = duration.coerceAtLeast(1.0)
+    val at = held ?: (position / all).toFloat()
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Txt(clock(at * all), size = Size.t2, weight = FontWeight.SemiBold)
+        val white = Color.White
+        Slide(
+            at, w.position, Modifier.weight(1f), (buffered / all).toFloat(), if (onVideo) white else colours.blue, if (onVideo) white.copy(alpha = .25f) else colours.line, if (onVideo) white.copy(alpha = .5f) else colours.line,
+            { held = it; onHold(true) },
+        ) { held = null; onHold(false); onSeek(it * all) }
+        Txt(clock(duration), size = Size.t2, weight = FontWeight.SemiBold)
+    }
+}
+
+// ------------------------------------------------------------ on a TV
+
+/** What can be done with a TV that plays. */
+private class Control(val app: App, val cast: Cast, val now: Double) {
+    private val tv = cast.device.id
+    fun press(action: String, body: JsonObject = JsonObject(emptyMap())) = app.launch { app.client.post("/cast/$tv/$action", body) }
+    fun toggle() = press(if (cast.isPaused) "play" else "pause")
+    fun seek(position: Double) = press("seek", buildJsonObject { put("position", position.coerceAtLeast(0.0)) })
+    fun here() = app.launch {
+        val p = cast.play ?: return@launch
+        app.client.post("/cast/$tv/stop")
+        app.go(watchRoute(p.mediaId, p.season, p.episode, now))
+    }
+}
+
+/** Counts on between two answers of the server. */
+@Composable
+private fun counting(cast: Cast): Double {
+    var now by remember(cast) { mutableStateOf(cast.position) }
+    LaunchedEffect(cast) {
+        if (cast.state != "playing") return@LaunchedEffect
+        val since = TimeSource.Monotonic.markNow()
+        while (true) { delay(500); now = cast.position + since.elapsedNow().inWholeMilliseconds / 1000.0 }
+    }
+    val all = cast.play?.duration ?: 0.0
+    return if (all > 0) minOf(now, all) else now
+}
+
+/** A bar for each TV that plays something, on every page. */
+@Composable
+fun CastBars() = Column { tvs().casts.forEach { cast -> key(cast.device.id) { CastBar(cast) } } }
+
+@Composable
+private fun CastBar(cast: Cast) {
+    val app = LocalApp.current
+    val c = colours
+    val p = cast.play
+    val now = counting(cast)
+    val control = Control(app, cast, now)
+    Ink(c.sideText) {
+        Box(Modifier.fillMaxWidth().background(c.side).lineTop(c.sideLine)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).padding(start = 6.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+                Row(
+                    Modifier.weight(1f).tap(label = w.remoteOf(cast.device.name)) { app.remote(cast.device.id) }.padding(horizontal = 6.dp, vertical = 4.dp),
+                    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+                ) {
+                    if (!p?.poster.isNullOrEmpty()) Thumb(p?.poster, width = 34.dp) else Icon("cast", 24.dp)
+                    Column(Modifier.weight(1f)) {
+                        Strong(p?.name ?: cast.device.name, lines = 1, leading = 1.35f)
+                        Small(cast.stateText, color = if (cast.error.isEmpty()) c.sideMuted else c.yellow, lines = if (cast.error.isEmpty()) 1 else 3)
+                    }
+                }
+                if (cast.isReady) IconBtn(if (cast.isPaused) "play" else "pause", if (cast.isPaused) w.play else w.pause, kind = Kind.PLAIN, size = 24.dp) { control.toggle() }
+                IconBtn(if (cast.error.isEmpty()) "stop" else "x", w.stop, kind = Kind.PLAIN, size = 22.dp) { control.press("stop") }
+            }
+            if (p != null && p.duration > 0) Box(Modifier.fillMaxWidth((now / p.duration).toFloat().coerceIn(0f, 1f)).height(3.dp).background(c.track))
+        }
+    }
+}
+
+/** The whole remote of a TV. It closes when the TV stops. */
+private fun App.remote(tv: String) = show { sheet ->
+    val state = tvs()
+    val cast = state.casts.find { it.device.id == tv }
+    LaunchedEffect(cast == null) { if (cast == null) { delay(500); sheet.close() } }
+    if (cast != null) Remote(sheet, cast)
+}
+
+@Composable
+private fun Remote(sheet: Sheet, cast: Cast) {
+    val app = LocalApp.current
+    val p = cast.play
+    val now = counting(cast)
+    val control = Control(app, cast, now)
+    var look by remember(p?.id) { mutableStateOf(p?.style ?: SubtitleLook()) }
+    var volume by remember { mutableStateOf<Float?>(null) }
+    // Pressing a button a few times is one change for the TV.
+    LaunchedEffect(look) { if (p != null && look != p.style) { delay(300); control.press("style", buildJsonObject { put("style", SeerJson.encodeToJsonElement(look)) }) } }
+    SheetFrame(sheet, cast.device.name, p?.name) {
+        if (cast.error.isNotEmpty()) ErrorBox(cast.error)
+        else if (!cast.isReady || p == null) Txt(w.startingNow, color = colours.muted)
+        if (!cast.isReady || p == null) return@SheetFrame
+        TimeLine(now, p.duration) { control.seek(it) }
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+            RoundBtn("back10", w.back10, 28.dp) { control.seek(now - 10) }
+            RoundBtn(if (cast.isPaused) "play" else "pause", if (cast.isPaused) w.play else w.pause, 30.dp, Kind.PRIMARY) { control.toggle() }
+            RoundBtn("on30", w.on30, 28.dp) { control.seek(now + 30) }
+            p.next?.let { RoundBtn("skip", w.next(it.title), 26.dp) { control.press("next") } }
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            IconBtn(if (cast.muted) "mute" else "volume", if (cast.muted) w.soundOn else w.soundOff, kind = Kind.PLAIN, size = 22.dp) { control.press("mute", buildJsonObject { put("muted", !cast.muted) }) }
+            val loud = volume ?: cast.volume.toFloat()
+            Slide(loud, w.volume, Modifier.weight(1f), onHold = { volume = it }) { v ->
+                app.launch { try { app.client.post("/cast/${cast.device.id}/volume", buildJsonObject { put("volume", v.toDouble()) }) } finally { volume = null } }
+            }
+            Txt("${(loud * 100).roundToInt()}%", size = Size.t2, weight = FontWeight.SemiBold)
+        }
+        Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp)) {
+            if (app.can(Permission.WATCH)) Btn(w.playHere, Modifier.weight(1f), icon = "screen") { sheet.close(); control.here() }
+            Btn(w.stop, Modifier.weight(1f), icon = "stop") { sheet.close(); control.press("stop") }
+        }
+        if (p.subtitles.isNotEmpty()) {
+            Part(w.subtitles)
+            if (p.isText(p.subtitle)) SubtitleStyle(look) { look = it }
+            Choices(p.subtitleChoices, p.subtitle) { i ->
+                app.remember(Remembered.SUBTITLES, p.subtitles.find { it.index == i }?.lang.orEmpty())
+                control.press("tracks", buildJsonObject { put("subtitle", i) })
+            }
+        }
+        if (p.audioTracks.size > 1) {
+            Part(w.sound)
+            Choices(p.soundChoices, p.audio) { control.press("tracks", buildJsonObject { put("audio", it) }) }
+        }
+        Part(w.quality)
+        Choices(p.qualityChoices, p.quality) { control.press("tracks", buildJsonObject { put("quality", it) }) }
+        Part(w.details)
+        PlaybackDetails(p, listOf(w.startedBy to cast.user))
+    }
+}
+
+@Composable
+private fun RoundBtn(icon: String, label: String, size: Dp, kind: Kind = Kind.PLAIN, onTap: () -> Unit) =
+    BtnBox(Modifier.width(54.dp), kind, height = 54.dp, padding = 0.dp, label = label, onTap = onTap) { Icon(icon, size) }
+
+/** The name of a part of a panel. */
+@Composable
+internal fun Part(text: String) = Head(text, Modifier.padding(top = 18.dp, bottom = 6.dp).semantics { heading() }, Size.h4)

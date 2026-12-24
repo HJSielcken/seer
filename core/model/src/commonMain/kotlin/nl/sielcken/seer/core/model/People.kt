@@ -33,6 +33,8 @@ object Permission {
     const val DOWNLOADS = "manage_downloads"
     const val SETTINGS = "manage_settings"
     const val USERS = "manage_users"
+    const val WATCH = "watch"
+    const val CAST = "cast"
 }
 
 /** `/api/auth/me`. Without a login (SEER_NO_LOGIN) loginRequired is false. */

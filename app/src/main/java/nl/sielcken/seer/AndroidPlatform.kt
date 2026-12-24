@@ -24,6 +24,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.lang.ref.WeakReference
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -32,8 +33,11 @@ import nl.sielcken.seer.core.client.CookieStore
 import nl.sielcken.seer.core.client.HttpTransport
 import nl.sielcken.seer.core.client.OkHttpTransport
 import nl.sielcken.seer.core.client.SessionCookies
+import nl.sielcken.seer.core.model.PlayDevice
 import nl.sielcken.seer.ui.Fonts
 import nl.sielcken.seer.ui.Platform
+import nl.sielcken.seer.ui.TVFinder
+import nl.sielcken.seer.ui.Video
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 
@@ -64,15 +68,27 @@ class AndroidPlatform(private val context: Context, private val http: OkHttpClie
     @Composable
     override fun Back(enabled: Boolean, onBack: () -> Unit) = BackHandler(enabled, onBack)
 
-    override fun transport(server: String): HttpTransport {
+    /** The calls to the server at [server], with its session cookie. */
+    private fun client(server: String): OkHttpClient {
         val home = server.toHttpUrlOrNull()
         val key = "cookie $server"
         val store = object : CookieStore {
             override fun read() = kept.getString(key, null)
             override fun write(cookie: String?) = kept.edit { if (cookie == null) remove(key) else putString(key, cookie) }
         }
-        return OkHttpTransport(http.newBuilder().cookieJar(SessionCookies(store) { home }).build())
+        return http.newBuilder().cookieJar(SessionCookies(store) { home }).build()
     }
+
+    override fun transport(server: String): HttpTransport = OkHttpTransport(client(server))
+
+    // Jellyfin can take a while before the first piece of a conversion is there.
+    override fun video(server: String): Video = ExoVideo(context, client(server).newBuilder().readTimeout(120, TimeUnit.SECONDS).callTimeout(0, TimeUnit.SECONDS).build())
+
+    override val tvs: TVFinder = CastFinder(context)
+
+    override fun screen(): PlayDevice = deviceOf(activity.get() ?: context)
+
+    override fun watching(on: Boolean, wide: Boolean) { activity.get()?.watching(on, wide) }
 
     override fun open(url: String) {
         // Only pages: an address from outside must not start something else on the phone.

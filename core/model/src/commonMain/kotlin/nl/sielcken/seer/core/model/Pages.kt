@@ -1,23 +1,28 @@
 package nl.sielcken.seer.core.model
 
 /** The pages of seer, in the order both apps list them. [icon] names a drawing of [SeerIcons]. */
-enum class Page(val path: String, val label: String, val icon: String, val words: String, val permission: String? = null) {
-    WEEK("/", Strings.Pages.week, "week", "home discover popular"),
-    SEARCH("/search", Strings.Pages.search, "search", "find request"),
+enum class Page(val path: String, val label: String, val icon: String, val words: String, val permission: String? = null, val manage: Boolean = false) {
+    WEEK("/", Strings.Pages.week, "home", "continue watching this week discover popular"),
     LIBRARY("/library", Strings.Pages.library, "library", "movies series missing searching"),
-    REQUESTS("/requests", Strings.Pages.requests, "requests", "approve decline"),
-    PROBLEMS("/problems", Strings.Pages.problems, "warn", "report audio subtitles video broken"),
+    SEARCH("/search", Strings.Pages.search, "search", "find request"),
     CALENDAR("/calendar", Strings.Pages.calendar, "calendar", "upcoming episodes releases"),
-    DOWNLOADS("/downloads", Strings.Pages.downloads, "activity", "activity torrents history queue", Permission.DOWNLOADS),
-    CLEANUP("/cleanup", Strings.Pages.cleanup, "trash", "disk space watched delete old unused", Permission.LIBRARY),
-    USERS("/users", Strings.Pages.users, "users", "people permissions", Permission.USERS),
-    SYSTEM("/system", Strings.Pages.system, "system", "status logs indexers storage health", Permission.SETTINGS),
-    SETTINGS("/settings", Strings.Pages.settings, "settings", "preferences options", Permission.SETTINGS),
+
+    // From here on it is about getting and keeping things.
+    REQUESTS("/requests", Strings.Pages.requests, "requests", "approve decline", manage = true),
+    PROBLEMS("/problems", Strings.Pages.problems, "warn", "report audio subtitles video broken", manage = true),
+    DOWNLOADS("/downloads", Strings.Pages.downloads, "activity", "activity torrents history queue", Permission.DOWNLOADS, true),
+    CLEANUP("/cleanup", Strings.Pages.cleanup, "trash", "disk space watched delete old unused", Permission.LIBRARY, true),
+    USERS("/users", Strings.Pages.users, "users", "people permissions", Permission.USERS, true),
+    SYSTEM("/system", Strings.Pages.system, "system", "status logs indexers storage health", Permission.SETTINGS, true),
+    SETTINGS("/settings", Strings.Pages.settings, "settings", "preferences options", Permission.SETTINGS, true),
     ;
 
     companion object {
         /** What somebody may open. */
         fun of(user: User): List<Page> = entries.filter { user.can(it.permission) }
+
+        /** Whether somebody has pages in both groups, which then have a heading: to watch, and to manage. */
+        fun managers(user: User) = user.can(Permission.LIBRARY) || user.can(Permission.SETTINGS) || user.can(Permission.DOWNLOADS)
 
         /** The four beside More on a phone. */
         fun tabs(user: User): List<Page> =

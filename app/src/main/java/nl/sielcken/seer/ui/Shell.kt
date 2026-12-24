@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,13 +83,23 @@ private fun Pages(app: App) {
     val saved = rememberSaveableStateHolder()
     val entry = app.page
     app.platform.Back(app.sheets.isEmpty() && app.pages.size > 1) { app.back() }
+    // TVs the phone finds itself are asked for while the app is on the screen.
+    val visible by app.platform.visible
+    val casts = app.can(Permission.CAST)
+    LaunchedEffect(visible, casts) { app.platform.tvs.look(visible && casts) }
+    LaunchedEffect(casts) { if (casts) app.platform.tvs.link.collect { if (it != null) app.casting.resume(it) } }
+    val watching = entry.route.substringBefore('?').split('/').filter { it.isNotEmpty() }.takeIf { it.size == 4 && it[0] == "watch" }?.drop(1)?.map { it.toLongOrNull() ?: 0 }
+    if (watching != null && app.can(Permission.WATCH)) {
+        key(entry.key) { PlayerPage(watching[0], watching[1].toInt(), watching[2].toInt(), entry.route.substringAfter("?at=", "").toDoubleOrNull()) }
+        return
+    }
     Column(Modifier.fillMaxSize().imePadding()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             saved.SaveableStateProvider(entry.key) { Screen(entry.route) }
             // The page scrolls under the clock and the battery, so those keep a ground of their own.
             Box(Modifier.fillMaxWidth().statusBarGround())
         }
-        if (!typing) TabBar(app)
+        if (!typing) { CastBars(); TabBar(app) }
     }
 }
 
@@ -108,6 +119,11 @@ private fun Screen(route: String) {
         path == "/profile" -> ProfilePage()
         path == Page.USERS.path && app.can(Permission.USERS) -> UsersPage()
         parts.size == 2 && parts[0] == "users" && app.can(Permission.USERS) -> UserPage(parts[1])
+        path == Page.DOWNLOADS.path && app.can(Permission.DOWNLOADS) -> DownloadsPage(route)
+        path == "/downloads/blocked" && app.can(Permission.DOWNLOADS) -> BlockedPage()
+        path == Page.PROBLEMS.path -> ProblemsPage()
+        parts.size == 2 && parts[0] == "media" -> TitlePage(parts[1].toLongOrNull(), null, null)
+        parts.size == 3 && parts[0] == "tmdb" -> TitlePage(null, parts[1], parts[2].toLongOrNull())
         else -> InBrowser(parts.firstOrNull().orEmpty(), route)
     }
 }
@@ -173,7 +189,11 @@ private fun Tab(icon: String, label: String, on: Boolean, count: Int, quiet: Boo
 @Composable
 private fun MoreSheet(app: App, sheet: Sheet, pages: List<Page>, waiting: Waiting, route: String) = SheetFrame(sheet, Strings.Pages.more) {
     val c = colours
-    pages.forEach { page -> MoreRow(page.icon, page.label, lit(route, page), waiting.of(page)) { sheet.close(); app.go(page.path) } }
+    val groups = if (Page.managers(app.user)) pages.groupBy { it.manage } else mapOf(null to pages)
+    groups.forEach { (manage, list) ->
+        if (manage != null) Txt(if (manage) Strings.Pages.manage else Strings.Pages.watch, Modifier.padding(start = 12.dp, end = 12.dp, top = if (manage && groups.size > 1) 14.dp else 0.dp, bottom = 4.dp), Size.t2, FontWeight.SemiBold, c.sideMuted)
+        list.forEach { page -> MoreRow(page.icon, page.label, lit(route, page), waiting.of(page)) { sheet.close(); app.go(page.path) } }
+    }
     ThemeSwitch(app, Modifier.padding(top = 16.dp))
     if (app.session.loginRequired) Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(4.dp)) {
         Box(Modifier.weight(1f)) { MoreRow("user", app.user.name, route.startsWith("/profile"), 0) { sheet.close(); app.go("/profile") } }

@@ -68,6 +68,8 @@ val LocalApp = staticCompositionLocalOf<App> { error("No app") }
 /** Everything the pages share: the server, who is signed in, the open pages and what is over them. */
 @Stable
 class App(val platform: Platform, val scope: CoroutineScope, val format: Format = Format()) {
+    val casting = OwnCasting(this)
+
     var stage by mutableStateOf(Stage.LOADING)
         private set
     var session by mutableStateOf(Session())
@@ -209,6 +211,9 @@ class App(val platform: Platform, val scope: CoroutineScope, val format: Format 
     }
 
     fun back() { if (pages.size > 1) pages.removeAt(pages.lastIndex) }
+
+    /** Goes to a page in place of this one: the next episode doesn't lead back to the one before. */
+    fun replace(route: String) { pages.removeAt(pages.lastIndex); pages += Entry(route) }
 
     // ------------------------------------------------------------ over the page
 

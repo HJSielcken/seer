@@ -6,6 +6,17 @@ data class IconPart(val path: String, val filled: Boolean = false, val stroke: F
 /** The icons of seer, the ones of web/src/icons.jsx. */
 object SeerIcons {
     val all: Map<String, List<IconPart>> = mapOf(
+        "home" to listOf(IconPart("M4 11l8-7 8 7v9h-5v-6H9v6H4z")),
+        "cast" to listOf(IconPart("M3 9V5h18v14h-7M3 13a6 6 0 0 1 6 6M3 17a2 2 0 0 1 2 2"), IconPart("M3 19h.01", stroke = 3f)),
+        "volume" to listOf(IconPart("M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11")),
+        "mute" to listOf(IconPart("M4 9v6h4l5 4V5L8 9zM17 9.5l5 5M22 9.5l-5 5")),
+        "full" to listOf(IconPart("M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5")),
+        "small" to listOf(IconPart("M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5")),
+        "skip" to listOf(IconPart("M5 5l10 7-10 7z", filled = true), IconPart("M19 5v14")),
+        "back10" to listOf(IconPart("M4 12a8 8 0 1 0 3-6.2L4 8M4 3v5h5"), IconPart("M9 10.7l1.4-.9v5.4", stroke = 1.4f), IconPart("M14.3 9.8a1.4 1.4 0 0 1 1.4 1.4v2.6a1.4 1.4 0 0 1-2.8 0v-2.6a1.4 1.4 0 0 1 1.4-1.4z", stroke = 1.4f)),
+        "on30" to listOf(IconPart("M20 12a8 8 0 1 1-3-6.2L20 8M20 3v5h-5"), IconPart("M8.3 10.3c.4-.4.9-.5 1.3-.5a1.25 1.25 0 0 1 0 2.5a1.4 1.4 0 0 1 0 2.9c-.5 0-1-.1-1.4-.5", stroke = 1.4f), IconPart("M14.3 9.8a1.4 1.4 0 0 1 1.4 1.4v2.6a1.4 1.4 0 0 1-2.8 0v-2.6a1.4 1.4 0 0 1 1.4-1.4z", stroke = 1.4f)),
+        "stop" to listOf(IconPart("M6 6h12v12H6z", filled = true)),
+        "tune" to listOf(IconPart("M5 4v6M5 14v6M12 4v10M12 18v2M19 4v2M19 10v10M3 12h4M10 16h4M17 8h4")),
         "week" to listOf(IconPart("M4 6h16v14H4zM4 10h16M8 3v4M16 3v4")),
         "search" to listOf(
             IconPart("M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0z"),

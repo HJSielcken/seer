@@ -127,13 +127,13 @@ fun Modifier.frame(color: Color, width: Dp = 2.dp): Modifier = border(width, col
 // ------------------------------------------------------------ icons
 
 @Composable
-fun Icon(name: String, size: Dp = 18.dp, modifier: Modifier = Modifier, color: Color = LocalInk.current, label: String? = null) {
+fun Icon(name: String, size: Dp = 18.dp, modifier: Modifier = Modifier, color: Color = LocalInk.current, label: String? = null, stroke: Float? = null) {
     val parts = remember(name) { SeerIcons[name].map { it to PathParser().parsePathString(it.path).toPath() } }
     Canvas(modifier.size(size).then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)) {
         scale(this.size.width / 24f, Offset.Zero) {
             parts.forEach { (part, path) ->
                 if (part.filled) drawPath(path, color)
-                drawPath(path, color, style = Stroke(part.stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(path, color, style = Stroke(stroke ?: part.stroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
         }
     }
@@ -587,3 +587,27 @@ fun <T> GridRow(items: List<T>, columns: Int, modifier: Modifier = Modifier, gap
 @Composable
 fun Flow(modifier: Modifier = Modifier, gap: Dp = 8.dp, down: Dp = gap, content: @Composable () -> Unit) =
     FlowRow(modifier, Arrangement.spacedBy(gap), Arrangement.spacedBy(down)) { content() }
+
+/** A field to search in what is on the page, with a cross to empty it. */
+@Composable
+fun SearchField(value: String, placeholder: String, modifier: Modifier = Modifier, onPanel: Boolean = false, onAction: (() -> Unit)? = null, onValue: (String) -> Unit) = Box(modifier.fillMaxWidth(), Alignment.CenterStart) {
+    val c = colours
+    BasicTextField(
+        value, onValue, Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
+        textStyle = TextStyle(c.text, Size.t3, fontFamily = LocalFonts.current.body), singleLine = true, cursorBrush = SolidColor(c.link),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onAny = { if (onAction != null) onAction() else defaultKeyboardAction(ImeAction.Done) }),
+        decorationBox = { inner ->
+            Row(
+                Modifier.clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)).background(if (onPanel) c.ground else c.card).lineBottom(c.edge, 2.dp)
+                    .heightIn(min = 42.dp).padding(start = 12.dp, end = 46.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.weight(1f)) {
+                    if (value.isEmpty()) Txt(placeholder, color = c.muted, lines = 1, leading = 1.2f)
+                    inner()
+                }
+            }
+        },
+    )
+    if (value.isNotEmpty()) Box(Modifier.align(Alignment.CenterEnd)) { IconBtn("x", Strings.Common.clear, kind = Kind.PLAIN) { onValue("") } }
+}

@@ -1,0 +1,345 @@
+package nl.sielcken.seer.ui
+
+//imports
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import kotlin.io.encoding.Base64
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import nl.sielcken.seer.core.client.escaped
+import nl.sielcken.seer.core.model.FileSubtitles
+import nl.sielcken.seer.core.model.FoundSubtitle
+import nl.sielcken.seer.core.model.MediaFile
+import nl.sielcken.seer.core.model.Permission
+import nl.sielcken.seer.core.model.SeerJson
+import nl.sielcken.seer.core.model.Strings
+import nl.sielcken.seer.core.model.SubtitleItem
+import nl.sielcken.seer.core.model.SubtitleSearch
+import nl.sielcken.seer.core.model.SubtitleView
+import nl.sielcken.seer.core.model.Tone
+import nl.sielcken.seer.core.model.allLanguages
+import nl.sielcken.seer.core.model.bytes
+import nl.sielcken.seer.core.model.dotted
+import nl.sielcken.seer.core.model.doubt
+import nl.sielcken.seer.core.model.icon
+import nl.sielcken.seer.core.model.key
+import nl.sielcken.seer.core.model.kind
+import nl.sielcken.seer.core.model.label
+import nl.sielcken.seer.core.model.languageName
+import nl.sielcken.seer.core.model.line
+import nl.sielcken.seer.core.model.madeFor
+import nl.sielcken.seer.core.model.match
+import nl.sielcken.seer.core.model.numbersText
+import nl.sielcken.seer.core.model.opinions
+import nl.sielcken.seer.core.model.plainSubtitle
+import nl.sielcken.seer.core.model.releases
+import nl.sielcken.seer.core.model.sameLanguage
+import nl.sielcken.seer.core.model.trackLanguage
+
+private val w = Strings.Subtitles
+
+private fun subtitlePath(f: MediaFile, key: String, action: String = "") = "/files/${f.id}/subtitle${if (action.isEmpty()) "" else "/$action"}?key=${escaped(key)}"
+private fun nameOf(lang: String) = trackLanguage(lang)
+
+/** Everything about the subtitles of a file: what is there, and what can be found. With [find] it opens on searching in that language. */
+fun App.subtitles(f: MediaFile, wanted: List<String>, canFind: Boolean, find: String? = null) = show { sheet -> SubtitlesSheet(sheet, f, wanted, canFind, find) }
+
+@Composable
+private fun SubtitlesSheet(sheet: Sheet, f: MediaFile, wanted: List<String>, canFind: Boolean, find: String?) {
+    val app = LocalApp.current
+    var searching by remember { mutableStateOf(false) } // with other words
+    var tab by remember { mutableStateOf(if (find != null) "search" else "manage") }
+    val missing = wanted.find { f.subtitles[it].let { s -> s.isNullOrEmpty() || s == "missing" } }
+    var lang by remember { mutableStateOf(find ?: missing ?: wanted.firstOrNull() ?: "en") }
+    var typed by remember { mutableStateOf("") }
+    var words by remember { mutableStateOf("") }
+    val found = search<SubtitleSearch>(if (tab == "search" && canFind) "/files/${f.id}/subtitles/$lang" + (if (words.isEmpty()) "" else "?q=${escaped(words)}") else null) { it.waiting.isEmpty() }
+    val data = found.data
+    val failed = data?.errors.orEmpty().map { it.substringBefore(": ") }
+    fun words(text: String) { typed = text; words = text; searching = false }
+    SheetFrame(
+        sheet, w.title, f.path.substringAfterLast('/'), fill = true,
+        tools = { if (tab == "search" && canFind) IconBtn("search", Strings.Releases.otherWords, kind = Kind.PLAIN) { searching = !searching } },
+        bar = {
+            Seg(listOf("manage" to w.manage, "search" to w.search), tab, Modifier.fillMaxWidth(), fill = true) { tab = it; searching = false }
+            if (tab == "search" && canFind) {
+                if (searching) OtherWords(typed, "", { typed = it }) { words(typed.trim()) } else if (words.isNotEmpty()) ResultsFor(words) { words("") }
+                val language: @Composable RowScope.() -> Unit = { LanguagePick(lang, wanted) { lang = it } }
+                if (data != null && data.sites > 0 && found.error == null) SearchStatus(data.sites, data.waiting, failed, language) else StatusBar(w.language, end = language)
+            }
+        },
+        foot = if (tab == "manage") ({ Btn(w.addOwn, Modifier.fillMaxWidth(), icon = "plus", enabled = !sheet.busy) { app.addSubtitle(f, wanted) } }) else null,
+    ) {
+        if (tab == "manage") ManageTab(sheet, f, wanted)
+        else if (!canFind) {
+            Txt(w.noSite)
+            if (app.can(Permission.SETTINGS)) LinkBtn(w.turnOn) { sheet.close(); app.go("/settings/subtitles") } else Txt(w.askAdmin)
+        } else SearchTab(sheet, f, found, lang, words, { searching = true }) { key -> tab = "manage"; if (key != null) app.viewSubtitle(f, key, lang) }
+    }
+}
+
+@Composable
+private fun LanguagePick(value: String, wanted: List<String>, onPick: (String) -> Unit) {
+    val app = LocalApp.current
+    Row(Modifier.heightIn(min = 36.dp).tap(label = w.language) { app.pick(w.language, languages(wanted).map { Triple(it.first, it.second, null) }, value, onPick = onPick) }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Strong(languageName(value))
+        Icon("open", 16.dp)
+    }
+}
+
+/** Yours first, then all others by name. */
+private fun languages(wanted: List<String>) = (wanted + (allLanguages - wanted.toSet()).sortedBy { languageName(it) }).map { it to languageName(it) }
+
+private fun App.addSubtitle(f: MediaFile, wanted: List<String>) = show { sheet ->
+    var lang by remember { mutableStateOf(wanted.firstOrNull() ?: "en") }
+    SheetFrame(sheet, w.addOwn) {
+        Labelled(w.language) { Select(w.language, languages(wanted), lang) { lang = it } }
+        SheetActions {
+            Btn(Strings.Common.cancel, Modifier.weight(1f), Kind.PLAIN, enabled = !sheet.busy) { sheet.close() }
+            Btn(w.chooseFile, Modifier.weight(1f), Kind.PRIMARY, enabled = !sheet.busy) {
+                platform.pickFile(5_000_000) { bytes ->
+                    if (bytes == null) toast(w.tooBig, true)
+                    else this@addSubtitle.launch {
+                        sheet.busy = true
+                        try {
+                            client.post("/files/${f.id}/subtitles/$lang/upload", buildJsonObject { put("data", Base64.encode(bytes)) })
+                            toast(w.added(languageName(lang)))
+                            sheet.close()
+                        } finally { sheet.busy = false }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------ what a file has
+
+@Composable
+private fun ManageTab(sheet: Sheet, f: MediaFile, wanted: List<String>) {
+    val app = LocalApp.current
+    val answer = fetch<FileSubtitles>("/files/${f.id}/subtitles")
+    var showOthers by remember { mutableStateOf<Boolean?>(null) }
+    var showBlocked by remember { mutableStateOf(false) }
+    answer.error?.let { ErrorBox(it) }
+    if (answer.waiting) Spinner()
+    val data = answer.data ?: return
+    fun remove(s: SubtitleItem) = app.launch {
+        val delete = Choice(Strings.Common.delete, "delete", Kind.DELETE)
+        val title = if (s.lang.isEmpty()) w.deleteSure else w.deleteSureIn(nameOf(s.lang))
+        val how = (if (s.downloaded) app.ask(title, s.name, Choice(w.deleteBlock, "block", Kind.DELETE), delete) else app.ask(title, s.name, delete)) ?: return@launch
+        app.client.delete(subtitlePath(f, s.key) + if (how == "block") "&block=1" else "")
+        app.toast(if (how == "block") w.deletedBlocked else w.deleted)
+    }
+    val (yours, others) = data.items.partition { s -> s.lang.isEmpty() || wanted.isEmpty() || wanted.any { sameLanguage(it, s.lang) } }
+    val row: @Composable (SubtitleItem) -> Unit = { s ->
+        Row(Modifier.fillMaxWidth().lineTop(colours.line).heightIn(min = 62.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).tap(s.text) { app.viewSubtitle(f, s.key, s.lang) }.padding(vertical = 8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Strong(nameOf(s.lang), Modifier.weight(1f, false))
+                    if (s.hi) Tag(w.hi, small = true)
+                    if (s.forced) Tag(w.forced, small = true)
+                }
+                Small(s.line(f.path))
+                if (s.loose) Small(w.loose)
+            }
+            if (s.source != "embedded") IconBtn("trash", Strings.Common.delete, kind = Kind.PLAIN, enabled = !sheet.busy) { remove(s) }
+            if (s.text) Icon("right")
+        }
+    }
+    if (data.items.isEmpty()) Txt(w.none, color = colours.muted)
+    if (yours.isNotEmpty() && others.isNotEmpty()) Small(w.yours, Modifier.padding(vertical = 12.dp))
+    yours.forEach { row(it) }
+    if (others.isNotEmpty()) {
+        if (yours.isEmpty()) Txt(w.noneYours, color = colours.muted)
+        val open = showOthers ?: yours.isEmpty()
+        Fold(w.inOthers(others.size), open, { showOthers = !open }) { others.forEach { row(it) } }
+    }
+    if (data.blocked.isNotEmpty()) Fold(w.blockedN(data.blocked.size), showBlocked, { showBlocked = !showBlocked }) {
+        data.blocked.forEach { b ->
+            Row(Modifier.fillMaxWidth().lineTop(colours.line).padding(vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Strong(nameOf(b.lang)); Small(dotted(b.provider, b.release.ifEmpty { b.name })) }
+                Btn(Strings.Blocked.unblock) { app.launch { app.client.delete(subtitlePath(f, b.hash, "block")); app.toast(w.unblocked) } }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------ what can be found
+
+@Composable
+private fun SearchTab(sheet: Sheet, f: MediaFile, found: Searched<SubtitleSearch>, lang: String, words: String, onOtherWords: () -> Unit, onDone: (String?) -> Unit) {
+    val app = LocalApp.current
+    var mostDownloads by remember { mutableStateOf(false) }
+    var opened by remember(lang, words) { mutableStateOf("") }
+    var getting by remember { mutableStateOf<String?>(null) }
+    var showUnfit by remember(lang, words) { mutableStateOf(false) }
+    val name = languageName(lang)
+    fun choose(s: FoundSubtitle) = app.launch {
+        getting = s.key
+        try {
+            val key = app.client.post("/files/${f.id}/subtitles/$lang", SeerJson.encodeToJsonElement(s)).jsonObject["key"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            app.toast(w.added(name))
+            // With hearing-impaired tags, show them right away.
+            val view = runCatching { app.client.get<SubtitleView>(subtitlePath(f, key)) }.getOrNull()
+            onDone(key.takeIf { view != null && (view.hi || view.cleaned) })
+        } finally { getting = null }
+    }
+    val data = found.data
+    val movie = f.episode == null
+    val (fit, unfit) = data?.subtitles.orEmpty().partition { it.doubt(movie).isEmpty() }
+    val best = fit.firstOrNull()
+    val others = fit.drop(1).let { l -> if (mostDownloads) l.sortedByDescending { it.downloads } else l }
+    val done = data != null && (data.waiting.isEmpty() || found.error != null)
+    val get: @Composable (FoundSubtitle) -> Unit = { s ->
+        Btn(if (getting == s.key) w.getting else Strings.Releases.download, Modifier.fillMaxWidth(), Kind.PRIMARY, "activity", getting == null && !sheet.busy) { choose(s) }
+    }
+    val row: @Composable (FoundSubtitle) -> Unit = { s ->
+        val doubt = s.doubt(movie)
+        OfferRow(if (s.uncertain) "?" else "${s.score.toInt()}%", opened == s.key, doubt.isNotEmpty(), { opened = if (opened == s.key) "" else s.key }, {
+            MadeFor(s, if (doubt.isEmpty()) LocalInk.current else colours.muted)
+            Small(dotted(s.provider, s.numbersText))
+            if (doubt.isNotEmpty()) Small(doubt, color = colours.bad)
+        }) {
+            Column {
+                s.releases.forEach { Small(it) }
+                if (s.opinions.isNotEmpty()) Small(s.opinions)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) { Small(Strings.Releases.from); SiteLink(s.provider, s.pageUrl) }
+            }
+            get(s)
+        }
+    }
+    found.error?.let { ErrorBox(it) }
+    if (found.waiting) Waiting(if (words.isEmpty()) Strings.Common.searching else Strings.Releases.searchingFor(words))
+    if (done) WentWrong(data?.errors.orEmpty())
+    if (best != null) BestBox {
+        var all by remember(best.key) { mutableStateOf(false) }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Head(w.match(best.score.toInt()), Modifier.weight(1f))
+            Tag(Strings.Releases.bestMatch, tone = Tone.READY)
+        }
+        Column {
+            MadeFor(best)
+            SiteLink(best.provider, best.pageUrl)
+            Small(dotted(best.numbersText, best.opinions))
+        }
+        Column {
+            (if (all) best.releases else best.releases.take(1)).forEach { Small(it) }
+            if (best.releases.size > 1 && !all) LinkBtn(w.andMore(best.releases.size - 1), size = Size.t2) { all = true }
+        }
+        get(best)
+    }
+    if (others.isNotEmpty()) {
+        SortHead(w.more(others.size), listOf(false to Strings.Releases.bestFirst, true to w.mostDownloads), mostDownloads) { mostDownloads = it }
+        others.forEach { row(it) }
+    }
+    if (data != null && best == null) BestBox {
+        Head(if (!done) w.nothingYet else if (unfit.isNotEmpty()) w.nothingSure else if (words.isNotEmpty()) Strings.Releases.nothingFor(words) else w.nothingIn(name))
+        if (!done) Txt(Strings.Releases.showsUp, color = colours.muted)
+        if (done && words.isNotEmpty() && unfit.isEmpty()) Txt(Strings.Releases.fewerWords, color = colours.muted)
+        if (done) Btn(Strings.Releases.otherWords, Modifier.fillMaxWidth(), icon = "search", onTap = onOtherWords)
+    }
+    if (unfit.isNotEmpty()) {
+        val only = done && best == null
+        Fold(w.mayNotFit(unfit.size), showUnfit != only, { showUnfit = !showUnfit }) { unfit.forEach { row(it) } }
+    }
+}
+
+@Composable
+private fun MadeFor(s: FoundSubtitle, color: Color = LocalInk.current) = Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Strong(s.madeFor, Modifier.weight(1f, false), color)
+    if (s.hearingImpaired) Tag(w.hi, small = true)
+    if (s.forced) Tag(w.forced, small = true)
+}
+
+// ------------------------------------------------------------ what one says
+
+/** The lines with tags struck out and what is left of them, and the switch between the original and the cleaned version. */
+fun App.viewSubtitle(f: MediaFile, key: String, lang: String) = show { sheet ->
+    val answer = fetch<SubtitleView>(subtitlePath(f, key), fresh = true)
+    var keep by remember { mutableStateOf(emptyList<Int>()) } // lines to leave as they are
+    var changes by remember { mutableStateOf(true) }
+    val data = answer.data
+    LaunchedEffect(data) { if (data?.reading == true) { delay(1000); answer.reload() } }
+    val ready = data != null && !data.reading
+    fun change(what: String, done: String) = launch {
+        sheet.busy = true
+        try { client.post(subtitlePath(f, key, what), buildJsonObject { put("keep", numberList(keep)) }); toast(done); sheet.close() } finally { sheet.busy = false }
+    }
+    val cues = if (!ready) emptyList() else data!!.cues.withIndex().filter { !changes || data.tagged == 0 || it.value.parts.isNotEmpty() }
+    SheetFrame(
+        sheet, if (lang.isEmpty()) w.title else w.of(languageName(lang)), data?.name?.ifEmpty { null } ?: f.path.substringAfterLast('/'), fill = true, scroll = false,
+        bar = if (!ready) null else ({
+            Txt(data!!.line + if (data.tagged == 0 || data.cleaned) "" else " " + if (keep.isEmpty()) w.untick else w.keeping(keep.size))
+            if (data.tagged > 0) SwitchRow(w.onlyChanges, changes) { changes = it }
+        }),
+        foot = if (!ready || data!!.tagged == 0) null else ({
+            if (data.cleaned) Btn(w.restore, Modifier.fillMaxWidth(), enabled = !sheet.busy) { change("restore", w.restored) }
+            else Btn(w.removeTags, Modifier.fillMaxWidth(), Kind.PRIMARY, enabled = !sheet.busy && keep.size < data.tagged) { change("clean", w.tagsRemoved) }
+        }),
+    ) {
+        answer.error?.let { ErrorBox(it) }
+        if (answer.waiting) Spinner()
+        if (data?.reading == true) Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+            Spinner()
+            Txt(if (data.progress > 0) w.readingPct((data.progress * 100).toInt()) else w.reading, color = colours.muted)
+        }
+        LazyColumn {
+            items(cues, { it.index }) { (i, c) ->
+                val tick = c.parts.isNotEmpty() && data?.cleaned == false
+                Row(
+                    Modifier.fillMaxWidth().lineTop(colours.line).then(if (tick) Modifier.tap(role = Role.Checkbox) { keep = if (i in keep) keep - i else keep + i } else Modifier).padding(vertical = 10.dp),
+                    Arrangement.spacedBy(12.dp),
+                ) {
+                    if (tick) CheckMark(i !in keep)
+                    Small(c.start.substringBefore(','), Modifier.width(62.dp), lines = 1)
+                    Column(Modifier.weight(1f)) {
+                        if (c.parts.isEmpty() || i in keep) Txt(plainSubtitle(c.text))
+                        else {
+                            Txt(buildAnnotatedString {
+                                c.parts.forEach { p -> if (p.removed) withStyle(SpanStyle(colours.bad, textDecoration = TextDecoration.LineThrough)) { append(plainSubtitle(p.text)) } else append(plainSubtitle(p.text)) }
+                            })
+                            val left = plainSubtitle(c.clean.orEmpty())
+                            Txt(left.ifEmpty { w.nothingLeft }, Modifier.padding(top = 4.dp), weight = FontWeight.SemiBold, color = if (left.isEmpty()) colours.muted else LocalInk.current)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

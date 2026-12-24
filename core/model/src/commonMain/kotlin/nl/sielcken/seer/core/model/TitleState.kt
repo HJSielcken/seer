@@ -60,6 +60,14 @@ class TitleState(private val page: MediaPage, private val today: String) {
         }
     }
 
+    /** "10 episodes, 2 not out yet, 3 watched": what matters to who watches. */
+    fun watchLine(season: Int, play: PlayInfo?): String {
+        val eps = of(season)
+        val unaired = eps.count { it.airDate.isEmpty() || it.airDate > today }
+        val seen = play?.watched(eps).orEmpty()
+        return Count.episodes(eps.size) + (if (unaired > 0) Strings.Title.notOutYet(unaired) else "") + if (seen.isEmpty()) "" else ", $seen"
+    }
+
     /** "8 of 10 episodes, 2 not out yet, auto-download on". */
     fun line(season: Int): String {
         val eps = of(season)
@@ -70,8 +78,9 @@ class TitleState(private val page: MediaPage, private val today: String) {
             if (on > 0 && eps.any { !it.hasFile && !isOn(it) }) w.autoOnFor(on) else if (on > 0) w.autoOn else w.autoOff
     }
 
-    /** Until somebody chooses, the season with something going on is open. */
-    val openSeason: Int? = seasons.lastOrNull { s -> of(s).any { plain(it) in setOf(EpisodeState.DOWNLOADING, EpisodeState.SEARCHING) } } ?: seasons.singleOrNull()
+    /** Until somebody chooses, the season with something going on is open, else the one you are watching. */
+    fun openSeason(play: PlayInfo?): Int? = seasons.lastOrNull { s -> of(s).any { plain(it) in setOf(EpisodeState.DOWNLOADING, EpisodeState.SEARCHING) } }
+        ?: play?.takeIf { p -> p.items.any { it.played || it.position > 0 } }?.next?.season ?: seasons.singleOrNull()
 
     /** What the badge and the seasons don't say, or nothing. */
     fun summary(format: Format): String {
@@ -107,7 +116,12 @@ class TitleState(private val page: MediaPage, private val today: String) {
 
 /** What can be done with a title, in the order both apps offer it. The [lead] ones are buttons, the first the big one; the rest is in the menu. */
 enum class TitleAction(val icon: String, val lead: Boolean = false, val calm: Boolean = false, val danger: Boolean = false) {
-    JELLYFIN("play", lead = true),
+    PLAY("play", lead = true),
+    TV("cast", lead = true),
+    RESTART("play"),
+    SEEN("check"),
+    UNSEEN("x"),
+    JELLYFIN("link", lead = true),
     REVIEW("requests", lead = true),
     REQUEST("plus", lead = true),
     AUTO("activity", lead = true),
