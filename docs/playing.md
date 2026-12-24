@@ -22,6 +22,11 @@ Everybody else only sees what there is to watch or request.
 - A subtitle that comes too early or too late gets a **Delay** at the same place, in steps
   of a quarter of a second. It counts for that subtitle of that file alone, and seer
   remembers it for the next time, on any screen. Subtitles made of pictures can't have one.
+- **Download** in the same panel finds another subtitle for what is playing, and
+  **Remove HI tags** takes out what is for the hearing-impaired
+  ([more](subtitles.md)). The player waits meanwhile, and shows the new text
+  right away. Both are in the remote too, for people who may manage the library. A TV
+  that plays with Google's player loads the video again at the same place for it.
 - On a phone the player opens on its side. Tap the picture for the play button in the middle. Swipe up or down over the picture: on the left
   for brightness, on the right for volume. **Fill the screen** cuts off the edges of the
   picture so no black bars are left, until you show the whole picture again. In a browser a

@@ -69,6 +69,7 @@ func run(log *slog.Logger, logs *core.LogBuffer) error {
 		log.Warn("push notifications are off", "err", err)
 	}
 	player := play.New(st, log, svc.Settings, svc.Jellyfin, svc.ResolveJellyfinID, env.Listen)
+	player.Files = svc
 	go player.Run(ctx)
 	loop := make(chan struct{})
 	go func() { svc.Run(ctx); close(loop) }()

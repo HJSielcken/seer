@@ -1121,6 +1121,8 @@ html:has(.playing) { overflow: hidden; scrollbar-gutter: auto; }
 .player-panel .seg button, .remote .seg button { flex: 1 1 auto; justify-content: center; }
 .player-panel .seg { border-color: var(--video-line); }
 .player-panel .seg button[aria-pressed=true] { background: var(--on-video); color: var(--video-panel); }
+.sub-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.sub-tools button { flex: 1 1 auto; justify-content: center; }
 .sub-style .switch { padding: 8px 0; font-weight: 600; }
 .sub-style > .small { padding: 0; }
 .choice { display: flex; flex-direction: column; }

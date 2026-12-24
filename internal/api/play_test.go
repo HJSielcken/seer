@@ -16,6 +16,7 @@ func TestPlayPermissions(t *testing.T) {
 		{"PUT", "/api/play/style", true, true, true},
 		{"POST", "/api/play", true, false, false},
 		{"POST", "/api/play/x/delay", true, false, false},
+		{"POST", "/api/play/x/subtitles", true, false, false},
 		{"GET", "/api/play/continue", true, false, false},
 		{"PUT", "/api/play/watched", true, false, false},
 		{"GET", "/api/play/x/video.mp4", true, false, false},

@@ -21,6 +21,7 @@ import (
 	"github.com/HJSielcken/seer/internal/config"
 	"github.com/HJSielcken/seer/internal/jellyfin"
 	"github.com/HJSielcken/seer/internal/store"
+	"github.com/HJSielcken/seer/internal/subs"
 )
 
 var (
@@ -45,6 +46,8 @@ type Player struct {
 	Jellyfin func() *jellyfin.Client
 	// Resolve finds the Jellyfin id of a title that has none yet.
 	Resolve func(context.Context, *store.Media)
+	// Files knows the files that play. It can be nil.
+	Files Files
 	// Listen is the address seer listens on, for its port.
 	Listen string
 	Finder *cast.Finder
@@ -136,6 +139,13 @@ type Track struct {
 	// Delay is how many seconds later the text of a subtitle comes, or
 	// earlier when it is below zero. A screen of seer's own does that itself.
 	Delay float64 `json:"delay,omitempty"`
+	// Key names a subtitle among those of the file (core.SubtitleItem), and
+	// Tags tells whether what is for the hearing-impaired can be taken out of
+	// it ("in") or put back ("out").
+	Key  string `json:"key,omitempty"`
+	Tags string `json:"tags,omitempty"`
+
+	version int64 // of the file, for its address
 }
 
 // Next is the episode after this one.
@@ -169,6 +179,7 @@ type Playback struct {
 	AudioTracks []Track  `json:"audioTracks"`
 	Subtitle    int      `json:"subtitle"` // -1 for none
 	Subtitles   []Track  `json:"subtitles"`
+	File        int64    `json:"file,omitempty"` // seer's own number of the file, when it has it
 	Quality     string   `json:"quality"`
 	Qualities   []string `json:"qualities"`
 	Next        *Next    `json:"next"`
@@ -419,7 +430,6 @@ func (p *Player) start(ctx context.Context, u store.User, r Request, tv, base st
 	}
 	s.Skips = p.skips(ctx, s)
 	s.Style = p.Style(ctx, u.ID)
-	delays := p.delays(ctx, s)
 	p.mu.Lock()
 	s.Bars = p.bars[s.Item]
 	p.mu.Unlock()
@@ -430,12 +440,7 @@ func (p *Player) start(ctx context.Context, u store.User, r Request, tv, base st
 	if s.URL = path + "/video.mp4"; !s.Direct {
 		s.URL = path + "/master.m3u8"
 	}
-	for i := range s.Subtitles {
-		if !s.Subtitles[i].Image {
-			s.Subtitles[i].Delay = cleanDelay(delays[delayKey(s.Subtitles[i])])
-			s.Subtitles[i].URL = fmt.Sprintf("%s/subtitles/%d.vtt", path, s.Subtitles[i].Index)
-		}
-	}
+	p.complete(ctx, s, s.Subtitles)
 	p.mu.Lock()
 	p.sessions[s.ID] = s
 	p.mu.Unlock()
@@ -510,12 +515,12 @@ func (p *Player) ask(ctx context.Context, s *session, r Request, q Quality) erro
 			ask.Audio, again = &t.Index, true
 		}
 	}
-	subtitles := tracks(src, "Subtitle")
+	subtitles := p.withFiles(ctx, s, src, tracks(src, "Subtitle"))
 	s.Subtitle = none
 	switch {
 	case r.Subtitle != nil:
-		if _, ok := byIndex(subtitles, *r.Subtitle); ok {
-			s.Subtitle = *r.Subtitle
+		if t, ok := byRequest(subtitles, *r.Subtitle); ok {
+			s.Subtitle = t.Index
 		}
 	case r.SubtitleLang != nil:
 		if t, ok := byLang(subtitles, *r.SubtitleLang); ok && *r.SubtitleLang != "" {
@@ -688,7 +693,7 @@ func byLang(l []Track, lang string) (Track, bool) {
 		return n
 	}
 	for _, t := range l {
-		if t.Lang == lang && (!found || cost(t) < cost(best)) {
+		if (subs.SameLanguage(t.Lang, lang) || subs.SameLanguage(lang, t.Lang)) && (!found || cost(t) < cost(best)) {
 			best, found = t, true
 		}
 	}
@@ -835,7 +840,14 @@ func delaysOf(s *session) string { return "delays:" + s.UserID + ":" + s.Item + 
 
 // delayKey tells the subtitles of a file apart. The number alone can be that of
 // another one after a subtitle was added.
-func delayKey(t Track) string { return fmt.Sprintf("%d %s %s", t.Index, t.Lang, t.Name) }
+func delayKey(t Track) string {
+	if t.isFile() {
+		return "file " + t.Key // Jellyfin numbers it later on
+	}
+	return trackDelayKey(t)
+}
+
+func trackDelayKey(t Track) string { return fmt.Sprintf("%d %s %s", t.Index, t.Lang, t.Name) }
 
 func (p *Player) delays(ctx context.Context, s *session) map[string]float64 {
 	out := map[string]float64{}

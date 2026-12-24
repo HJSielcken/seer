@@ -636,6 +636,8 @@ type Control struct {
 	Quality  *string  `json:"quality"`
 	Style    *Style   `json:"style"`
 	Delay    *float64 `json:"delay"` // of Subtitle
+	Key      string   `json:"key"`   // see Changed
+	Same     bool     `json:"same"`
 }
 
 var errControl = errors.New("seer doesn't know that button")
@@ -688,6 +690,8 @@ func (p *Player) Control(ctx context.Context, device, action string, v Control) 
 		return conn.Say(ctx, map[string]any{"type": "STAY"})
 	case "tracks":
 		return c.tracks(ctx, v)
+	case "subtitles":
+		return c.resubtitle(ctx, Changed{Key: v.Key, Same: v.Same})
 	case "style":
 		if v.Style == nil {
 			return errControl

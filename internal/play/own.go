@@ -83,7 +83,7 @@ func (s *session) own() ownVideo {
 func (s *session) show(ctx context.Context, conn screen) error {
 	v := s.own()
 	t, _ := byIndex(v.Subtitles, v.Subtitle)
-	return conn.Say(ctx, map[string]any{"type": "SHOW", "subtitle": v.Subtitle, "delay": t.Delay, "style": v.Style})
+	return conn.Say(ctx, map[string]any{"type": "SHOW", "subtitles": v.Subtitles, "subtitle": v.Subtitle, "delay": t.Delay, "style": v.Style})
 }
 
 // said takes in what seer's own player says: to go on with the next episode, or

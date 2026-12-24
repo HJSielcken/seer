@@ -15,6 +15,7 @@ import (
 
 	"github.com/HJSielcken/seer/internal/jellyfin"
 	"github.com/HJSielcken/seer/internal/store"
+	"github.com/HJSielcken/seer/internal/subs"
 )
 
 // maxText is the largest playlist or subtitle seer reads from Jellyfin.
@@ -72,7 +73,7 @@ func (f *fetching) Write(b []byte) (int, error) {
 
 func (f *fetching) Unwrap() http.ResponseWriter { return f.ResponseWriter }
 
-var subtitlePart = regexp.MustCompile(`^subtitles/(\d+)\.vtt$`)
+var subtitlePart = regexp.MustCompile(`^subtitles/(\d+)(?:-\d+)?\.vtt$`)
 
 func (p *Player) serve(w http.ResponseWriter, r *http.Request, s *session, part string) {
 	if m := subtitlePart.FindStringSubmatch(part); m != nil {
@@ -304,11 +305,18 @@ func (p *Player) subtitle(ctx context.Context, s *session, index int) ([]cue, er
 	if ok {
 		return cues, nil
 	}
-	b, err := p.text(ctx, s, fmt.Sprintf("/Videos/%s/%s/Subtitles/%d/0/Stream.vtt", url.PathEscape(s.Item), url.PathEscape(s.Source), index))
+	var b string
+	var err error
+	if t, _ := byIndex(s.subtitles(), index); index >= ownFrom && p.Files != nil {
+		var list []subs.Cue
+		list, err = p.Files.PlayingText(ctx, s.File, t.Key)
+		cues = readCues(list)
+	} else if b, err = p.text(ctx, s, fmt.Sprintf("/Videos/%s/%s/Subtitles/%d/0/Stream.vtt", url.PathEscape(s.Item), url.PathEscape(s.Source), index)); err == nil {
+		cues = readVTT(b)
+	}
 	if err != nil {
 		return nil, err
 	}
-	cues = readVTT(b)
 	s.mu.Lock()
 	if s.cues == nil {
 		s.cues = map[int][]cue{}
