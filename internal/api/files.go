@@ -102,3 +102,17 @@ func (s *Server) move(w http.ResponseWriter, r *http.Request, do func(context.Co
 	}
 	writeJSON(w, res)
 }
+
+// fileDetails tells what is in a file: codecs, sound and subtitle tracks.
+func (s *Server) fileDetails(w http.ResponseWriter, r *http.Request) {
+	f, ok := s.pathFile(w, r)
+	if !ok {
+		return
+	}
+	d, err := s.Svc.FileDetails(r.Context(), f)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, d)
+}
