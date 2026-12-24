@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -43,7 +45,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +59,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -89,6 +91,7 @@ import nl.sielcken.seer.core.model.Bars
 import nl.sielcken.seer.core.model.PlayNext
 import nl.sielcken.seer.core.model.PlayWish
 import nl.sielcken.seer.core.model.Playback
+import nl.sielcken.seer.core.model.SWIPE_PART
 import nl.sielcken.seer.core.model.SeerJson
 import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.SubtitleLook
@@ -121,6 +124,12 @@ private val panelLine = Color.White.copy(alpha = .28f)
 
 private enum class PanelKind(val label: String) { SUBTITLES(w.subtitles), OPTIONS(w.options), DETAILS(w.details), TV(w.onATV) }
 
+/** The brightness you chose, on its way to the next episode. */
+private var kept: Float? = null
+
+/** What a swipe up or down over the picture changes: on the left how bright, on the right how loud. */
+private enum class Swipe(val icon: String, val label: String) { BRIGHTNESS("sun", w.brightness), VOLUME("volume", w.volume) }
+
 /** The player: a video over the whole screen, with seer's own controls and subtitles. [at] is where to start, in seconds. */
 @Composable
 fun PlayerPage(mediaId: Long, season: Int, episode: Int, at: Double?) {
@@ -129,9 +138,13 @@ fun PlayerPage(mediaId: Long, season: Int, episode: Int, at: Double?) {
         val scope = rememberCoroutineScope()
         val watch = remember { Watch(app, scope, mediaId, season, episode, at) }
         DisposableEffect(watch) { onDispose { watch.leave() } }
-        var wide by rememberSaveable { mutableStateOf(false) }
-        DisposableEffect(wide) { app.platform.watching(true, wide); onDispose { app.platform.watching(false) } }
-        PlayerScreen(watch, wide) { wide = it }
+        DisposableEffect(Unit) {
+            app.platform.watching(true)
+            kept?.let { app.platform.brightness = it }
+            kept = null
+            onDispose { app.platform.watching(false) }
+        }
+        PlayerScreen(watch)
     }
 }
 
@@ -156,6 +169,7 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
     private var gone = false
     private var starting: Job? = null
     private var saving: Job? = null
+    private var delaying: Job? = null
     private var reading: Job? = null
 
     init {
@@ -177,6 +191,7 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
         starting?.cancel()
         starting = scope.launch {
             try {
+                delaying?.join() // or the new one still has the old delay
                 val next = SeerJson.decodeFromJsonElement<Playback>(app.client.quiet("POST", "/play", SeerJson.encodeToJsonElement(wish)))
                 if (gone) { stop(next.id, 0.0); return@launch }
                 if (old != null) stop(old.id, position)
@@ -256,6 +271,18 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
         if (save) saving = app.scope.launch { delay(400); try { app.client.quiet("PUT", "/play/style", SeerJson.encodeToJsonElement(to)) } catch (e: ApiError) { app.toast(problem(e), true) } }
     }
 
+    /** Moves the subtitle that is on in time. One is saved after the other, so the last press counts. */
+    fun later(to: Double) {
+        val now = p ?: return
+        val track = subtitle
+        p = now.withDelay(track, to)
+        val before = delaying
+        delaying = app.scope.launch {
+            before?.join()
+            try { app.client.quiet("POST", "/play/${now.id}/delay", buildJsonObject { put("subtitle", track); put("delay", to) }) } catch (e: CancellationException) { throw e } catch (e: Exception) { app.toast(problem(e), true) }
+        }
+    }
+
     /** Looks for black bars in the video itself. */
     suspend fun findBars() {
         val finder = BarFinder()
@@ -272,19 +299,29 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PlayerScreen(watch: Watch, wide: Boolean, onWide: (Boolean) -> Unit) {
+private fun PlayerScreen(watch: Watch) {
     val app = LocalApp.current
     val p = watch.p
     val state by watch.video.state
     var panel by remember { mutableStateOf<PanelKind?>(null) }
+    var looks by remember { mutableStateOf(false) }
     var active by remember { mutableStateOf(true) }
     var touched by remember { mutableStateOf(0) }
     var held by remember { mutableStateOf(false) }
+    var filled by remember { mutableStateOf(app.remembered(Remembered.FILL) == "1") }
+    var swiped by remember { mutableStateOf<Pair<Swipe, Float>?>(null) }
+    var swiping by remember { mutableStateOf(false) }
+    var dimmed by remember { mutableStateOf(kept != null) }
+    var declined by remember { mutableStateOf(false) } // the next episode, during these credits
+    LaunchedEffect(swiping) { if (!swiping) { delay(700); swiped = null } }
     val devices = tvs().devices
     val shown = active || !state.playing || held || (panel != null && panel != PanelKind.DETAILS) // details can stay while you watch
     fun wake() { active = true; touched++ }
     fun back() = app.back()
-    fun go(n: PlayNext) = app.replace(watchRoute(watch.mediaId, n.season, n.episode))
+    fun go(n: PlayNext) {
+        kept = if (dimmed) app.platform.brightness else null
+        app.replace(watchRoute(watch.mediaId, n.season, n.episode))
+    }
     // The controls go away while nothing happens.
     LaunchedEffect(touched, state.playing, panel, held) { if (state.playing && !held) { delay(3000); active = false } }
     LaunchedEffect(p?.id) { if (p != null) watch.findBars() }
@@ -299,23 +336,45 @@ private fun PlayerScreen(watch: Watch, wide: Boolean, onWide: (Boolean) -> Unit)
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         val width = maxWidth
         val height = maxHeight
+        val fill = filled && width > height
         Box(Modifier.fillMaxSize().pointerInput(Unit) {
             detectTapGestures(onDoubleTap = { at -> if (at.x < size.width / 2) watch.skip(-10.0) else watch.skip(30.0); wake() }) {
                 if (panel != null && panel != PanelKind.DETAILS) panel = null
                 else if (active && watch.video.state.value.playing) active = false else wake()
             }
-        }) { watch.video.Picture(Modifier.fillMaxSize()) }
+        }.pointerInput(Unit) {
+            var what: Swipe? = null
+            var level = 0f
+            detectVerticalDragGestures(
+                { at ->
+                    // From the edges the phone opens its own things.
+                    val free = at.y > size.height * .1f && at.y < size.height * .9f && (panel == null || panel == PanelKind.DETAILS)
+                    what = if (!free) null else if (at.x < size.width / 2) Swipe.BRIGHTNESS else Swipe.VOLUME
+                    level = if (what == Swipe.VOLUME) app.platform.volume else app.platform.brightness
+                    swiping = what != null
+                },
+                { swiping = false }, { swiping = false },
+            ) { change, by ->
+                val now = what ?: return@detectVerticalDragGestures
+                change.consume()
+                level = (level - by / (size.height * SWIPE_PART)).coerceIn(0f, 1f)
+                if (now == Swipe.VOLUME) app.platform.volume = level else { app.platform.brightness = level; dimmed = true }
+                swiped = now to level
+            }
+        }) { watch.video.Picture(Modifier.fillMaxSize(), fill) }
 
         if (watch.error == null) {
-            val now = state.position
+            val now = state.position - (p?.delayOf(watch.subtitle) ?: 0.0)
             val text = watch.cues.filter { now >= it.from && now < it.to }.joinToString("\n") { it.text }
-                .ifEmpty { if (panel == PanelKind.SUBTITLES && p?.isText(watch.subtitle) == true) w.example else "" }
-            val bars = screenBars(width.value.toDouble(), height.value.toDouble(), state.width, state.height, watch.bars)
+                .ifEmpty { if (panel == PanelKind.SUBTITLES && p != null && (p.isText(watch.subtitle) || watch.subtitle < 0 && looks)) w.example else "" }
+            val bars = screenBars(width.value.toDouble(), height.value.toDouble(), state.width, state.height, watch.bars, fill)
             val lift = if (shown && panel != PanelKind.SUBTITLES) minOf(40.0, 108 / height.value * 100.0) else 0.0
             if (text.isNotEmpty()) SubtitleText(text, watch.look, bars, width, height, lift) { position, done -> watch.restyle(watch.look.copy(position = position), done) }
         }
+        swiped?.let { (what, level) -> SwipeLevel(what, level, Modifier.align(Alignment.TopCenter).padding(top = height * .2f)) }
         val error = watch.error
-        if (error == null && state.waiting) Spinner(Modifier.align(Alignment.Center), 44.dp)
+        val middle = if (height <= 480.dp) (-28).dp else 0.dp
+        if (error == null && state.waiting) Spinner(Modifier.align(Alignment.Center).offset(y = middle), 44.dp)
         if (error != null) Column(Modifier.fillMaxSize().background(videoShade).padding(24.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Icon("warn", 32.dp)
             Txt(error, size = Size.t4, align = TextAlign.Center)
@@ -341,6 +400,15 @@ private fun PlayerScreen(watch: Watch, wide: Boolean, onWide: (Boolean) -> Unit)
                 if (devices.isNotEmpty()) IconBtn("cast", w.onATV, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.TV) }
             }
         }
+        // In the middle, where you touch the picture anyway. On a low screen a bit higher, above the subtitles.
+        AnimatedVisibility(p != null && error == null && shown && !watch.ended && (panel == null || panel == PanelKind.DETAILS), Modifier.align(Alignment.Center).offset(y = middle), fadeIn(), fadeOut()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                Round("back10", w.back10, 56.dp, 28.dp) { wake(); watch.skip(-10.0) }
+                if (state.waiting) Box(Modifier.size(76.dp)) // the spinner is there
+                else Round(if (state.playing) "pause" else "play", if (state.playing) w.pause else w.play, 76.dp, 40.dp) { wake(); watch.toggle() }
+                Round("on30", w.on30, 56.dp, 28.dp) { wake(); watch.skip(30.0) }
+            }
+        }
         // Out of the way while you place the subtitles.
         AnimatedVisibility(p != null && error == null && shown && panel != PanelKind.SUBTITLES, Modifier.align(Alignment.BottomStart), fadeIn(), fadeOut()) {
             Column(
@@ -351,14 +419,11 @@ private fun PlayerScreen(watch: Watch, wide: Boolean, onWide: (Boolean) -> Unit)
                 TimeLine(state.position, p?.duration ?: 0.0, state.buffered, true, { held = it; if (!it) wake() }) { watch.seek(it) }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     fun open(to: PanelKind) { panel = if (panel == to) null else to }
-                    IconBtn("back10", w.back10, kind = Kind.PLAIN, size = 26.dp) { wake(); watch.skip(-10.0) }
-                    BtnBox(Modifier.width(56.dp), Kind.PLAIN, height = 56.dp, padding = 0.dp, label = if (state.playing) w.pause else w.play, onTap = { wake(); watch.toggle() }) { Icon(if (state.playing) "pause" else "play", 32.dp) }
-                    IconBtn("on30", w.on30, kind = Kind.PLAIN, size = 26.dp) { wake(); watch.skip(30.0) }
                     p?.next?.let { n -> IconBtn("skip", w.next(n.title), kind = Kind.PLAIN, size = 24.dp) { go(n) } }
                     Box(Modifier.weight(1f))
                     IconBtn("subtitle", w.subtitles, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.SUBTITLES) }
                     IconBtn("tune", w.options, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.OPTIONS) }
-                    IconBtn(if (wide) "small" else "full", if (wide) w.leaveFull else w.full, kind = Kind.PLAIN, size = 24.dp) { onWide(!wide) }
+                    IconBtn(if (filled) "fit" else "fill", if (filled) w.whole else w.fill, kind = Kind.PLAIN, size = 24.dp) { wake(); filled = !filled; app.remember(Remembered.FILL, if (filled) "1" else "") }
                 }
             }
         }
@@ -370,16 +435,17 @@ private fun PlayerScreen(watch: Watch, wide: Boolean, onWide: (Boolean) -> Unit)
                 width <= 760.dp -> Modifier.align(Alignment.BottomStart).fillMaxWidth().heightIn(max = height * .33f).background(panelColour).lineTop(panelLine).navigationBarsPadding()
                 else -> Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 18.dp).width(370.dp).heightIn(max = height - 200.dp).clip(rounded).background(panelColour).border(1.dp, panelLine, rounded)
             }
-            Column(place.pointerInput(Unit) { detectTapGestures { } }.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
+            val scroll = rememberScrollState()
+            val scope = rememberCoroutineScope()
+            Column(place.pointerInput(Unit) { detectTapGestures { } }.verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Head(open.label, Modifier.weight(1f).semantics { heading() }, Size.h4)
                     IconBtn("x", Strings.Common.close, kind = Kind.PLAIN) { panel = null }
                 }
                 when (open) {
-                    PanelKind.SUBTITLES -> {
-                        if (p.isText(watch.subtitle)) SubtitleStyle(watch.look) { watch.restyle(it) }
-                        Choices(p.subtitleChoices, watch.subtitle) { watch.pick(it) }
-                        if (p.subtitles.isEmpty()) Txt(w.noSubtitles, color = colours.muted)
+                    PanelKind.SUBTITLES -> Subtitles(p, watch.subtitle, looks, { looks = it }, watch.look, p.delayOf(watch.subtitle), { watch.later(it) }, { watch.restyle(it) }) {
+                        watch.pick(it)
+                        scope.launch { scroll.scrollTo(0) } // the list can be long, and its settings are at the top
                     }
                     PanelKind.OPTIONS -> {
                         if (p.audioTracks.size > 1) {
@@ -410,21 +476,43 @@ private fun PlayerScreen(watch: Watch, wide: Boolean, onWide: (Boolean) -> Unit)
                 }
             }
         }
-        p?.next?.takeIf { watch.ended }?.let { UpNext(it, Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = if (height <= 480.dp) 24.dp else 130.dp), { go(it) }) { back() } }
+        // The intro to skip, or the next episode as soon as the credits begin.
+        val skip = p?.skipAt(state.position)?.takeIf { watch.error == null && !watch.ended && (panel == null || panel == PanelKind.DETAILS) }
+        LaunchedEffect(skip?.last) { if (skip?.last != true && !watch.ended) declined = false }
+        val corner = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(end = 24.dp, bottom = if (shown && !watch.ended || height > 480.dp) 130.dp else 24.dp)
+        val next = p?.next
+        if (next != null && (watch.ended || skip?.last == true && !declined)) {
+            UpNext(next, watch.ended || state.playing, if (watch.ended) w.stop else w.notNow, corner.widthIn(max = if (height <= 480.dp) 250.dp else 340.dp), { go(next) }) { if (watch.ended) back() else declined = true }
+        } else if (skip != null && !skip.last) Btn(skip.label, corner, Kind.PRIMARY, "skip") { watch.seek(skip.end) }
     }
 }
 
-/** Starts the next episode by itself after a few seconds. */
+/** A round button on the picture itself. */
 @Composable
-private fun UpNext(next: PlayNext, modifier: Modifier, onGo: () -> Unit, onStay: () -> Unit) {
+private fun Round(icon: String, label: String, size: Dp, iconSize: Dp, onTap: () -> Unit) =
+    Box(Modifier.size(size).clip(CircleShape).background(Color.Black.copy(alpha = .5f)).tap(label = label, onTap = onTap), Alignment.Center) { Icon(icon, iconSize, color = Color.White) }
+
+/** How bright or loud it is now, while you swipe. */
+@Composable
+private fun SwipeLevel(what: Swipe, level: Float, modifier: Modifier) = Row(
+    modifier.clip(rounded).background(videoShade).padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+) {
+    Icon(if (what == Swipe.VOLUME && level == 0f) "mute" else what.icon, 22.dp)
+    Box(Modifier.width(130.dp).height(5.dp).clip(rounded).background(Color.White.copy(alpha = .25f))) { Box(Modifier.fillMaxHeight().fillMaxWidth(level).background(Color.White)) }
+    Txt("${(level * 100).roundToInt()}%", Modifier.width(44.dp).semantics { contentDescription = "${what.label} ${(level * 100).roundToInt()}%" }, Size.t2, FontWeight.SemiBold, align = TextAlign.End)
+}
+
+/** Starts the next episode by itself after a few seconds. It waits while the video is paused: not [counting]. */
+@Composable
+private fun UpNext(next: PlayNext, counting: Boolean, stay: String, modifier: Modifier, onGo: () -> Unit, onStay: () -> Unit) {
     var left by remember { mutableStateOf(10) }
-    LaunchedEffect(Unit) { while (left > 1) { delay(1000); left-- }; delay(1000); onGo() }
-    Column(modifier.padding(start = 24.dp).widthIn(max = 340.dp).fillMaxWidth().clip(rounded).background(panelColour).border(1.dp, panelLine, rounded).pointerInput(Unit) { detectTapGestures { } }.padding(18.dp)) {
+    LaunchedEffect(counting) { if (counting) { while (left > 1) { delay(1000); left-- }; delay(1000); onGo() } }
+    Column(modifier.fillMaxWidth().clip(rounded).background(panelColour).border(1.dp, panelLine, rounded).pointerInput(Unit) { detectTapGestures { } }.padding(18.dp)) {
         Small(w.nextIn(left), color = Color.White)
         Head(next.title, Modifier.padding(top = 4.dp, bottom = 14.dp), Size.h4)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Btn(w.playNow, kind = Kind.PRIMARY, icon = "play", onTap = onGo)
-            Btn(w.stop, onTap = onStay)
+            Btn(w.playNow, kind = Kind.PRIMARY, onTap = onGo)
+            Btn(stay, onTap = onStay)
         }
     }
 }

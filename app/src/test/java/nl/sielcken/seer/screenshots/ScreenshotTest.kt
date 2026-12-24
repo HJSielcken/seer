@@ -47,6 +47,9 @@ data class Shot(
 
 private fun shot(name: String, route: String, vararg taps: String, dark: Boolean = false, tall: Int = 0) = Shot(name, route, taps.toList(), dark, tall)
 
+/** The player, which always lies on its side. */
+private fun player(name: String, vararg taps: String) = Shot(name, "/watch/1/0/0", taps.toList(), dark = true, wide = true)
+
 /**
  * Draws every screen, drawer and menu of the app with invented titles: ./gradlew recordRoborazziDebug -Pscreenshots.
  * The pictures land in app/build/outputs/roborazzi. A new screen gets a line in [shots].
@@ -115,10 +118,10 @@ class ScreenshotTest(private val shot: Shot) {
             shot("30-series", "/media/2", dark = true, tall = 2000), shot("31-series-manage", "/media/2", manage, tall = 2000),
             shot("32-not-in-library", "/tmdb/movie/105", tall = 1300),
             shot("33-pick-tv", "/media/1", Strings.Play.onTV),
-            shot("40-player", "/watch/1/0/0", dark = true), Shot("41-player-wide", "/watch/1/0/0", dark = true, wide = true),
-            shot("42-player-subtitles", "/watch/1/0/0", Strings.Play.subtitles, dark = true),
-            shot("43-player-options", "/watch/1/0/0", Strings.Play.options, dark = true),
-            shot("44-player-details", "/watch/1/0/0", Strings.Play.details, dark = true),
+            player("40-player"), player("41-player-filled", Strings.Play.fill), player("42-player-subtitles", Strings.Play.subtitles),
+            player("42-player-subtitles-off", Strings.Play.subtitles, Strings.Play.off, Strings.Play.looks), player("42-player-subtitles-size", Strings.Play.subtitles, Strings.Play.looks),
+            player("43-player-options", Strings.Play.options), player("44-player-details", Strings.Play.details),
+            Shot("45-player-intro", "/watch/2/2/1", dark = true, wide = true), Shot("46-player-next", "/watch/2/2/2", dark = true, wide = true),
             shot("50-settings", "/settings"),
         ) + listOf("quality", "indexers", "qbittorrent", "import", "jellyfin", "play", "subtitles", "tmdb", "users", "email", "webhooks", "arr", "claude")
             .map { shot("51-settings-$it", "/settings/$it", tall = 1500) }

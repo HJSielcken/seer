@@ -6,8 +6,9 @@ import { serve } from './chromecast.js';
 import { useCommands } from './commands.js';
 import { Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
-import { Choice, Details, Slider, subtitleOptions, SubtitleStyle, TVChoice } from './player.jsx';
-import { clock, control, qualityNames, remember, trackName, useNow, useTVs } from './playing.js';
+import { Choice, Details, Slider, Subtitles, TVChoice } from './player.jsx';
+import { strings } from './strings.js';
+import { clock, control, qualityNames, remember, skipAt, skipLabel, trackName, useNow, useTVs } from './playing.js';
 
 const states = { loading: 'Starting on', buffering: 'Loading on', playing: 'On', paused: 'Paused on' };
 
@@ -73,12 +74,22 @@ function Remote({ cast, r, onClose }) {
   const p = cast.play;
   const [style, setStyle] = useState(p?.style);
   const [volume, setVolume] = useState(null);
-  const sending = useRef();
+  const [delay, setDelay] = useState(null); // until the TV has it
+  const [tab, setTab] = useState('choose'); // of the subtitles
+  const sending = useRef(), delaying = useRef();
   // Pressing a button a few times is one change for the TV.
   const later = (fn) => { clearTimeout(sending.current); sending.current = setTimeout(fn, 300); };
   useEffect(() => { if (p?.style) setStyle(p.style); }, [p?.id]);
   const restyle = (next) => { setStyle(next); later(() => r.press('style', { style: next })); };
+  const track = p?.subtitles.find((t) => t.index === p.subtitle);
+  useEffect(() => setDelay(null), [p?.id, p?.subtitle]);
+  const redelay = (next) => {
+    setDelay(next);
+    clearTimeout(delaying.current);
+    delaying.current = setTimeout(() => r.press('delay', { subtitle: p.subtitle, delay: next }), 300);
+  };
   const loud = volume ?? cast.volume;
+  const skip = skipAt(p, r.now);
   return (
     <Modal title={cast.device.name} about={p ? [p.title, p.line].filter(Boolean).join(' ') : ''} class="ask remote" onClose={onClose}>
       {cast.error && <p class="error">{cast.error}</p>}
@@ -92,6 +103,7 @@ function Remote({ cast, r, onClose }) {
             <button type="button" class="icon plain" aria-label="On 30 seconds" title="On 30 seconds" onClick={() => r.seek(r.now + 30)}><Icon name="on30" size={28} /></button>
             {p.next && <button type="button" class="icon plain" aria-label={`Next: ${p.next.title}`} title={`Next: ${p.next.title}`} onClick={() => r.press('next')}><Icon name="skip" size={26} /></button>}
           </div>
+          {skip && <button type="button" class="remote-skip" onClick={() => (skip.last ? r.press('next') : r.seek(skip.end))}><Icon name="skip" size={18} />{skip.last ? strings.play.nextEpisode : skipLabel(skip)}</button>}
           <div class="timeline">
             <button type="button" class="icon plain" aria-label={cast.muted ? 'Sound on' : 'Sound off'} title={cast.muted ? 'Sound on' : 'Sound off'} onClick={() => r.press('mute', { muted: !cast.muted })}><Icon name={cast.muted ? 'mute' : 'volume'} size={22} /></button>
             <input type="range" min={0} max={1} step={0.02} aria-label="Volume of the TV" value={loud} style={{ '--at': `${loud * 100}%` }}
@@ -104,8 +116,7 @@ function Remote({ cast, r, onClose }) {
           </div>
           {p.subtitles.length > 0 && <>
             <h3>Subtitles</h3>
-            {p.subtitle >= 0 && !p.subtitles.find((t) => t.index === p.subtitle)?.image && style && <SubtitleStyle style={style} onChange={restyle} />}
-            <Choice label="Subtitles" options={subtitleOptions(p)} value={p.subtitle}
+            <Subtitles p={p} value={p.subtitle} tab={tab} onTab={setTab} style={style || p.style} delay={delay ?? track?.delay ?? 0} onChange={restyle} onDelay={redelay}
               onPick={(subtitle) => { remember('subtitles', p.subtitles.find((t) => t.index === subtitle)?.lang || ''); r.press('tracks', { subtitle }); }} />
           </>}
           {p.audioTracks.length > 1 && <><h3>Sound</h3><Choice label="Sound" options={p.audioTracks.map((t) => [t.index, trackName(t)])} value={p.audio} onPick={(audio) => r.press('tracks', { audio })} /></>}

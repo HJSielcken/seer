@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"slices"
 	"strings"
@@ -64,8 +65,9 @@ type casting struct {
 	way     int // see sendBest
 	loading bool
 	error   string
-	loaded  Style // the style its subtitle files were made for
-	heights int   // the subtitle it has for every height, see tvTracks
+	loaded  Style           // the style its subtitle files were made for
+	heights int             // the subtitle it has for every height, see tvTracks
+	delays  map[int]float64 // the delays its subtitle files were made with
 	later   *time.Timer
 }
 
@@ -78,6 +80,7 @@ type keptCast struct {
 	Way                   int
 	Loaded                Style
 	Heights               int
+	Delays                map[int]float64
 	Session               *session
 	// Of a TV that a browser or app casts to.
 	Key, Owner, Base string
@@ -330,33 +333,43 @@ func (c *casting) send(ctx context.Context, conn screen, s *session, paused bool
 		v.Image = "https://image.tmdb.org/t/p/w500" + s.Poster
 	}
 	v.Tracks = tvTracks(s, s.Style)
-	v.Active = trackID(s, s.Subtitle, s.Subtitle, s.Style, s.Style)
+	delays := map[int]float64{}
+	for _, t := range s.subtitles() {
+		delays[t.Index] = t.Delay
+	}
+	v.Active = trackID(s, s.Subtitle, s.Subtitle, s.Style, s.Style, delays)
 	c.mu.Lock()
-	c.loaded, c.heights = s.Style, s.Subtitle
+	c.loaded, c.heights, c.delays = s.Style, s.Subtitle, delays
 	c.mu.Unlock()
 	return conn.Load(ctx, v)
 }
 
 // tvTracks are the subtitles for the TV. The one that is on is there once for
-// each height (see nearest), the others only for the height it has now.
+// each height (see nearest) and for a number of delays, the others only as they
+// are now.
 func tvTracks(s *session, st Style) []cast.Track {
 	var out []cast.Track
 	avoid := 0
 	if st.AvoidBars {
 		avoid = 1
 	}
-	for i, t := range s.Subtitles {
+	for i, t := range s.subtitles() {
 		if t.Image {
 			continue
 		}
-		add := func(id, position int) {
+		add := func(id, position int, delay float64) {
 			out = append(out, cast.Track{ID: id, Name: t.Name, Language: t.Lang,
-				URL: fmt.Sprintf("%s?position=%d&size=%d&avoid=%d", t.URL, position, st.Size, avoid)})
+				URL: fmt.Sprintf("%s?position=%d&size=%d&avoid=%d&delay=%g", t.URL, position, st.Size, avoid, delay)})
 		}
-		add(i*100+100, st.Position)
+		add(i*100+100, st.Position, t.Delay)
 		if t.Index == s.Subtitle {
 			for p := 0; p <= maxPosition; p += stepPosition {
-				add(i*100+101+p, p)
+				add(i*100+101+p, p, t.Delay)
+			}
+			for n := -delaySteps; n <= delaySteps; n++ {
+				if d := t.Delay + float64(n)*stepDelay; n != 0 && d == cleanDelay(d) {
+					add(i*100+152+delaySteps+n, st.Position, d)
+				}
 			}
 		}
 	}
@@ -365,11 +378,18 @@ func tvTracks(s *session, st Style) []cast.Track {
 
 // trackID finds the track for a subtitle in a style, among those the TV got: 0
 // for none, -1 when it has to load again for it. heights is the one it got for
-// every height.
-func trackID(s *session, index, heights int, want, loaded Style) int {
-	for i, t := range s.Subtitles {
+// every height, delays are those it got them with.
+func trackID(s *session, index, heights int, want, loaded Style, delays map[int]float64) int {
+	for i, t := range s.subtitles() {
 		if t.Index != index || t.Image {
 			continue
+		}
+		later := int(math.Round((t.Delay - delays[index]) / stepDelay))
+		if later != 0 {
+			if want == loaded && index == heights && max(later, -later) <= delaySteps {
+				return i*100 + 152 + delaySteps + later
+			}
+			return -1
 		}
 		if want == loaded {
 			return i*100 + 100
@@ -477,7 +497,7 @@ func (c *casting) toNext() {
 	r.Season, r.Episode, r.Position, r.Paused = s.Next.Season, s.Next.Episode, &zero, false
 	// The same languages. The tracks have other numbers in another file.
 	lang := func(l []Track, index int) *string { t, _ := byIndex(l, index); return &t.Lang }
-	r.AudioLang, r.SubtitleLang, r.Audio, r.Subtitle, r.Quality = lang(s.AudioTracks, s.Audio), lang(s.Subtitles, s.Subtitle), nil, nil, s.Quality
+	r.AudioLang, r.SubtitleLang, r.Audio, r.Subtitle, r.Quality = lang(s.AudioTracks, s.Audio), lang(s.subtitles(), s.Subtitle), nil, nil, s.Quality
 	c.ask, c.loading = r, true
 	c.mu.Unlock()
 	go c.load(context.Background(), false)
@@ -579,6 +599,7 @@ type Control struct {
 	Subtitle *int     `json:"subtitle"`
 	Quality  *string  `json:"quality"`
 	Style    *Style   `json:"style"`
+	Delay    *float64 `json:"delay"` // of Subtitle
 }
 
 var errControl = errors.New("seer doesn't know that button")
@@ -629,6 +650,15 @@ func (p *Player) Control(ctx context.Context, device, action string, v Control) 
 			return errControl
 		}
 		return c.restyle(ctx, *v.Style)
+	case "delay":
+		if v.Delay == nil || v.Subtitle == nil {
+			return errControl
+		}
+		if err := p.setDelay(ctx, s, Delay{*v.Subtitle, *v.Delay}); err != nil {
+			return err
+		}
+		p.keepCasts()
+		return c.redraw(ctx)
 	}
 	return errControl
 }
@@ -652,10 +682,10 @@ func (c *casting) tracks(ctx context.Context, v Control) error {
 	if v.Subtitle == nil || *v.Subtitle == s.Subtitle {
 		return nil
 	}
-	was, _ := byIndex(s.Subtitles, s.Subtitle)
-	to, _ := byIndex(s.Subtitles, *v.Subtitle)
+	was, _ := byIndex(s.subtitles(), s.Subtitle)
+	to, _ := byIndex(s.subtitles(), *v.Subtitle)
 	c.mu.Lock()
-	id := trackID(s, *v.Subtitle, c.heights, s.Style, c.loaded)
+	id := trackID(s, *v.Subtitle, c.heights, s.Style, c.loaded, c.delays)
 	c.mu.Unlock()
 	if was.Image || to.Image || id < 0 {
 		c.again(func(r *Request) { r.Subtitle = v.Subtitle })
@@ -679,12 +709,11 @@ func value(s *string) string {
 }
 
 // restyle changes the size and place of the subtitles, for whoever started the
-// video. Most of it goes at once. What the TV has no file for waits until you
-// stop pressing, as the video starts again for it.
+// video.
 func (c *casting) restyle(ctx context.Context, want Style) error {
 	c.mu.Lock()
 	u := c.user
-	conn, s := c.conn, c.s
+	s := c.s
 	c.mu.Unlock()
 	want, err := c.p.SetStyle(ctx, u, want)
 	if err != nil {
@@ -693,12 +722,23 @@ func (c *casting) restyle(ctx context.Context, want Style) error {
 	s.mu.Lock()
 	s.Style = want
 	s.mu.Unlock()
+	return c.redraw(ctx)
+}
+
+// redraw shows the subtitle with the style and the delay it has now. Most of it
+// goes at once. What the TV has no file for waits until you stop pressing, as
+// the video starts again for it.
+func (c *casting) redraw(ctx context.Context) error {
+	conn, s := c.link()
+	s.mu.Lock()
+	on, want := s.Subtitle, s.Style
+	s.mu.Unlock()
 	c.mu.Lock()
 	if c.later != nil {
 		c.later.Stop()
 		c.later = nil
 	}
-	id := trackID(s, s.Subtitle, c.heights, want, c.loaded)
+	id := trackID(s, on, c.heights, want, c.loaded, c.delays)
 	if id < 0 {
 		c.later = time.AfterFunc(1500*time.Millisecond, func() { c.again(nil) })
 	}
@@ -717,7 +757,7 @@ func (p *Player) keepCasts() {
 		c.mu.Lock()
 		if c.s != nil && !c.loading {
 			k := keptCast{ID: c.tv.ID, Name: c.tv.Name, Model: c.tv.Model, Host: c.tv.Host(), Port: c.tv.Port(), User: c.user, Ask: c.ask,
-				Way: c.way, Loaded: c.loaded, Heights: c.heights, Session: c.s.kept()}
+				Way: c.way, Loaded: c.loaded, Heights: c.heights, Delays: c.delays, Session: c.s.kept()}
 			if r, ok := c.conn.(*relay); ok {
 				k.Key, k.Owner, k.Base = r.key, r.owner, r.base
 			}
@@ -747,7 +787,7 @@ func (p *Player) resume(ctx context.Context) {
 			continue
 		}
 		c := p.newCasting(cast.Device{ID: k.ID, Name: k.Name, Model: k.Model}.At(k.Host, k.Port), k.User, k.Ask)
-		c.s, c.way, c.loaded, c.heights = k.Session, k.Way, k.Loaded, k.Heights
+		c.s, c.way, c.loaded, c.heights, c.delays = k.Session, k.Way, k.Loaded, k.Heights, k.Delays
 		if k.Key != "" { // the browser or app goes on asking for orders
 			r := newRelay(k.Key, k.Owner, k.Base, c)
 			r.status = cast.Status{Player: "PLAYING", Position: k.Session.Position, At: time.Now(), Content: k.Session.URL}

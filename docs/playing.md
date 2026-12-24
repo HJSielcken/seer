@@ -18,12 +18,25 @@ Everybody else only sees what there is to watch or request.
   why. Converting 4K takes a strong server or hardware conversion in Jellyfin.
 - seer passes the video on, so the browser never gets a key or address of Jellyfin.
 - Subtitles have a size and a height on the screen that count everywhere. Drag the text
-  up or down, or use the subtitle button. The text never stands halfway in a black bar.
+  up or down, or use **Size and delay** behind the subtitle button. The text never stands halfway in a black bar.
+- A subtitle that comes too early or too late gets a **Delay** at the same place, in steps
+  of a quarter of a second. It counts for that subtitle of that file alone, and seer
+  remembers it for the next time, on any screen. Subtitles made of pictures can't have one.
+- On a phone the player opens on its side. Tap the picture for the play button in the middle. Swipe up or down over the picture: on the left
+  for brightness, on the right for volume. **Fill the screen** cuts off the edges of the
+  picture so no black bars are left, until you show the whole picture again. In a browser a
+  page can only darken the picture, not the screen, and an iPhone doesn't let a page turn
+  the screen or change the volume.
+- **Skip intro**, **Skip recap** and **Skip credits** show while there is something to
+  skip. When the credits of an episode begin, the next one starts after 10 seconds, unless
+  you press **Not now**. A TV gets these buttons in its remote and plays the credits to
+  the end by itself. Jellyfin (10.10 or newer) has to know where these parts are, which
+  takes a plugin such as Intro Skipper. Without it the next episode comes at the very end.
 - System shows what is playing and can stop it.
 
-Keys: space or `k` play and pause, arrows and `j` `l` go back and on, `f` full screen,
-`m` sound, `c` subtitles, `+` `-` their size, Page Up and Page Down their height, `n`
-next episode, `i` details.
+Keys: space or `k` play and pause, arrows and `j` `l` go back and on, `f` full screen, `z` fill the screen,
+`m` sound, `c` subtitles, `+` `-` their size, Page Up and Page Down their height,
+`g` `h` earlier and later, `n` next episode, `s` skip, `i` details.
 
 ## On a TV
 

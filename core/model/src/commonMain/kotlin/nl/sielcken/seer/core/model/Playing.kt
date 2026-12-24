@@ -1,5 +1,6 @@
 package nl.sielcken.seer.core.model
 
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -72,7 +73,7 @@ data class PlayWish(
 )
 
 @Serializable
-data class PlayTrack(val index: Int, val name: String = "", val lang: String = "", val forced: Boolean = false, val image: Boolean = false, val url: String = "") {
+data class PlayTrack(val index: Int, val name: String = "", val lang: String = "", val forced: Boolean = false, val image: Boolean = false, val url: String = "", val delay: Double = 0.0) {
     /** The language, and what the file calls it when that says more. */
     val label: String get() {
         val language = if (lang.isEmpty()) "" else languageName(lang)
@@ -96,12 +97,18 @@ data class PlayReason(val code: String = "", val text: String = "")
 @Serializable
 data class PlayDetails(val file: MediaFormat = MediaFormat(), val sent: MediaFormat = MediaFormat(), val reasons: List<PlayReason> = emptyList())
 
+/** The intro, a recap or the credits. [last] are credits with nothing after them. */
+@Serializable
+data class PlaySkip(val type: String = "", val start: Double = 0.0, val end: Double = 0.0, val last: Boolean = false) {
+    val label get() = when (type) { "intro" -> w.skipIntro; "recap" -> w.skipRecap; else -> w.skipCredits }
+}
+
 @Serializable
 data class Playback(
     val id: String = "", val mediaId: Long = 0, val season: Int = 0, val episode: Int = 0, val title: String = "", val line: String = "", val poster: String = "", val url: String = "", val type: String = "",
     val direct: Boolean = false, val converts: String = "", val width: Int = 0, val height: Int = 0, val resolution: String = "", val hdr: Boolean = false, val duration: Double = 0.0, val position: Double = 0.0,
     val audio: Int = -1, val audioTracks: List<PlayTrack> = emptyList(), val subtitle: Int = -1, val subtitles: List<PlayTrack> = emptyList(), val quality: String = "original", val qualities: List<String> = emptyList(),
-    val next: PlayNext? = null, val details: PlayDetails = PlayDetails(), val bars: Bars = Bars(), val style: SubtitleLook = SubtitleLook(),
+    val next: PlayNext? = null, val details: PlayDetails = PlayDetails(), val bars: Bars = Bars(), val style: SubtitleLook = SubtitleLook(), val skips: List<PlaySkip> = emptyList(),
 ) {
     val name get() = "$title $line".trim()
 
@@ -130,6 +137,13 @@ data class Playback(
     val subtitleChoices: List<Triple<Int, String, String?>> get() = listOf(Triple(-1, w.off, null)) + subtitles.map { Triple(it.index, it.label, if (it.image) w.image else null) }
     val soundChoices get() = audioTracks.map { Triple(it.index, it.label, null as String?) }
     val qualityChoices get() = qualities.map { Triple(it, playQuality(it), null as String?) }
+
+    /** What can be skipped at [position]. The last credits only make way for a next episode. */
+    fun skipAt(position: Double) = skips.find { position >= it.start && position < it.end - 1 && (!it.last || next != null) }
+
+    /** How many seconds later the text of [track] comes, or earlier when it is below zero. */
+    fun delayOf(track: Int) = subtitles.find { it.index == track }?.delay ?: 0.0
+    fun withDelay(track: Int, delay: Double) = copy(subtitles = subtitles.map { if (it.index == track) it.copy(delay = delay) else it })
 
     /** Whether [track] is one of the texts that seer's own players draw, with the size and the place you chose. */
     fun isText(track: Int) = track >= 0 && subtitles.find { it.index == track }?.image == false
@@ -163,13 +177,36 @@ data class SubtitleLook(val size: Int = 100, val position: Int = 6, val avoidBar
     }
 }
 
-/** The bars on a screen: around the video, which is fitted in it, and in the video itself. */
-fun screenBars(width: Double, height: Double, videoWidth: Int, videoHeight: Int, own: Bars): Bars {
-    if (width <= 0 || height <= 0 || videoWidth <= 0) return Bars()
-    val part = minOf(1.0, width * videoHeight / videoWidth / height)
-    val around = (1 - part) / 2 * 100
-    return Bars(around + own.top * part, around + own.bottom * part)
+/**
+ * A delay is in seconds and belongs to one subtitle of one file. Below zero the text comes earlier. The server keeps to
+ * the same steps (`cleanDelay` in internal/play).
+ */
+const val DELAY_STEP = .25
+private const val DELAY_MOST = 60.0
+
+fun moreDelay(delay: Double) = minOf(DELAY_MOST, delay + DELAY_STEP)
+fun lessDelay(delay: Double) = maxOf(-DELAY_MOST, delay - DELAY_STEP)
+
+/** "+0.25 s", or "0 s" for none. */
+fun delayText(delay: Double): String {
+    val sign = if (delay > 0) "+" else if (delay < 0) "\u2212" else ""
+    return w.seconds(sign + abs(delay).toString().removeSuffix(".0"))
 }
+
+/**
+ * The bars on a screen: around the video, which is fitted in it, and in the video itself. A video that has to [fill] the
+ * screen loses what sticks out, bars first.
+ */
+fun screenBars(width: Double, height: Double, videoWidth: Int, videoHeight: Int, own: Bars, fill: Boolean = false): Bars {
+    if (width <= 0 || height <= 0 || videoWidth <= 0) return Bars()
+    val fitted = width * videoHeight / videoWidth / height
+    val part = if (fill) maxOf(1.0, fitted) else minOf(1.0, fitted)
+    val around = (1 - part) / 2 * 100
+    return Bars(max(0.0, around + own.top * part), max(0.0, around + own.bottom * part))
+}
+
+/** How much of the height of the screen a swipe takes to go from dark to bright, or from silent to loud. */
+const val SWIPE_PART = .7f
 
 class VideoCue(val from: Double, val to: Double, val text: String)
 

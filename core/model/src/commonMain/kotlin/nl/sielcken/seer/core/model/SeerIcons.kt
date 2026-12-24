@@ -16,6 +16,8 @@ object SeerIcons {
         "back10" to listOf(IconPart("M4 12a8 8 0 1 0 3-6.2L4 8M4 3v5h5"), IconPart("M9 10.7l1.4-.9v5.4", stroke = 1.4f), IconPart("M14.3 9.8a1.4 1.4 0 0 1 1.4 1.4v2.6a1.4 1.4 0 0 1-2.8 0v-2.6a1.4 1.4 0 0 1 1.4-1.4z", stroke = 1.4f)),
         "on30" to listOf(IconPart("M20 12a8 8 0 1 1-3-6.2L20 8M20 3v5h-5"), IconPart("M8.3 10.3c.4-.4.9-.5 1.3-.5a1.25 1.25 0 0 1 0 2.5a1.4 1.4 0 0 1 0 2.9c-.5 0-1-.1-1.4-.5", stroke = 1.4f), IconPart("M14.3 9.8a1.4 1.4 0 0 1 1.4 1.4v2.6a1.4 1.4 0 0 1-2.8 0v-2.6a1.4 1.4 0 0 1 1.4-1.4z", stroke = 1.4f)),
         "stop" to listOf(IconPart("M6 6h12v12H6z", filled = true)),
+        "fill" to listOf(IconPart("M3 5v14M21 5v14M7 12h10M9.5 9.5 7 12l2.5 2.5M14.5 9.5 17 12l-2.5 2.5")),
+        "fit" to listOf(IconPart("M3 5v14M21 5v14M6 12h4M14 12h4M8 9.5l2.5 2.5L8 14.5M16 9.5 13.5 12l2.5 2.5")),
         "tune" to listOf(IconPart("M5 4v6M5 14v6M12 4v10M12 18v2M19 4v2M19 10v10M3 12h4M10 16h4M17 8h4")),
         "week" to listOf(IconPart("M4 6h16v14H4zM4 10h16M8 3v4M16 3v4")),
         "search" to listOf(

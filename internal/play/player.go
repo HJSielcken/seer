@@ -131,6 +131,9 @@ type Track struct {
 	// it takes a new playback to turn it on or off.
 	Image bool   `json:"image,omitempty"`
 	URL   string `json:"url,omitempty"`
+	// Delay is how many seconds later the text of a subtitle comes, or
+	// earlier when it is below zero. A screen of seer's own does that itself.
+	Delay float64 `json:"delay,omitempty"`
 }
 
 // Next is the episode after this one.
@@ -166,6 +169,7 @@ type Playback struct {
 	Quality     string   `json:"quality"`
 	Qualities   []string `json:"qualities"`
 	Next        *Next    `json:"next"`
+	Skips       []Skip   `json:"skips,omitempty"`
 	Details     Details  `json:"details"`
 	Bars        Bars     `json:"bars"` // in the video itself, when known
 	Style       Style    `json:"style"`
@@ -200,6 +204,9 @@ type session struct {
 func (s *session) lastSeen() time.Time { s.mu.Lock(); defer s.mu.Unlock(); return s.seen }
 
 func (s *session) lastFetch() time.Time { s.mu.Lock(); defer s.mu.Unlock(); return s.fetch }
+
+// subtitles are its subtitles now: a delay makes a new list.
+func (s *session) subtitles() []Track { s.mu.Lock(); defer s.mu.Unlock(); return s.Subtitles }
 
 // where is the position it was last seen at.
 func (s *session) where() float64 { s.mu.Lock(); defer s.mu.Unlock(); return s.Position }
@@ -406,7 +413,9 @@ func (p *Player) start(ctx context.Context, u store.User, r Request, tv, base st
 	if s.Duration > 0 && s.Position > s.Duration-5 {
 		s.Position = 0
 	}
+	s.Skips = p.skips(ctx, s)
 	s.Style = p.Style(ctx, u.ID)
+	delays := p.delays(ctx, s)
 	p.mu.Lock()
 	s.Bars = p.bars[s.Item]
 	p.mu.Unlock()
@@ -419,6 +428,7 @@ func (p *Player) start(ctx context.Context, u store.User, r Request, tv, base st
 	}
 	for i := range s.Subtitles {
 		if !s.Subtitles[i].Image {
+			s.Subtitles[i].Delay = cleanDelay(delays[delayKey(s.Subtitles[i])])
 			s.Subtitles[i].URL = fmt.Sprintf("%s/subtitles/%d.vtt", path, s.Subtitles[i].Index)
 		}
 	}
@@ -731,8 +741,9 @@ func (p *Player) at(ctx context.Context, s *session, position float64, paused, n
 	// The same limits as Jellyfin's own: the first bit doesn't count, and with
 	// only the credits left it is done.
 	part := position / max(s.Duration, 1)
-	finish := save && part >= .9
-	again := s.done && part < .9
+	seen := s.seenAt(position)
+	finish := save && seen
+	again := s.done && !seen
 	if finish && s.done {
 		save = false
 	}
@@ -813,6 +824,60 @@ func (p *Player) SetStyle(ctx context.Context, u store.User, s Style) (Style, er
 	}
 	p.mu.Unlock()
 	return s, nil
+}
+
+// A delay belongs to one subtitle of one file, for one person.
+func delaysOf(s *session) string { return "delays:" + s.UserID + ":" + s.Item + ":" + s.Source }
+
+// delayKey tells the subtitles of a file apart. The number alone can be that of
+// another one after a subtitle was added.
+func delayKey(t Track) string { return fmt.Sprintf("%d %s %s", t.Index, t.Lang, t.Name) }
+
+func (p *Player) delays(ctx context.Context, s *session) map[string]float64 {
+	out := map[string]float64{}
+	if err := p.Store.PlayState(ctx, delaysOf(s), &out); err != nil {
+		p.Log.Warn("read the delays of subtitles", "err", err)
+	}
+	return out
+}
+
+// Delay is how much later a subtitle has to come.
+type Delay struct {
+	Subtitle int     `json:"subtitle"`
+	Delay    float64 `json:"delay"`
+}
+
+// SetDelay remembers the delay of a subtitle, for the next time they play this
+// file on any screen.
+func (p *Player) SetDelay(ctx context.Context, u store.User, id string, d Delay) error {
+	s, err := p.find(u, id)
+	if err != nil {
+		return err
+	}
+	return p.setDelay(ctx, s, d)
+}
+
+func (p *Player) setDelay(ctx context.Context, s *session, d Delay) error {
+	s.mu.Lock()
+	list := slices.Clone(s.Subtitles)
+	i := slices.IndexFunc(list, func(t Track) bool { return t.Index == d.Subtitle && !t.Image })
+	if i < 0 {
+		s.mu.Unlock()
+		return errors.New("this subtitle can't be moved in time")
+	}
+	list[i].Delay = cleanDelay(d.Delay)
+	s.Subtitles = list
+	s.mu.Unlock()
+	kept := map[string]float64{}
+	for _, t := range list {
+		if t.Delay != 0 {
+			kept[delayKey(t)] = t.Delay
+		}
+	}
+	if len(kept) == 0 {
+		return p.Store.KeepPlayState(ctx, delaysOf(s), nil)
+	}
+	return p.Store.KeepPlayState(ctx, delaysOf(s), kept)
 }
 
 // Watching is a line in the overview of what plays.

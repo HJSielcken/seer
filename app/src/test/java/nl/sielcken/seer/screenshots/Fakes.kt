@@ -3,6 +3,7 @@ package nl.sielcken.seer.screenshots
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +38,7 @@ class FakeServer(private val signedIn: Boolean, private val casting: Boolean) : 
         if (path == "/auth/me" && !signedIn) return HttpAnswer(200, """{"user":null,"needLogin":true,"loginRequired":true,"jellyfin":true}""")
         if (path.endsWith(".vtt")) return HttpAnswer(200, resource("subtitles.vtt"))
         if (method != "GET" && path != "/play") return HttpAnswer(200, "{}")
-        val answer = (if (casting && path == "/cast") answers["/cast playing"] else null) ?: answers[full] ?: answers[path]
+        val answer = (if (casting && path == "/cast") answers["/cast playing"] else if (path == "/play" && body.orEmpty().contains("\"mediaId\":2")) answers[if (body.orEmpty().contains("\"episode\":1")) "/play intro" else "/play credits"] else null) ?: answers[full] ?: answers[path]
         return if (answer != null) HttpAnswer(200, answer.toString()) else HttpAnswer(404, """{"error":"$full is not in server.json"}""")
     }
 
@@ -65,7 +66,9 @@ class FakePlatform(private val server: HttpTransport, private val kept: MutableM
     override fun scan(onCode: (String) -> Unit, onError: (String) -> Unit) = Unit
     override fun screen() = PlayDevice(listOf("mp4"), listOf("h264"), listOf("aac"))
     override fun video(server: String): Video = FakeVideo()
-    override fun watching(on: Boolean, wide: Boolean) = Unit
+    override fun watching(on: Boolean) = Unit
+    override var brightness = .5f
+    override var volume = .4f
     override fun reportTo(dsn: String?) = Unit
     override fun report(e: Throwable) = Unit
     override fun read(key: String) = kept[key]
@@ -91,7 +94,7 @@ private class FakeVideo : Video {
     override suspend fun lines(): BooleanArray? = null
 
     @Composable
-    override fun Picture(modifier: Modifier) = Box(modifier, Alignment.Center) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1920 / 804f).background(Brush.verticalGradient(listOf(Color(0xFF24435C), Color(0xFF0D1B26)))))
+    override fun Picture(modifier: Modifier, fill: Boolean) = Box(modifier, Alignment.Center) {
+        Box((if (fill) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(1920 / 804f)).background(Brush.verticalGradient(listOf(Color(0xFF24435C), Color(0xFF0D1B26)))))
     }
 }

@@ -3,12 +3,20 @@ import { useEffect, useState } from 'preact/hooks';
 import { api, can } from './api.js';
 import { useFetch } from './hooks.js';
 import { languageName } from './format.js';
+import { fill, strings } from './strings.js';
 
 export const clock = (s) => {
   s = Math.max(0, Math.floor(s || 0));
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = String(s % 60).padStart(2, '0');
   return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`;
 };
+
+const skipLabels = { intro: strings.play.skipIntro, recap: strings.play.skipRecap, credits: strings.play.skipCredits };
+export const skipLabel = (s) => skipLabels[s.type];
+
+// skipAt is what can be skipped now. The last credits only make way for a next
+// episode. The Android app does the same (Playback.skipAt).
+export const skipAt = (p, time) => p?.skips?.find((s) => time >= s.start && time < s.end - 1 && (!s.last || p.next));
 
 // spoken is a time for a screen reader.
 export const spoken = (s) => {
@@ -30,6 +38,7 @@ export const howSent = (p) => {
 // The languages somebody chose last are for the next title too.
 const remembered = (k) => { try { return localStorage.getItem(`seer.${k}`) ?? undefined; } catch { return undefined; } };
 export const remember = (k, v) => { try { localStorage.setItem(`seer.${k}`, v); } catch { /* private window */ } };
+export const filled = () => remembered('fill') === '1';
 export const choices = () => ({ audioLang: remembered('sound'), subtitleLang: remembered('subtitles'), quality: remembered('quality') });
 
 export const trackName = (t) => {
@@ -40,6 +49,17 @@ export const trackName = (t) => {
 // ---------------------------------------------------------------- subtitles
 
 export const usualStyle = { size: 100, position: 6, avoidBars: true };
+
+// A delay is in seconds and belongs to one subtitle of one file. Below zero the
+// text comes earlier. The server keeps to the same steps (internal/play).
+export const stepDelay = 0.25;
+const maxDelay = 60;
+export const cleanDelay = (d) => Math.min(maxDelay, Math.max(-maxDelay, d));
+export const delayText = (d) => fill(strings.play.seconds, { n: `${d > 0 ? '+' : d < 0 ? '\u2212' : ''}${Math.abs(d)}` });
+
+// canMove tells whether a subtitle is text, which seer puts where and when you
+// want it.
+export const canMove = (track) => !!track && !track.image;
 
 const gap = 1;
 

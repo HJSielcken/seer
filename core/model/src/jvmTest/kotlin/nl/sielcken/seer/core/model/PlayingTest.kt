@@ -23,10 +23,44 @@ class PlayingTest {
         assertEquals(0, generateSequence(SubtitleLook()) { it.lower() }.elementAt(50).position)
     }
 
+    @Test fun `a delay goes in quarters of a second`() {
+        assertEquals("0 s", delayText(0.0))
+        assertEquals("+0.25 s", delayText(moreDelay(0.0)))
+        assertEquals("\u22121 s", delayText(lessDelay(-.75)))
+        assertEquals("0 s", delayText(lessDelay(.25)))
+        assertEquals(60.0, moreDelay(60.0), 0.0)
+        assertEquals(-60.0, lessDelay(-60.0), 0.0)
+    }
+
+    @Test fun `a delay is of one subtitle`() {
+        val p = Playback(subtitles = listOf(PlayTrack(3), PlayTrack(4))).withDelay(4, 1.5)
+        assertEquals(0.0, p.delayOf(3), 0.0)
+        assertEquals(1.5, p.delayOf(4), 0.0)
+        assertEquals(0.0, p.delayOf(-1), 0.0)
+    }
+
     @Test fun `a wide film has bars on a screen, and its own come on top`() {
         assertEquals(Bars(12.5, 12.5), screenBars(1600.0, 1200.0, 1600, 900, Bars()))
         assertEquals(Bars(10.0, 0.0), screenBars(1600.0, 900.0, 1600, 900, Bars(10.0, 0.0)))
         assertEquals(Bars(), screenBars(0.0, 0.0, 0, 0, Bars()))
+    }
+
+    @Test fun `filling the screen cuts off the bars first`() {
+        // 16:9 on a screen of 20:9 is a quarter too high.
+        val bars = screenBars(2000.0, 900.0, 1600, 900, Bars(12.0, 4.0), fill = true)
+        assertEquals(2.5, bars.top, .001)
+        assertEquals(0.0, bars.bottom, .001)
+        // A wide film loses its sides.
+        assertEquals(Bars(), screenBars(1600.0, 900.0, 2400, 1000, Bars(), fill = true))
+    }
+
+    @Test fun `offers to skip the intro, and the credits when something follows`() {
+        val p = Playback(next = PlayNext(1, 2), skips = listOf(PlaySkip("intro", 60.0, 150.0), PlaySkip("credits", 1700.0, 1795.0, last = true)))
+        assertNull(p.skipAt(59.0))
+        assertEquals("intro", p.skipAt(60.0)?.type)
+        assertNull(p.skipAt(149.5))
+        assertEquals(true, p.skipAt(1750.0)?.last)
+        assertNull(p.copy(next = null).skipAt(1750.0))
     }
 
     @Test fun `reads subtitles`() {
