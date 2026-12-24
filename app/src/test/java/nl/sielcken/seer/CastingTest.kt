@@ -21,15 +21,20 @@ import nl.sielcken.seer.ui.TVLink
 import nl.sielcken.seer.ui.TVStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CastingTest {
     private val told = CopyOnWriteArrayList<String>()
+    private val sent = CopyOnWriteArrayList<String>()
 
     private val server = object : HttpTransport {
         override suspend fun send(method: String, url: String, body: String?): HttpAnswer {
             if ("/cast/links/" !in url) return HttpAnswer(200, """{"user":null,"loginRequired":true}""")
-            if (method == "GET") awaitCancellation()
+            if (method == "GET") {
+                if ("after=0" in url) return HttpAnswer(200, """{"orders":[{"id":7,"message":{"type":"PAUSE"}}]}""")
+                awaitCancellation()
+            }
             told += body.orEmpty()
             return HttpAnswer(200, "")
         }
@@ -42,12 +47,15 @@ class CastingTest {
         override val host = ""
         override val status = MutableStateFlow(TVStatus())
         override val over = MutableStateFlow(false)
-        override suspend fun send(message: JsonObject) = ""
+        override suspend fun send(message: JsonObject) = "".also { sent += message.toString() }
     }
 
-    /** Numbers that JSON doesn't have can't be sent. That must not end the app, nor what it tells after. */
+    /**
+     * seer's orders get to the TV and seer hears how it is doing. A number that JSON doesn't have can't be sent: that
+     * must not end the app, nor what it tells after.
+     */
     @Test
-    fun goesOnAfterAStrangeStatus() = runBlocking {
+    fun passesOrdersAndStatusOn() = runBlocking {
         val crashes = CopyOnWriteArrayList<Throwable>()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e -> crashes += e })
         try {
@@ -61,6 +69,8 @@ class CastingTest {
             val heard = withTimeoutOrNull(3_000) { while (told.none { "PLAYING" in it }) delay(20); true }
             assertEquals(emptyList<Throwable>(), crashes.toList())
             assertNotNull("seer hears how the TV is doing", heard)
+            assertEquals(listOf("""{"type":"PAUSE"}"""), sent.toList())
+            assertTrue("seer hears that the order is done", told.any { "\"done\":7" in it })
         } finally { scope.cancel() }
     }
 }
