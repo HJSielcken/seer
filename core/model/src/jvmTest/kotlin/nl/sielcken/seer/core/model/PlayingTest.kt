@@ -1,0 +1,53 @@
+package nl.sielcken.seer.core.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class PlayingTest {
+    @Test fun `subtitles keep out of the black bars`() {
+        val look = SubtitleLook(position = 6)
+        assertEquals(6.0, look.place(10.0, Bars()), .001)
+        assertEquals(13.0, look.place(10.0, Bars(12.0, 12.0)), .001)
+        // Off, they stand in the bar when they fit, and never halfway.
+        val free = look.copy(avoidBars = false)
+        assertEquals(2.0, free.place(10.0, Bars(12.0, 12.0)), .001)
+        assertEquals(13.0, free.place(20.0, Bars(12.0, 12.0)), .001)
+        // Nor above the picture.
+        assertEquals(77.0, look.copy(position = 90).place(10.0, Bars(12.0, 12.0)), .001)
+    }
+
+    @Test fun `the look stays within what can be read`() {
+        assertEquals(300, generateSequence(SubtitleLook()) { it.bigger() }.elementAt(50).size)
+        assertEquals(50, generateSequence(SubtitleLook()) { it.smaller() }.elementAt(50).size)
+        assertEquals(0, generateSequence(SubtitleLook()) { it.lower() }.elementAt(50).position)
+    }
+
+    @Test fun `a wide film has bars on a screen, and its own come on top`() {
+        assertEquals(Bars(12.5, 12.5), screenBars(1600.0, 1200.0, 1600, 900, Bars()))
+        assertEquals(Bars(10.0, 0.0), screenBars(1600.0, 900.0, 1600, 900, Bars(10.0, 0.0)))
+        assertEquals(Bars(), screenBars(0.0, 0.0, 0, 0, Bars()))
+    }
+
+    @Test fun `reads subtitles`() {
+        val cues = readCues("WEBVTT\r\n\r\n1\r\n00:00:01.500 --> 00:00:03.000 line:90%\r\nOne\r\nTwo\r\n\r\n01:02.000 --> 01:03.000\r\n<i>Three</i>")
+        assertEquals(listOf("One\nTwo", "<i>Three</i>"), cues.map { it.text })
+        assertEquals(listOf(1.5, 62.0), cues.map { it.from })
+    }
+
+    @Test fun `reads what is slanted, and drops other tags`() {
+        val parts = cueParts("<font color=red>A &amp; <i>B</i></font> &lt;C&gt;")
+        assertEquals("A & B <C>", parts.joinToString("") { it.text })
+        assertEquals(listOf("B"), parts.filter { it.italic }.map { it.text })
+    }
+
+    @Test fun `finds bars after a few bright pictures`() {
+        val finder = BarFinder()
+        val film = BooleanArray(BarFinder.LINES) { it in 22 until 158 }
+        assertNull(finder.look(BooleanArray(BarFinder.LINES)))
+        repeat(5) { assertNull(finder.look(film)) }
+        val bars = finder.look(film)!!
+        assertEquals(12.2, bars.top, .1)
+        assertEquals(12.2, bars.bottom, .1)
+    }
+}

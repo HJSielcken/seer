@@ -1,0 +1,467 @@
+package nl.sielcken.seer.ui
+
+import kotlinx.coroutines.launch
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import kotlin.math.roundToInt
+import kotlin.time.TimeSource
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.put
+import nl.sielcken.seer.core.client.ApiError
+import nl.sielcken.seer.core.model.BarFinder
+import nl.sielcken.seer.core.model.Bars
+import nl.sielcken.seer.core.model.PlayNext
+import nl.sielcken.seer.core.model.PlayWish
+import nl.sielcken.seer.core.model.Playback
+import nl.sielcken.seer.core.model.SeerJson
+import nl.sielcken.seer.core.model.Strings
+import nl.sielcken.seer.core.model.SubtitleLook
+import nl.sielcken.seer.core.model.TV
+import nl.sielcken.seer.core.model.VideoCue
+import nl.sielcken.seer.core.model.at
+import nl.sielcken.seer.core.model.by
+import nl.sielcken.seer.core.model.cueParts
+import nl.sielcken.seer.core.model.heading
+import nl.sielcken.seer.core.model.icon
+import nl.sielcken.seer.core.model.kind
+import nl.sielcken.seer.core.model.label
+import nl.sielcken.seer.core.model.line
+import nl.sielcken.seer.core.model.part
+import nl.sielcken.seer.core.model.quality
+import nl.sielcken.seer.core.model.readCues
+import nl.sielcken.seer.core.model.screenBars
+import nl.sielcken.seer.core.model.shown
+import nl.sielcken.seer.core.model.state
+import nl.sielcken.seer.core.model.text
+import nl.sielcken.seer.core.model.watchRoute
+import nl.sielcken.seer.core.model.with
+
+private val w = Strings.Play
+
+/** Black in both themes, as around any video. */
+internal val videoShade = Color.Black.copy(alpha = .72f)
+private val panelColour = Color(0xFF171A22)
+private val panelLine = Color.White.copy(alpha = .28f)
+
+private enum class PanelKind(val label: String) { SUBTITLES(w.subtitles), OPTIONS(w.options), DETAILS(w.details), TV(w.onATV) }
+
+/** The player: a video over the whole screen, with seer's own controls and subtitles. [at] is where to start, in seconds. */
+@Composable
+fun PlayerPage(mediaId: Long, season: Int, episode: Int, at: Double?) {
+    val app = LocalApp.current
+    CompositionLocalProvider(LocalPalette provides Palette.Dark, LocalInk provides Color.White) {
+        val scope = rememberCoroutineScope()
+        val watch = remember { Watch(app, scope, mediaId, season, episode, at) }
+        DisposableEffect(watch) { onDispose { watch.leave() } }
+        var wide by rememberSaveable { mutableStateOf(false) }
+        DisposableEffect(wide) { app.platform.watching(true, wide); onDispose { app.platform.watching(false) } }
+        PlayerScreen(watch, wide) { wide = it }
+    }
+}
+
+/** One time of watching: the playbacks the server made for it, and the phone's player with the latest. */
+@Stable
+private class Watch(val app: App, private val scope: CoroutineScope, val mediaId: Long, val season: Int, val episode: Int, private val at: Double?) {
+    val video = app.platform.video(app.client.base)
+    var p by mutableStateOf<Playback?>(null)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+    var ended by mutableStateOf(false)
+    var subtitle by mutableStateOf(-1)
+        private set
+    var look by mutableStateOf(SubtitleLook())
+        private set
+    var bars by mutableStateOf(Bars())
+        private set
+    var cues by mutableStateOf(emptyList<VideoCue>())
+        private set
+    private var retried: TimeSource.Monotonic.ValueTimeMark? = null
+    private var gone = false
+    private var starting: Job? = null
+    private var saving: Job? = null
+    private var reading: Job? = null
+
+    init {
+        start()
+        scope.launch { while (true) { delay(10_000); if (video.state.value.playing) tell() } }
+    }
+
+    private val position get() = video.state.value.position.takeIf { it > 0 } ?: p?.position ?: 0.0
+    private fun progress() = buildJsonObject { put("position", position); put("paused", !video.state.value.playing) }
+
+    /** Asks for the video, at first or because something else is wanted. */
+    fun start(audio: Int? = null, subtitle: Int? = null, quality: String? = null) {
+        val old = p
+        val wish = if (old == null) PlayWish(
+            mediaId, season, episode, app.platform.screen(), audioLang = app.remembered(Remembered.SOUND), subtitleLang = app.remembered(Remembered.SUBTITLES), quality = app.remembered(Remembered.QUALITY), position = at,
+        ) else PlayWish(mediaId, season, episode, app.platform.screen(), audio ?: old.audio.takeIf { it >= 0 }, subtitle ?: this.subtitle, quality = quality ?: old.quality, position = position)
+        error = null
+        ended = false
+        starting?.cancel()
+        starting = scope.launch {
+            try {
+                val next = SeerJson.decodeFromJsonElement<Playback>(app.client.quiet("POST", "/play", SeerJson.encodeToJsonElement(wish)))
+                if (gone) { stop(next.id, 0.0); return@launch }
+                if (old != null) stop(old.id, position)
+                p = next
+                look = next.style
+                bars = next.bars
+                show(next.subtitle)
+                video.load(app.client.base + next.url, next.type, next.position)
+                video.play()
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { error = problem(e) }
+        }
+    }
+
+    private fun stop(id: String, position: Double) = app.scope.launch { runCatching { app.client.quiet("POST", "/play/$id/stop", buildJsonObject { put("position", position) }) } }
+
+    /** Tells seer where it is, so it goes on from there on any screen. */
+    fun tell(found: Bars? = null) {
+        val id = p?.id ?: return
+        val body = progress().let { if (found == null) it else JsonObject(it + ("bars" to SeerJson.encodeToJsonElement(found))) }
+        app.scope.launch {
+            try { app.client.quiet("POST", "/play/$id/progress", body) } catch (e: ApiError) {
+                if (gone || p?.id != id) return@launch
+                if (e.status == 410) { video.pause(); error = e.message } // somebody stopped it
+                else if (e.status == 404) again(e.message.orEmpty())
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { /* the next time */ }
+        }
+    }
+
+    /** seer may have restarted, or the phone slept: once again from here, but not all the time. */
+    fun again(text: String) {
+        if (gone) return
+        if (retried.let { it == null || it.elapsedNow().inWholeSeconds > 60 }) { retried = TimeSource.Monotonic.markNow(); start() } else error = text
+    }
+
+    fun retry() { retried = null; start() }
+
+    fun leave() {
+        gone = true
+        p?.let { stop(it.id, position) }
+        video.release()
+        // Where you are now is on Home and on the title.
+        app.scope.launch { delay(300); app.client.changed() }
+    }
+
+    fun seek(to: Double) {
+        video.seek(to.coerceIn(0.0, ((p?.duration ?: 1.0) - 1).coerceAtLeast(0.0)))
+        ended = false
+    }
+
+    fun skip(by: Double) = seek(position + by)
+    fun toggle() = if (video.state.value.playing) { video.pause(); tell() } else video.play()
+
+    // ---- subtitles
+
+    fun pick(index: Int) {
+        val p = p ?: return
+        app.remember(Remembered.SUBTITLES, p.subtitles.find { it.index == index }?.lang.orEmpty())
+        // Pictures go into the video, which takes another one.
+        if (index >= 0 && !p.isText(index) || subtitle >= 0 && !p.isText(subtitle)) start(subtitle = index) else show(index)
+    }
+
+    private fun show(index: Int) {
+        subtitle = index
+        cues = emptyList()
+        reading?.cancel()
+        val url = p?.subtitles?.find { it.index == index }?.url.orEmpty()
+        if (url.isEmpty()) return
+        reading = scope.launch {
+            try { cues = readCues(app.client.text(url)) } catch (e: CancellationException) { throw e } catch (e: Exception) { app.toast(w.noSubtitleSent, true) }
+        }
+    }
+
+    /** Moving the text follows your finger; it is saved when you let go. */
+    fun restyle(to: SubtitleLook, save: Boolean = true) {
+        look = to
+        saving?.cancel()
+        if (save) saving = app.scope.launch { delay(400); try { app.client.quiet("PUT", "/play/style", SeerJson.encodeToJsonElement(to)) } catch (e: ApiError) { app.toast(problem(e), true) } }
+    }
+
+    /** Looks for black bars in the video itself. */
+    suspend fun findBars() {
+        val finder = BarFinder()
+        while (true) {
+            delay(2000)
+            if (!video.state.value.playing) continue
+            val found = video.lines()?.let(finder::look) ?: continue
+            bars = found
+            tell(found)
+            return
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlayerScreen(watch: Watch, wide: Boolean, onWide: (Boolean) -> Unit) {
+    val app = LocalApp.current
+    val p = watch.p
+    val state by watch.video.state
+    var panel by remember { mutableStateOf<PanelKind?>(null) }
+    var active by remember { mutableStateOf(true) }
+    var touched by remember { mutableStateOf(0) }
+    var held by remember { mutableStateOf(false) }
+    val devices = tvs().devices
+    val shown = active || !state.playing || held || (panel != null && panel != PanelKind.DETAILS) // details can stay while you watch
+    fun wake() { active = true; touched++ }
+    fun back() = app.back()
+    fun go(n: PlayNext) = app.replace(watchRoute(watch.mediaId, n.season, n.episode))
+    // The controls go away while nothing happens.
+    LaunchedEffect(touched, state.playing, panel, held) { if (state.playing && !held) { delay(3000); active = false } }
+    LaunchedEffect(p?.id) { if (p != null) watch.findBars() }
+    LaunchedEffect(state.ended) { if (state.ended) { watch.tell(); active = true; if (watch.p?.next != null) watch.ended = true else back() } }
+    val failed by watch.video.error
+    LaunchedEffect(failed) { failed?.let(watch::again) }
+    // Leaving the app stops the picture, not your place in it.
+    val visible by app.platform.visible
+    LaunchedEffect(visible) { if (!visible) { watch.video.pause(); watch.tell() } }
+    app.platform.Back(app.sheets.isEmpty()) { if (panel != null) panel = null else back() }
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+        val width = maxWidth
+        val height = maxHeight
+        Box(Modifier.fillMaxSize().pointerInput(Unit) {
+            detectTapGestures(onDoubleTap = { at -> if (at.x < size.width / 2) watch.skip(-10.0) else watch.skip(30.0); wake() }) {
+                if (panel != null && panel != PanelKind.DETAILS) panel = null
+                else if (active && watch.video.state.value.playing) active = false else wake()
+            }
+        }) { watch.video.Picture(Modifier.fillMaxSize()) }
+
+        if (watch.error == null) {
+            val now = state.position
+            val text = watch.cues.filter { now >= it.from && now < it.to }.joinToString("\n") { it.text }
+                .ifEmpty { if (panel == PanelKind.SUBTITLES && p?.isText(watch.subtitle) == true) w.example else "" }
+            val bars = screenBars(width.value.toDouble(), height.value.toDouble(), state.width, state.height, watch.bars)
+            val lift = if (shown && panel != PanelKind.SUBTITLES) minOf(40.0, 108 / height.value * 100.0) else 0.0
+            if (text.isNotEmpty()) SubtitleText(text, watch.look, bars, width, height, lift) { position, done -> watch.restyle(watch.look.copy(position = position), done) }
+        }
+        val error = watch.error
+        if (error == null && state.waiting) Spinner(Modifier.align(Alignment.Center), 44.dp)
+        if (error != null) Column(Modifier.fillMaxSize().background(videoShade).padding(24.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+            Icon("warn", 32.dp)
+            Txt(error, size = Size.t4, align = TextAlign.Center)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Btn(Strings.App.tryAgain, kind = Kind.PRIMARY) { watch.retry() }
+                Btn(Strings.Common.back) { back() }
+            }
+        }
+
+        AnimatedVisibility(shown, Modifier.align(Alignment.TopStart), fadeIn(), fadeOut()) {
+            Row(
+                Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(videoShade, Color.Transparent))).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+                    .padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 40.dp),
+                Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
+            ) {
+                IconBtn("left", Strings.Common.back, kind = Kind.PLAIN, size = 26.dp) { back() }
+                Column(Modifier.weight(1f)) {
+                    Head(p?.title.orEmpty(), size = Size.h4, lines = 2)
+                    if (!p?.line.isNullOrEmpty()) Small(p?.line.orEmpty(), color = Color.White, lines = 1)
+                }
+                fun open(to: PanelKind) { panel = if (panel == to) null else to; wake() }
+                if (p != null) IconBtn("info", w.details, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.DETAILS) }
+                if (devices.isNotEmpty()) IconBtn("cast", w.onATV, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.TV) }
+            }
+        }
+        // Out of the way while you place the subtitles.
+        AnimatedVisibility(p != null && error == null && shown && panel != PanelKind.SUBTITLES, Modifier.align(Alignment.BottomStart), fadeIn(), fadeOut()) {
+            Column(
+                Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Transparent, .6f to videoShade, 1f to videoShade)).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                    .padding(start = 18.dp, end = 18.dp, top = 48.dp, bottom = 10.dp),
+                Arrangement.spacedBy(2.dp),
+            ) {
+                TimeLine(state.position, p?.duration ?: 0.0, state.buffered, true, { held = it; if (!it) wake() }) { watch.seek(it) }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    fun open(to: PanelKind) { panel = if (panel == to) null else to }
+                    IconBtn("back10", w.back10, kind = Kind.PLAIN, size = 26.dp) { wake(); watch.skip(-10.0) }
+                    BtnBox(Modifier.width(56.dp), Kind.PLAIN, height = 56.dp, padding = 0.dp, label = if (state.playing) w.pause else w.play, onTap = { wake(); watch.toggle() }) { Icon(if (state.playing) "pause" else "play", 32.dp) }
+                    IconBtn("on30", w.on30, kind = Kind.PLAIN, size = 26.dp) { wake(); watch.skip(30.0) }
+                    p?.next?.let { n -> IconBtn("skip", w.next(n.title), kind = Kind.PLAIN, size = 24.dp) { go(n) } }
+                    Box(Modifier.weight(1f))
+                    IconBtn("subtitle", w.subtitles, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.SUBTITLES) }
+                    IconBtn("tune", w.options, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.OPTIONS) }
+                    IconBtn(if (wide) "small" else "full", if (wide) w.leaveFull else w.full, kind = Kind.PLAIN, size = 24.dp) { onWide(!wide) }
+                }
+            }
+        }
+        val open = panel
+        if (open != null && p != null) {
+            // A phone that lies down has little height, one that stands up has room below the picture. Either way the subtitles stay in view.
+            val place = when {
+                height <= 480.dp -> Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 8.dp, end = 18.dp, bottom = 8.dp).width(minOf(320.dp, width * .44f)).heightIn(max = height - 16.dp).clip(rounded).background(panelColour).border(1.dp, panelLine, rounded)
+                width <= 760.dp -> Modifier.align(Alignment.BottomStart).fillMaxWidth().heightIn(max = height * .33f).background(panelColour).lineTop(panelLine).navigationBarsPadding()
+                else -> Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 18.dp).width(370.dp).heightIn(max = height - 200.dp).clip(rounded).background(panelColour).border(1.dp, panelLine, rounded)
+            }
+            Column(place.pointerInput(Unit) { detectTapGestures { } }.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Head(open.label, Modifier.weight(1f).semantics { heading() }, Size.h4)
+                    IconBtn("x", Strings.Common.close, kind = Kind.PLAIN) { panel = null }
+                }
+                when (open) {
+                    PanelKind.SUBTITLES -> {
+                        if (p.isText(watch.subtitle)) SubtitleStyle(watch.look) { watch.restyle(it) }
+                        Choices(p.subtitleChoices, watch.subtitle) { watch.pick(it) }
+                        if (p.subtitles.isEmpty()) Txt(w.noSubtitles, color = colours.muted)
+                    }
+                    PanelKind.OPTIONS -> {
+                        if (p.audioTracks.size > 1) {
+                            Part(w.sound)
+                            Choices(p.soundChoices, p.audio) { i -> app.remember(Remembered.SOUND, p.audioTracks.find { it.index == i }?.lang.orEmpty()); watch.start(audio = i); panel = null }
+                        }
+                        Part(w.quality)
+                        Choices(p.qualityChoices, p.quality) { app.remember(Remembered.QUALITY, it); watch.start(quality = it); panel = null }
+                    }
+                    PanelKind.DETAILS -> PlaybackDetails(p, listOfNotNull(
+                        if (state.width > 0) w.shownAs to "${state.width} × ${state.height}" else null,
+                        w.ready to w.ahead((state.buffered - state.position).roundToInt().coerceAtLeast(0)),
+                        if (state.shown > 0) w.frames to w.skipped(state.skipped, state.shown + state.skipped) else null,
+                    ))
+                    PanelKind.TV -> Choices(devices.map { Triple(it.id, it.name, it.model) }, null) { id ->
+                        panel = null
+                        watch.video.pause()
+                        app.launch {
+                            app.casting.start(id, buildJsonObject {
+                                put("mediaId", watch.mediaId); put("season", watch.season); put("episode", watch.episode); put("position", state.position)
+                                if (p.audio >= 0) put("audio", p.audio)
+                                put("subtitle", watch.subtitle)
+                            })
+                            app.toast(w.playingOn(devices.find { it.id == id }?.name ?: w.theTV))
+                            back()
+                        }
+                    }
+                }
+            }
+        }
+        p?.next?.takeIf { watch.ended }?.let { UpNext(it, Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = if (height <= 480.dp) 24.dp else 130.dp), { go(it) }) { back() } }
+    }
+}
+
+/** Starts the next episode by itself after a few seconds. */
+@Composable
+private fun UpNext(next: PlayNext, modifier: Modifier, onGo: () -> Unit, onStay: () -> Unit) {
+    var left by remember { mutableStateOf(10) }
+    LaunchedEffect(Unit) { while (left > 1) { delay(1000); left-- }; delay(1000); onGo() }
+    Column(modifier.padding(start = 24.dp).widthIn(max = 340.dp).fillMaxWidth().clip(rounded).background(panelColour).border(1.dp, panelLine, rounded).pointerInput(Unit) { detectTapGestures { } }.padding(18.dp)) {
+        Small(w.nextIn(left), color = Color.White)
+        Head(next.title, Modifier.padding(top = 4.dp, bottom = 14.dp), Size.h4)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Btn(w.playNow, kind = Kind.PRIMARY, icon = "play", onTap = onGo)
+            Btn(w.stop, onTap = onStay)
+        }
+    }
+}
+
+/** A text over the video. It can be dragged up and down. */
+@Composable
+private fun SubtitleText(text: String, look: SubtitleLook, bars: Bars, width: Dp, height: Dp, lift: Double, onMove: (Int, Boolean) -> Unit) {
+    val density = LocalDensity.current
+    // On a phone that stands up the picture is small, and so is its text.
+    val size = maxOf(11f, minOf(height.value, width.value * .5625f) * .048f * look.size / 100)
+    val full = with(density) { height.toPx() }
+    var tall by remember { mutableStateOf(0) }
+    val part = tall / full * 100.0
+    val at = look.place(part, bars)
+    val drawn = remember(text) {
+        buildAnnotatedString {
+            cueParts(text).forEach { c ->
+                withStyle(SpanStyle(fontWeight = if (c.bold) FontWeight.Bold else null, fontStyle = if (c.italic) FontStyle.Italic else null, textDecoration = if (c.underline) TextDecoration.Underline else null)) { append(c.text) }
+            }
+        }
+    }
+    val from by rememberUpdatedState(at)
+    val move by rememberUpdatedState(onMove)
+    Box(Modifier.fillMaxSize().padding(horizontal = width * .04f), Alignment.BottomCenter) {
+        val sp = with(density) { size.dp.toSp() }
+        val style = TextStyle(Color.White, sp, FontWeight.SemiBold, fontFamily = LocalFonts.current.body, lineHeight = 1.25.em, textAlign = TextAlign.Center)
+        Box(
+            Modifier.offset(y = -(height * (maxOf(at, lift) / 100).toFloat())).onSizeChanged { tall = it.height }.pointerInput(Unit) {
+                var y = 0f
+                var start = 0.0
+                fun to() = (start - y / full * 100).roundToInt().coerceIn(0, 90)
+                detectVerticalDragGestures({ y = 0f; start = from }, { move(to(), true) }, { move(to(), true) }) { change, by -> change.consume(); y += by; move(to(), false) }
+            },
+        ) {
+            // The black edge under the letters.
+            BasicText(drawn, style = style.copy(color = Color.Black, drawStyle = Stroke(with(density) { size.dp.toPx() } * .14f, join = StrokeJoin.Round), shadow = Shadow(Color.Black.copy(alpha = .8f), Offset(0f, 2f), 8f)))
+            BasicText(drawn, style = style)
+        }
+    }
+}

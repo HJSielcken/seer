@@ -70,6 +70,22 @@ qBittorrent, in the place of Sonarr, Radarr, Prowlarr, Bazarr and Jellyseerr.
 - **Ask Claude.** With the built-in MCP server, [Claude](docs/claude.md) can find
   titles, start downloads and explain why something didn't come.
 
+## The Android app
+
+<p>
+  <img alt="Home in the app" src="docs/images/app-home.webp" width="24%">
+  <img alt="A movie in the app" src="docs/images/app-title.webp" width="24%">
+  <img alt="The library in the app" src="docs/images/app-library.webp" width="24%">
+  <img alt="The remote of a TV in the app" src="docs/images/app-remote.webp" width="24%">
+</p>
+
+Everything the web app does, on your phone: watch, cast, request and manage. Get the
+APK from the [releases](https://github.com/HJSielcken/seer/releases), and sign in by
+scanning the QR code under My settings, Connect your phone. `debug-latest` there is
+the newest build of `main`, and installs beside a numbered release.
+
+![The player in the app](docs/images/app-player.webp)
+
 ## Quick start
 
 You need Docker, [Jellyfin](https://jellyfin.org),

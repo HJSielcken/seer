@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<title>Open in seer</title>
+<!-- The page behind seer's QR codes, for who scans one with the camera of the
+     phone: it hands the code to the Android app as seer://pair or
+     seer://approve, and the app asks before it signs anything in. Without the
+     app the browser comes back here with "missing". -->
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px; box-sizing: border-box; background: #11141b; color: #fff; font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 360px; }
+  img { width: 72px; display: block; }
+  h1 { font-size: 24px; margin: 18px 0 8px; }
+  p { color: #c3c9d6; margin: 0 0 22px; }
+  a { color: #fff; }
+  a.button { display: inline-block; padding: 12px 18px; border-radius: 3px; background: #2a3cff; font-weight: 600; text-decoration: none; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <img src="favicon.svg" alt="">
+  <h1>Open in seer</h1>
+  <p></p>
+  <a class="button" hidden>Open the app</a>
+  <a class="site" href="./" hidden>Go to seer in this browser</a>
+</main>
+<script>
+(function () {
+  var query = new URLSearchParams(location.search);
+  var kind = query.get('pair') ? 'pair' : 'approve';
+  var value = query.get(kind) || '';
+  var title = document.querySelector('h1'), text = document.querySelector('p');
+  var open = document.querySelector('.button'), site = document.querySelector('.site');
+  if (!/^[A-Za-z0-9_-]{20,100}$/.test(value)) {
+    title.textContent = 'This is not a code of seer';
+    text.textContent = 'Show a new QR code in seer and scan that.';
+    site.hidden = false;
+    return;
+  }
+  if (query.has('missing')) {
+    title.textContent = 'The seer app is not on this phone';
+    text.textContent = 'Install it, then scan the code again.';
+    site.hidden = false;
+    return;
+  }
+  text.textContent = kind === 'pair' ? 'This code signs the seer app in to ' + location.host + '.'
+    : 'With this code the seer app signs a browser in to ' + location.host + '.';
+  if (!/Android/i.test(navigator.userAgent)) {
+    text.textContent += ' Scan it with an Android phone that has the app.';
+    site.hidden = false;
+    return;
+  }
+  var params = new URLSearchParams({ server: location.origin + location.pathname.replace(/\/open\.html$/, ''), code: value });
+  var back = location.href.replace(/#.*$/, '') + '&missing=1';
+  open.href = 'intent://' + kind + '?' + params + '#Intent;scheme=seer;S.browser_fallback_url=' + encodeURIComponent(back) + ';end';
+  open.hidden = false;
+  // Most browsers open the app right away; the button is for those that don't.
+  location.replace(open.href);
+})();
+</script>
+</body>
+</html>

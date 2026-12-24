@@ -17,7 +17,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || !url.href.startsWith(home)) return;
   const path = url.href.slice(home.length);
-  if (path.startsWith('api/')) return;
+  if (path.startsWith('api/') || path.startsWith('open.html')) return;
   if (e.request.mode === 'navigate') e.respondWith(page(e.request));
   else if (path.startsWith('assets/')) e.respondWith(asset(e.request));
 });

@@ -1,0 +1,136 @@
+package nl.sielcken.seer.core.model
+
+/** How an episode or a season is doing on the page of its series. */
+enum class EpisodeState(val label: String, val tone: Tone) {
+    HAVE(Strings.Status.available, Tone.READY),
+    DOWNLOADING(Strings.Status.downloading, Tone.BUSY),
+    FUTURE(Strings.Status.future, Tone.QUIET),
+    TBA(Strings.Status.tba, Tone.QUIET),
+    SEARCHING(Strings.Status.wanted, Tone.SEARCHING),
+    NOT_FOUND(Strings.Status.notfound, Tone.PLAIN),
+    SKIPPED(Strings.Status.unmonitored, Tone.QUIET),
+    PARTIAL(Strings.Status.partial, Tone.PLAIN),
+}
+
+/** What follows from what the server says of a title: the states of its episodes and what is missing. [today] is an ISO date. */
+class TitleState(private val page: MediaPage, private val today: String) {
+    val media = page.media
+    val episodes = page.episodes
+    private val movie = media.type == MOVIE
+    val active = page.downloads.filter { it.isLive }
+    private val downloading = active.flatMap { d -> d.episodes.map { (d.season ?: 0) to it } }.toSet()
+    val searching = page.search?.busy == true
+
+    /** Specials come last. */
+    val seasons: List<Int> = episodes.map { it.season }.distinct().sortedWith(compareBy({ it == 0 }, { it }))
+    fun of(season: Int) = episodes.filter { it.season == season }
+
+    private fun plain(e: Episode): EpisodeState = when {
+        e.hasFile -> EpisodeState.HAVE
+        (e.season to e.episode) in downloading -> EpisodeState.DOWNLOADING
+        e.airDate.isEmpty() -> EpisodeState.TBA
+        e.airDate > today -> EpisodeState.FUTURE
+        isOn(e) -> EpisodeState.SEARCHING
+        else -> EpisodeState.SKIPPED
+    }
+
+    fun of(e: Episode): EpisodeState = plain(e).let {
+        if (it == EpisodeState.SEARCHING && !searching && outcome(e.season)?.episodes?.contains(e.episode) == true) EpisodeState.NOT_FOUND else it
+    }
+
+    /** A series that is off keeps what its seasons were set to, but does nothing with it. */
+    fun isOn(e: Episode) = media.monitored && e.monitored
+
+    fun outcome(season: Int): Outcome? = page.search?.outcomes?.find { it.season == season }
+
+    fun isMissing(season: Int) = season > 0 && of(season).any { plain(it) == EpisodeState.SEARCHING }
+    val isMissing get() = if (movie) media.status in setOf("wanted", "notfound", "space") else seasons.any { isMissing(it) }
+
+    /** What is going on in a season, else what you have of what is out. What nobody asked for has no label. */
+    fun label(season: Int): EpisodeState? {
+        val states = of(season).map { of(it) }
+        return when {
+            EpisodeState.DOWNLOADING in states -> EpisodeState.DOWNLOADING
+            EpisodeState.SEARCHING in states -> EpisodeState.SEARCHING
+            EpisodeState.NOT_FOUND in states -> EpisodeState.NOT_FOUND
+            EpisodeState.HAVE in states -> if (EpisodeState.SKIPPED in states) EpisodeState.PARTIAL else EpisodeState.HAVE
+            EpisodeState.SKIPPED in states -> null
+            EpisodeState.FUTURE in states -> EpisodeState.FUTURE
+            else -> EpisodeState.TBA
+        }
+    }
+
+    /** "10 episodes, 2 not out yet, 3 watched": what matters to who watches. */
+    fun watchLine(season: Int, play: PlayInfo?): String {
+        val eps = of(season)
+        val unaired = eps.count { it.airDate.isEmpty() || it.airDate > today }
+        val seen = play?.watched(eps).orEmpty()
+        return Count.episodes(eps.size) + (if (unaired > 0) Strings.Title.notOutYet(unaired) else "") + if (seen.isEmpty()) "" else ", $seen"
+    }
+
+    /** "8 of 10 episodes, 2 not out yet, auto-download on". */
+    fun line(season: Int): String {
+        val eps = of(season)
+        val unaired = eps.count { it.airDate.isEmpty() || it.airDate > today }
+        val on = eps.count(::isOn)
+        val w = Strings.Title
+        return w.seasonState(eps.count { it.hasFile }, Count.episodes(eps.size)) + (if (unaired > 0) w.notOutYet(unaired) else "") +
+            if (on > 0 && eps.any { !it.hasFile && !isOn(it) }) w.autoOnFor(on) else if (on > 0) w.autoOn else w.autoOff
+    }
+
+    /** Until somebody chooses, the season with something going on is open, else the one you are watching. */
+    fun openSeason(play: PlayInfo?): Int? = seasons.lastOrNull { s -> of(s).any { plain(it) in setOf(EpisodeState.DOWNLOADING, EpisodeState.SEARCHING) } }
+        ?: play?.takeIf { p -> p.items.any { it.played || it.position > 0 } }?.next?.season ?: seasons.singleOrNull()
+
+    /** What the badge and the seasons don't say, or nothing. */
+    fun summary(format: Format): String {
+        val w = Strings.Title
+        if (media.status == "pending" || media.status == "declined") return ""
+        val next = active.mapNotNull { format.finish(it) }.minOrNull()
+        val dates = page.releases
+        if (movie) return when {
+            active.isNotEmpty() -> next?.let { w.readyAt(format.finishAt(it, around = true)) }.orEmpty()
+            media.status == "available" || !media.monitored || dates == null || dates.searchFrom.isEmpty() -> ""
+            dates.estimated -> w.searchStartsLatest(format.day(dates.searchFrom))
+            else -> w.searchStarts(format.day(dates.searchFrom))
+        }
+        return listOf(
+            if (media.episodeFiles > 0 || (media.monitored && media.episodeCount > 0)) w.have(media.episodeFiles, Count.episodes(media.episodeCount)) else "",
+            next?.let { w.nextReadyAt(format.finishAt(it)) }.orEmpty(),
+        ).filter { it.isNotEmpty() }.joinToString(" ")
+    }
+
+    /** There is anything here to have a problem with, or to delete. */
+    val hasFiles get() = media.hasFile || episodes.any { it.hasFile }
+
+    /** Searching now only looks for what is missing. */
+    val canSearch get() = if (movie) media.monitored && media.status != "available" && active.isEmpty() && page.releases?.searchFrom.isNullOrEmpty() else isMissing
+
+    /** There is more to ask for than what is here or looked for. */
+    fun hasMore(title: TmdbTitle?): Boolean = when {
+        movie -> !media.monitored && media.status != "available"
+        !media.monitored || episodes.any { it.season > 0 && !it.hasFile && !it.monitored } -> true
+        else -> (title?.next_episode_to_air != null || title?.status == "Returning Series") && media.newEpisodes != "episodes"
+    }
+}
+
+/** What can be done with a title, in the order both apps offer it. The [lead] ones are buttons, the first the big one; the rest is in the menu. */
+enum class TitleAction(val icon: String, val lead: Boolean = false, val calm: Boolean = false, val danger: Boolean = false) {
+    PLAY("play", lead = true),
+    TV("cast", lead = true),
+    RESTART("play"),
+    SEEN("check"),
+    UNSEEN("x"),
+    JELLYFIN("link", lead = true),
+    REVIEW("requests", lead = true),
+    REQUEST("plus", lead = true),
+    AUTO("activity", lead = true),
+    PICK("list", lead = true, calm = true),
+    ADD("library", lead = true, calm = true),
+    TRAILER("play", lead = true, calm = true),
+    SEARCH("search"),
+    QUALITY("settings"),
+    REPORT("warn"),
+    WITHDRAW("x", danger = true),
+    REMOVE("trash", danger = true),
+}
