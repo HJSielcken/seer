@@ -146,7 +146,7 @@ fun SettingsPage(route: String) {
     Box(Modifier.fillMaxSize()) {
         PageList(scroll) {
             item {
-                PageHead(Page.SETTINGS.label, bottom = 14.dp)
+                PageHead(Page.SETTINGS.label, bottom = 8.dp)
                 error?.let { ErrorBox(it) }
                 if (d == null) { if (error == null) SkeletonRows(6); return@item }
                 val hits = SettingsSection.find(words)

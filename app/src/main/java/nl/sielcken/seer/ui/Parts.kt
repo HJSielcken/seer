@@ -154,10 +154,11 @@ fun Btn(
     small: Boolean = false,
     padding: Dp = if (small) 12.dp else 16.dp,
     lines: Int = 2,
+    size: TextUnit = Size.t3,
     onTap: () -> Unit,
 ) = BtnBox(modifier, kind, enabled, if (small) Size.c1 else Size.c2, padding, onTap = onTap) {
     if (icon != null) Icon(icon)
-    if (text.isNotEmpty()) Txt(text, Modifier.weight(1f, false), weight = FontWeight.SemiBold, leading = 1.2f, align = TextAlign.Center, lines = lines)
+    if (text.isNotEmpty()) Txt(text, Modifier.weight(1f, false), size, FontWeight.SemiBold, leading = 1.2f, align = TextAlign.Center, lines = lines)
 }
 
 @Composable
@@ -487,7 +488,7 @@ fun CheckRow(
     modifier.fillMaxWidth().then(if (line) Modifier.lineTop(colours.line) else Modifier)
         .tap(enabled, if (radio) Role.RadioButton else Role.Checkbox) { onChange(if (radio) true else !on) }
         .semantics { if (radio) selected = on else toggleableState = if (partly) ToggleableState.Indeterminate else ToggleableState(on) }
-        .heightIn(min = Size.c1).padding(vertical = if (line || hint != null) 10.dp else 6.dp),
+        .heightIn(min = if (line) 48.dp else if (radio) 44.dp else Size.c1).padding(vertical = if (line) 12.dp else if (hint != null) 10.dp else 6.dp),
     Arrangement.spacedBy(14.dp), if (hint != null) Alignment.Top else Alignment.CenterVertically,
 ) {
     if (radio) RadioMark(on) else CheckMark(on, partly, enabled)
@@ -519,14 +520,14 @@ fun SwitchRow(text: String, on: Boolean, modifier: Modifier = Modifier, hint: St
 @Composable
 fun PageTitle(text: String, modifier: Modifier = Modifier) =
     // The letters stand a little lower in their line here than in a browser.
-    Txt(text, modifier.offset(y = (-3).dp).semantics { heading() }, Size.h1, FontWeight.ExtraBold, leading = .95f, family = LocalFonts.current.head)
+    Txt(text, modifier.offset(y = (-5).dp).semantics { heading() }, Size.h1, FontWeight.ExtraBold, leading = .95f, family = LocalFonts.current.head)
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) = Head(text, modifier.semantics { heading() }, Size.h2)
 
 /** The title of a page with its buttons beside it, and a sentence under both. */
 @Composable
-fun PageHead(title: String, lead: String? = null, bottom: Dp = 20.dp, actions: (@Composable RowScope.() -> Unit)? = null) = Column(Modifier.fillMaxWidth().padding(bottom = bottom)) {
+fun PageHead(title: String, lead: String? = null, bottom: Dp = 10.dp, actions: (@Composable RowScope.() -> Unit)? = null) = Column(Modifier.fillMaxWidth().padding(bottom = bottom)) {
     Row(Modifier.fillMaxWidth().heightIn(min = if (actions == null) 0.dp else 44.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         PageTitle(title, Modifier.weight(1f))
         actions?.invoke(this)
@@ -544,7 +545,7 @@ fun Drawer(title: String, open: Boolean, onToggle: () -> Unit, modifier: Modifie
                     .semantics { stateDescription = if (open) "open" else "closed"; heading() },
                 Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
             ) {
-                Icon(if (open) "open" else "right")
+                Icon(if (open) "open" else "right", if (small) 14.dp else 18.dp)
                 if (small) Strong(title) else Head(title)
             }
             end?.invoke()

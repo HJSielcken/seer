@@ -93,7 +93,7 @@ fun SearchPage() {
 
     PageList {
         item("head") {
-            PageTitle(Page.SEARCH.label, Modifier.padding(bottom = 18.dp))
+            PageTitle(Page.SEARCH.label, Modifier.padding(bottom = 10.dp))
             BigField(typed, { typed = it }, field) { focus.clearFocus() }
             Chips(listOf("" to Strings.Types.everything, MOVIE to Strings.Types.movies, SERIES to Strings.Types.series), type, Modifier.padding(vertical = 18.dp)) { type = it }
             found.error?.let { ErrorBox(it) }
@@ -116,7 +116,7 @@ fun SearchPage() {
             val list = recommended.data
             if (list == null || list.results.isNotEmpty()) {
                 item("recommended") {
-                    SectionTitle(if (list?.personal == true) words.recommended else words.popular, Modifier.padding(bottom = 14.dp))
+                    SectionTitle(if (list == null) "" else if (list.personal) words.recommended else words.popular, Modifier.padding(top = 12.dp, bottom = 14.dp))
                     recommended.error?.let { ErrorBox(it) }
                     if (recommended.waiting) GridRow(listOf(1, 2, 3), 3) { Poster(null, "") }
                 }

@@ -126,7 +126,7 @@ fun App.cancel(what: Cancelling) = show { sheet ->
 fun Track(pct: Int, ends: Boolean, label: String, name: String, modifier: Modifier = Modifier, low: Boolean = false) {
     val c = colours
     Box(
-        modifier.fillMaxWidth().height(if (low) 34.dp else 54.dp).clip(rounded).background(if (ends) c.track else c.card)
+        modifier.fillMaxWidth().height(if (low) 34.dp else 46.dp).clip(rounded).background(if (ends) c.track else c.card)
             .semantics { contentDescription = "$name, $pct%, $label" },
         Alignment.CenterStart,
     ) {
@@ -259,12 +259,12 @@ fun DownloadItem(d: Download, compact: Boolean = false, inGroup: Boolean = false
             if (active && t != null) Small(Count.seeders(t.num_seeds))
         }
         if (d.error.isNotEmpty()) ErrorLine(d.error)
-        Row(Modifier.fillMaxWidth().heightIn(min = Size.c1).tap { open = !open }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 32.dp).tap { open = !open }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Icon(if (open) "open" else "right", 14.dp, color = c.muted)
             Small(d.title, Modifier.weight(1f), lines = if (open) Int.MAX_VALUE else 1)
         }
         if (open) TorrentDetails(d, inGroup && d.isPack)
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp).bleed(7.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
             if (active) if (d.isPaused) Control("play", w.resume) { act("resume") } else Control("pause", w.pause) { act("pause") }
             if (d.status == "completed") Control("down", w.importNow) { act("import") }
             Box(Modifier.weight(1f))
@@ -291,7 +291,7 @@ private fun ErrorLine(text: String) = Row(Modifier.padding(top = 6.dp), Arrangem
 }
 
 @Composable
-private fun Control(icon: String, label: String, danger: Boolean = false, onTap: () -> Unit) = BtnBox(kind = if (danger) Kind.PLAIN_DANGER else Kind.PLAIN, height = Size.c1, padding = 6.dp, onTap = onTap) {
+private fun Control(icon: String, label: String, danger: Boolean = false, onTap: () -> Unit) = BtnBox(kind = if (danger) Kind.PLAIN_DANGER else Kind.PLAIN, height = Size.c1, padding = 7.dp, onTap = onTap) {
     Icon(icon, 16.dp)
     Txt(label, size = Size.t2, weight = FontWeight.SemiBold, lines = 1)
 }

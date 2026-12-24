@@ -201,7 +201,7 @@ private class CastLink(private val session: CastSession, override val tv: Nearby
         colour(j, "backgroundColor")?.let { backgroundColor = it }
         colour(j, "edgeColor")?.let { edgeColor = it }
         colour(j, "windowColor")?.let { windowColor = it }
-        if (j.has("fontFamily")) fontFamily = j.getString("fontFamily")
+        if (j.has("fontFamily")) setFontFamily(j.getString("fontFamily"))
         listOf("NONE", "OUTLINE", "DROP_SHADOW", "RAISED", "DEPRESSED").indexOf(j.optString("edgeType")).takeIf { it >= 0 }?.let { edgeType = it }
         listOf("SANS_SERIF", "MONOSPACED_SANS_SERIF", "SERIF", "MONOSPACED_SERIF", "CASUAL", "CURSIVE", "SMALL_CAPITALS").indexOf(j.optString("fontGenericFamily")).takeIf { it >= 0 }?.let { fontGenericFamily = it }
         listOf("NORMAL", "BOLD", "ITALIC", "BOLD_ITALIC").indexOf(j.optString("fontStyle")).takeIf { it >= 0 }?.let { fontStyle = it }

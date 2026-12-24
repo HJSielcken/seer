@@ -118,6 +118,8 @@ fun Txt(
     TextStyle(color, size, weight, fontFamily = family, letterSpacing = spacing, lineHeight = leading.em, lineHeightStyle = centred, textAlign = align),
     overflow = if (lines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis,
     maxLines = lines,
+    // A long name is cut anywhere, not only at a space.
+    softWrap = lines > 1,
 )
 
 /** Small and quiet: the second line of nearly everything. */
@@ -127,7 +129,7 @@ fun Small(text: String, modifier: Modifier = Modifier, color: Color = colours.mu
 
 @Composable
 fun Strong(text: String, modifier: Modifier = Modifier, color: Color = LocalInk.current, lines: Int = Int.MAX_VALUE, size: TextUnit = Size.t3, leading: Float = 1.3f) =
-    Txt(text, modifier, size, FontWeight.SemiBold, color, lines, leading)
+    Txt(text, modifier, size, FontWeight.Bold, color, lines, leading)
 
 /** A heading or a big number, in the narrow typeface. */
 @Composable

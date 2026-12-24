@@ -57,8 +57,8 @@ fun AttentionList() {
                     val why = when (a.why) { "nothing" -> w.nothing; "off" -> w.off; "space" -> w.space; else -> "" }
                     Txt(emphasised(listOf(w.failed, why).filter { it.isNotEmpty() }.joinToString(", "), w.failed), size = Size.t2, color = c.bad)
                     Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
-                        if (app.can(Permission.LIBRARY)) Btn(Strings.Releases.title, kind = Kind.PRIMARY, small = true) { app.pickDownload(a.mediaId, a.title, a.season ?: 0, a.episodes.singleOrNull() ?: 0) }
-                        Btn(w.dismiss, kind = Kind.PLAIN, small = true) { app.launch { app.client.post("/downloads/dismiss", buildJsonObject { put("ids", numberList(a.downloads)) }) } }
+                        if (app.can(Permission.LIBRARY)) Btn(Strings.Releases.title, kind = Kind.PRIMARY, small = true, size = Size.t2) { app.pickDownload(a.mediaId, a.title, a.season ?: 0, a.episodes.singleOrNull() ?: 0) }
+                        Btn(w.dismiss, kind = Kind.PLAIN, small = true, size = Size.t2) { app.launch { app.client.post("/downloads/dismiss", buildJsonObject { put("ids", numberList(a.downloads)) }) } }
                     }
                 }
             }
@@ -79,7 +79,7 @@ fun BlockedPage() {
     PageList {
         item {
             PageHead(w.title)
-            Btn(Strings.Pages.downloads, Modifier.fillMaxWidth(), icon = "left") { app.go("/downloads") }
+            Btn(Strings.Pages.downloads, icon = "left") { app.go("/downloads") }
             if (!blocked.data.isNullOrEmpty()) SearchField(typed, w.search, Modifier.padding(top = 14.dp)) { typed = it }
             blocked.error?.let { ErrorBox(it) }
             Box(Modifier.padding(top = 20.dp))
@@ -91,7 +91,7 @@ fun BlockedPage() {
             val title = b.mediaTitle.ifEmpty { w.gone }
             var chosen by rememberSaveable { mutableStateOf<Boolean?>(null) }
             val open = words.isNotEmpty() || (chosen ?: (list.size == 1))
-            Row(Modifier.fillMaxWidth().lineTop(colours.line).padding(vertical = 12.dp), Arrangement.spacedBy(14.dp)) {
+            Row(Modifier.fillMaxWidth().then(if (items === list[0]) Modifier.lineTop(colours.edge, 2.dp) else Modifier.lineTop(colours.line)).padding(vertical = 12.dp), Arrangement.spacedBy(14.dp)) {
                 Thumb(b.posterPath)
                 Column(Modifier.weight(1f)) {
                     Row(Modifier.then(if (b.mediaId > 0) Modifier.tap { app.go("/media/${b.mediaId}") } else Modifier), Arrangement.spacedBy(6.dp)) {
