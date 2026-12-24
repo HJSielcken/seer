@@ -1,8 +1,8 @@
 name: Android
 
 # Tests and builds the Android app. A pull request gets a comment with the APK
-# and screenshots of every screen. A merge to main updates the android-latest
-# release. Run it by hand with a version to make a real release.
+# and screenshots of every screen. A merge to main updates the debug-latest
+# release. A numbered release is made by release.yml.
 # What each step does is in .github/scripts/android.sh.
 on:
   pull_request:
@@ -17,9 +17,6 @@ on:
     branches: [main]
     paths: *app
   workflow_dispatch:
-    inputs:
-      version:
-        description: Version to release, such as 0.1.0 (empty only builds)
 
 # A newer push to the same pull request cancels the run that is still going.
 concurrency:
@@ -30,7 +27,6 @@ permissions:
   contents: read
 
 env:
-  VERSION: ${{ inputs.version }}
   VERSION_CODE: ${{ github.run_number }}
   PR: ${{ github.event.pull_request.number }}
   SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -54,8 +50,6 @@ jobs:
           # Optional. Without them the app is signed with the key in the repository.
           RELEASE_KEYSTORE_BASE64: ${{ github.event_name != 'pull_request' && secrets.RELEASE_KEYSTORE_BASE64 || '' }}
           RELEASE_KEYSTORE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.RELEASE_KEYSTORE_PASSWORD || '' }}
-          # Optional. With it the stack traces of a numbered release are readable in Sentry.
-          SENTRY_AUTH_TOKEN: ${{ github.event_name != 'pull_request' && secrets.SENTRY_AUTH_TOKEN || '' }}
       - uses: actions/upload-artifact@v7
         id: upload
         with:
