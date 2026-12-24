@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.roborazzi)
+    alias(libs.plugins.sentry)
 }
 
 android {
@@ -105,6 +106,22 @@ tasks.withType<Test>().configureEach {
     }
 }
 
+// With SENTRY_AUTH_TOKEN (a numbered release in CI) R8's mapping goes to Sentry, so its stack traces have the names of
+// the code. The plugin does nothing else: CrashReports.kt sets Sentry up.
+val sentryUpload = !System.getenv("SENTRY_AUTH_TOKEN").isNullOrBlank()
+sentry {
+    org.set("theharmen")
+    projectName.set("seer")
+    includeProguardMapping.set(sentryUpload)
+    autoUploadProguardMapping.set(sentryUpload)
+    uploadNativeSymbols.set(false)
+    includeSourceContext.set(false)
+    includeDependenciesReport.set(false)
+    telemetry.set(false)
+    autoInstallation { enabled.set(false) }
+    tracingInstrumentation { enabled.set(false) }
+}
+
 kotlin {
     jvmToolchain(21)
 }
@@ -122,6 +139,7 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.play.services.code.scanner)
+    implementation(libs.sentry.android.core)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.exoplayer.hls)
     implementation(libs.androidx.media3.datasource.okhttp)

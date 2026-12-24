@@ -33,6 +33,14 @@ request the label `screenshots` does.
 - `app/shared.keystore` is public on purpose, so every build installs over the last one.
 - The workflow is `.github/workflows/android.yml`; what it does is in `.github/scripts/android.sh`.
 
+## Errors in Sentry
+
+Both apps report their errors to the Sentry project in the server's `SEER_SENTRY_DSN`, which `/api/auth/me` hands them.
+The image and the APK are public, so never put a DSN in the code. Only errors go out, without who it was, and
+`Scrub.kt` (the web app's copy is `web/src/scrub.js`, `SyncTest` compares them) takes secrets out of the text. What the
+server or the network says no to is no error of the app: `ApiError` and `Unreachable` are left out. The web app's side is
+`web/src/reporting.js` and `sentry.js`, the app's `CrashReports.kt`.
+
 ## Signing in
 
 A session is a cookie, also in the app. Besides a password there are codes that work once, for five minutes
