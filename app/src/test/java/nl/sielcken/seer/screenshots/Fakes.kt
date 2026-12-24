@@ -20,7 +20,9 @@ import nl.sielcken.seer.core.client.HttpAnswer
 import nl.sielcken.seer.core.client.HttpTransport
 import nl.sielcken.seer.core.model.PlayDevice
 import nl.sielcken.seer.ui.NearbyTV
+import nl.sielcken.seer.ui.NowPlaying
 import nl.sielcken.seer.ui.Platform
+import nl.sielcken.seer.ui.PlayingControls
 import nl.sielcken.seer.ui.TVFinder
 import nl.sielcken.seer.ui.TVLink
 import nl.sielcken.seer.ui.Video
@@ -67,6 +69,10 @@ class FakePlatform(private val server: HttpTransport, private val kept: MutableM
     override fun screen() = PlayDevice("Pixel 9", listOf("mp4"), listOf("h264"), listOf("aac"))
     override fun video(server: String): Video = FakeVideo()
     override fun watching(on: Boolean) = Unit
+
+    /** Everything the phone was told that plays, with its buttons. */
+    val told = mutableListOf<Pair<NowPlaying?, PlayingControls?>>()
+    override fun nowPlaying(now: NowPlaying?, controls: PlayingControls?) { told += now to controls }
     override var brightness = .5f
     override var volume = .4f
     override fun reportTo(dsn: String?) = Unit

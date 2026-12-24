@@ -1,6 +1,6 @@
 // What the player and the bar of a TV have in common.
 import { useEffect, useState } from 'preact/hooks';
-import { api, can } from './api.js';
+import { api, can, img } from './api.js';
 import { useFetch } from './hooks.js';
 import { languageName } from './format.js';
 import { fill, strings } from './strings.js';
@@ -34,6 +34,23 @@ export const trackName = (t) => {
   const lang = t.lang && languageName(t.lang);
   return lang && !t.name.toLowerCase().includes(lang.toLowerCase()) ? `${lang}, ${t.name}` : t.name;
 };
+
+// ---------------------------------------------------------------- outside the page
+
+// showPlaying gives the browser what it shows of the video outside the page: in
+// the notification of a phone, on its lock screen, or for the media keys. It
+// knows the time and the play button by itself. A browser only does this for
+// what it plays, not for a TV. It returns how to end it.
+export function showPlaying(p, { skip, seek, next }) {
+  const media = navigator.mediaSession;
+  if (!media || !window.MediaMetadata) return () => {};
+  media.metadata = new MediaMetadata({ title: p.title, artist: p.line, artwork: p.poster ? [{ src: img(p.poster, 'w500'), sizes: '500x750', type: 'image/jpeg' }] : [] });
+  const does = { seekbackward: () => skip(-10), seekforward: () => skip(30), seekto: (e) => seek(e.seekTime), nexttrack: p.next ? next : null };
+  // A browser throws at a button it doesn't know.
+  const set = (name, action) => { try { media.setActionHandler(name, action); } catch { /* without that one */ } };
+  Object.entries(does).forEach(([name, action]) => set(name, action));
+  return () => { media.metadata = null; Object.keys(does).forEach((name) => set(name, null)); };
+}
 
 // ---------------------------------------------------------------- subtitles
 

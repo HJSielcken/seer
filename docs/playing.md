@@ -35,6 +35,10 @@ Everybody else only sees what there is to watch or request.
   credits to the end. Jellyfin (10.10 or newer) has to know where these parts are, which
   takes a plugin such as Intro Skipper. Without it the countdown comes in the last 15
   seconds of an episode.
+- What plays is also in the notifications and on the lock screen of your phone, with its
+  buttons. In the app that works for a TV you play on too, where the volume buttons of the
+  phone then set the volume of the TV. A browser only shows what it plays itself. When you
+  leave the app the video pauses; from the notification it goes on, as sound.
 - System shows what is playing and can stop it.
 
 Keys: space or `k` play and pause, arrows and `j` `l` go back and on, `f` full screen, `z` fill the screen,
