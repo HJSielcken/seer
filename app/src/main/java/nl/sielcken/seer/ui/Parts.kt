@@ -81,6 +81,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import nl.sielcken.seer.core.model.SeerIcons
 import nl.sielcken.seer.core.model.Status
 import nl.sielcken.seer.core.model.Strings
@@ -283,7 +284,7 @@ fun <T> Chips(options: List<Pair<T, String>>, value: T, modifier: Modifier = Mod
 // ------------------------------------------------------------ marks
 
 @Composable
-fun Tag(text: String, modifier: Modifier = Modifier, tone: Tone = Tone.PLAIN, small: Boolean = false) {
+fun Tag(text: String, modifier: Modifier = Modifier, tone: Tone = Tone.PLAIN, small: Boolean = false, tight: Boolean = false) {
     val c = colours
     val (fill, ink) = when (tone) {
         Tone.READY -> c.yellow to c.onYellow
@@ -294,16 +295,16 @@ fun Tag(text: String, modifier: Modifier = Modifier, tone: Tone = Tone.PLAIN, sm
         Tone.QUIET -> c.sunk to c.muted
     }
     Txt(
-        text, modifier.clip(RoundedCornerShape(2.dp)).background(fill).padding(horizontal = if (small) 6.dp else 8.dp, vertical = if (small) 2.dp else 3.dp),
-        if (small) Size.t1 else Size.t2, FontWeight.SemiBold, ink, 1, 1.4f,
+        text, modifier.clip(RoundedCornerShape(2.dp)).background(fill).padding(horizontal = if (tight) 5.dp else if (small) 6.dp else 8.dp, vertical = if (small) 2.dp else 3.dp),
+        if (tight) 11.sp else if (small) Size.t1 else Size.t2, FontWeight.SemiBold, ink, 1, 1.4f,
     )
 }
 
 @Composable
-fun Badge(status: String, modifier: Modifier = Modifier, small: Boolean = false) {
+fun Badge(status: String, modifier: Modifier = Modifier, small: Boolean = false, tight: Boolean = false) {
     if (status.isEmpty()) return
     val known = Status.of(status)
-    Tag(known?.label ?: status, modifier, known?.tone ?: Tone.PLAIN, small)
+    Tag(known?.label ?: status, modifier, known?.tone ?: Tone.PLAIN, small, tight)
 }
 
 /** A number on a tab or a row. */
@@ -500,10 +501,10 @@ fun CheckRow(
 }
 
 @Composable
-fun SwitchRow(text: String, on: Boolean, modifier: Modifier = Modifier, hint: String? = null, enabled: Boolean = true, changed: Boolean = false, onChange: (Boolean) -> Unit) = Row(
+fun SwitchRow(text: String, on: Boolean, modifier: Modifier = Modifier, hint: String? = null, enabled: Boolean = true, changed: Boolean = false, gap: Dp = 18.dp, onChange: (Boolean) -> Unit) = Row(
     modifier.fillMaxWidth().tap(enabled, Role.Switch) { onChange(!on) }
         .semantics { toggleableState = ToggleableState(on) }.heightIn(min = Size.c2).padding(vertical = 4.dp),
-    Arrangement.spacedBy(18.dp), Alignment.CenterVertically,
+    Arrangement.spacedBy(gap), Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

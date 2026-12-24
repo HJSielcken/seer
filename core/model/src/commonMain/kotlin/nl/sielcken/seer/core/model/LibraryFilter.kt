@@ -23,6 +23,9 @@ enum class LibrarySort(val key: String, val label: String, val order: Comparator
     SIZE("size", w.bySize, compareByDescending<Media> { it.size }.then(byTitle)),
 }
 
+/** Whether there is something to play. A series counts as soon as one of its episodes is there. */
+val Media.isPlayable get() = hasFile || episodeFiles > 0
+
 data class LibraryFilter(
     val type: String = "",
     val status: LibraryStatus? = null,
@@ -31,8 +34,18 @@ data class LibraryFilter(
     val to: Int? = null,
     val onlyOff: Boolean = false,
     val onlyMissingSubtitles: Boolean = false,
+    /** Also the titles there is nothing to play of. */
+    val everything: Boolean = false,
 ) {
-    fun fits(m: Media): Boolean = (type.isEmpty() || m.type == type) && (status == null || status.fits(m)) &&
+    /** On unless everything or a status is asked for: a status is about what isn't there yet. */
+    val onlyPlayable get() = !everything && status == null
+
+    fun withOnlyPlayable(on: Boolean) = if (on) copy(everything = false, status = null) else copy(everything = true)
+
+    /** Without anything chosen, apart from [everything], which has a switch of its own on the page. */
+    val cleared get() = LibraryFilter(everything = everything)
+
+    fun fits(m: Media): Boolean = (!onlyPlayable || m.isPlayable) && (type.isEmpty() || m.type == type) && (status == null || status.fits(m)) &&
         (genre.isEmpty() || genre in m.genres) && (from == null || m.year >= from) && (to == null || m.year in 1..to) &&
         (!onlyOff || !m.monitored) && (!onlyMissingSubtitles || m.missingSubtitles)
 

@@ -1,18 +1,26 @@
-// Changing several titles of the library at once.
+// Changing one or several titles of the library.
 import { useState } from 'preact/hooks';
 import { api } from './api.js';
 import { QualityDialog, qualityName } from './components.jsx';
 import { ask, Modal, toast } from './dialog.jsx';
 import { useFetch } from './hooks.js';
+import { Icon } from './icons.jsx';
+import { Menu } from './menu.jsx';
 import { monitorChoices } from './monitor.jsx';
 import { plural } from './format.js';
+import { fill, strings } from './strings.js';
+
+const w = strings.library;
+
+// what names one title, and counts several.
+const what = (titles) => (titles.length === 1 ? titles[0].title : plural(titles.length, 'title'));
 
 // each does something to every title, one after the other, and returns the
 // ones it failed for.
 async function each(titles, act, onStep) {
   const failed = [];
   for (const [i, m] of titles.entries()) {
-    onStep(`Working on ${i + 1} of ${titles.length}…`);
+    onStep(fill(w.step, { i: i + 1, n: titles.length }));
     try { await act(m); } catch (e) { failed.push({ m, message: e.message }); }
   }
   return failed;
@@ -22,18 +30,16 @@ function MonitorDialog({ titles, onChoose, onClose }) {
   const [choice, setChoice] = useState('future');
   const series = titles.filter((m) => m.type === 'tv').length;
   return (
-    <Modal title={`Turn on auto-download for ${plural(titles.length, 'title')}?`} class="ask" onClose={onClose}>
-      {series > 0 && <p>Which episodes of the {series} series?</p>}
-      {series > 0 && (
-        <div role="radiogroup" aria-label="What to download of the series">
-          {Object.entries(monitorChoices).map(([k, [label, hint]]) => (
-            <label class="manage-option" key={k}>
-              <input type="radio" name="bulk-monitor" checked={choice === k} onChange={() => setChoice(k)} />
-              <span><strong>{label}</strong>{hint && <span class="muted small">{hint}</span>}</span>
-            </label>
-          ))}
-        </div>
-      )}
+    <Modal title={fill(w.turnOnFor, { titles: what(titles) })} class="ask" onClose={onClose}>
+      {titles.length > 1 && <p>{fill(w.whichEpisodes, { n: series })}</p>}
+      <div role="radiogroup" aria-label="What to download of the series">
+        {Object.entries(monitorChoices).map(([k, [label, hint]]) => (
+          <label class="manage-option" key={k}>
+            <input type="radio" name="bulk-monitor" checked={choice === k} onChange={() => setChoice(k)} />
+            <span><strong>{label}</strong>{hint && <span class="muted small">{hint}</span>}</span>
+          </label>
+        ))}
+      </div>
       <div class="actions"><button class="plain" onClick={onClose}>Cancel</button><button class="primary" onClick={() => onChoose(choice)}>Turn on</button></div>
     </Modal>
   );
@@ -46,43 +52,61 @@ function BulkQuality({ titles, onChoose, onClose }) {
   const series = useFetch(of('tv') ? `/media/${of('tv')}` : null).data?.defaultResolutions;
   const now = [movies, series].filter((l) => l?.length).map(qualityName);
   const inSettings = !now.length ? '' : now[1] && now[0] !== now[1] ? `Now ${now[0]} for movies, and ${now[1]} for series.` : `Now ${now[0]}.`;
-  return <QualityDialog confirm about={`${plural(titles.length, 'title')}. Files you have stay.`} inSettings={inSettings} onSave={onChoose} onClose={onClose} />;
+  return <QualityDialog confirm about={fill(w.filesStay, { titles: what(titles) })} value={titles.length === 1 ? titles[0].resolutions : undefined} inSettings={inSettings} onSave={onChoose} onClose={onClose} />;
 }
 
-// BulkBar says how many titles are chosen and what you can do with them.
-// onDone gets the ids it failed for, so those stay chosen.
-export function BulkBar({ titles, total, onAll, onNone, onDone }) {
-  const [asking, setAsking] = useState(''); // monitor or quality
+// useChange changes titles, asking first where needed: change(titles, act),
+// with act on, off, quality or remove. onDone gets the ids it failed for.
+export function useChange(onDone) {
+  const [asking, setAsking] = useState(null); // {titles, act}: on or quality
   const [step, setStep] = useState(''); // how far a change is
-  const none = !titles.length || !!step;
-  const run = async (list, act, done) => {
-    setAsking('');
-    const failed = await each(list, act, setStep);
+  const run = async (titles, act, done) => {
+    setAsking(null);
+    const failed = await each(titles, act, setStep);
     setStep('');
-    if (list.length > failed.length) toast(done(plural(list.length - failed.length, 'title')));
-    if (failed.length) toast(`This failed for ${failed.map((f) => `${f.m.title} (${f.message.replace(/\.$/, '')})`).join(', ')}.`, true);
-    onDone(failed.map((f) => f.m.id));
+    const worked = titles.filter((m) => !failed.some((f) => f.m === m));
+    if (worked.length) toast(fill(done, { titles: what(worked) }));
+    if (failed.length) toast(fill(w.failed, { titles: failed.map((f) => `${f.m.title} (${f.message.replace(/\.$/, '')})`).join(', ') }), true);
+    onDone?.(failed.map((f) => f.m.id));
   };
-  const patch = (body) => (m) => api.patch(`/media/${m.id}`, typeof body === 'function' ? body(m) : body);
-  const remove = async () => {
-    const v = await ask({ title: `Remove ${plural(titles.length, 'title')} from seer?`,
-      text: `${titles.slice(0, 8).map((m) => m.title).join(', ')}${titles.length > 8 ? ` and ${titles.length - 8} more` : ''}. Files on disk are not touched.`,
-      options: [{ label: 'Remove', value: true, kind: 'delete' }] });
-    if (v) run(titles, (m) => api.del(`/media/${m.id}`), (n) => `${n} removed from seer.`);
+  const patch = (body) => (m) => api.patch(`/media/${m.id}`, body(m));
+  const turnOn = (titles, monitor) => run(titles, patch((m) => (m.type === 'tv' ? { monitored: true, monitor } : { monitored: true })), w.autoOn);
+  const remove = async (titles) => {
+    const names = titles.slice(0, 8).map((m) => m.title).join(', ');
+    const yes = await ask({ title: fill(w.removeSome, { titles: what(titles) }),
+      text: titles.length === 1 ? strings.title.removeText
+        : fill(w.removeText, { titles: titles.length > 8 ? fill(w.andMore, { titles: names, n: titles.length - 8 }) : names }),
+      options: [{ label: strings.common.remove, value: true, kind: 'delete' }] });
+    if (yes) run(titles, (m) => api.del(`/media/${m.id}`), w.removed);
   };
+  const change = (titles, act) => {
+    if (act === 'remove') remove(titles);
+    else if (act === 'off') run(titles, patch(() => ({ monitored: false })), w.autoOff);
+    else if (act === 'on' && !titles.some((m) => m.type === 'tv')) turnOn(titles);
+    else setAsking({ titles, act });
+  };
+  const close = () => setAsking(null);
+  const dialog = asking && (asking.act === 'on'
+    ? <MonitorDialog titles={asking.titles} onClose={close} onChoose={(choice) => turnOn(asking.titles, choice)} />
+    : <BulkQuality titles={asking.titles} onClose={close} onChoose={(resolutions) => run(asking.titles, patch(() => ({ resolutions })), w.qualityChanged)} />);
+  return { change, step, dialog };
+}
+
+// BulkBar says how many titles are selected and what you can do with them.
+export function BulkBar({ titles, total, step, onAll, onNone, onStop, onAct }) {
+  const none = !titles.length || !!step;
+  const button = (icon, label, run, disabled) => <button type="button" class="icon plain" aria-label={label} title={label} disabled={disabled} onClick={run}><Icon name={icon} size={20} /></button>;
   return (
-    <>
-      <div class="savebar bulkbar" role="region" aria-label="Chosen titles">
-        <span class="grow" role="status">{step || (titles.length ? `${titles.length} chosen` : 'Choose titles to change')}</span>
-        {titles.length < total ? <button disabled={!!step} onClick={onAll}>All {total}</button> : <button disabled={none} onClick={onNone}>None</button>}
-        <button disabled={none} onClick={() => setAsking('monitor')}>Auto-download on</button>
-        <button disabled={none} onClick={() => run(titles, patch({ monitored: false }), (n) => `Auto-download is off for ${n}.`)}>Auto-download off</button>
-        <button disabled={none} onClick={() => setAsking('quality')}>Quality</button>
-        <button disabled={none} onClick={remove}>Remove</button>
-      </div>
-      {asking === 'monitor' && <MonitorDialog titles={titles} onClose={() => setAsking('')}
-        onChoose={(choice) => run(titles, patch((m) => (m.type === 'tv' ? { monitored: true, monitor: choice } : { monitored: true })), (n) => `Auto-download is on for ${n}.`)} />}
-      {asking === 'quality' && <BulkQuality titles={titles} onClose={() => setAsking('')} onChoose={(r) => run(titles, patch({ resolutions: r }), (n) => `Quality changed for ${n}.`)} />}
-    </>
+    <div class="savebar bulkbar" role="region" aria-label={w.selection}>
+      {button('x', w.stopSelecting, onStop, !!step)}
+      <span class="grow" role="status">{step || (titles.length ? fill(w.chosen, { n: titles.length }) : w.noneChosen)}</span>
+      {titles.length < total ? button('all', w.selectAll, onAll, !!step) : button('select', w.selectNone, onNone, none)}
+      {button('settings', strings.quality.title, () => onAct('quality'), none)}
+      {button('trash', strings.common.remove, () => onAct('remove'), none)}
+      <Menu label={fill(strings.common.moreFor, { name: what(titles) })} disabled={none} items={[
+        { label: strings.title.turnOn, icon: 'activity', run: () => onAct('on') },
+        { label: strings.title.turnOff, icon: 'activity', run: () => onAct('off') },
+      ]} />
+    </div>
   );
 }
