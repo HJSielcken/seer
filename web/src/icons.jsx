@@ -46,6 +46,8 @@ const paths = {
   back10: <><path d="M4 12a8 8 0 1 0 3-6.2L4 8M4 3v5h5" /><text x="12" y="15" font-size="8" font-weight="700" font-family="Inter, sans-serif" text-anchor="middle" fill="currentColor" stroke="none">10</text></>,
   on30: <><path d="M20 12a8 8 0 1 1-3-6.2L20 8M20 3v5h-5" /><text x="12" y="15" font-size="8" font-weight="700" font-family="Inter, sans-serif" text-anchor="middle" fill="currentColor" stroke="none">30</text></>,
   stop: <path d="M6 6h12v12H6z" fill="currentColor" />,
+  fill: <path d="M3 5v14M21 5v14M7 12h10M9.5 9.5 7 12l2.5 2.5M14.5 9.5 17 12l-2.5 2.5" />,
+  fit: <path d="M3 5v14M21 5v14M6 12h4M14 12h4M8 9.5l2.5 2.5L8 14.5M16 9.5 13.5 12l2.5 2.5" />,
   tune: <path d="M5 4v6M5 14v6M12 4v10M12 18v2M19 4v2M19 10v10M3 12h4M10 16h4M17 8h4" />,
   subtitle: <path d="M3 5h18v14H3zM7 15h4M14 15h3" />,
 };

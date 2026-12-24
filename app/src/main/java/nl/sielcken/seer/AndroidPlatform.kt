@@ -5,7 +5,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +27,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.lang.ref.WeakReference
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -88,7 +91,18 @@ class AndroidPlatform(private val context: Context, private val http: OkHttpClie
 
     override fun screen(): PlayDevice = deviceOf(activity.get() ?: context)
 
-    override fun watching(on: Boolean, wide: Boolean) { activity.get()?.watching(on, wide) }
+    override fun watching(on: Boolean) { activity.get()?.watching(on) }
+
+    // Before you change it, it is what the phone says, which some phones count differently.
+    override var brightness: Float
+        get() = activity.get()?.window?.attributes?.screenBrightness?.takeIf { it >= 0 }
+            ?: (Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f).coerceIn(0f, 1f)
+        set(value) { activity.get()?.window?.run { attributes = attributes.apply { screenBrightness = value.coerceIn(.01f, 1f) } } } // 0 can turn it off
+
+    private val audio get() = context.getSystemService(AudioManager::class.java)
+    override var volume: Float
+        get() = audio.getStreamVolume(AudioManager.STREAM_MUSIC) / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).toFloat()
+        set(value) { runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, (value * audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)).roundToInt(), 0) } }
 
     override fun open(url: String) {
         // Only pages: an address from outside must not start something else on the phone.

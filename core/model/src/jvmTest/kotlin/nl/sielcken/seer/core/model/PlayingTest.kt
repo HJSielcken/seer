@@ -45,6 +45,15 @@ class PlayingTest {
         assertEquals(Bars(), screenBars(0.0, 0.0, 0, 0, Bars()))
     }
 
+    @Test fun `filling the screen cuts off the bars first`() {
+        // 16:9 on a screen of 20:9 is a quarter too high.
+        val bars = screenBars(2000.0, 900.0, 1600, 900, Bars(12.0, 4.0), fill = true)
+        assertEquals(2.5, bars.top, .001)
+        assertEquals(0.0, bars.bottom, .001)
+        // A wide film loses its sides.
+        assertEquals(Bars(), screenBars(1600.0, 900.0, 2400, 1000, Bars(), fill = true))
+    }
+
     @Test fun `reads subtitles`() {
         val cues = readCues("WEBVTT\r\n\r\n1\r\n00:00:01.500 --> 00:00:03.000 line:90%\r\nOne\r\nTwo\r\n\r\n01:02.000 --> 01:03.000\r\n<i>Three</i>")
         assertEquals(listOf("One\nTwo", "<i>Three</i>"), cues.map { it.text })

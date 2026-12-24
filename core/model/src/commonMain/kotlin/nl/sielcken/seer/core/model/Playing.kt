@@ -184,13 +184,20 @@ fun delayText(delay: Double): String {
     return w.seconds(sign + abs(delay).toString().removeSuffix(".0"))
 }
 
-/** The bars on a screen: around the video, which is fitted in it, and in the video itself. */
-fun screenBars(width: Double, height: Double, videoWidth: Int, videoHeight: Int, own: Bars): Bars {
+/**
+ * The bars on a screen: around the video, which is fitted in it, and in the video itself. A video that has to [fill] the
+ * screen loses what sticks out, bars first.
+ */
+fun screenBars(width: Double, height: Double, videoWidth: Int, videoHeight: Int, own: Bars, fill: Boolean = false): Bars {
     if (width <= 0 || height <= 0 || videoWidth <= 0) return Bars()
-    val part = minOf(1.0, width * videoHeight / videoWidth / height)
+    val fitted = width * videoHeight / videoWidth / height
+    val part = if (fill) maxOf(1.0, fitted) else minOf(1.0, fitted)
     val around = (1 - part) / 2 * 100
-    return Bars(around + own.top * part, around + own.bottom * part)
+    return Bars(max(0.0, around + own.top * part), max(0.0, around + own.bottom * part))
 }
+
+/** How much of the height of the screen a swipe takes to go from dark to bright, or from silent to loud. */
+const val SWIPE_PART = .7f
 
 class VideoCue(val from: Double, val to: Double, val text: String)
 

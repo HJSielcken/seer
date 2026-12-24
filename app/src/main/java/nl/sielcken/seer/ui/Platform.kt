@@ -44,8 +44,14 @@ interface Platform {
     /** Casting from the phone itself. */
     val tvs: TVFinder
 
-    /** While a video is on the screen it stays awake and has the whole of it; [wide] turns it on its side. */
-    fun watching(on: Boolean, wide: Boolean = false)
+    /** While a video is on the screen it stays awake, lies on its side and has the whole of it. */
+    fun watching(on: Boolean)
+
+    /** How bright the screen is while you watch, 0 to 1. Afterwards the phone decides again. */
+    var brightness: Float
+
+    /** How loud the phone plays, 0 to 1. */
+    var volume: Float
 
     /** Where the server at this moment wants errors of the app reported; null for nowhere. Kept between starts. */
     fun reportTo(dsn: String?)
@@ -73,8 +79,9 @@ interface Video {
     /** Which of the 180 lines of the picture on the screen are not black, or null when there is none to look at. */
     suspend fun lines(): BooleanArray?
 
+    /** The picture, whole or cut off so it covers all of its place when it has to [fill] that. */
     @Composable
-    fun Picture(modifier: Modifier)
+    fun Picture(modifier: Modifier, fill: Boolean)
 }
 
 data class VideoState(

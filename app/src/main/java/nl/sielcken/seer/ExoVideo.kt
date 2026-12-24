@@ -14,9 +14,10 @@ import android.view.PixelCopy
 import android.view.SurfaceView
 import android.view.WindowManager
 import androidx.annotation.OptIn
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -122,9 +123,15 @@ class ExoVideo(context: Context, http: OkHttpClient) : Video {
     }
 
     @Composable
-    override fun Picture(modifier: Modifier) = Box(modifier, Alignment.Center) {
+    override fun Picture(modifier: Modifier, fill: Boolean) = BoxWithConstraints(modifier, Alignment.Center) {
         val now by state
-        val shape = if (now.width > 0 && now.height > 0) Modifier.aspectRatio(now.width / now.height.toFloat()) else Modifier.fillMaxSize()
+        val ratio = if (now.width > 0 && now.height > 0) now.width / now.height.toFloat() else 0f
+        val shape = when {
+            ratio == 0f -> Modifier.fillMaxSize()
+            // As big as it takes to leave nothing black; the screen cuts off the rest.
+            fill -> maxOf(maxWidth, maxHeight * ratio).let { Modifier.requiredSize(it, it / ratio) }
+            else -> Modifier.aspectRatio(ratio)
+        }
         // A SurfaceView, as only that shows HDR as it is.
         AndroidView({ SurfaceView(it).also { v -> view = v; player.setVideoSurfaceView(v) } }, shape, onRelease = { player.clearVideoSurfaceView(it); view = null })
     }
@@ -158,8 +165,8 @@ fun deviceOf(context: Context): PlayDevice {
 
 private fun IntArray?.orEmpty() = this ?: IntArray(0)
 
-/** While a video is on the screen: awake, without the phone's bars, and on its side when [wide]. */
-fun Activity.watching(on: Boolean, wide: Boolean) {
+/** While a video is on the screen: awake, without the phone's bars, and on its side. */
+fun Activity.watching(on: Boolean) {
     val bars = WindowCompat.getInsetsController(window, window.decorView)
     bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     if (on) {
@@ -169,7 +176,8 @@ fun Activity.watching(on: Boolean, wide: Boolean) {
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         bars.show(WindowInsetsCompat.Type.systemBars())
     }
-    requestedOrientation = if (on && wide) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    requestedOrientation = if (on) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    if (!on) window.attributes = window.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
     if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply {
         layoutInDisplayCutoutMode = if (on) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
     }

@@ -5,8 +5,8 @@ import { api, can } from './api.js';
 import { castHere, chrome, load, needsHTTPS } from './chromecast.js';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
-import { canMove, choices, cleanDelay, clock, delayText, howSent, placeSubtitle, qualityNames, remember, spoken, stepDelay, trackName, useTVs, usualStyle } from './playing.js';
-import { Spinner } from './components.jsx';
+import { canMove, choices, cleanDelay, clock, delayText, filled, howSent, placeSubtitle, qualityNames, remember, spoken, stepDelay, trackName, useTVs, usualStyle } from './playing.js';
+import { Seg, Spinner } from './components.jsx';
 import { bitRate } from './format.js';
 import { strings } from './strings.js';
 
@@ -129,13 +129,14 @@ function findBars() {
   };
 }
 
-// screenBars are the bars on the screen: around the video and in it.
-function screenBars(box, video, own) {
+// screenBars are the bars on the screen: around the video and in it. A video that
+// fills the screen loses what sticks out, bars first.
+function screenBars(box, video, own, fill) {
   const { width: w, height: h } = box;
   if (!w || !h || !video?.videoWidth) return { top: 0, bottom: 0 };
-  const part = Math.min(1, (w * video.videoHeight) / video.videoWidth / h);
+  const part = Math[fill ? 'max' : 'min'](1, (w * video.videoHeight) / video.videoWidth / h);
   const around = ((1 - part) / 2) * 100;
-  return { top: around + own.top * part, bottom: around + own.bottom * part };
+  return { top: Math.max(0, around + own.top * part), bottom: Math.max(0, around + own.bottom * part) };
 }
 
 function Subtitle({ text, style, bars, box, lift, onMove }) {
@@ -180,14 +181,30 @@ export function SubtitleStyle({ style, delay, onChange, onDelay }) {
         onLess={() => set({ size: Math.max(50, style.size - 10) })} onMore={() => set({ size: Math.min(300, style.size + 10) })} />
       <Row label={words.height} value={`${style.position}%`} less={words.lower} more={words.higher} icons={['down', 'up']}
         onLess={() => set({ position: Math.max(0, style.position - 2) })} onMore={() => set({ position: Math.min(90, style.position + 2) })} />
-      <Row label={words.delay} value={delayText(delay)} less={words.earlier} more={words.later}
-        onLess={() => onDelay(cleanDelay(delay - stepDelay))} onMore={() => onDelay(cleanDelay(delay + stepDelay))} />
+      {delay === null ? <div class="stepper"><span class="grow">{words.delay}</span><span class="small muted">{words.delayOff}</span></div>
+        : <Row label={words.delay} value={delayText(delay)} less={words.earlier} more={words.later}
+          onLess={() => onDelay(cleanDelay(delay - stepDelay))} onMore={() => onDelay(cleanDelay(delay + stepDelay))} />}
       <label class="switch">
         <span>{words.avoidBars}<small class="muted">{words.avoidBarsHint}</small></span>
         <input type="checkbox" role="switch" checked={style.avoidBars} onChange={() => set({ avoidBars: !style.avoidBars })} />
       </label>
       <button type="button" class="small plain" onClick={() => { onChange(usualStyle); if (delay) onDelay(0); }}>{words.usual}</button>
     </div>
+  );
+}
+
+// Subtitles are the choice of one and, beside it, how it looks: a file can have
+// so many that nobody finds what is above or below them.
+export function Subtitles({ p, value, tab, onTab, onPick, ...looks }) {
+  const words = strings.play;
+  if (!p.subtitles.length) return <p class="muted">{words.noSubtitles}</p>;
+  const track = p.subtitles.find((t) => t.index === value);
+  return (
+    <>
+      <Seg label={words.subtitles} options={[['choose', words.choose], ['looks', words.looks]]} value={tab} onChange={onTab} />
+      {tab === 'choose' && <Choice label={words.subtitles} options={subtitleOptions(p)} value={value} onPick={onPick} />}
+      {tab === 'looks' && (track?.image ? <p class="muted">{words.noLooks}</p> : <SubtitleStyle {...looks} delay={track ? looks.delay : null} />)}
+    </>
   );
 }
 
@@ -243,7 +260,7 @@ export function TVChoice({ request, onPick, onPlaying }) {
   );
 }
 
-export const subtitleOptions = (p) => [[-1, 'Off'], ...p.subtitles.map((t) => [t.index, trackName(t), t.image ? 'Goes into the picture, which converts it' : ''])];
+const subtitleOptions = (p) => [[-1, 'Off'], ...p.subtitles.map((t) => [t.index, trackName(t), t.image ? 'Goes into the picture, which converts it' : ''])];
 
 // Details tells what is in the file, what is sent and why that differs. more
 // are rows for this screen alone.
@@ -281,25 +298,45 @@ export function Slider({ value, max, buffered = 0, onChange, onHold }) {
 
 // ---------------------------------------------------------------- the player
 
+// On a phone the player opens over the whole screen, on its side.
+const onPhone = () => matchMedia('(hover: none) and (pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) < 600;
+
+// The whole page, so the next episode stays on the whole screen.
+async function fillScreen() {
+  await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+  await window.screen.orientation?.lock?.('landscape');
+}
+
+// How much of the height of the screen a swipe takes to go from dark to bright,
+// or from silent to loud.
+const swipePart = 0.7;
+
+// What goes along to the next episode: how bright the picture is.
+let onward = null;
+
 export function Player({ mediaId, season, episode, at }) {
   const video = useRef(), screen = useRef();
   const [p, setP] = useState(null); // the playback
   const [error, setError] = useState('');
   const [state, setState] = useState({ paused: true, waiting: true, time: 0, buffered: 0, volume: 1, muted: false });
   const [panel, setPanel] = useState(''); // subtitles, options, details or tv
+  const [tab, setTab] = useState('choose'); // of the subtitles
   const [active, setActive] = useState(true); // the controls show
   const [box, setBox] = useState({ width: innerWidth, height: innerHeight });
   const [style, setStyle] = useState(usualStyle);
   const [bars, setBars] = useState({ top: 0, bottom: 0 });
   const [subtitle, setSubtitle] = useState(-1);
   const [ended, setEnded] = useState(false);
-  const [full, setFull] = useState(false);
+  const [full, setFull] = useState(!!document.fullscreenElement);
+  const [fill, setFill] = useState(filled);
+  const [bright, setBright] = useState(() => onward ?? 1);
+  const [level, setLevel] = useState(null); // what a swipe changes now
   const { devices } = useTVs();
   const now = useRef({}); // what callbacks need of the latest state
-  Object.assign(now.current, { p, subtitle, style, bars });
+  Object.assign(now.current, { p, subtitle, style, bars, bright });
 
   const back = () => { if (history.length > 1) history.back(); else location.hash = `#/media/${mediaId}`; };
-  const go = (n) => location.replace(`#/watch/${mediaId}/${n.season}/${n.episode}`);
+  const go = (n) => { now.current.next = true; onward = now.current.bright; location.replace(`#/watch/${mediaId}/${n.season}/${n.episode}`); };
 
   const delaying = useRef(Promise.resolve()); // the delay that is being saved
 
@@ -379,6 +416,9 @@ export function Player({ mediaId, season, episode, at }) {
     const onFull = () => setFull(!!document.fullscreenElement);
     document.addEventListener('fullscreenchange', onFull);
     document.body.classList.add('playing');
+    onward = null;
+    // Only right after a press, and an iPhone never lets a page do it.
+    if (onPhone() && !document.fullscreenElement && document.fullscreenEnabled) fillScreen().catch(() => {});
     let lock;
     const awake = () => { if (!document.hidden) navigator.wakeLock?.request('screen').then((l) => { lock = l; }, () => {}); };
     awake();
@@ -386,7 +426,7 @@ export function Player({ mediaId, season, episode, at }) {
     return () => {
       size.disconnect(); document.removeEventListener('fullscreenchange', onFull); document.removeEventListener('visibilitychange', awake);
       document.body.classList.remove('playing'); lock?.release();
-      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      if (document.fullscreenElement && !now.current.next) document.exitFullscreen().catch(() => {});
     };
   }, []);
 
@@ -412,7 +452,43 @@ export function Player({ mediaId, season, episode, at }) {
   const skip = (n) => seek(video.current.currentTime + n);
   const fullscreen = () => {
     if (document.fullscreenElement) document.exitFullscreen();
-    else screen.current.requestFullscreen({ navigationUI: 'hide' }).then(() => window.screen.orientation?.lock?.('landscape').catch(() => {}), () => {});
+    else fillScreen().catch(() => {});
+  };
+  const toggleFill = () => { setFill(!fill); remember('fill', fill ? '' : '1'); };
+
+  // A swipe up or down changes how bright it is on the left and how loud on the
+  // right. A page can't reach the light of the screen, so it darkens the video.
+  const swiped = useRef(false), hidingLevel = useRef();
+  const swipe = (e) => {
+    swiped.current = false;
+    if (e.pointerType !== 'touch' || !e.isPrimary || (panel && panel !== 'details') || e.target.closest('button, input, .player-panel, .player-error, .up-next')) return;
+    const { pointerId, clientX: x, clientY: y } = e;
+    const v = video.current;
+    // From the edges the phone opens its own things.
+    if (y < box.height * 0.1 || y > box.height * 0.9) return;
+    const what = x < box.width / 2 ? 'brightness' : 'volume';
+    let from = what === 'volume' ? (v.muted ? 0 : v.volume) : bright, start = y;
+    const move = (m) => {
+      if (m.pointerId !== pointerId) return;
+      if (!swiped.current) {
+        if (Math.abs(m.clientY - y) < 12 || Math.abs(m.clientY - y) < Math.abs(m.clientX - x)) return;
+        swiped.current = true;
+        start = m.clientY;
+      }
+      const to = Math.min(1, Math.max(0, from + (start - m.clientY) / (box.height * swipePart)));
+      if (what === 'volume') {
+        v.volume = to; v.muted = to === 0;
+        if (Math.abs(v.volume - to) > 0.01) return; // an iPhone only listens to its own buttons
+      } else setBright(to);
+      clearTimeout(hidingLevel.current);
+      setLevel({ what, to });
+    };
+    const up = (m) => {
+      if (m.pointerId !== pointerId) return;
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+      hidingLevel.current = setTimeout(() => setLevel(null), 700);
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   };
 
   // Moving the text follows your finger; it is saved when you let go.
@@ -460,6 +536,7 @@ export function Player({ mediaId, season, episode, at }) {
       c: p && (() => { if (subtitle >= 0) pickSubtitle(-1); else { const t = p.subtitles.find((x) => x.index === lastSubtitle.current) || p.subtitles[0]; if (t) pickSubtitle(t.index); } }),
       '+': () => restyle({ ...style, size: Math.min(300, style.size + 10) }), '=': () => restyle({ ...style, size: Math.min(300, style.size + 10) }), '-': () => restyle({ ...style, size: Math.max(50, style.size - 10) }),
       PageUp: () => restyle({ ...style, position: Math.min(90, style.position + 2) }), PageDown: () => restyle({ ...style, position: Math.max(0, style.position - 2) }),
+      z: toggleFill,
       g: canMove(track) && (() => setDelay(cleanDelay(delay - stepDelay))), h: canMove(track) && (() => setDelay(cleanDelay(delay + stepDelay))),
       Escape: () => { if (panel) setPanel(''); else if (!document.fullscreenElement) back(); },
     }[e.key];
@@ -475,7 +552,7 @@ export function Player({ mediaId, season, episode, at }) {
   const cues = useCues(p, subtitle);
   const time = state.time - delay;
   let text = cues.filter((c) => time >= c.from && time < c.to).map((c) => c.text).join('\n');
-  if (!text && panel === 'subtitles' && subtitle >= 0) text = 'This is how subtitles look.\nHere is a second line.';
+  if (!text && panel === 'subtitles' && (canMove(track) || (!track && tab === 'looks'))) text = strings.play.example;
   // Smooth enough for text, which timeupdate (four times a second) isn't.
   useEffect(() => {
     if (!cues.length || state.paused) return;
@@ -483,6 +560,7 @@ export function Player({ mediaId, season, episode, at }) {
     return () => clearInterval(t);
   }, [cues, state.paused]);
 
+  const covers = fill && box.width > box.height;
   const shown = active || state.paused || (!!panel && panel !== 'details'); // details can stay while you watch
   const frames = panel === 'details' && video.current?.getVideoPlaybackQuality?.();
   const names = { subtitles: 'Subtitles', options: 'Sound and quality', details: 'Playback details', tv: 'Play on a TV' };
@@ -491,15 +569,23 @@ export function Player({ mediaId, season, episode, at }) {
   );
   // Clicking the picture shows the controls on a touch screen, and pauses with a mouse.
   const tap = (e) => {
+    if (swiped.current) { swiped.current = false; return; }
     if (panel && panel !== 'details') { setPanel(''); return; }
     if (e.pointerType === 'touch') { if (active && !state.paused) { clearTimeout(hiding.current); setActive(false); } else wake(); } else if (p) toggle();
   };
 
   return (
-    <div class={`player ${shown ? '' : 'idle'}`} ref={screen} onPointerMove={(e) => { if (e.pointerType !== 'touch') wake(); }} onClick={tap}>
-      <video ref={video} playsInline crossOrigin="use-credentials" onPlay={read} onPause={() => { read(); tell(); }} onTimeUpdate={read} onWaiting={read} onPlaying={read} onCanPlay={read} onProgress={read} onVolumeChange={read} onEnded={onEnded} />
-      {!error && <Subtitle text={text} style={style} bars={screenBars(box, video.current, bars)} box={box} onMove={move}
+    <div class={`player ${shown ? '' : 'idle'}`} ref={screen} onPointerDown={swipe} onPointerMove={(e) => { if (e.pointerType !== 'touch') wake(); }} onClick={tap}>
+      <video ref={video} class={covers ? 'fill' : ''} playsInline crossOrigin="use-credentials" onPlay={read} onPause={() => { read(); tell(); }} onTimeUpdate={read} onWaiting={read} onPlaying={read} onCanPlay={read} onProgress={read} onVolumeChange={read} onEnded={onEnded} />
+      {!error && <Subtitle text={text} style={style} bars={screenBars(box, video.current, bars, covers)} box={box} onMove={move}
         lift={shown && panel !== 'subtitles' ? Math.min(40, (108 / box.height) * 100) : 0} />}
+      {bright < 1 && <div class="player-dark" style={{ opacity: (1 - bright) * 0.9 }} />}
+      {level && (
+        <div class="player-level" role="status" aria-label={`${strings.play[level.what]} ${Math.round(level.to * 100)}%`}>
+          <Icon name={level.what === 'brightness' ? 'sun' : level.to ? 'volume' : 'mute'} size={22} />
+          <i><b style={{ width: `${level.to * 100}%` }} /></i><span>{Math.round(level.to * 100)}%</span>
+        </div>
+      )}
       {state.waiting && !error && <div class="player-wait"><Spinner /></div>}
       {error && (
         <div class="player-error" role="alert" onClick={(e) => e.stopPropagation()}>
@@ -530,7 +616,8 @@ export function Player({ mediaId, season, episode, at }) {
             </span>
             {button('Subtitles', 'subtitle', 'subtitles')}
             {button('Sound and quality', 'tune', 'options')}
-            {document.fullscreenEnabled && <button type="button" class="icon plain" aria-label={full ? 'Leave full screen' : 'Full screen'} title={full ? 'Leave full screen' : 'Full screen'} onClick={fullscreen}><Icon name={full ? 'small' : 'full'} size={24} /></button>}
+            <button type="button" class="icon plain player-fill" aria-label={fill ? strings.play.whole : strings.play.fill} title={fill ? strings.play.whole : strings.play.fill} onClick={toggleFill}><Icon name={fill ? 'fit' : 'fill'} size={24} /></button>
+            {document.fullscreenEnabled && <button type="button" class="icon plain" aria-label={full ? strings.play.leaveFull : strings.play.full} title={full ? strings.play.leaveFull : strings.play.full} onClick={fullscreen}><Icon name={full ? 'small' : 'full'} size={24} /></button>}
           </div>
         </div>
       )}
@@ -538,11 +625,7 @@ export function Player({ mediaId, season, episode, at }) {
         <div class="player-panel" role="dialog" aria-label={names[panel]} onClick={(e) => e.stopPropagation()}>
           <div class="player-panel-head"><h2>{names[panel]}</h2><button type="button" class="icon plain" aria-label="Close" onClick={() => setPanel('')}><Icon name="x" /></button></div>
           {panel === 'subtitles' && (
-            <>
-              {canMove(track) && <SubtitleStyle style={style} delay={delay} onChange={restyle} onDelay={setDelay} />}
-              <Choice label="Subtitles" options={subtitleOptions(p)} value={subtitle} onPick={pickSubtitle} />
-              {!p.subtitles.length && <p class="muted">This file has none. You can find some on the page of the title.</p>}
-            </>
+            <Subtitles p={p} value={subtitle} tab={tab} onTab={setTab} onPick={pickSubtitle} style={style} delay={delay} onChange={restyle} onDelay={setDelay} />
           )}
           {panel === 'options' && (
             <>

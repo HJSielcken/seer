@@ -6,8 +6,8 @@ import { serve } from './chromecast.js';
 import { useCommands } from './commands.js';
 import { Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
-import { Choice, Details, Slider, subtitleOptions, SubtitleStyle, TVChoice } from './player.jsx';
-import { canMove, clock, control, qualityNames, remember, trackName, useNow, useTVs } from './playing.js';
+import { Choice, Details, Slider, Subtitles, TVChoice } from './player.jsx';
+import { clock, control, qualityNames, remember, trackName, useNow, useTVs } from './playing.js';
 
 const states = { loading: 'Starting on', buffering: 'Loading on', playing: 'On', paused: 'Paused on' };
 
@@ -74,6 +74,7 @@ function Remote({ cast, r, onClose }) {
   const [style, setStyle] = useState(p?.style);
   const [volume, setVolume] = useState(null);
   const [delay, setDelay] = useState(null); // until the TV has it
+  const [tab, setTab] = useState('choose'); // of the subtitles
   const sending = useRef(), delaying = useRef();
   // Pressing a button a few times is one change for the TV.
   const later = (fn) => { clearTimeout(sending.current); sending.current = setTimeout(fn, 300); };
@@ -112,8 +113,7 @@ function Remote({ cast, r, onClose }) {
           </div>
           {p.subtitles.length > 0 && <>
             <h3>Subtitles</h3>
-            {canMove(track) && style && <SubtitleStyle style={style} delay={delay ?? track.delay ?? 0} onChange={restyle} onDelay={redelay} />}
-            <Choice label="Subtitles" options={subtitleOptions(p)} value={p.subtitle}
+            <Subtitles p={p} value={p.subtitle} tab={tab} onTab={setTab} style={style || p.style} delay={delay ?? track?.delay ?? 0} onChange={restyle} onDelay={redelay}
               onPick={(subtitle) => { remember('subtitles', p.subtitles.find((t) => t.index === subtitle)?.lang || ''); r.press('tracks', { subtitle }); }} />
           </>}
           {p.audioTracks.length > 1 && <><h3>Sound</h3><Choice label="Sound" options={p.audioTracks.map((t) => [t.index, trackName(t)])} value={p.audio} onPick={(audio) => r.press('tracks', { audio })} /></>}

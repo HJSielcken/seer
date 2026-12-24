@@ -31,6 +31,7 @@ export const howSent = (p) => {
 // The languages somebody chose last are for the next title too.
 const remembered = (k) => { try { return localStorage.getItem(`seer.${k}`) ?? undefined; } catch { return undefined; } };
 export const remember = (k, v) => { try { localStorage.setItem(`seer.${k}`, v); } catch { /* private window */ } };
+export const filled = () => remembered('fill') === '1';
 export const choices = () => ({ audioLang: remembered('sound'), subtitleLang: remembered('subtitles'), quality: remembered('quality') });
 
 export const trackName = (t) => {
