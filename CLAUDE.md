@@ -30,6 +30,9 @@ request the label `screenshots` does.
   one implementation is `AndroidPlatform`. It uses Compose's foundation, not Material, as the look is seer's own.
 - Every dialog, drawer and menu is opened with `App.show`, `App.ask` or `MenuBtn`, and looks as `web/src/dialog.jsx` does on a phone.
 - A page asks the server with `fetch`, which also loads again after any change and only while the app is on the screen.
+- The media notification is `PlayingService.kt`. It shows what `PlayingNews` (`ui/NowPlaying.kt`) tells it: the video on the phone, or
+  the TV this person plays on, whoever casts to it. The web app's side is `showPlaying` in `web/src/playing.js`, which
+  can't show a TV.
 - `app/shared.keystore` is public on purpose, so every build installs over the last one.
 - The workflow is `.github/workflows/android.yml`; what it does is in `.github/scripts/android.sh`.
 

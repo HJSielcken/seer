@@ -47,6 +47,9 @@ interface Platform {
     /** While a video is on the screen it stays awake, lies on its side and has the whole of it. */
     fun watching(on: Boolean)
 
+    /** Shows what plays outside the app too, with [controls] for its buttons; null when nothing does. */
+    fun nowPlaying(now: NowPlaying?, controls: PlayingControls?)
+
     /** How bright the screen is while you watch, 0 to 1. Afterwards the phone decides again. */
     var brightness: Float
 

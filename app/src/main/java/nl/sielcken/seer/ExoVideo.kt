@@ -9,6 +9,7 @@ import android.media.MediaCodecInfo.CodecProfileLevel
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.view.Display
 import android.view.PixelCopy
 import android.view.SurfaceView
@@ -70,6 +71,7 @@ class ExoVideo(context: Context, http: OkHttpClient) : Video {
         .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(40_000, 90_000, 1_500, 3_000).setBackBuffer(20_000, true).build())
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setHandleAudioBecomingNoisy(true)
+        .setWakeMode(C.WAKE_MODE_NETWORK) // for the sound, with the screen off
         .build()
 
     init {
@@ -137,6 +139,10 @@ class ExoVideo(context: Context, http: OkHttpClient) : Video {
     }
 }
 
+/** The name the phone has in its own settings, or else its model. */
+private fun nameOf(context: Context): String =
+    runCatching { Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) }.getOrNull()?.trim()?.ifEmpty { null } ?: Build.MODEL
+
 /** What this phone can play, asked of its own decoders. */
 @OptIn(UnstableApi::class)
 fun deviceOf(context: Context): PlayDevice {
@@ -149,6 +155,7 @@ fun deviceOf(context: Context): PlayDevice {
     @Suppress("DEPRECATION")
     val hdr = display?.hdrCapabilities?.supportedHdrTypes.orEmpty().toSet()
     return PlayDevice(
+        name = nameOf(context),
         containers = listOf("mp4", "mkv", "webm"),
         video = listOf("h264" to MimeTypes.VIDEO_H264, "hevc" to MimeTypes.VIDEO_H265, "av1" to MimeTypes.VIDEO_AV1, "vp9" to MimeTypes.VIDEO_VP9, "vp8" to MimeTypes.VIDEO_VP8).filter { decodes(it.second) }.map { it.first },
         audio = listOf("aac", "mp3", "opus", "flac") + listOf(

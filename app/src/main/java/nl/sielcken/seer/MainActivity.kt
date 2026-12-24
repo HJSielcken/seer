@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() { seer.platform.visible.value = false; super.onStop() }
 
     private fun open(intent: Intent) {
+        if (intent.action == OPEN_REMOTE) seer.app.playing.openRemote()
         intent.dataString?.let(PairingLink::parse)?.let { seer.app.open(it) }
     }
 }

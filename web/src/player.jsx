@@ -5,11 +5,12 @@ import { api, can } from './api.js';
 import { castHere, chrome, load, needsHTTPS } from './chromecast.js';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
-import { canMove, choices, cleanDelay, clock, delayText, filled, howSent, placeSubtitle, qualityNames, remember, skipAt, skipLabel, spoken, stepDelay, trackName, useTVs, usualStyle } from './playing.js';
+import { canMove, choices, cleanDelay, clock, delayText, filled, howSent, placeSubtitle, qualityNames, remember, showPlaying, skipAt, skipLabel, spoken, stepDelay, trackName, useTVs, usualStyle } from './playing.js';
 import { parseVTT, screenBars, styled } from './screen.jsx';
 import { Seg, Spinner } from './components.jsx';
 import { useSubtitleTools } from './subtitle-tools.jsx';
 import { bitRate } from './format.js';
+import { deviceName } from './device.js';
 import { fill as words, strings } from './strings.js';
 
 // ---------------------------------------------------------------- what this browser plays
@@ -23,6 +24,7 @@ function thisDevice() {
   const audio = { aac: 'mp4a.40.2', mp3: 'mp4a.69', opus: 'opus', flac: 'flac', ac3: 'ac-3', eac3: 'ec-3' };
   const pick = (all, kind) => Object.keys(all).filter((k) => plays(`${kind}/mp4; codecs="${all[k]}"`));
   return {
+    name: deviceName(),
     containers: ['mp4', plays('video/webm; codecs="vp9,opus"') && 'webm'].filter(Boolean),
     video: pick(video, 'video'), audio: pick(audio, 'audio'),
     // Firefox shows HDR in the wrong colours.
@@ -414,6 +416,7 @@ export function Player({ mediaId, season, episode, at }) {
   const toggle = () => { const v = video.current; if (v.paused) v.play().catch(() => {}); else v.pause(); };
   const seek = (t) => { video.current.currentTime = Math.min(Math.max(0, t), Math.max(0, p.duration - 1)); setEnded(false); read(); };
   const skip = (n) => seek(video.current.currentTime + n);
+  useEffect(() => (p ? showPlaying(p, { skip, seek, next: () => go(p.next) }) : undefined), [p?.id]);
   const fullscreen = () => {
     if (document.fullscreenElement) document.exitFullscreen();
     else fillScreen().catch(() => {});

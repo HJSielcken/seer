@@ -164,6 +164,7 @@ type Playback struct {
 	Title       string   `json:"title"`
 	Line        string   `json:"line"` // of an episode: "S01E02 Name"
 	Poster      string   `json:"poster"`
+	On          string   `json:"on"` // the name of the TV, phone or browser, "" when not known
 	URL         string   `json:"url"`
 	Type        string   `json:"type"`
 	Direct      bool     `json:"direct"`     // the file as it is
@@ -410,6 +411,7 @@ func (p *Player) start(ctx context.Context, u store.User, r Request, tv, base st
 	it := items[i]
 	s := &session{UserID: u.ID, UserName: u.Name, Viewer: viewer, Own: own, Item: it.ID, TV: tv, Screen: r.Device, App: r.App, seen: time.Now()}
 	s.ID, s.MediaID, s.Title, s.Poster = newID(), m.ID, m.Title, m.PosterPath
+	s.On = cmp.Or(tv, r.Device.name())
 	if m.Type == "tv" {
 		names := p.episodeNames(ctx, m.ID)
 		s.Season, s.Episode, s.Line = r.Season, r.Episode, episodeLine(it, names)
@@ -564,11 +566,11 @@ func (p *Player) ask(ctx context.Context, s *session, r Request, q Quality) erro
 	}
 	if src.DirectPlay || src.TranscodingURL == "" {
 		if !src.DirectPlay {
-			return errors.New("Jellyfin can't convert this file for this screen")
+			return errors.New(named("Jellyfin can't convert this file for %s", s.On))
 		}
 		container, _, _ := strings.Cut(src.Container, ",")
 		s.Direct, s.Type = true, contentType(src.Container)
-		s.Converts, s.Details = "", details(src, s.Audio, "", "")
+		s.Converts, s.Details = "", details(src, s.Audio, "", "", s.On)
 		s.Upstream = "/Videos/" + url.PathEscape(s.Item) + "/stream." + url.PathEscape(container) + "?static=true&mediaSourceId=" + url.QueryEscape(src.ID)
 		return nil
 	}
@@ -583,7 +585,7 @@ func (p *Player) ask(ctx context.Context, s *session, r Request, q Quality) erro
 		}
 	}
 	s.Converts = converts(src.TranscodingURL, codec)
-	s.Details = details(src, s.Audio, src.TranscodingURL, s.Converts)
+	s.Details = details(src, s.Audio, src.TranscodingURL, s.Converts, s.On)
 	p.Log.Debug("converting", "title", s.Title, "address", s.Upstream)
 	return nil
 }

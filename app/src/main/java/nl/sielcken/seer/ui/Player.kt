@@ -46,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -151,7 +152,7 @@ fun PlayerPage(mediaId: Long, season: Int, episode: Int, at: Double?) {
 
 /** One time of watching: the playbacks the server made for it, and the phone's player with the latest. */
 @Stable
-private class Watch(val app: App, private val scope: CoroutineScope, val mediaId: Long, val season: Int, val episode: Int, private val at: Double?) {
+private class Watch(val app: App, private val scope: CoroutineScope, val mediaId: Long, val season: Int, val episode: Int, private val at: Double?) : PlayingControls {
     val video = app.platform.video(app.client.base)
     var p by mutableStateOf<Playback?>(null)
         private set
@@ -176,6 +177,10 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
     init {
         start()
         scope.launch { while (true) { delay(10_000); if (video.state.value.playing) tell() } }
+        // Leaving the app stops the picture, not your place in it. From the notification it goes on, as sound. This is not
+        // in the page, which stands still while nobody sees it.
+        scope.launch { snapshotFlow { app.platform.visible.value }.collect { if (!it) { video.pause(); tell() } } }
+        scope.launch { snapshotFlow { p?.takeIf { error == null }?.let { nowPlaying(it, video.state.value) } }.collect { if (it == null) app.playing.gone(this@Watch) else if (!gone) app.playing.here(it, this@Watch) } }
     }
 
     private val position get() = video.state.value.position.takeIf { it > 0 } ?: p?.position ?: 0.0
@@ -231,19 +236,21 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
 
     fun leave() {
         gone = true
+        app.playing.gone(this)
         p?.let { stop(it.id, position) }
         video.release()
         // Where you are now is on Home and on the title.
         app.scope.launch { delay(300); app.client.changed() }
     }
 
-    fun seek(to: Double) {
-        video.seek(to.coerceIn(0.0, ((p?.duration ?: 1.0) - 1).coerceAtLeast(0.0)))
+    override fun seek(position: Double) {
+        video.seek(position.coerceIn(0.0, ((p?.duration ?: 1.0) - 1).coerceAtLeast(0.0)))
         ended = false
     }
 
     fun skip(by: Double) = seek(position + by)
-    fun toggle() = if (video.state.value.playing) { video.pause(); tell() } else video.play()
+    override fun play(on: Boolean) = if (on) video.play() else { video.pause(); tell() }
+    fun toggle() = play(!video.state.value.playing)
 
     // ---- subtitles
 
@@ -352,9 +359,6 @@ private fun PlayerScreen(watch: Watch) {
     LaunchedEffect(state.ended) { if (state.ended) { watch.tell(); active = true; if (watch.p?.next != null) watch.ended = true else back() } }
     val failed by watch.video.error
     LaunchedEffect(failed) { failed?.let(watch::again) }
-    // Leaving the app stops the picture, not your place in it.
-    val visible by app.platform.visible
-    LaunchedEffect(visible) { if (!visible) { watch.video.pause(); watch.tell() } }
     app.platform.Back(app.sheets.isEmpty()) { if (panel != null) panel = null else back() }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {

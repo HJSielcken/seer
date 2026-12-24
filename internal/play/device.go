@@ -8,6 +8,7 @@ import (
 // Device is what a browser, app or TV says it can play. What it can't, Jellyfin
 // converts.
 type Device struct {
+	Name       string   `json:"name"`       // as its owner knows it: "Pixel 9", "Firefox on Linux"
 	Containers []string `json:"containers"` // of files it plays as they are: mp4, webm, mkv
 	Video      []string `json:"video"`      // h264, hevc, av1, vp9, vp8
 	Audio      []string `json:"audio"`      // aac, mp3, opus, flac, ac3, eac3, dts, truehd
@@ -17,6 +18,12 @@ type Device struct {
 	DolbyVision bool `json:"dolbyVision"`
 	MaxHeight   int  `json:"maxHeight"` // of the picture, 0 is no limit
 	Channels    int  `json:"channels"`  // of the sound, 0 is stereo
+}
+
+// name is that of the device on one line, not too long to read.
+func (d Device) name() string {
+	r := []rune(strings.Join(strings.Fields(d.Name), " "))
+	return string(r[:min(len(r), 60)])
 }
 
 // Everything a device may say. The rest is left out.
