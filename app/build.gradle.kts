@@ -114,6 +114,8 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer.hls)
     implementation(libs.androidx.media3.datasource.okhttp)
     implementation(libs.androidx.mediarouter)
+    // The cast libraries ask for a version too old for the activity library.
+    implementation(libs.androidx.fragment)
     implementation(libs.play.services.cast.framework)
 
     testImplementation(libs.junit)

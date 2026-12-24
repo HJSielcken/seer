@@ -53,7 +53,7 @@ private fun UserHead(u: User) {
     val local = u.id == "local"
     val kind = (if (local) words.fallback else words.account) + (if (u.jellyfinAdmin && !local) words.administrator else "") +
         (if (u.gone) words.goneLower else if (u.disabled) words.disabledLower else "")
-    PageHead(u.name, kind + "\n" + if (u.lastSeen == null) words.never else words.lastSeen(LocalApp.current.format.ago(u.lastSeen)))
+    PageHead(u.name, kind + "\n" + if (u.lastSeen == null) words.never else words.lastSeen(LocalApp.current.format.ago(u.lastSeen)), bottom = 20.dp)
 }
 
 @Composable

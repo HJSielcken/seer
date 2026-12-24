@@ -9,6 +9,7 @@ codeScanner = "16.1.0"
 media3 = "1.11.1"
 castFramework = "22.3.1"
 mediarouter = "1.8.1"
+fragment = "1.8.9"
 core = "1.16.0"
 serialization = "1.9.0"
 coroutines = "1.10.2"
@@ -30,6 +31,7 @@ androidx-media3-exoplayer = { group = "androidx.media3", name = "media3-exoplaye
 androidx-media3-exoplayer-hls = { group = "androidx.media3", name = "media3-exoplayer-hls", version.ref = "media3" }
 androidx-media3-datasource-okhttp = { group = "androidx.media3", name = "media3-datasource-okhttp", version.ref = "media3" }
 androidx-mediarouter = { group = "androidx.mediarouter", name = "mediarouter", version.ref = "mediarouter" }
+androidx-fragment = { group = "androidx.fragment", name = "fragment", version.ref = "fragment" }
 play-services-cast-framework = { group = "com.google.android.gms", name = "play-services-cast-framework", version.ref = "castFramework" }
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver", version.ref = "okhttp" }

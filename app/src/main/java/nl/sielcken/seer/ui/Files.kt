@@ -1,6 +1,5 @@
 package nl.sielcken.seer.ui
 
-//imports
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -51,6 +50,7 @@ import nl.sielcken.seer.core.model.bytes
 import nl.sielcken.seer.core.model.episodeCode
 import nl.sielcken.seer.core.model.facts
 import nl.sielcken.seer.core.model.icon
+import nl.sielcken.seer.core.model.kind
 import nl.sielcken.seer.core.model.label
 import nl.sielcken.seer.core.model.line
 import nl.sielcken.seer.core.model.missing
@@ -166,14 +166,14 @@ private fun ManageFiles(sheet: Sheet, media: Media, episodes: List<Episode>, dow
     SheetFrame(
         sheet, if (confirming) w.deleteSure(Count.files(chosen.size)) else Strings.Title.manageFiles, if (confirming) w.cantUndo(media.title) else media.title,
         foot = if (files.isEmpty()) null else ({
-            Strong(if (chosen.isEmpty()) w.nothingChosen else "${Count.files(chosen.size)}, ${sizeOr0(chosen.sumOf { it.whole })}")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Strong(if (chosen.isEmpty()) w.nothingChosen else "${Count.files(chosen.size)}, ${sizeOr0(chosen.sumOf { it.whole })}", Modifier.weight(1f), size = Size.t2)
                 if (confirming) {
-                    Btn(Strings.Common.back, Modifier.weight(1f), enabled = !sheet.busy) { confirming = false }
-                    Btn(if (sheet.busy) w.deleting else w.deleteFiles(Count.files(chosen.size)), Modifier.weight(1f), Kind.DELETE, enabled = !sheet.busy) { delete() }
+                    Btn(Strings.Common.back, enabled = !sheet.busy) { confirming = false }
+                    Btn(if (sheet.busy) w.deleting else w.deleteFiles(Count.files(chosen.size)), kind = Kind.DELETE, enabled = !sheet.busy) { delete() }
                 } else {
-                    Btn(w.deleteMenu, Modifier.weight(1f), Kind.DANGER, "trash", chosen.isNotEmpty()) { confirming = true }
-                    Btn(w.moveMenu, Modifier.weight(1f), icon = "out", enabled = chosen.isNotEmpty() && chosen.none { it.missing }) { move() }
+                    Btn(w.deleteMenu, kind = Kind.DANGER, icon = "trash", enabled = chosen.isNotEmpty()) { confirming = true }
+                    Btn(w.moveMenu, icon = "out", enabled = chosen.isNotEmpty() && chosen.none { it.missing }) { move() }
                 }
             }
         }),

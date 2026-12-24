@@ -1,6 +1,5 @@
 package nl.sielcken.seer.ui
 
-//imports
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,7 +71,6 @@ import nl.sielcken.seer.core.model.text
 import nl.sielcken.seer.core.model.typeName
 import nl.sielcken.seer.core.model.why
 import nl.sielcken.seer.core.model.yearText
-
 
 private val w = Strings.Library
 private const val VIEW = "libraryView"

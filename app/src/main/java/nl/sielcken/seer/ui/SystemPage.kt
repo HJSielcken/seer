@@ -1,6 +1,5 @@
 package nl.sielcken.seer.ui
 
-//imports
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -50,7 +49,6 @@ import nl.sielcken.seer.core.model.label
 import nl.sielcken.seer.core.model.line
 import nl.sielcken.seer.core.model.missing
 import nl.sielcken.seer.core.model.text
-
 
 private val w = Strings.System
 

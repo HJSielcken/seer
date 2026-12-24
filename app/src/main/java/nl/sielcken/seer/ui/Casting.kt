@@ -1,7 +1,6 @@
 package nl.sielcken.seer.ui
 
 import kotlinx.coroutines.launch
-//imports
 import androidx.compose.foundation.layout.only
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue

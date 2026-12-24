@@ -1,6 +1,5 @@
 package nl.sielcken.seer.ui
 
-//imports
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,7 +39,6 @@ import nl.sielcken.seer.core.model.text
 import nl.sielcken.seer.core.model.waitingText
 import nl.sielcken.seer.core.model.why
 import nl.sielcken.seer.core.model.yearText
-
 
 private val w = Strings.Cleanup
 

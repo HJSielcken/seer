@@ -1,6 +1,5 @@
 package nl.sielcken.seer.ui
 
-//imports
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -94,7 +93,6 @@ import nl.sielcken.seer.core.model.state
 import nl.sielcken.seer.core.model.text
 import nl.sielcken.seer.core.model.texts
 import nl.sielcken.seer.core.model.with
-
 
 private val w = Strings.Settings
 private val f = Strings.Form

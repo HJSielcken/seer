@@ -2,7 +2,6 @@ package nl.sielcken.seer.ui
 
 import kotlinx.coroutines.launch
 
-//imports
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut

@@ -1,6 +1,6 @@
 package nl.sielcken.seer.ui
 
-//imports
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
@@ -47,6 +46,7 @@ import nl.sielcken.seer.core.model.FileSubtitles
 import nl.sielcken.seer.core.model.FoundSubtitle
 import nl.sielcken.seer.core.model.MediaFile
 import nl.sielcken.seer.core.model.Permission
+import nl.sielcken.seer.core.model.Provider
 import nl.sielcken.seer.core.model.SeerJson
 import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.SubtitleItem
@@ -133,7 +133,10 @@ private fun languages(wanted: List<String>) = (wanted + (allLanguages - wanted.t
 private fun App.addSubtitle(f: MediaFile, wanted: List<String>) = show { sheet ->
     var lang by remember { mutableStateOf(wanted.firstOrNull() ?: "en") }
     SheetFrame(sheet, w.addOwn) {
-        Labelled(w.language) { Select(w.language, languages(wanted), lang) { lang = it } }
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Txt(w.language, weight = FontWeight.SemiBold)
+            Select(w.language, languages(wanted), lang, Modifier.weight(1f), strong = true) { lang = it }
+        }
         SheetActions {
             Btn(Strings.Common.cancel, Modifier.weight(1f), Kind.PLAIN, enabled = !sheet.busy) { sheet.close() }
             Btn(w.chooseFile, Modifier.weight(1f), Kind.PRIMARY, enabled = !sheet.busy) {
@@ -260,8 +263,7 @@ private fun SearchTab(sheet: Sheet, f: MediaFile, found: Searched<SubtitleSearch
         }
         Column {
             MadeFor(best)
-            SiteLink(best.provider, best.pageUrl)
-            Small(dotted(best.numbersText, best.opinions))
+            Provider(best)
         }
         Column {
             (if (all) best.releases else best.releases.take(1)).forEach { Small(it) }
@@ -283,6 +285,21 @@ private fun SearchTab(sheet: Sheet, f: MediaFile, found: Searched<SubtitleSearch
         val only = done && best == null
         Fold(w.mayNotFit(unfit.size), showUnfit != only, { showUnfit = !showUnfit }) { unfit.forEach { row(it) } }
     }
+}
+
+/** The site it is from, as a link in the line about it. */
+@Composable
+private fun Provider(s: FoundSubtitle) {
+    val app = LocalApp.current
+    val rest = dotted(s.numbersText, s.opinions)
+    val link = SpanStyle(colours.link, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)
+    Txt(
+        buildAnnotatedString {
+            if (s.pageUrl.isEmpty()) append(s.provider) else withStyle(link) { append(s.provider) }
+            if (rest.isNotEmpty()) append(" · $rest")
+        },
+        if (s.pageUrl.isEmpty()) Modifier else Modifier.tap { app.platform.open(s.pageUrl) }, Size.t2, color = colours.muted,
+    )
 }
 
 @Composable
@@ -327,21 +344,17 @@ fun App.viewSubtitle(f: MediaFile, key: String, lang: String) = show { sheet ->
         LazyColumn {
             items(cues, { it.index }) { (i, c) ->
                 val tick = c.parts.isNotEmpty() && data?.cleaned == false
-                Row(
-                    Modifier.fillMaxWidth().lineTop(colours.line).then(if (tick) Modifier.tap(role = Role.Checkbox) { keep = if (i in keep) keep - i else keep + i } else Modifier).padding(vertical = 10.dp),
-                    Arrangement.spacedBy(12.dp),
-                ) {
-                    if (tick) CheckMark(i !in keep)
-                    Small(c.start.substringBefore(','), Modifier.width(62.dp), lines = 1)
-                    Column(Modifier.weight(1f)) {
-                        if (c.parts.isEmpty() || i in keep) Txt(plainSubtitle(c.text))
-                        else {
-                            Txt(buildAnnotatedString {
-                                c.parts.forEach { p -> if (p.removed) withStyle(SpanStyle(colours.bad, textDecoration = TextDecoration.LineThrough)) { append(plainSubtitle(p.text)) } else append(plainSubtitle(p.text)) }
-                            })
-                            val left = plainSubtitle(c.clean.orEmpty())
-                            Txt(left.ifEmpty { w.nothingLeft }, Modifier.padding(top = 4.dp), weight = FontWeight.SemiBold, color = if (left.isEmpty()) colours.muted else LocalInk.current)
-                        }
+                Column(Modifier.fillMaxWidth().lineTop(colours.line).then(if (tick) Modifier.tap(role = Role.Checkbox) { keep = if (i in keep) keep - i else keep + i } else Modifier).padding(vertical = 9.dp), Arrangement.spacedBy(2.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (tick) CheckMark(i !in keep)
+                        Small(c.start.substringBefore(','), lines = 1)
+                    }
+                    if (c.parts.isEmpty() || i in keep) Txt(plainSubtitle(c.text))
+                    else {
+                        val gone = SpanStyle(colours.bad, background = colours.badSoft, textDecoration = TextDecoration.LineThrough)
+                        Txt(buildAnnotatedString { c.parts.forEach { p -> if (p.removed) withStyle(gone) { append(plainSubtitle(p.text)) } else append(plainSubtitle(p.text)) } })
+                        val left = plainSubtitle(c.clean.orEmpty())
+                        Txt(left.ifEmpty { w.nothingLeft }, Modifier.lineStart(colours.blue, 3.dp).padding(start = 13.dp), color = if (left.isEmpty()) colours.muted else LocalInk.current)
                     }
                 }
             }

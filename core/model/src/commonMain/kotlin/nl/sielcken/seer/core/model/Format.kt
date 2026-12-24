@@ -167,7 +167,10 @@ fun releaseKind(source: String, codec: String): String =
     listOf(sourceName(source), if (codec == "av1") "AV1" else codec).filter { it.isNotEmpty() }.joinToString(", ")
 
 /** "1 download", "2 downloads"; the word and its plural come from [Strings.Count]. */
-fun plural(n: Int, one: String, many: String): String = "$n ${if (n == 1) one else many}"
+fun plural(n: Int, one: String, many: String): String = "${thousands(n)} ${if (n == 1) one else many}"
+
+/** 1204 as "1,204". */
+fun thousands(n: Int): String = n.toString().reversed().chunked(3).joinToString(",").reversed().replace("-,", "-")
 
 /** Counts with the words of [Strings.Count]. */
 object Count {

@@ -1,6 +1,5 @@
 package nl.sielcken.seer.ui
 
-//imports
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -260,7 +259,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
         Streaming(item?.rich?.providers)
         val tmdbUrl = m?.links?.tmdb?.ifEmpty { null } ?: "https://www.themoviedb.org/$type/$tmdbId"
         val imdb = m?.links?.imdb?.ifEmpty { null } ?: (item?.imdb_id?.ifEmpty { null } ?: item?.external_ids?.imdb_id?.ifEmpty { null })?.let { "https://www.imdb.com/title/$it/" }
-        Row(Modifier.padding(vertical = 14.dp), Arrangement.spacedBy(20.dp)) {
+        Row(Modifier.padding(top = 4.dp, bottom = 10.dp), Arrangement.spacedBy(20.dp)) {
             SiteLink("TMDB", tmdbUrl)
             if (imdb != null) SiteLink("IMDb", imdb)
         }

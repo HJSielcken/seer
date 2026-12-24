@@ -1,6 +1,5 @@
 package nl.sielcken.seer.ui
 
-//imports
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,7 +32,6 @@ import nl.sielcken.seer.core.model.icon
 import nl.sielcken.seer.core.model.key
 import nl.sielcken.seer.core.model.label
 import nl.sielcken.seer.core.model.match
-
 
 private val w = Strings.Commands
 

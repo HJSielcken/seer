@@ -1,6 +1,5 @@
 package nl.sielcken.seer.ui
 
-//imports
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,6 +29,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
@@ -37,7 +37,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.serializer
 import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.by
-import nl.sielcken.seer.core.model.icon
 import nl.sielcken.seer.core.model.label
 import nl.sielcken.seer.core.model.line
 import nl.sielcken.seer.core.model.listed
@@ -190,5 +189,8 @@ fun <T> SortHead(text: String, options: List<Pair<T, String>>, value: T, onPick:
 @Composable
 fun SiteLink(name: String, url: String) {
     val app = LocalApp.current
-    if (url.isEmpty()) Small(name) else LinkBtn(name, icon = "link", size = Size.t2) { app.platform.open(url) }
+    if (url.isEmpty()) Small(name) else Row(Modifier.heightIn(min = 32.dp).tap { app.platform.open(url) }, Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
+        Txt(AnnotatedString(name, SpanStyle(textDecoration = TextDecoration.Underline)), weight = FontWeight.SemiBold, color = colours.link, lines = 1)
+        Icon("link", 15.dp, color = colours.link)
+    }
 }

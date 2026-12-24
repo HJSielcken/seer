@@ -532,7 +532,7 @@ fun PageHead(title: String, lead: String? = null, bottom: Dp = 10.dp, actions: (
         PageTitle(title, Modifier.weight(1f))
         actions?.invoke(this)
     }
-    if (!lead.isNullOrEmpty()) Txt(lead, Modifier.padding(top = 10.dp))
+    if (!lead.isNullOrEmpty()) Txt(lead, Modifier.padding(top = 4.dp))
 }
 
 /** A heading that opens and closes what is under it. */
