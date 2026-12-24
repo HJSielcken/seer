@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # What the Android workflow does (.github/workflows/android.yml): build, release, screenshots or comment.
+# A numbered release (.github/workflows/release.yml) builds with it too.
 set -euo pipefail
 
 SHOTS_REF=refs/screenshots/all
@@ -14,10 +15,6 @@ build() {
     export RELEASE_KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
     base64 -d <<<"$RELEASE_KEYSTORE_BASE64" >"$RELEASE_KEYSTORE_PATH"
   fi
-  if [ -n "${VERSION:-}" ] && ! [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    echo "::error::The version has to look like 0.1.0, not $VERSION"
-    exit 1
-  fi
   rm -rf out && mkdir out
   if [ -n "${VERSION:-}" ]; then
     ./gradlew test :app:assembleRelease
@@ -28,16 +25,9 @@ build() {
   fi
 }
 
-# Puts the debug APK of main in the debug-latest prerelease, or in a release of its own when a version is given.
+# Puts the debug APK of main in the debug-latest prerelease.
 release() {
-  local apk
-  apk=$(ls out/*.apk)
-  if [ -n "${VERSION:-}" ]; then
-    # Not "v...": that tag builds the Docker image (docker.yml).
-    gh release create "app-v$VERSION" "$apk" --target "$SHA" --title "Android app $VERSION" --latest=false --generate-notes
-    return
-  fi
-  cp "$apk" out/seer-debug.apk
+  cp out/*.apk out/seer-debug.apk
   if gh release view debug-latest >/dev/null 2>&1; then
     gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/debug-latest" -f sha="$SHA" -F force=true >/dev/null
     gh release upload debug-latest out/seer-debug.apk --clobber
