@@ -68,7 +68,7 @@ data class PlayDevice(
 @Serializable
 data class PlayWish(
     val mediaId: Long, val season: Int, val episode: Int, val device: PlayDevice, val audio: Int? = null, val subtitle: Int? = null, val audioLang: String? = null, val subtitleLang: String? = null,
-    val quality: String? = null, val position: Double? = null, val paused: Boolean = false,
+    val quality: String? = null, val position: Double? = null, val paused: Boolean = false, val app: Boolean = true,
 )
 
 @Serializable
@@ -251,11 +251,11 @@ data class CastState(val devices: List<TV> = emptyList(), val casts: List<Cast> 
 @Serializable
 data class Watching(
     val id: String, val user: String = "", val tv: String = "", val mediaId: Long = 0, val title: String = "", val line: String = "", val position: Double = 0.0, val duration: Double = 0.0,
-    val paused: Boolean = false, val converts: String = "", val quality: String = "",
+    val paused: Boolean = false, val converts: String = "", val quality: String = "", val app: Boolean = false,
 ) {
     val about: String get() {
         val how = when (converts) { "container" -> w.shortRepackaged; "sound" -> w.shortSound; "picture" -> w.shortConverted; else -> w.shortAsIs }
-        val where = if (tv.isEmpty()) w.inBrowser else w.on(tv)
+        val where = if (tv.isNotEmpty()) w.on(tv) else if (app) w.inApp else w.inBrowser
         return "$where, ${if (paused) w.pausedAt(clock(position), clock(duration)) else w.at(clock(position), clock(duration))}. $quality, $how."
     }
 }

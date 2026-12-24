@@ -1379,6 +1379,7 @@
     "now": "Playing now",
     "stopSure": "Stop {title} for {user}?",
     "inBrowser": "In the browser",
+    "inApp": "In the app",
     "at": "at {time} of {all}",
     "pausedAt": "paused at {time} of {all}",
     "shortRepackaged": "repackaged",
