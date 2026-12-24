@@ -1129,7 +1129,8 @@ html:has(.playing) { overflow: hidden; scrollbar-gutter: auto; }
   .ep:hover .ep-play b, .ep-play:focus-visible b { opacity: 0; }
   .ep:hover .ep-play .ic, .ep-play:focus-visible .ic { opacity: 1; }
 }
-@media (hover: none) { .ep-play b { display: none; } .ep-play .ic { opacity: 1; position: static; } }
+.ep-no { display: none; }
+@media (hover: none) { .ep-no { display: inline; } .ep-play b { display: none; } .ep-play .ic { opacity: 1; position: static; } }
 .watched-part { display: block; height: 4px; max-width: 220px; margin-top: 5px; background: var(--track); border-radius: 3px; overflow: hidden; }
 .watched-part i { display: block; height: 100%; background: var(--blue); }
 .where { display: flex; align-items: center; gap: 12px; margin: 0 0 14px; font-weight: 600; }
@@ -1150,3 +1151,7 @@ html:has(.playing) { overflow: hidden; scrollbar-gutter: auto; }
 .going-foot a { color: inherit; text-decoration: none; }
 .going-foot strong, .going-foot .small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 760px) { .scroller.going { grid-auto-columns: 232px; } .seen > span { display: none; } }
+.banner > .seg { position: absolute; top: 18px; right: 0; background: var(--ground); }
+.title-tools { display: flex; justify-content: space-between; align-items: flex-start; }
+.nav-group { padding: 14px 12px 4px; font-size: var(--t2); font-weight: 600; color: var(--side-muted); }
+.nav-group:first-child { padding-top: 0; }

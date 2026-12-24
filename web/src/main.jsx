@@ -1,4 +1,4 @@
-import { render } from 'preact';
+import { Fragment, render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { clearCache, isTitle, useFetch, useRefresh, useRoute } from './hooks.js';
 import { api, session, can } from './api.js';
@@ -20,7 +20,7 @@ import { Spinner } from './components.jsx';
 import { Overlays, Modal } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { PaletteHost, openPalette } from './palette.jsx';
-import { visiblePages } from './commands.js';
+import { managers, visiblePages } from './commands.js';
 import { finish, finishLabel, isLive } from './format.js';
 import { initTheme, setTheme, useTheme } from './theme.js';
 import './fonts.css';
@@ -115,7 +115,14 @@ function Shell({ route, auth, logout, children }) {
       <a class="skip" href="#main" onClick={(e) => { e.preventDefault(); document.querySelector('main').focus(); }}>Skip to content</a>
       <aside class="side">
         <a class="logo" href="#/">seer</a>
-        <nav aria-label="Pages">{pages.map((p) => <NavLink key={p.path} page={p} route={route} count={count(p)} />)}</nav>
+        <nav aria-label="Pages">
+          {(managers() ? [['Watch', pages.filter((p) => !p.manage)], ['Manage', pages.filter((p) => p.manage)]] : [['', pages]]).map(([name, list]) => (
+            <Fragment key={name}>
+              {name && <span class="nav-group">{name}</span>}
+              {list.map((p) => <NavLink key={p.path} page={p} route={route} count={count(p)} />)}
+            </Fragment>
+          ))}
+        </nav>
         <div class="side-end">
           {can('manage_downloads') && <NextUp downloads={downloads} />}
           <ThemeSwitch />

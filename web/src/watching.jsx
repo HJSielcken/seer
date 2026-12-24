@@ -46,7 +46,7 @@ export function ContinueWatching() {
               <Menu small label={`More for ${x.title}`} items={[
                 x.position > 0 && { label: 'Play from the start', icon: 'play', run: () => { location.hash = watchHref(x.mediaId, x, 0); } },
                 { label: 'Mark as watched', icon: 'check', run: () => mark(x, true) },
-                x.position > 0 && { label: 'Remove from this row', icon: 'x', run: () => mark(x, false) },
+                x.type === 'movie' && { label: 'Remove from this row', icon: 'x', run: () => mark(x, false) },
               ]} />
             </div>
           </div>
@@ -56,9 +56,12 @@ export function ContinueWatching() {
   );
 }
 
+// Starting something you saw again makes it unseen until you finish it.
+export const isSeen = (p) => p.played && !p.position;
+
 // watchedOf counts the episodes of a season you saw.
 export const watchedOf = (eps, progress) => {
   const all = eps.filter((e) => progress(e));
-  const n = all.filter((e) => progress(e).played).length;
+  const n = all.filter((e) => isSeen(progress(e))).length;
   return n === 0 ? '' : n === eps.length ? 'watched' : `${n} watched`;
 };

@@ -146,7 +146,7 @@ type Playback struct {
 	Season      int      `json:"season"`
 	Episode     int      `json:"episode"`
 	Title       string   `json:"title"`
-	Line        string   `json:"line"` // of an episode: "S1E2 Name"
+	Line        string   `json:"line"` // of an episode: "S01E02 Name"
 	Poster      string   `json:"poster"`
 	URL         string   `json:"url"`
 	Type        string   `json:"type"`
@@ -195,6 +195,17 @@ type session struct {
 }
 
 func (s *session) lastSeen() time.Time { s.mu.Lock(); defer s.mu.Unlock(); return s.seen }
+
+// where is the position it was last seen at.
+func (s *session) where() float64 { s.mu.Lock(); defer s.mu.Unlock(); return s.Position }
+
+// kept is a copy for the database, which nothing changes while it is written.
+func (s *session) kept() *session {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return &session{Playback: s.Playback, UserID: s.UserID, UserName: s.UserName, Viewer: s.Viewer, Own: s.Own, Item: s.Item,
+		Source: s.Source, Encoding: s.Encoding, Upstream: s.Upstream, TV: s.TV, Screen: s.Screen}
+}
 
 func (s *session) device() string { return "seer-" + s.ID[:16] }
 
@@ -275,6 +286,8 @@ type Info struct {
 	// Next is what the big button plays: where they stopped, else the first
 	// episode they haven't seen.
 	Next *Progress `json:"next"`
+	// Own says that they have a Jellyfin account that remembers all this.
+	Own bool `json:"own"`
 }
 
 func (p *Player) Info(ctx context.Context, u store.User, mediaID int64) (Info, error) {
@@ -290,6 +303,7 @@ func (p *Player) Info(ctx context.Context, u store.User, mediaID int64) (Info, e
 	if err != nil {
 		return out, err
 	}
+	out.Own = own
 	items, err := p.items(ctx, m, viewer)
 	if err != nil {
 		return out, err
@@ -422,9 +436,9 @@ func (p *Player) episodeNames(ctx context.Context, mediaID int64) map[[2]int]str
 }
 
 func episodeLine(it jellyfin.Item, names map[[2]int]string) string {
-	line := fmt.Sprintf("S%dE%d", it.ParentIndexNumber, it.IndexNumber)
+	line := fmt.Sprintf("S%02dE%02d", it.ParentIndexNumber, it.IndexNumber)
 	if it.IndexNumberEnd > it.IndexNumber {
-		line += fmt.Sprintf("-%d", it.IndexNumberEnd)
+		line += fmt.Sprintf("-%02d", it.IndexNumberEnd)
 	}
 	if name := cmp.Or(names[[2]int{it.ParentIndexNumber, it.IndexNumber}], it.Name); name != "" {
 		line += " " + name

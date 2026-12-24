@@ -16,6 +16,8 @@ func (s *Server) playRoutes(mux *http.ServeMux) {
 		return // in tests of something else
 	}
 	mux.HandleFunc("GET /api/play/info/{id}", s.playInfo)
+	mux.HandleFunc("GET /api/play/continue", s.playContinue)
+	mux.HandleFunc("PUT /api/play/watched", s.putWatched)
 	mux.HandleFunc("GET /api/play/style", s.getPlayStyle)
 	mux.HandleFunc("PUT /api/play/style", s.putPlayStyle)
 	mux.HandleFunc("POST /api/play", s.startPlay)
@@ -68,6 +70,27 @@ func (s *Server) playInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, info)
+}
+
+func (s *Server) playContinue(w http.ResponseWriter, r *http.Request) {
+	list, err := s.Play.Continue(r.Context(), currentUser(r))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, list)
+}
+
+func (s *Server) putWatched(w http.ResponseWriter, r *http.Request) {
+	var m play.Mark
+	if !readBody(w, r, &m) {
+		return
+	}
+	if err := s.Play.SetWatched(r.Context(), currentUser(r), m); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) getPlayStyle(w http.ResponseWriter, r *http.Request) {

@@ -15,6 +15,7 @@ Jellyfin. Torrents only.
 | 5 | Newest releases of the indexers, retries, blocked releases, free disk space | done |
 | 6 | Subtitles (embedded English first, then OpenSubtitles, SubVault for series and YIFY Subtitles for movies) | done |
 | 7 | Notifications (also when something breaks), better versions, release languages, backup and restore | done |
+| 8 | Playing in the browser and on a Chromecast, going on where you were, watched marks | done |
 
 Other sites can be added through a Torznab feed from Jackett or Prowlarr.
 
@@ -242,6 +243,57 @@ only claude.ai, claude.com and apps on your own computer can connect.
   [Anthropic's addresses](https://platform.claude.com/docs/en/api/ip-addresses)
   (`160.79.104.0/21`) through.
 
+### Playing
+
+A title that Jellyfin has gets **Play**, or **Resume** when you are halfway. Home
+starts with what you were watching. seer keeps where you are in your own Jellyfin
+account, so it doesn't matter where you go on. The local `admin` account has none and
+remembers nothing.
+
+Whoever manages the library can switch a title between **Watch** and **Manage**.
+Everybody else only sees what there is to watch or request.
+
+- People need the permission **Watch** to play in the browser and **Cast** to play on
+  a TV. Administrators have both. Give them under Users, or to everybody new under
+  Settings → Users.
+- Jellyfin sends the video, and converts only what the screen can't play. **Playback
+  details** in the player (or `i`) and in the remote of a TV say what is converted and
+  why. Converting 4K takes a strong server or hardware conversion in Jellyfin.
+- seer passes the video on, so the browser never gets a key or address of Jellyfin.
+- Subtitles have a size and a height on the screen that count everywhere. Drag the text
+  up or down, or use the subtitle button. The text never stands halfway in a black bar.
+- System shows what is playing and can stop it.
+
+Keys: space or `k` play and pause, arrows and `j` `l` go back and on, `f` full screen,
+`m` sound, `c` subtitles, `+` `-` their size, Page Up and Page Down their height, `n`
+next episode, `i` details.
+
+#### On a TV
+
+This works with a Chromecast and with TVs that have Google Cast, from every browser,
+also Firefox and Safari: seer talks to the TV itself. seer has to reach the TV on
+port 8009, and the TV has to reach seer. There are two ways to run it in a container:
+
+- **`network_mode: host`.** seer finds the TVs by itself. The other containers
+  can't be reached by name then: fill in `http://<address of the server>:8096` for
+  Jellyfin, and the same for qBittorrent and FlareSolverr, whose ports have to be
+  open. `ports:` does nothing in this mode; `SEER_LISTEN` (such as `:8585`) sets the
+  port.
+- **The normal network.** seer can't find TVs, so give their addresses under
+  Settings → Playing, or as `SEER_CHROMECASTS`. Let your router always give a TV the
+  same address. Also fill in **Address of seer for TVs**, such as
+  `http://192.168.1.10:8484`; without it TVs use the public URL.
+
+The address a TV gets starts with `/play/`, works for that title alone and stops
+working when the TV does. With a sign-in in front of seer (Authelia, Cloudflare
+Access), TVs that use the public URL need `/play/` to go without. A proxy should not
+save up answers there or under `/api/play/` (`proxy_buffering off;` in nginx, though
+seer also asks it not to).
+
+seer first sends the original, with HDR and Dolby sound where the model should play
+that, and a simpler version when the TV can't. What Google's player can show depends
+on the TV.
+
 ### Problems, requests and collections
 
 - **Report a problem** on a title's page tells the people who manage the library
@@ -379,6 +431,8 @@ library without changing anything.
 | `SEER_MOVIES_SAVE_PATH`, `SEER_TV_SAVE_PATH` | empty | Download folders, first start only. Empty uses the folder of the qBittorrent category |
 | `SEER_MOVIES_LIBRARY`, `SEER_TV_LIBRARY` | `/data/Movies`, `/data/Series` | Library folders, first start only |
 | `SEER_JELLYFIN_MAP_FROM`, `SEER_JELLYFIN_MAP_TO` | `/data`, `/media` | Where Jellyfin sees seer's `/data`, first start only |
+| `SEER_CHROMECASTS` | empty | Addresses of TVs that seer doesn't find by itself, comma separated, first start only |
+| `SEER_CAST_URL` | empty | Where TVs reach seer, such as `http://192.168.1.10:8484`, first start only |
 | `SEER_DEBUG` | | Verbose logs, with every API call |
 
 To block password guessing at Cloudflare with fail2ban, see
@@ -407,4 +461,4 @@ go test ./...
 Layout: `cmd/seer` (main), `internal/core` (requests, search, grab, poll),
 `internal/release` (name parsing + scoring), `internal/indexer`,
 `internal/qbit`, `internal/arr` (reads Sonarr and Radarr), `internal/tmdb`, `internal/jellyfin`, `internal/store`
-(SQLite), `internal/webpush` (notifications to browsers), `internal/api` (HTTP), `internal/mcp` (the MCP server, its sign-in and the components it shows, in `ui/`), `web/` (Preact UI, embedded in the binary).
+(SQLite), `internal/webpush` (notifications to browsers), `internal/play` (playing in the browser and on a TV), `internal/cast` (finds and steers Chromecasts), `internal/api` (HTTP), `internal/mcp` (the MCP server, its sign-in and the components it shows, in `ui/`), `web/` (Preact UI, embedded in the binary).

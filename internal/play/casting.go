@@ -279,7 +279,7 @@ func (c *casting) load(ctx context.Context, save bool) {
 			if errors.Is(err, cast.ErrLoad) && way+1 < sendWays {
 				c.p.Log.Warn("the TV can't play this, trying a simpler version", "tv", c.tv.Name, "model", c.tv.Model, "title", s.Title, "way", way, "err", err)
 				c.next(way)
-				at := s.Position
+				at := s.where()
 				r.Position = &at
 				continue
 			}
@@ -429,7 +429,7 @@ func (c *casting) again(change func(*Request)) {
 	r := c.ask
 	at := position(st)
 	if st.Player == "IDLE" || c.loading {
-		at = s.Position
+		at = s.where()
 	}
 	r.Season, r.Episode, r.Position, r.Audio, r.Subtitle, r.Quality = s.Season, s.Episode, &at, &s.Audio, &s.Subtitle, s.Quality
 	if s.Audio < 0 {
@@ -687,7 +687,7 @@ func (p *Player) keepCasts() {
 	for _, c := range p.casts {
 		c.mu.Lock()
 		if c.s != nil && !c.loading {
-			list = append(list, keptCast{c.tv.ID, c.tv.Name, c.tv.Model, c.tv.Host(), c.tv.Port(), c.user, c.ask, c.way, c.loaded, c.heights, c.s})
+			list = append(list, keptCast{c.tv.ID, c.tv.Name, c.tv.Model, c.tv.Host(), c.tv.Port(), c.user, c.ask, c.way, c.loaded, c.heights, c.s.kept()})
 		}
 		c.mu.Unlock()
 	}

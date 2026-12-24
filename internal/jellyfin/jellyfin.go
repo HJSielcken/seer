@@ -91,6 +91,7 @@ type Item struct {
 	ProductionYear    int               `json:"ProductionYear"`
 	ProviderIDs       map[string]string `json:"ProviderIds"`
 	SeriesID          string            `json:"SeriesId"`
+	SeasonID          string            `json:"SeasonId"`
 	ParentIndexNumber int               `json:"ParentIndexNumber"`
 	IndexNumber       int               `json:"IndexNumber"`
 	IndexNumberEnd    int               `json:"IndexNumberEnd"`

@@ -1,4 +1,5 @@
 const paths = {
+  home: <path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />,
   week: <path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" />,
   search: <><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></>,
   library: <path d="M5 4v16M10 4v16M15 5l4 15" />,

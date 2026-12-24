@@ -156,13 +156,32 @@ func (c *Client) PlayItems(ctx context.Context, userID string, q url.Values) ([]
 	return c.items(ctx, q)
 }
 
+// Continue is what a user is halfway in, the last one first, and then the next
+// episode of the series they follow.
+func (c *Client) Continue(ctx context.Context, userID string) ([]Item, error) {
+	var resume, next struct {
+		Items []Item `json:"Items"`
+	}
+	if err := c.req(ctx, http.MethodGet, "/UserItems/Resume", url.Values{"userId": {userID}, "mediaTypes": {"Video"}, "limit": {"24"}, "enableUserData": {"true"}}, &resume); err != nil {
+		return nil, err
+	}
+	err := c.req(ctx, http.MethodGet, "/Shows/NextUp", url.Values{"userId": {userID}, "limit": {"24"}, "enableResumable": {"false"}, "enableUserData": {"true"}}, &next)
+	return append(resume.Items, next.Items...), err
+}
+
 // SetPosition remembers how far a user is in an item.
 func (c *Client) SetPosition(ctx context.Context, userID, itemID string, seconds float64) error {
 	return c.reqBody(ctx, http.MethodPost, "/UserItems/"+url.PathEscape(itemID)+"/UserData", url.Values{"userId": {userID}},
 		map[string]any{"PlaybackPositionTicks": int64(seconds * Ticks), "LastPlayedDate": time.Now().UTC().Format(time.RFC3339)}, nil)
 }
 
-// SetPlayed marks an item as watched.
+// SetUnplayed marks an item, or everything in it, as not watched. That also
+// forgets where the user was.
+func (c *Client) SetUnplayed(ctx context.Context, userID, itemID string) error {
+	return c.req(ctx, http.MethodDelete, "/UserPlayedItems/"+url.PathEscape(itemID), url.Values{"userId": {userID}}, nil)
+}
+
+// SetPlayed marks an item, or everything in it, as watched.
 func (c *Client) SetPlayed(ctx context.Context, userID, itemID string) error {
 	return c.req(ctx, http.MethodPost, "/UserPlayedItems/"+url.PathEscape(itemID), url.Values{"userId": {userID}}, nil)
 }
