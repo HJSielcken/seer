@@ -5,6 +5,9 @@ export const isAdmin = () => !!session.user?.admin;
 // can(p) mirrors the server's permission check.
 export const can = (p) => !!session.user && (session.user.admin || (session.user.permissions || []).includes(p) || (session.user.permissions || []).includes('admin'));
 
+// ApiError is the server saying what is wrong: not a mistake in the web app.
+export class ApiError extends Error {}
+
 // changes counts what this browser changed on the server. An answer that was
 // asked for before the latest change may be out of date.
 export const changes = { count: 0, listeners: new Set() };
@@ -29,7 +32,7 @@ async function send(method, path, body) {
   if (res.status === 401 && path !== '/auth/me' && path !== '/auth/login' && session.onUnauthorized) session.onUnauthorized();
   if (res.status === 204 || res.status === 202) return null;
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new Error((data && data.error) || res.statusText);
+  if (!res.ok) throw new ApiError((data && data.error) || res.statusText);
   return data;
 }
 
@@ -37,7 +40,7 @@ async function send(method, path, body) {
 async function stream(path, on, signal) {
   const res = await fetch('/api' + path, { signal });
   if (res.status === 401 && session.onUnauthorized) session.onUnauthorized();
-  if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || res.statusText);
+  if (!res.ok) throw new ApiError((await res.json().catch(() => null))?.error || res.statusText);
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   for (let rest = '';;) {
     const { value, done } = await reader.read();

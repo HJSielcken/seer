@@ -37,9 +37,9 @@ object Permission {
     const val CAST = "cast"
 }
 
-/** `/api/auth/me`. Without a login (SEER_NO_LOGIN) loginRequired is false. */
+/** `/api/auth/me`. Without a login (SEER_NO_LOGIN) loginRequired is false. Errors are reported to [sentryDsn], if the server has one. */
 @Serializable
-data class Session(val user: User? = null, val loginRequired: Boolean = true, val jellyfin: Boolean = true)
+data class Session(val user: User? = null, val loginRequired: Boolean = true, val jellyfin: Boolean = true, val sentryDsn: String? = null)
 
 @Serializable
 data class SeerRequest(

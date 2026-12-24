@@ -22,6 +22,9 @@ type Env struct {
 	AuthPassword string
 	// TrustedProxies are the reverse proxies whose X-Forwarded-For is believed.
 	TrustedProxies []netip.Prefix
+	// SentryDSN is where the web app and the Android app report their errors.
+	// Without one they report nothing.
+	SentryDSN string
 }
 
 func LoadEnv() (Env, error) {
@@ -35,6 +38,7 @@ func LoadEnv() (Env, error) {
 		AuthUser:       getenv("SEER_AUTH_USER", "admin"),
 		AuthPassword:   os.Getenv("SEER_AUTH_PASSWORD"),
 		TrustedProxies: proxies,
+		SentryDSN:      strings.TrimSpace(os.Getenv("SEER_SENTRY_DSN")),
 	}, nil
 }
 

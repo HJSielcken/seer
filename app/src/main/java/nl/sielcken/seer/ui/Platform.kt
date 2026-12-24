@@ -47,6 +47,12 @@ interface Platform {
     /** While a video is on the screen it stays awake and has the whole of it; [wide] turns it on its side. */
     fun watching(on: Boolean, wide: Boolean = false)
 
+    /** Where the server at this moment wants errors of the app reported; null for nowhere. Kept between starts. */
+    fun reportTo(dsn: String?)
+
+    /** Reports a mistake in the app that didn't end it. */
+    fun report(e: Throwable)
+
     fun read(key: String): String?
     fun write(key: String, value: String?)
 }

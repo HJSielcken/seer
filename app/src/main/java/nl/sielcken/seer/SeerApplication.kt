@@ -20,6 +20,11 @@ class SeerApplication : Application(), SingletonImageLoader.Factory {
     val platform by lazy { AndroidPlatform(this, http) }
     val app by lazy { App(platform, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)).also { it.start() } }
 
+    override fun onCreate() {
+        super.onCreate()
+        CrashReports.start(this)
+    }
+
     // Pictures never go with the session cookie: this client has none.
     override fun newImageLoader(context: coil3.PlatformContext): ImageLoader =
         ImageLoader.Builder(context).components { add(OkHttpNetworkFetcherFactory(callFactory = { http })) }.crossfade(true).build()
