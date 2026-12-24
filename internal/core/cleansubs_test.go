@@ -173,6 +173,54 @@ func TestDownloadedKeepsOriginal(t *testing.T) {
 	}
 }
 
+func TestDownloadedHIByText(t *testing.T) {
+	svc, f, dir := cleanSetup(t, "Dune.mp4", make([]byte, 200<<10), nil)
+	ctx := context.Background()
+	path := filepath.Join(dir, "Dune.en.srt")
+	// download writes a subtitle that its site doesn't mark, and tells whether
+	// it was cleaned with its original kept.
+	download := func(srt string) (cleaned bool) {
+		t.Helper()
+		if err := svc.writeSubtitle(ctx, f, "en", path, []byte(srt), subs.Subtitle{}); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		o, err := svc.Store.SubtitleOriginal(ctx, f.ID, originalKey(f, path, "en"))
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			t.Fatal(err)
+		}
+		if cleaned = err == nil; cleaned && string(o.Data) != srt || cleaned == (string(b) == srt) {
+			t.Fatalf("file %q, original %q", b, o.Data)
+		}
+		return cleaned
+	}
+	if !download(hiSRT) {
+		t.Fatal("not cleaned")
+	}
+	if b, _ := os.ReadFile(path); string(b) != cleanSRT {
+		t.Fatalf("cleaned = %q", b)
+	}
+	// A stray tag doesn't make it one for the hearing-impaired.
+	cues := []subs.Cue{{Text: "[bang]\nHello"}}
+	for range 50 {
+		cues = append(cues, subs.Cue{Text: "Hello"})
+	}
+	if download(string(subs.FormatSRT(cues))) {
+		t.Fatal("cleaned for one tag in 51 lines")
+	}
+	st := svc.Settings()
+	st.Subtitles.PreferNonHI = false
+	if err := svc.SaveSettings(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	if download(hiSRT) {
+		t.Fatal("cleaned while the setting is off")
+	}
+}
+
 func TestCleanKeepsCues(t *testing.T) {
 	const srt = "1\n00:00:01,000 --> 00:00:02,000\n[sighs] One\n\n2\n00:00:03,000 --> 00:00:04,000\n[Two] is a number\n\n3\n00:00:05,000 --> 00:00:06,000\n[bang]\n\n4\n00:00:07,000 --> 00:00:08,000\nFour\n"
 	svc, f, dir := cleanSetup(t, "Dune.mkv", make([]byte, 200<<10), map[string]string{"Dune.en.srt": srt})

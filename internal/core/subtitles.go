@@ -213,7 +213,7 @@ func (s *Service) writeSubtitle(ctx context.Context, f store.File, lang, dst str
 	data = original
 	_ = s.Store.DeleteSubtitleOriginal(ctx, f.ID, key)
 	_ = s.Store.DeleteSubtitleScore(ctx, f.ID, lang) // one chosen by hand stays
-	if s.Settings().Subtitles.PreferNonHI && sub.HearingImpair {
+	if s.Settings().Subtitles.PreferNonHI && (sub.HearingImpair || textHI(original)) {
 		if data = subs.Clean(original, true); len(data) == 0 {
 			data = original
 		} else if !bytes.Equal(data, original) {
@@ -239,6 +239,13 @@ func (s *Service) writeSubtitle(ctx context.Context, f store.File, lang, dst str
 	}
 	s.mediaEvent(ctx, EventSubtitle, f.MediaID, lang+" · "+filepath.Base(dst), text)
 	return nil
+}
+
+// textHI tells from its text whether a subtitle is for the hearing-impaired:
+// the sites don't always say so.
+func textHI(data []byte) bool {
+	cues := subs.ParseSRT(data)
+	return subs.IsHI(subs.CountHI(cues), len(cues))
 }
 
 // Errors of choosing a subtitle by hand.
