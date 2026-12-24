@@ -1,0 +1,100 @@
+name: Android
+
+# Tests and builds the Android app. A pull request gets a comment with the APK
+# and screenshots of every screen. A merge to main updates the android-latest
+# release. Run it by hand with a version to make a real release.
+# What each step does is in .github/scripts/android.sh.
+on:
+  pull_request:
+    paths: &app
+      - 'app/**'
+      - 'core/**'
+      - 'gradle/**'
+      - '*.gradle.kts'
+      - gradle.properties
+      - .github/scripts/**
+  push:
+    branches: [main]
+    paths: *app
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, such as 0.1.0 (empty only builds)
+
+# A newer push to the same pull request cancels the run that is still going.
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version }}
+  VERSION_CODE: ${{ github.run_number }}
+  PR: ${{ github.event.pull_request.number }}
+  SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the releases
+    outputs:
+      apk: ${{ steps.upload.outputs.artifact-url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - run: .github/scripts/android.sh build
+        env:
+          # Optional. Without them the app is signed with the key in the repository.
+          RELEASE_KEYSTORE_BASE64: ${{ github.event_name != 'pull_request' && secrets.RELEASE_KEYSTORE_BASE64 || '' }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.RELEASE_KEYSTORE_PASSWORD || '' }}
+      - uses: actions/upload-artifact@v7
+        id: upload
+        with:
+          path: out/*.apk
+          archive: false
+          retention-days: 7
+      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: .github/scripts/android.sh release
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  screenshots:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the screenshots, outside the branches
+    outputs:
+      commit: ${{ steps.shots.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - run: .github/scripts/android.sh screenshots
+        id: shots
+
+  comment:
+    needs: [build, screenshots]
+    if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - run: .github/scripts/android.sh comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: ${{ needs.build.result }}
+          APK: ${{ needs.build.outputs.apk }}
+          SCREENSHOTS: ${{ needs.screenshots.result }}
+          COMMIT: ${{ needs.screenshots.outputs.commit }}
