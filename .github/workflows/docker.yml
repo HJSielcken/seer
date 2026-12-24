@@ -67,6 +67,9 @@ jobs:
           context: .
           push: true
           build-args: VERSION=${{ steps.meta.outputs.version == 'latest' && format('sha-{0}', steps.short.outputs.sha) || steps.meta.outputs.version }}
+          # Optional. With it the stack traces of the web app are readable in Sentry.
+          secrets: |
+            sentry_auth_token=${{ secrets.SENTRY_AUTH_TOKEN }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
