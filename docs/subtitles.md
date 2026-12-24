@@ -55,9 +55,10 @@ Both are in the subtitle panel of the player and the remote too, for the subtitl
 - For a track inside the video, the video itself is not changed. Players such as
   Jellyfin prefer the file next to it.
 - Pictures (PGS, VobSub) and styled subtitles (ASS) can't be cleaned.
-- Only downloads that their site marks as hearing-impaired are cleaned by
-  themselves, and only while **No hearing-impaired (HI) tags**
-  is on. Their original is kept too.
+- New downloads are cleaned by themselves while **No hearing-impaired (HI)
+  tags** is on: those that their site marks as hearing-impaired, and those with
+  tags in at least 1 in 50 lines. Their original is kept too. Other subtitles,
+  such as those that came with the video, stay as they are.
 
 `go run ./dev/subscan /data/Movies /data/Series` tries the rules on a whole
 library without changing anything.
