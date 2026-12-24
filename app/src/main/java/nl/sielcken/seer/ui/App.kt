@@ -121,20 +121,24 @@ class App(val platform: Platform, val scope: CoroutineScope, val format: Format 
         stage = Stage.ADDRESS
     }
 
-    /** Asks the server who is signed in. */
-    suspend fun load() {
+    /**
+     * Asks the server who is signed in. Loading takes the page that asked for it (the address, signing in) off the
+     * screen, which cancels what that page was doing: so this runs in the app's own scope, or it would never end.
+     */
+    suspend fun load() = scope.launch {
         if (stage != Stage.IN) stage = Stage.LOADING
         try {
             val now = client.session()
             session = now
             platform.reportTo(now.sentryDsn)
             if (now.user == null) signedOut() else stage = Stage.IN
-        } catch (e: Unreachable) {
-            if (stage != Stage.IN) stage = Stage.OFFLINE
-        } catch (e: ApiError) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (isMistake(e)) platform.report(e)
             if (stage != Stage.IN) stage = Stage.OFFLINE
         }
-    }
+    }.join()
 
     /** Permissions can change while the app is open. */
     suspend fun refreshSession() { if (stage == Stage.IN) load() }
