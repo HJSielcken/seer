@@ -178,7 +178,7 @@ private class CastLink(private val session: CastSession, override val tv: Nearby
                 "SET_VOLUME" -> {
                     val volume = order.getJSONObject("volume")
                     if (volume.has("level")) session.volume = volume.getDouble("level")
-                    if (volume.has("muted")) session.isMute = volume.getBoolean("muted")
+                    if (volume.has("muted")) session.setMute(volume.getBoolean("muted"))
                     ""
                 }
                 else -> "Unknown order $type"
