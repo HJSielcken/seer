@@ -199,13 +199,13 @@ fun <T> Choices(options: List<Triple<T, String, String?>>, value: T?, onPick: (T
 
 /**
  * The choice of a subtitle and, beside it, how it looks: a file can have so many that nobody finds what is above or below
- * them. [looks] says that the second is open.
+ * them. [looks] says that the second is open. [tools] are the buttons to download one and to take out its tags.
  */
 @Composable
-fun Subtitles(p: Playback, value: Int, looks: Boolean, onLooks: (Boolean) -> Unit, look: SubtitleLook, delay: Double, onDelay: (Double) -> Unit, onLook: (SubtitleLook) -> Unit, onPick: (Int) -> Unit) {
-    if (p.subtitles.isEmpty()) { Txt(w.noSubtitles, color = colours.muted); return }
+fun Subtitles(p: Playback, value: Int, looks: Boolean, onLooks: (Boolean) -> Unit, look: SubtitleLook, delay: Double, onDelay: (Double) -> Unit, onLook: (SubtitleLook) -> Unit, tools: @Composable () -> Unit, onPick: (Int) -> Unit) {
+    if (p.subtitles.isEmpty()) { Txt(w.noSubtitles, color = colours.muted); tools(); return }
     Seg(listOf(false to w.choose, true to w.looks), looks, Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp), fill = true) { onLooks(it) }
-    if (!looks) Choices(p.subtitleChoices, value, onPick)
+    if (!looks) { tools(); Choices(p.subtitleChoices, value, onPick) }
     else if (value >= 0 && !p.isText(value)) Txt(w.noLooks, color = colours.muted)
     else SubtitleStyle(look, if (value < 0) null else delay, onDelay, onLook)
 }
@@ -415,9 +415,11 @@ private fun Remote(sheet: Sheet, cast: Cast) {
             if (app.can(Permission.WATCH)) Btn(w.playHere, Modifier.weight(1f), icon = "screen") { sheet.close(); control.here() }
             Btn(w.stop, Modifier.weight(1f), icon = "stop") { sheet.close(); control.press("stop") }
         }
-        if (p.subtitles.isNotEmpty()) {
+        if (p.subtitles.isNotEmpty() || p.file != 0L && app.can(Permission.LIBRARY)) {
             Part(w.subtitles)
-            Subtitles(p, p.subtitle, looks, { looks = it }, look, delayed ?: p.delayOf(p.subtitle), { delayed = it }, { look = it }) { i ->
+            Subtitles(p, p.subtitle, looks, { looks = it }, look, delayed ?: p.delayOf(p.subtitle), { delayed = it }, { look = it }, {
+                SubtitleTools(p, p.subtitles.find { it.index == p.subtitle }) { key, same -> control.press("subtitles", buildJsonObject { put("key", key); put("same", same) }) }
+            }) { i ->
                 app.remember(Remembered.SUBTITLES, p.subtitles.find { it.index == i }?.lang.orEmpty())
                 control.press("tracks", buildJsonObject { put("subtitle", i) })
             }

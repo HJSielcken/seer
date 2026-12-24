@@ -1,0 +1,57 @@
+package core
+
+import (
+	"context"
+	"os"
+	"testing"
+
+	"github.com/HJSielcken/seer/internal/subs"
+)
+
+func TestPlayingSubtitles(t *testing.T) {
+	video, err := os.ReadFile("../subs/testdata/indexed.mkv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := "1\n00:00:01,000 --> 00:00:02,000\n"
+	svc, f, _ := cleanSetup(t, "Dune.mkv", video, map[string]string{
+		"Dune.SubVault.nl.srt": line + "Hallo\n", "Dune.fr.srt": line + "[porte]\nSalut\n", "Dune.de.srt": "nothing"})
+	ctx := context.Background()
+	st := svc.Settings()
+	st.Paths.JellyfinMap.From, st.Paths.JellyfinMap.To = f.Path[:len(f.Path)-len("Dune.mkv")], "/media/"
+	_ = svc.SaveSettings(ctx, st)
+	if id, ok := svc.PlayingFile(ctx, f.MediaID, "/media/Dune.mkv"); !ok || id != f.ID {
+		t.Errorf("file %d, %v", id, ok)
+	}
+	if _, ok := svc.PlayingFile(ctx, f.MediaID, "/media/Other.mkv"); ok {
+		t.Error("found another file")
+	}
+	look := func() map[string]subs.Playing {
+		t.Helper()
+		list, err := svc.PlayingSubtitles(ctx, f.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]subs.Playing{}
+		for _, p := range list {
+			out[p.Key] = p
+		}
+		return out
+	}
+	track := "track:1"
+	was := look()
+	if len(was) != 3 || was["Dune.SubVault.nl.srt"].Name != "SubVault" || was["Dune.SubVault.nl.srt"].Tags != "" ||
+		was["Dune.fr.srt"].Tags != subs.TagsIn || was[track].Tags != subs.TagsIn || !was[track].Embedded {
+		t.Fatalf("before %+v", was)
+	}
+	key, err := svc.CleanSubtitle(ctx, f, track, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if now := look()[key]; now.Tags != subs.TagsOut || now.Name != "HI tags removed" || now.Lang != "en" {
+		t.Errorf("cleaned %+v", now)
+	}
+	if cues, err := svc.PlayingText(ctx, f.ID, key); err != nil || len(cues) != 2 || cues[1].Text != "Hi." {
+		t.Errorf("text %+v, %v", cues, err)
+	}
+}

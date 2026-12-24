@@ -36,6 +36,9 @@ with them; YIFY Subtitles and SubVault have a list per movie or episode, and the
 words leave out what doesn't have them. A subtitle with only the lines in another
 language says **Forced**, and seer never picks one by itself.
 
+The subtitle panel of the player and the remote has **Download**, which opens the same
+search for the file that is playing.
+
 ## Hearing-impaired subtitles
 
 A subtitle for the hearing-impaired says **HI** under Manage. seer
@@ -44,6 +47,7 @@ Opening it shows the sounds, names of speakers and song lyrics in it
 struck out, with what is left. **Remove HI tags** puts that in place of the
 file, or in a file next to the video for a track inside it;
 **Restore original** goes back. Untick a line to keep it as it is.
+Both are in the subtitle panel of the player and the remote too, for the subtitle that is on.
 
 - Round brackets in the middle of a sentence stay, as in "He's not even (an
   ethnic) Sherpa." Those at the start or end of a line or between sentences are

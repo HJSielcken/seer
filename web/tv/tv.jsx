@@ -57,7 +57,7 @@ function start() {
     return request;
   });
   context.addCustomMessageListener(space, ({ data }) => {
-    if (data.type === 'SHOW') show((p) => p && { ...p, subtitle: data.subtitle, delay: data.delay || 0, style: data.style });
+    if (data.type === 'SHOW') show((p) => p && { ...p, subtitles: data.subtitles || p.subtitles, subtitle: data.subtitle, delay: data.delay || 0, style: data.style });
     if (data.type === 'STAY') show((p) => p && { ...p, stayed: true });
   });
   const options = new framework.CastReceiverOptions();

@@ -28,6 +28,7 @@ func (s *Server) playRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/play", s.startPlay)
 	mux.HandleFunc("POST /api/play/{id}/progress", s.playProgress)
 	mux.HandleFunc("POST /api/play/{id}/delay", s.delaySubtitle)
+	mux.HandleFunc("POST /api/play/{id}/subtitles", s.playSubtitles)
 	mux.HandleFunc("POST /api/play/{id}/stop", s.stopPlay)
 	mux.HandleFunc("GET /api/play/{id}/{part...}", func(w http.ResponseWriter, r *http.Request) {
 		s.Play.Serve(w, r, currentUser(r), r.PathValue("id"), r.PathValue("part"))
@@ -173,6 +174,19 @@ func (s *Server) delaySubtitle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) playSubtitles(w http.ResponseWriter, r *http.Request) {
+	var c play.Changed
+	if !readBody(w, r, &c) {
+		return
+	}
+	out, err := s.Play.SubtitlesChanged(r.Context(), currentUser(r), r.PathValue("id"), c)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, out)
 }
 
 func (s *Server) stopPlay(w http.ResponseWriter, r *http.Request) {

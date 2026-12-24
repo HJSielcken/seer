@@ -84,7 +84,7 @@ func newJellyfin(t *testing.T) *fakeJellyfin {
 		if id == "film" {
 			length *= 100
 		}
-		fmt.Fprintf(w, `{"PlaySessionId":"ps","MediaSources":[{"Id":"src","Container":"mkv","Bitrate":5000000,"RunTimeTicks":%d,"DefaultAudioStreamIndex":1,
+		fmt.Fprintf(w, `{"PlaySessionId":"ps","MediaSources":[{"Id":"src","Path":"/media/film.mkv","Container":"mkv","Bitrate":5000000,"RunTimeTicks":%d,"DefaultAudioStreamIndex":1,
 			"TranscodingUrl":"/videos/%s/master.m3u8?AudioCodec=%s&AudioStreamIndex=%d&SegmentContainer=mp4&ApiKey=%s&TranscodeReasons=ContainerNotSupported,AudioCodecNotSupported",
 			"MediaStreams":[
 				{"Index":0,"Type":"Video","Codec":"h264","Width":1920,"Height":800,"VideoRangeType":"SDR","RealFrameRate":23.976024,"BitRate":4000000},

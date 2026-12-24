@@ -212,8 +212,9 @@ type hiFile struct {
 	at   time.Time
 	hi   bool
 	hash string // see subtitleHash
-	// lines is how many cues it has.
-	lines int
+	// lines is how many cues it has, and tags in how many of them there is
+	// something for the hearing-impaired.
+	lines, tags int
 }
 
 func (h *hiFiles) read(path string) hiFile {
@@ -231,7 +232,8 @@ func (h *hiFiles) read(path string) hiFile {
 		return hiFile{}
 	}
 	cues := subs.ParseSRT(data)
-	x := hiFile{fi.Size(), fi.ModTime(), subs.IsHI(subs.CountHI(cues), len(cues)), subtitleHash(data), len(cues)}
+	tags := subs.CountHI(cues)
+	x := hiFile{fi.Size(), fi.ModTime(), subs.IsHI(tags, len(cues)), subtitleHash(data), len(cues), tags}
 	if h.seen == nil || len(h.seen) > 20_000 {
 		h.seen = map[string]hiFile{}
 	}

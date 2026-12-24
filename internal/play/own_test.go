@@ -3,6 +3,8 @@ package play
 import (
 	"context"
 	"testing"
+
+	"github.com/HJSielcken/seer/internal/subs"
 )
 
 const ownID = "ABCD1234"
@@ -14,6 +16,8 @@ func TestOwnPlayer(t *testing.T) {
 		t.Errorf("from the environment: %q", got)
 	}
 	l.settings.Play.CastApp = " abcd1234 "
+	files := &fakeFiles{}
+	l.Files = files
 	tv, id := l.newTV(t)
 	tv.Opens = []string{ownID}
 	english := "eng"
@@ -42,6 +46,11 @@ func TestOwnPlayer(t *testing.T) {
 	until(t, "a style", func() bool { return len(tv.Said()) == 2 && last()["style"].(map[string]any)["position"] == 80.0 })
 	do("tracks", Control{Subtitle: &none})
 	until(t, "no subtitle", func() bool { return len(tv.Said()) == 3 && last()["subtitle"] == -1.0 })
+	files.list = []subs.Playing{{Key: "film.nl.srt", Lang: "nl", Version: 5}}
+	do("subtitles", Control{Key: "film.nl.srt"})
+	until(t, "a new subtitle", func() bool {
+		return len(tv.Said()) == 4 && last()["subtitle"] == float64(ownIndex("film.nl.srt")) && len(last()["subtitles"].([]any)) == 3
+	})
 	if n := len(tv.Loads()); n != 1 {
 		t.Errorf("%d loads", n)
 	}

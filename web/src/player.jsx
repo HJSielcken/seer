@@ -8,6 +8,7 @@ import { Icon } from './icons.jsx';
 import { canMove, choices, cleanDelay, clock, delayText, filled, howSent, placeSubtitle, qualityNames, remember, skipAt, skipLabel, spoken, stepDelay, trackName, useTVs, usualStyle } from './playing.js';
 import { parseVTT, screenBars, styled } from './screen.jsx';
 import { Seg, Spinner } from './components.jsx';
+import { useSubtitleTools } from './subtitle-tools.jsx';
 import { bitRate } from './format.js';
 import { fill as words, strings } from './strings.js';
 
@@ -154,14 +155,16 @@ export function SubtitleStyle({ style, delay, onChange, onDelay }) {
 }
 
 // Subtitles are the choice of one and, beside it, how it looks: a file can have
-// so many that nobody finds what is above or below them.
-export function Subtitles({ p, value, tab, onTab, onPick, ...looks }) {
+// so many that nobody finds what is above or below them. tools are the buttons to
+// download one and to take out its tags.
+export function Subtitles({ p, value, tab, onTab, onPick, tools, ...looks }) {
   const words = strings.play;
-  if (!p.subtitles.length) return <p class="muted">{words.noSubtitles}</p>;
+  if (!p.subtitles.length) return <><p class="muted">{words.noSubtitles}</p>{tools}</>;
   const track = p.subtitles.find((t) => t.index === value);
   return (
     <>
       <Seg label={words.subtitles} options={[['choose', words.choose], ['looks', words.looks]]} value={tab} onChange={onTab} />
+      {tab === 'choose' && tools}
       {tab === 'choose' && <Choice label={words.subtitles} options={subtitleOptions(p)} value={value} onPick={onPick} />}
       {tab === 'looks' && (track?.image ? <p class="muted">{words.noLooks}</p> : <SubtitleStyle {...looks} delay={track ? looks.delay : null} />)}
     </>
@@ -471,13 +474,28 @@ export function Player({ mediaId, season, episode, at }) {
     delaying.current = delaying.current.then(() => api.quiet('POST', `/play/${id}/delay`, { subtitle, delay: next })).catch((e) => toast(e.message, true));
   };
 
-  const pickSubtitle = (index) => {
+  const pickSubtitle = (index, list = p.subtitles) => {
     screen.current.querySelector('.player-panel')?.scrollTo(0, 0); // the list can be long, and its settings are at the top
-    const to = p.subtitles.find((t) => t.index === index), was = p.subtitles.find((t) => t.index === subtitle);
+    const to = list.find((t) => t.index === index), was = p.subtitles.find((t) => t.index === subtitle);
     remember('subtitles', to?.lang || '');
     if (to?.image || was?.image) { start({ subtitle: index }); return; }
     setSubtitle(index);
   };
+  // A new subtitle, or one without its tags, shows without starting again.
+  const changed = async (what) => {
+    try {
+      await delaying.current;
+      const now = await api.quiet('POST', `/play/${p.id}/subtitles`, { ...what, subtitle });
+      setP((old) => (old.id === p.id ? { ...old, subtitles: now.subtitles } : old));
+      if (now.subtitle !== subtitle) pickSubtitle(now.subtitle, now.subtitles);
+    } catch (e) { toast(e.message, true); }
+  };
+  const resumes = useRef(false); // once the dialog over the picture closes
+  const tools = useSubtitleTools({
+    p, track, changed,
+    onOpen: () => { resumes.current = !video.current.paused; video.current.pause(); },
+    onClose: () => { if (resumes.current) video.current.play().catch(() => {}); },
+  });
   const lastSubtitle = useRef(-1);
   if (subtitle >= 0) lastSubtitle.current = subtitle;
 
@@ -486,6 +504,7 @@ export function Player({ mediaId, season, episode, at }) {
   const onEnded = () => { tell(); setActive(true); if (p.next) setEnded(true); else back(); };
 
   const key = (e) => {
+    if (document.querySelector('dialog[open]')) return; // the keys are for what is over the player
     if (e.key === 'Tab') wake(8000);
     if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.('input[type=text]')) return;
     const onButton = e.target.matches?.('button, a, input[type=checkbox]');
@@ -543,6 +562,8 @@ export function Player({ mediaId, season, episode, at }) {
   };
 
   return (
+    <>
+    {tools.dialog}
     <div class={`player ${shown ? '' : 'idle'}`} ref={screen} onPointerDown={swipe} onPointerMove={(e) => { if (e.pointerType !== 'touch') wake(); }} onClick={tap}>
       <video ref={video} class={covers ? 'fill' : ''} playsInline crossOrigin="use-credentials" onPlay={read} onPause={() => { read(); tell(); }} onTimeUpdate={read} onWaiting={read} onPlaying={read} onCanPlay={read} onProgress={read} onVolumeChange={read} onEnded={onEnded} />
       {!error && <Subtitle text={text} style={style} bars={screenBars(box, video.current, bars, covers)} box={box} onMove={move}
@@ -601,7 +622,7 @@ export function Player({ mediaId, season, episode, at }) {
         <div class="player-panel" role="dialog" aria-label={names[panel]} onClick={(e) => e.stopPropagation()}>
           <div class="player-panel-head"><h2>{names[panel]}</h2><button type="button" class="icon plain" aria-label="Close" onClick={() => setPanel('')}><Icon name="x" /></button></div>
           {panel === 'subtitles' && (
-            <Subtitles p={p} value={subtitle} tab={tab} onTab={setTab} onPick={pickSubtitle} style={style} delay={delay} onChange={restyle} onDelay={setDelay} />
+            <Subtitles p={p} value={subtitle} tab={tab} onTab={setTab} onPick={(index) => pickSubtitle(index)} tools={tools.buttons} style={style} delay={delay} onChange={restyle} onDelay={setDelay} />
           )}
           {panel === 'options' && (
             <>
@@ -623,6 +644,7 @@ export function Player({ mediaId, season, episode, at }) {
         ? <UpNext next={p.next} counts={ended || !state.paused} stay={ended ? strings.play.stop : strings.play.notNow} onGo={() => go(p.next)} onStay={ended ? back : () => setDeclined(true)} />
         : skippable && !skippable.last && <button type="button" class="primary player-skip" onClick={press(() => seek(skippable.end))}><Icon name="skip" size={18} />{skipLabel(skippable)}</button>}
     </div>
+    </>
   );
 }
 

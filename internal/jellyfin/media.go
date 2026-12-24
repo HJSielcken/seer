@@ -53,6 +53,7 @@ type Stream struct {
 	Forced         bool    `json:"IsForced"`
 	HI             bool    `json:"IsHearingImpaired"`
 	External       bool    `json:"IsExternal"`
+	Path           string  `json:"Path"` // of an external one
 	Text           bool    `json:"IsTextSubtitleStream"`
 }
 

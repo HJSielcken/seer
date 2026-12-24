@@ -73,13 +73,23 @@ data class PlayWish(
 )
 
 @Serializable
-data class PlayTrack(val index: Int, val name: String = "", val lang: String = "", val forced: Boolean = false, val image: Boolean = false, val url: String = "", val delay: Double = 0.0) {
+data class PlayTrack(
+    val index: Int, val name: String = "", val lang: String = "", val forced: Boolean = false, val image: Boolean = false, val url: String = "", val delay: Double = 0.0,
+    /** What a subtitle is called among those of the file, see [SubtitleItem]. */
+    val key: String = "",
+    /** Whether what is for the hearing-impaired can be taken out ("in") or put back ("out"). */
+    val tags: String = "",
+) {
     /** The language, and what the file calls it when that says more. */
     val label: String get() {
         val language = if (lang.isEmpty()) "" else languageName(lang)
         return if (language.isNotEmpty() && !name.lowercase().contains(language.lowercase())) "$language, $name" else name
     }
 }
+
+/** The subtitles of a playback after one was added or changed, and which of them to show. */
+@Serializable
+data class PlaySubtitles(val subtitle: Int = -1, val subtitles: List<PlayTrack> = emptyList())
 
 @Serializable
 data class PlayNext(val season: Int = 0, val episode: Int = 0, val title: String = "")
@@ -109,6 +119,8 @@ data class Playback(
     val direct: Boolean = false, val converts: String = "", val width: Int = 0, val height: Int = 0, val resolution: String = "", val hdr: Boolean = false, val duration: Double = 0.0, val position: Double = 0.0,
     val audio: Int = -1, val audioTracks: List<PlayTrack> = emptyList(), val subtitle: Int = -1, val subtitles: List<PlayTrack> = emptyList(), val quality: String = "original", val qualities: List<String> = emptyList(),
     val next: PlayNext? = null, val details: PlayDetails = PlayDetails(), val bars: Bars = Bars(), val style: SubtitleLook = SubtitleLook(), val skips: List<PlaySkip> = emptyList(),
+    /** seer's own number of the file, or 0 when it doesn't have it. */
+    val file: Long = 0,
 ) {
     val name get() = "$title $line".trim()
 

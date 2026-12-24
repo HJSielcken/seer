@@ -33,8 +33,9 @@ function Cue({ c, kept, onKeep }) {
 }
 
 // SubtitleView shows the lines with tags struck out and what is left of them,
-// and switches between the original and the cleaned version.
-function SubtitleView({ f, item, onClose }) {
+// and switches between the original and the cleaned version. onChanged gets the
+// key of the cleaned one, or nothing for the original.
+export function SubtitleView({ f, item, onChanged, onClose }) {
   const title = item.lang ? `${languageName(item.lang)} subtitles` : 'Subtitles';
   const { data, error, loading, reload } = useFetch(subtitleURL(f, item.key), 0, { fresh: true });
   const [keep, setKeep] = useState([]); // indexes of lines to leave as they are
@@ -48,7 +49,7 @@ function SubtitleView({ f, item, onClose }) {
   }, [data]);
   const change = async (what, done) => {
     setBusy(true); setErr(null);
-    try { await api.post(subtitleURL(f, item.key, what), { keep }); toast(done); onClose(); } catch (e) { setErr(e); setBusy(false); }
+    try { const now = await api.post(subtitleURL(f, item.key, what), { keep }); toast(done); onChanged?.(now?.key); onClose(); } catch (e) { setErr(e); setBusy(false); }
   };
   const ready = data && !data.reading;
   const all = !ready ? [] : data.cues.map((c, i) => ({ ...c, i }));
@@ -323,9 +324,8 @@ function SearchTab({ f, first, wanted, canFind, searching, setSearching, onClose
     setBusy(keyOf(s)); setErr(null);
     let key;
     try { ({ key } = await api.post(`/files/${f.id}/subtitles/${lang}`, s)); toast(`${name} subtitles added.`); } catch (e) { setErr(e); setBusy(null); return; }
-    // With hearing-impaired tags, show them right away.
     const v = await api.get(subtitleURL(f, key)).catch(() => null);
-    onDone(v && (v.hi || v.cleaned) ? { key, lang } : null);
+    onDone({ key, lang }, v);
   };
   if (!canFind) {
     return (
@@ -392,8 +392,9 @@ function SearchTab({ f, first, wanted, canFind, searching, setSearching, onClose
 }
 
 // Subtitles is the dialog about the subtitles of a file: what is there, and
-// what can be found. With find it opens on searching in that language.
-export function Subtitles({ f, find, wanted, canFind, onClose, reload }) {
+// what can be found. With find it opens on searching in that language. onAdded
+// takes over once one is downloaded, with what it says.
+export function Subtitles({ f, find, wanted, canFind, onClose, onAdded, reload }) {
   const list = useFetch(`/files/${f.id}/subtitles`, 0, { fresh: true });
   const [tab, setTab] = useState(find ? 'search' : 'manage');
   const [searching, setSearching] = useState(false);
@@ -412,7 +413,12 @@ export function Subtitles({ f, find, wanted, canFind, onClose, reload }) {
       </div>
       {tab === 'manage' ? <ManageTab f={f} wanted={wanted} list={list} changed={changed} onView={setViewing} />
         : <SearchTab f={f} first={find || missing || wanted[0] || 'en'} wanted={wanted} canFind={canFind} searching={searching} setSearching={setSearching} onClose={onClose}
-          onDone={(opened) => { show('manage'); setViewing(opened); changed(); }} />}
+          onDone={(item, v) => {
+            changed();
+            if (onAdded) { onAdded(item, v); return; }
+            show('manage');
+            setViewing(v?.hi || v?.cleaned ? item : null); // with hearing-impaired tags, show them right away
+          }} />}
       {viewing && <SubtitleView f={f} item={viewing} onClose={() => { setViewing(null); changed(); }} />}
     </Modal>
   );

@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.plus
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.encodeToJsonElement
@@ -45,7 +46,10 @@ import nl.sielcken.seer.core.client.escaped
 import nl.sielcken.seer.core.model.FileSubtitles
 import nl.sielcken.seer.core.model.FoundSubtitle
 import nl.sielcken.seer.core.model.MediaFile
+import nl.sielcken.seer.core.model.MediaPage
 import nl.sielcken.seer.core.model.Permission
+import nl.sielcken.seer.core.model.PlayTrack
+import nl.sielcken.seer.core.model.Playback
 import nl.sielcken.seer.core.model.Provider
 import nl.sielcken.seer.core.model.SeerJson
 import nl.sielcken.seer.core.model.Strings
@@ -81,11 +85,52 @@ private val w = Strings.Subtitles
 private fun subtitlePath(f: MediaFile, key: String, action: String = "") = "/files/${f.id}/subtitle${if (action.isEmpty()) "" else "/$action"}?key=${escaped(key)}"
 private fun nameOf(lang: String) = trackLanguage(lang)
 
-/** Everything about the subtitles of a file: what is there, and what can be found. With [find] it opens on searching in that language. */
-fun App.subtitles(f: MediaFile, wanted: List<String>, canFind: Boolean, find: String? = null) = show { sheet -> SubtitlesSheet(sheet, f, wanted, canFind, find) }
+/**
+ * Everything about the subtitles of a file: what is there, and what can be found. With [find] it opens on searching in that
+ * language. With [onAdded] it closes once one is downloaded, and gives its key and language.
+ */
+fun App.subtitles(f: MediaFile, wanted: List<String>, canFind: Boolean, find: String? = null, onClosed: () -> Unit = {}, onAdded: ((String, String) -> Unit)? = null) =
+    show(onClosed = onClosed) { sheet -> SubtitlesSheet(sheet, f, wanted, canFind, find, onAdded) }
+
+/**
+ * What the player and the remote of a TV can do about the subtitles of the file that plays: download another, and take out
+ * what is for the hearing-impaired. [onChanged] has the screen look again which subtitles there are: with the key of the one
+ * to show, and whether that is the one that was on. [onOpen] and [onClosed] are for around the sheets.
+ */
+@Composable
+fun SubtitleTools(p: Playback, track: PlayTrack?, onOpen: () -> Unit = {}, onClosed: () -> Unit = {}, onChanged: (key: String, same: Boolean) -> Unit) {
+    val app = LocalApp.current
+    if (p.file == 0L || !app.can(Permission.LIBRARY)) return
+    fun open(then: (MediaPage, MediaFile) -> Unit) = app.launch {
+        val detail = app.client.get<MediaPage>("/media/${p.mediaId}")
+        val file = detail.files.find { it.id == p.file }
+        if (file == null) app.toast(Strings.Play.fileGone, true) else { onOpen(); then(detail, file) }
+    }
+    fun tags(f: MediaFile, key: String, lang: String) = app.viewSubtitle(f, key, lang, onClosed) { onChanged(it, true) }
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+        Btn(Strings.Releases.download, Modifier.weight(1f), icon = "activity") {
+            open { detail, f ->
+                val wanted = detail.subtitleLanguages
+                val find = wanted.find { f.subtitles[it].let { s -> s.isNullOrEmpty() || s == "missing" } } ?: wanted.firstOrNull() ?: "en"
+                var added: Pair<String, String>? = null
+                app.subtitles(f, wanted, detail.canFindSubtitles, find, {
+                    val now = added
+                    if (now == null) { onChanged("", false); onClosed() } // something may have changed under Manage
+                    else app.launch {
+                        val (key, lang) = now
+                        // With hearing-impaired tags, show them right away.
+                        val view = runCatching { app.client.get<SubtitleView>(subtitlePath(f, key)) }.getOrNull()
+                        if (view != null && view.hi && !view.cleaned) tags(f, key, lang) else onClosed()
+                    }
+                }) { key, lang -> added = key to lang; onChanged(key, false) }
+            }
+        }
+        if (track != null && track.tags.isNotEmpty()) Btn(if (track.tags == "out") w.restore else w.removeTags, Modifier.weight(1f)) { open { _, f -> tags(f, track.key, track.lang) } }
+    }
+}
 
 @Composable
-private fun SubtitlesSheet(sheet: Sheet, f: MediaFile, wanted: List<String>, canFind: Boolean, find: String?) {
+private fun SubtitlesSheet(sheet: Sheet, f: MediaFile, wanted: List<String>, canFind: Boolean, find: String?, onAdded: ((String, String) -> Unit)?) {
     val app = LocalApp.current
     var searching by remember { mutableStateOf(false) } // with other words
     var tab by remember { mutableStateOf(if (find != null) "search" else "manage") }
@@ -114,7 +159,9 @@ private fun SubtitlesSheet(sheet: Sheet, f: MediaFile, wanted: List<String>, can
         else if (!canFind) {
             Txt(w.noSite)
             if (app.can(Permission.SETTINGS)) LinkBtn(w.turnOn) { sheet.close(); app.go("/settings/subtitles") } else Txt(w.askAdmin)
-        } else SearchTab(sheet, f, found, lang, words, { searching = true }) { key -> tab = "manage"; if (key != null) app.viewSubtitle(f, key, lang) }
+        } else SearchTab(sheet, f, found, lang, words, { searching = true }) { key, tagged ->
+            if (onAdded != null) { sheet.close(); onAdded(key, lang) } else { tab = "manage"; if (tagged) app.viewSubtitle(f, key, lang) }
+        }
     }
 }
 
@@ -211,7 +258,7 @@ private fun ManageTab(sheet: Sheet, f: MediaFile, wanted: List<String>) {
 // ------------------------------------------------------------ what can be found
 
 @Composable
-private fun SearchTab(sheet: Sheet, f: MediaFile, found: Searched<SubtitleSearch>, lang: String, words: String, onOtherWords: () -> Unit, onDone: (String?) -> Unit) {
+private fun SearchTab(sheet: Sheet, f: MediaFile, found: Searched<SubtitleSearch>, lang: String, words: String, onOtherWords: () -> Unit, onDone: (key: String, tagged: Boolean) -> Unit) {
     val app = LocalApp.current
     var mostDownloads by remember { mutableStateOf(false) }
     var opened by remember(lang, words) { mutableStateOf("") }
@@ -225,7 +272,7 @@ private fun SearchTab(sheet: Sheet, f: MediaFile, found: Searched<SubtitleSearch
             app.toast(w.added(name))
             // With hearing-impaired tags, show them right away.
             val view = runCatching { app.client.get<SubtitleView>(subtitlePath(f, key)) }.getOrNull()
-            onDone(key.takeIf { view != null && (view.hi || view.cleaned) })
+            onDone(key, view != null && (view.hi || view.cleaned))
         } finally { getting = null }
     }
     val data = found.data
@@ -311,8 +358,11 @@ private fun MadeFor(s: FoundSubtitle, color: Color = LocalInk.current) = Row(hor
 
 // ------------------------------------------------------------ what one says
 
-/** The lines with tags struck out and what is left of them, and the switch between the original and the cleaned version. */
-fun App.viewSubtitle(f: MediaFile, key: String, lang: String) = show { sheet ->
+/**
+ * The lines with tags struck out and what is left of them, and the switch between the original and the cleaned version.
+ * [onChanged] gets the key of the cleaned one, or nothing for the original.
+ */
+fun App.viewSubtitle(f: MediaFile, key: String, lang: String, onClosed: () -> Unit = {}, onChanged: (String) -> Unit = {}) = show(onClosed = onClosed) { sheet ->
     val answer = fetch<SubtitleView>(subtitlePath(f, key), fresh = true)
     var keep by remember { mutableStateOf(emptyList<Int>()) } // lines to leave as they are
     var changes by remember { mutableStateOf(true) }
@@ -321,7 +371,12 @@ fun App.viewSubtitle(f: MediaFile, key: String, lang: String) = show { sheet ->
     val ready = data != null && !data.reading
     fun change(what: String, done: String) = launch {
         sheet.busy = true
-        try { client.post(subtitlePath(f, key, what), buildJsonObject { put("keep", numberList(keep)) }); toast(done); sheet.close() } finally { sheet.busy = false }
+        try {
+            val now = client.post(subtitlePath(f, key, what), buildJsonObject { put("keep", numberList(keep)) })
+            toast(done)
+            onChanged((now as? JsonObject)?.get("key")?.jsonPrimitive?.contentOrNull.orEmpty())
+            sheet.close()
+        } finally { sheet.busy = false }
     }
     val cues = if (!ready) emptyList() else data!!.cues.withIndex().filter { !changes || data.tagged == 0 || it.value.parts.isNotEmpty() }
     SheetFrame(

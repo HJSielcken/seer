@@ -8,6 +8,7 @@ import { Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { Choice, Details, Slider, Subtitles, TVChoice } from './player.jsx';
 import { strings } from './strings.js';
+import { useSubtitleTools } from './subtitle-tools.jsx';
 import { clock, control, qualityNames, remember, skipAt, skipLabel, trackName, useNow, useTVs } from './playing.js';
 
 const states = { loading: 'Starting on', buffering: 'Loading on', playing: 'On', paused: 'Paused on' };
@@ -88,9 +89,11 @@ function Remote({ cast, r, onClose }) {
     clearTimeout(delaying.current);
     delaying.current = setTimeout(() => r.press('delay', { subtitle: p.subtitle, delay: next }), 300);
   };
+  const tools = useSubtitleTools({ p, track, changed: (what) => r.press('subtitles', what) });
   const loud = volume ?? cast.volume;
   const skip = skipAt(p, r.now);
   return (
+    <>
     <Modal title={cast.device.name} about={p ? [p.title, p.line].filter(Boolean).join(' ') : ''} class="ask remote" onClose={onClose}>
       {cast.error && <p class="error">{cast.error}</p>}
       {!r.ready && !cast.error && <p class="muted">Starting…</p>}
@@ -117,9 +120,9 @@ function Remote({ cast, r, onClose }) {
             {can('watch') && <button type="button" onClick={r.here}><Icon name="screen" size={16} />Play here</button>}
             <button type="button" onClick={() => { onClose(); r.press('stop'); }}><Icon name="stop" size={16} />Stop</button>
           </div>
-          {p.subtitles.length > 0 && <>
+          {(p.subtitles.length > 0 || tools.buttons) && <>
             <h3>Subtitles</h3>
-            <Subtitles p={p} value={p.subtitle} tab={tab} onTab={setTab} style={style || p.style} delay={delay ?? track?.delay ?? 0} onChange={restyle} onDelay={redelay}
+            <Subtitles p={p} value={p.subtitle} tab={tab} onTab={setTab} tools={tools.buttons} style={style || p.style} delay={delay ?? track?.delay ?? 0} onChange={restyle} onDelay={redelay}
               onPick={(subtitle) => { remember('subtitles', p.subtitles.find((t) => t.index === subtitle)?.lang || ''); r.press('tracks', { subtitle }); }} />
           </>}
           {p.audioTracks.length > 1 && <><h3>Sound</h3><Choice label="Sound" options={p.audioTracks.map((t) => [t.index, trackName(t)])} value={p.audio} onPick={(audio) => r.press('tracks', { audio })} /></>}
@@ -130,6 +133,8 @@ function Remote({ cast, r, onClose }) {
         </>
       )}
     </Modal>
+    {tools.dialog}
+    </>
   );
 }
 

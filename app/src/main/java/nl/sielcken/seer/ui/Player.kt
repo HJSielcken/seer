@@ -89,6 +89,7 @@ import nl.sielcken.seer.core.client.ApiError
 import nl.sielcken.seer.core.model.BarFinder
 import nl.sielcken.seer.core.model.Bars
 import nl.sielcken.seer.core.model.PlayNext
+import nl.sielcken.seer.core.model.PlaySubtitles
 import nl.sielcken.seer.core.model.PlayWish
 import nl.sielcken.seer.core.model.Playback
 import nl.sielcken.seer.core.model.SWIPE_PART
@@ -263,6 +264,29 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
             try { cues = readCues(app.client.text(url)) } catch (e: CancellationException) { throw e } catch (e: Exception) { app.toast(w.noSubtitleSent, true) }
         }
     }
+
+    /** A new subtitle, or one without its tags, shows without starting again. */
+    fun changed(key: String, same: Boolean) {
+        val id = p?.id ?: return
+        val on = subtitle
+        app.launch {
+            delaying?.join()
+            val body = buildJsonObject { put("key", key); put("same", same); put("subtitle", on) }
+            val now = SeerJson.decodeFromJsonElement<PlaySubtitles>(app.client.quiet("POST", "/play/$id/subtitles", body))
+            val old = p?.takeIf { it.id == id && !gone } ?: return@launch
+            val was = old.subtitles.find { it.index == on }
+            val to = now.subtitles.find { it.index == now.subtitle }
+            p = old.copy(subtitles = now.subtitles)
+            if (now.subtitle != on) app.remember(Remembered.SUBTITLES, to?.lang.orEmpty())
+            if (now.subtitle != on && (was?.image == true || to?.image == true)) start(subtitle = now.subtitle)
+            else if (now.subtitle != on || to?.url != was?.url) show(now.subtitle)
+        }
+    }
+
+    private var held = false // it played when something came over the picture
+
+    fun hold() { held = video.state.value.playing; video.pause() }
+    fun goOn() { if (held && !gone) video.play() }
 
     /** Moving the text follows your finger; it is saved when you let go. */
     fun restyle(to: SubtitleLook, save: Boolean = true) {
@@ -443,7 +467,9 @@ private fun PlayerScreen(watch: Watch) {
                     IconBtn("x", Strings.Common.close, kind = Kind.PLAIN) { panel = null }
                 }
                 when (open) {
-                    PanelKind.SUBTITLES -> Subtitles(p, watch.subtitle, looks, { looks = it }, watch.look, p.delayOf(watch.subtitle), { watch.later(it) }, { watch.restyle(it) }) {
+                    PanelKind.SUBTITLES -> Subtitles(p, watch.subtitle, looks, { looks = it }, watch.look, p.delayOf(watch.subtitle), { watch.later(it) }, { watch.restyle(it) }, {
+                        SubtitleTools(p, p.subtitles.find { it.index == watch.subtitle }, watch::hold, watch::goOn, watch::changed)
+                    }) {
                         watch.pick(it)
                         scope.launch { scroll.scrollTo(0) } // the list can be long, and its settings are at the top
                     }
