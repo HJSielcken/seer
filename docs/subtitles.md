@@ -1,0 +1,59 @@
+# Subtitles
+
+seer takes the subtitles in the video first, then looks at OpenSubtitles, SubVault for series and YIFY Subtitles for movies.
+
+## Managing subtitles
+
+Under a title's Files, each file shows which of your languages it has subtitles
+in. The **Subtitles** button lists all of them, in any language: the tracks inside
+the video and every `.srt` that belongs to it, whether named after the video
+(`<video>.en.srt`, `<video>.2_English.srt`, `<video>.srt`) or left in a `Subs`
+folder. Languages that aren't in Settings are folded away. There you can open one, take out the hearing-impaired tags, delete a
+separate file, or add your own `.srt`.
+
+- A language can have several files. The first is `<video>.en.srt`; the next
+  says where it is from, like `<video>.Cleaned.en.srt`,
+  `<video>.SubVault.en.srt` or `<video>.Added.en.srt`, and Jellyfin shows that
+  word.
+- Once the last subtitle in one of your languages is deleted, seer looks for
+  another within a day. **Delete and block** keeps it from downloading the
+  same one again, for any file and from any site. **Manage** lists what is
+  blocked for a movie or episode, to unblock it; choosing it yourself
+  under Search does that too.
+- When a download is imported, English and your languages come along from its
+  `Subs` folder, for season packs too.
+
+## Finding subtitles by hand
+
+**Search** in that dialog searches in any language, not only the
+ones in Settings, and adds the one you choose next to the video. A file that
+is already there is never replaced. It works like Pick download: the best match
+is on top, and results show up as each site answers. What may be for another
+movie or episode, is machine translated or is blocked stands apart.
+
+The magnifier searches with your own words. Only OpenSubtitles really searches
+with them; YIFY Subtitles and SubVault have a list per movie or episode, and the
+words leave out what doesn't have them. A subtitle with only the lines in another
+language says **Forced**, and seer never picks one by itself.
+
+## Hearing-impaired subtitles
+
+A subtitle for the hearing-impaired says **HI** under Manage. seer
+looks at the text for this, so it also works for tracks that aren't marked.
+Opening it shows the sounds, names of speakers and song lyrics in it
+struck out, with what is left. **Remove HI tags** puts that in place of the
+file, or in a file next to the video for a track inside it;
+**Restore original** goes back. Untick a line to keep it as it is.
+
+- Round brackets in the middle of a sentence stay, as in "He's not even (an
+  ethnic) Sherpa." Those at the start or end of a line or between sentences are
+  taken out, and so is everything in square brackets.
+- For a track inside the video, the video itself is not changed. Players such as
+  Jellyfin prefer the file next to it.
+- Pictures (PGS, VobSub) and styled subtitles (ASS) can't be cleaned.
+- Only downloads that their site marks as hearing-impaired are cleaned by
+  themselves, and only while **No hearing-impaired (HI) tags**
+  is on. Their original is kept too.
+
+`go run ./dev/subscan /data/Movies /data/Series` tries the rules on a whole
+library without changing anything.
