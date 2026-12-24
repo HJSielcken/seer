@@ -39,6 +39,12 @@ class PlayingTest {
         assertEquals(0.0, p.delayOf(-1), 0.0)
     }
 
+    @Test fun `it names the device that the file is repacked for`() {
+        val p = Playback(converts = "container", resolution = "1080p", on = "Living room")
+        assertEquals("Repacked for Living room. Picture and sound stay the original, 1080p.", p.howSent)
+        assertEquals("Repacked for this screen. Picture and sound stay the original, 1080p.", p.copy(on = "").howSent)
+    }
+
     @Test fun `a wide film has bars on a screen, and its own come on top`() {
         assertEquals(Bars(12.5, 12.5), screenBars(1600.0, 1200.0, 1600, 900, Bars()))
         assertEquals(Bars(10.0, 0.0), screenBars(1600.0, 900.0, 1600, 900, Bars(10.0, 0.0)))

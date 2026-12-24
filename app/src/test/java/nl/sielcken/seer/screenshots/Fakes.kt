@@ -64,7 +64,7 @@ class FakePlatform(private val server: HttpTransport, private val kept: MutableM
     override fun copy(text: String) = Unit
     override fun pickFile(limit: Int, onFile: (ByteArray?) -> Unit) = Unit
     override fun scan(onCode: (String) -> Unit, onError: (String) -> Unit) = Unit
-    override fun screen() = PlayDevice(listOf("mp4"), listOf("h264"), listOf("aac"))
+    override fun screen() = PlayDevice("Pixel 9", listOf("mp4"), listOf("h264"), listOf("aac"))
     override fun video(server: String): Video = FakeVideo()
     override fun watching(on: Boolean) = Unit
     override var brightness = .5f

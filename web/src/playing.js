@@ -18,8 +18,8 @@ export const qualityNames = { original: 'Original', '1080p': '1080p, 8 Mbps', '7
 // howSent tells what happens to the video on its way.
 export const howSent = (p) => {
   const from = [p.resolution, p.hdr && 'HDR'].filter(Boolean).join(' ');
-  return { '': `The file as it is, ${from}.`, container: `The original picture and sound, ${from}.`,
-    sound: `The original picture, ${from}, with converted sound.`, picture: `Converted for this screen. The file is ${from}.` }[p.converts];
+  const names = { picture: from, device: p.on || strings.play.thisScreen };
+  return fill(strings.play[{ '': 'asItIs', container: 'repackaged', sound: 'soundConverted', picture: 'converted' }[p.converts]], names);
 };
 
 // ---------------------------------------------------------------- choices

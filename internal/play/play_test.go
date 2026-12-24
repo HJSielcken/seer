@@ -244,7 +244,7 @@ func TestWhereYouAre(t *testing.T) {
 func TestPlayInBrowser(t *testing.T) {
 	l, ctx := newLab(t, nil), context.Background()
 	french, zero := "fre", 0.0
-	p, err := l.Start(ctx, kid, Request{MediaID: l.shown, Season: 1, Episode: 2, AudioLang: &french, Position: &zero, Device: Device{Containers: []string{"mp4"}, Video: []string{"h264"}, Audio: []string{"aac"}}})
+	p, err := l.Start(ctx, kid, Request{MediaID: l.shown, Season: 1, Episode: 2, AudioLang: &french, Position: &zero, Device: Device{Name: " Firefox\n on  Linux ", Containers: []string{"mp4"}, Video: []string{"h264"}, Audio: []string{"aac"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestPlayInBrowser(t *testing.T) {
 		t.Errorf("subtitles = %+v", p.Subtitles)
 	}
 	want := Details{File: Format{"MKV", "H.264, 1920 × 800, SDR, 23.976 fps", "Dolby Digital Plus, 5.1", 5000000}, Reasons: []Reason{
-		{"ContainerNotSupported", reasonTexts["ContainerNotSupported"]}, {"AudioCodecNotSupported", reasonTexts["AudioCodecNotSupported"]}}}
+		{"ContainerNotSupported", "Firefox on Linux doesn't play MKV files"}, {"AudioCodecNotSupported", "Firefox on Linux can't play this kind of sound"}}}
 	if p.Details.File != want.File || !slices.Equal(p.Details.Reasons, want.Reasons) || p.Details.Sent.Audio != "AAC, 5.1" || p.Details.Sent.Video != want.File.Video {
 		t.Errorf("details = %+v", p.Details)
 	}
