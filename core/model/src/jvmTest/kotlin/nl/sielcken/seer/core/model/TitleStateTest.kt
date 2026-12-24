@@ -8,7 +8,7 @@ class TitleStateTest {
         Episode(id = season * 100L + number, season = season, episode = number, airDate = "2020-01-01", hasFile = file, monitored = true)
 
     private val state = TitleState(
-        MediaPage(Media(id = 1, type = TV, monitored = true), listOf(episode(1, 1, false), episode(2, 1, true), episode(2, 2, true), episode(2, 3, false), episode(3, 1, true), episode(4, 1, false))),
+        MediaPage(Media(id = 1, type = SERIES, monitored = true), listOf(episode(1, 1, false), episode(2, 1, true), episode(2, 2, true), episode(2, 3, false), episode(3, 1, true), episode(4, 1, false))),
         "2026-12-24",
     )
     private val play = PlayInfo(listOf(WatchProgress(2, 1, played = true), WatchProgress(2, 2), WatchProgress(3, 1)), WatchProgress(2, 2))
