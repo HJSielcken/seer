@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/HJSielcken/seer/internal/play"
@@ -31,6 +32,10 @@ func (s *Server) playRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/cast", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.Play.TVs()) })
 	mux.HandleFunc("POST /api/cast", s.startCast)
 	mux.HandleFunc("POST /api/cast/{device}/{action}", s.controlCast)
+	// For a browser or app that casts by itself, see play.Link.
+	mux.HandleFunc("POST /api/cast/links", s.linkCast)
+	mux.HandleFunc("GET /api/cast/links/{key}", s.castOrders)
+	mux.HandleFunc("POST /api/cast/links/{key}", s.castAnswer)
 	// Outside /api: a TV can't sign in, the address itself is the key.
 	tv := func(w http.ResponseWriter, r *http.Request) {
 		s.Play.ServeTV(w, r, r.PathValue("id"), r.PathValue("part"))
@@ -42,7 +47,7 @@ func (s *Server) playRoutes(mux *http.ServeMux) {
 // isPlaying tells the calls apart that a player makes all the time.
 func isPlaying(r *http.Request) bool {
 	p := r.URL.Path
-	return strings.HasPrefix(p, "/api/play/") && (r.Method == http.MethodGet || strings.HasSuffix(p, "/progress"))
+	return strings.HasPrefix(p, "/api/cast/links/") || strings.HasPrefix(p, "/api/play/") && (r.Method == http.MethodGet || strings.HasSuffix(p, "/progress"))
 }
 
 func readBody(w http.ResponseWriter, r *http.Request, v any) bool {
@@ -157,31 +162,76 @@ func (s *Server) endPlaying(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// castRequest is that of a playback, without what the screen can: seer knows
+// that of a TV.
+type castRequest struct {
+	MediaID      int64    `json:"mediaId"`
+	Season       int      `json:"season"`
+	Episode      int      `json:"episode"`
+	Audio        *int     `json:"audio"`
+	Subtitle     *int     `json:"subtitle"`
+	AudioLang    *string  `json:"audioLang"`
+	SubtitleLang *string  `json:"subtitleLang"`
+	Quality      string   `json:"quality"`
+	Position     *float64 `json:"position"`
+}
+
+func (c castRequest) request() play.Request {
+	return play.Request{MediaID: c.MediaID, Season: c.Season, Episode: c.Episode, Audio: c.Audio, Subtitle: c.Subtitle,
+		AudioLang: c.AudioLang, SubtitleLang: c.SubtitleLang, Quality: c.Quality, Position: c.Position}
+}
+
 func (s *Server) startCast(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		TV string `json:"device"`
-		// The rest is that of a playback, without what the screen can: seer
-		// knows that of a TV.
-		MediaID      int64    `json:"mediaId"`
-		Season       int      `json:"season"`
-		Episode      int      `json:"episode"`
-		Audio        *int     `json:"audio"`
-		Subtitle     *int     `json:"subtitle"`
-		AudioLang    *string  `json:"audioLang"`
-		SubtitleLang *string  `json:"subtitleLang"`
-		Quality      string   `json:"quality"`
-		Position     *float64 `json:"position"`
+		castRequest
 	}
 	if !readBody(w, r, &body) {
 		return
 	}
-	err := s.Play.Cast(r.Context(), currentUser(r), body.TV, play.Request{MediaID: body.MediaID, Season: body.Season, Episode: body.Episode,
-		Audio: body.Audio, Subtitle: body.Subtitle, AudioLang: body.AudioLang, SubtitleLang: body.SubtitleLang, Quality: body.Quality, Position: body.Position})
-	if err != nil {
+	if err := s.Play.Cast(r.Context(), currentUser(r), body.TV, body.request()); err != nil {
 		fail(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)
+}
+
+func (s *Server) linkCast(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		play.Link
+		castRequest
+	}
+	if !readBody(w, r, &body) {
+		return
+	}
+	l, err := s.Play.CastThrough(r.Context(), currentUser(r), body.Link, body.request())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, l)
+}
+
+func (s *Server) castOrders(w http.ResponseWriter, r *http.Request) {
+	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+	list, err := s.Play.Orders(r.Context(), currentUser(r), r.PathValue("key"), after)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"orders": list})
+}
+
+func (s *Server) castAnswer(w http.ResponseWriter, r *http.Request) {
+	var a play.Answer
+	if !readBody(w, r, &a) {
+		return
+	}
+	if err := s.Play.Answered(currentUser(r), r.PathValue("key"), a); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) controlCast(w http.ResponseWriter, r *http.Request) {

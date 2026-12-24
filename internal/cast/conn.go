@@ -359,7 +359,7 @@ func (c *Conn) Launch(ctx context.Context) error {
 
 // Load plays something. An answer that it can't is ErrLoad.
 func (c *Conn) Load(ctx context.Context, v Video) error {
-	msg := v.load()
+	msg := v.Message()
 	c.mu.Lock()
 	msg["sessionId"] = c.session
 	to := c.transport
@@ -416,11 +416,16 @@ func (c *Conn) Refresh(ctx context.Context) error {
 
 // Tracks turns on a subtitle track (0 is none) in a style.
 func (c *Conn) Tracks(ctx context.Context, track int, style map[string]any) error {
+	return c.command(ctx, "EDIT_TRACKS_INFO", TracksMessage(track, style))
+}
+
+// TracksMessage is what tells the player to turn on a subtitle track.
+func TracksMessage(track int, style map[string]any) map[string]any {
 	ids := []int{}
 	if track > 0 {
 		ids = append(ids, track)
 	}
-	return c.command(ctx, "EDIT_TRACKS_INFO", map[string]any{"activeTrackIds": ids, "textTrackStyle": style})
+	return map[string]any{"type": "EDIT_TRACKS_INFO", "activeTrackIds": ids, "textTrackStyle": style}
 }
 
 // Volume is 0 to 1.
@@ -476,7 +481,8 @@ type Track struct {
 	Language string
 }
 
-func (v Video) load() map[string]any {
+// Message is what tells the player to play it.
+func (v Video) Message() map[string]any {
 	meta := map[string]any{"metadataType": 0, "title": v.Title}
 	if v.Subtitle != "" {
 		meta["subtitle"] = v.Subtitle

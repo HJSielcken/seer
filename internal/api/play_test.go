@@ -20,6 +20,7 @@ func TestPlayPermissions(t *testing.T) {
 		{"GET", "/api/play/x/video.mp4", true, false, false},
 		{"GET", "/api/cast", false, true, false},
 		{"POST", "/api/cast/tv/stop", false, true, false},
+		{"GET", "/api/cast/links/x", false, true, false},
 		{"GET", "/api/playing", false, false, false},
 		{"DELETE", "/api/playing/x", false, false, false},
 	} {

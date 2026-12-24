@@ -2,6 +2,7 @@
 // subtitles.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { api, can } from './api.js';
+import { castHere, chrome, load, needsHTTPS } from './chromecast.js';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { choices, clock, howSent, placeSubtitle, qualityNames, remember, spoken, trackName, useTVs, usualStyle } from './playing.js';
@@ -199,6 +200,45 @@ export function Choice({ label, options, value, onPick }) {
   );
 }
 
+// playOnTV plays something on a TV of seer's list and tells when that goes wrong.
+export async function playOnTV(tv, request) {
+  try {
+    await api.post('/cast', { device: tv.id, ...request });
+    toast(`Playing on ${tv.name}.`);
+    return true;
+  } catch (e) { toast(e.message, true); return false; }
+}
+
+// TVChoice lists the TVs of seer, and lets Chrome look for another. request
+// gives what to play there.
+export function TVChoice({ request, onPick, onPlaying }) {
+  const { devices } = useTVs();
+  // Chrome only asks for a TV right after a press, so its script comes first.
+  const [ready, setReady] = useState(false);
+  useEffect(() => { if (chrome()) load().then(() => setReady(true), () => {}); }, []);
+  const pick = async (id) => {
+    onPick();
+    if (id !== 'chrome') {
+      if (await playOnTV(devices.find((d) => d.id === id), request())) onPlaying?.();
+      return;
+    }
+    try {
+      const name = await castHere(request());
+      if (!name) return;
+      toast(`Playing on ${name}.`);
+      onPlaying?.();
+    } catch (e) { toast(e.message, true); }
+  };
+  const options = devices.map((d) => [d.id, d.name, d.model]);
+  if (ready) options.push(['chrome', devices.length ? 'Another TV' : 'Find a TV', 'Chrome looks for TVs near this device']);
+  return (
+    <>
+      {options.length > 0 && <Choice label="TV" options={options} onPick={pick} />}
+      {!devices.length && !ready && <p class="muted">No TV found.{needsHTTPS() && ' Chrome can look for one when you open seer at an https address.'}</p>}
+    </>
+  );
+}
+
 export const subtitleOptions = (p) => [[-1, 'Off'], ...p.subtitles.map((t) => [t.index, trackName(t), t.image ? 'Goes into the picture, which converts it' : ''])];
 
 // Details tells what is in the file, what is sent and why that differs. more
@@ -386,16 +426,7 @@ export function Player({ mediaId, season, episode, at }) {
   const lastSubtitle = useRef(-1);
   if (subtitle >= 0) lastSubtitle.current = subtitle;
 
-  const castTo = async (tv) => {
-    const v = video.current;
-    setPanel('');
-    v.pause();
-    try {
-      await api.post('/cast', { device: tv.id, mediaId, season, episode, position: v.currentTime || p?.position, audio: p?.audio >= 0 ? p.audio : undefined, subtitle: p ? subtitle : undefined });
-      toast(`Playing on ${tv.name}.`);
-      back();
-    } catch (e) { toast(e.message, true); }
-  };
+  const forTV = () => ({ mediaId, season, episode, position: video.current.currentTime || p?.position, audio: p?.audio >= 0 ? p.audio : undefined, subtitle: p ? subtitle : undefined });
 
   const onEnded = () => { tell(); setActive(true); if (p.next) setEnded(true); else back(); };
 
@@ -461,7 +492,7 @@ export function Player({ mediaId, season, episode, at }) {
         <button type="button" class="icon plain" aria-label="Back" title="Back" onClick={back}><Icon name="left" size={26} /></button>
         <div class="grow"><strong>{p?.title}</strong>{p?.line && <span class="small">{p.line}</span>}</div>
         {p && button('Playback details', 'info', 'details')}
-        {can('cast') && devices.length > 0 && button('Play on a TV', 'cast', 'tv')}
+        {can('cast') && (devices.length > 0 || chrome()) && button('Play on a TV', 'cast', 'tv')}
       </div>
       {p && !error && (
         // Out of the way while you place the subtitles.
@@ -507,7 +538,7 @@ export function Player({ mediaId, season, episode, at }) {
             ['Ready', `${Math.max(0, Math.round(state.buffered - state.time))} seconds ahead`],
             ['Frames', frames && frames.totalVideoFrames > 0 && `${frames.droppedVideoFrames} of ${frames.totalVideoFrames} skipped`],
           ]} />}
-          {panel === 'tv' && <Choice label="TV" options={devices.map((d) => [d.id, d.name, d.model])} onPick={(id) => castTo(devices.find((d) => d.id === id))} />}
+          {panel === 'tv' && <TVChoice request={forTV} onPick={() => { setPanel(''); video.current.pause(); }} onPlaying={back} />}
         </div>
       )}
       {ended && p?.next && <UpNext next={p.next} onGo={() => go(p.next)} onStay={back} />}

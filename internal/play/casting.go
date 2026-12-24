@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -57,7 +58,7 @@ type casting struct {
 	once   sync.Once
 
 	mu      sync.Mutex
-	conn    *cast.Conn
+	conn    screen
 	s       *session
 	ask     Request
 	way     int // see sendBest
@@ -78,11 +79,13 @@ type keptCast struct {
 	Loaded                Style
 	Heights               int
 	Session               *session
+	// Of a TV that a browser or app casts to.
+	Key, Owner, Base string
 }
 
 func (c *casting) current() *session { c.mu.Lock(); defer c.mu.Unlock(); return c.s }
 
-func (c *casting) link() (*cast.Conn, *session) {
+func (c *casting) link() (screen, *session) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.conn, c.s
@@ -104,7 +107,11 @@ func (p *Player) TVs() Casts {
 	}
 	p.mu.Unlock()
 	for _, c := range list {
-		out.Casts = append(out.Casts, c.state())
+		st := c.state()
+		out.Casts = append(out.Casts, st)
+		if conn, _ := c.link(); isRelay(conn) {
+			out.Devices = append(out.Devices, st.TV) // to choose while it is on
+		}
 	}
 	return out
 }
@@ -192,13 +199,18 @@ func (p *Player) newCasting(d cast.Device, u store.User, r Request) *casting {
 }
 
 func (c *casting) dial(ctx context.Context) (*cast.Conn, error) {
-	return cast.Dial(ctx, c.tv.Address(), func(cast.Status) {
-		select {
-		case c.events <- struct{}{}:
-		default:
-		}
-	})
+	return cast.Dial(ctx, c.tv.Address(), func(cast.Status) { c.happened() })
 }
+
+// happened has follow look at the TV.
+func (c *casting) happened() {
+	select {
+	case c.events <- struct{}{}:
+	default:
+	}
+}
+
+func isRelay(s screen) bool { _, ok := s.(*relay); return ok }
 
 func (c *casting) connect(ctx context.Context) error {
 	conn, err := c.dial(ctx)
@@ -215,12 +227,17 @@ func (c *casting) connect(ctx context.Context) error {
 	return nil
 }
 
-// address is where the TV reaches seer. With seer in the server's own network
-// that is the server; otherwise it is the public address.
+// address is where the TV reaches seer. A TV whose own address is in the
+// settings uses the address for TVs, one in the server's network the server,
+// and every other the public address.
 func (p *Player) address(tv string) (string, error) {
 	st := p.Settings()
-	if a := strings.TrimRight(st.Play.CastURL, "/"); a != "" {
-		return a, nil
+	local := strings.TrimRight(st.Play.CastURL, "/")
+	if local != "" && slices.ContainsFunc(st.Play.Chromecasts, func(a string) bool {
+		host, _, ok := cast.SplitAddress(a)
+		return ok && host == tv
+	}) {
+		return local, nil
 	}
 	if conn, err := net.Dial("udp4", net.JoinHostPort(tv, "9")); err == nil {
 		own := conn.LocalAddr().(*net.UDPAddr).IP.To4()
@@ -234,7 +251,10 @@ func (p *Player) address(tv string) (string, error) {
 	if a := strings.TrimRight(st.Notify.SeerURL, "/"); a != "" {
 		return a, nil
 	}
-	return "", errors.New("fill in the address for TVs, under Settings, Playing")
+	if local != "" {
+		return local, nil // better than nothing
+	}
+	return "", errors.New("fill in the public URL, under Settings, General")
 }
 
 // load sends what c.ask says to the TV. When the TV can't play it, it gets a
@@ -253,6 +273,9 @@ func (c *casting) load(ctx context.Context, save bool) {
 		c.p.at(ctx, old, position(conn.Status()), true, true)
 	}
 	base, err := c.p.address(c.tv.Host())
+	if r, ok := conn.(*relay); ok && err != nil && r.base != "" {
+		base, err = r.base, nil
+	}
 	if err != nil {
 		c.fail(err)
 		return
@@ -271,6 +294,9 @@ func (c *casting) load(ctx context.Context, save bool) {
 			c.mu.Lock()
 			c.s = s
 			c.mu.Unlock()
+			if r, ok := conn.(*relay); ok {
+				r.s.Store(s)
+			}
 			if old != nil {
 				c.p.drop(old)
 			}
@@ -298,7 +324,7 @@ func (c *casting) load(ctx context.Context, save bool) {
 
 func (c *casting) next(way int) { c.mu.Lock(); c.way = way + 1; c.mu.Unlock() }
 
-func (c *casting) send(ctx context.Context, conn *cast.Conn, s *session, paused bool) error {
+func (c *casting) send(ctx context.Context, conn screen, s *session, paused bool) error {
 	v := cast.Video{URL: s.URL, Type: s.Type, Title: s.Title, Subtitle: s.Line, Start: s.Position, Duration: s.Duration, Paused: paused, Style: s.Style.tvStyle()}
 	if s.Poster != "" {
 		v.Image = "https://image.tmdb.org/t/p/w500" + s.Poster
@@ -460,6 +486,9 @@ func (c *casting) toNext() {
 // reconnect finds the TV again after the connection broke. What plays goes on
 // without seer.
 func (c *casting) reconnect() bool {
+	if conn, _ := c.link(); isRelay(conn) {
+		return false
+	}
 	for _, wait := range []time.Duration{0, 2, 5, 10, 20, 30} {
 		select {
 		case <-c.over:
@@ -687,7 +716,12 @@ func (p *Player) keepCasts() {
 	for _, c := range p.casts {
 		c.mu.Lock()
 		if c.s != nil && !c.loading {
-			list = append(list, keptCast{c.tv.ID, c.tv.Name, c.tv.Model, c.tv.Host(), c.tv.Port(), c.user, c.ask, c.way, c.loaded, c.heights, c.s.kept()})
+			k := keptCast{ID: c.tv.ID, Name: c.tv.Name, Model: c.tv.Model, Host: c.tv.Host(), Port: c.tv.Port(), User: c.user, Ask: c.ask,
+				Way: c.way, Loaded: c.loaded, Heights: c.heights, Session: c.s.kept()}
+			if r, ok := c.conn.(*relay); ok {
+				k.Key, k.Owner, k.Base = r.key, r.owner, r.base
+			}
+			list = append(list, k)
 		}
 		c.mu.Unlock()
 	}
@@ -714,9 +748,19 @@ func (p *Player) resume(ctx context.Context) {
 		}
 		c := p.newCasting(cast.Device{ID: k.ID, Name: k.Name, Model: k.Model}.At(k.Host, k.Port), k.User, k.Ask)
 		c.s, c.way, c.loaded, c.heights = k.Session, k.Way, k.Loaded, k.Heights
+		if k.Key != "" { // the browser or app goes on asking for orders
+			r := newRelay(k.Key, k.Owner, k.Base, c)
+			r.status = cast.Status{Player: "PLAYING", Position: k.Session.Position, At: time.Now(), Content: k.Session.URL}
+			r.s.Store(k.Session)
+			c.conn = r
+		}
 		p.mu.Lock()
 		p.casts[k.ID], p.sessions[k.Session.ID] = c, k.Session
 		p.mu.Unlock()
+		if k.Key != "" {
+			go c.follow()
+			continue
+		}
 		go func() {
 			if c.reconnect() {
 				p.Log.Info("still on the TV", "tv", k.Name, "title", k.Session.Title)

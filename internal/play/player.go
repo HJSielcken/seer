@@ -188,6 +188,7 @@ type session struct {
 	mu     sync.Mutex
 	paused bool
 	seen   time.Time
+	fetch  time.Time // the TV got a bit of the video
 	saved  time.Time
 	done   bool              // marked as watched
 	pieces map[string]string // of an HLS video, by the name seer gives them
@@ -195,6 +196,8 @@ type session struct {
 }
 
 func (s *session) lastSeen() time.Time { s.mu.Lock(); defer s.mu.Unlock(); return s.seen }
+
+func (s *session) lastFetch() time.Time { s.mu.Lock(); defer s.mu.Unlock(); return s.fetch }
 
 // where is the position it was last seen at.
 func (s *session) where() float64 { s.mu.Lock(); defer s.mu.Unlock(); return s.Position }

@@ -2,10 +2,11 @@
 // behind it.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { can, img } from './api.js';
+import { serve } from './chromecast.js';
 import { useCommands } from './commands.js';
 import { Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
-import { Choice, Details, Slider, subtitleOptions, SubtitleStyle } from './player.jsx';
+import { Choice, Details, Slider, subtitleOptions, SubtitleStyle, TVChoice } from './player.jsx';
 import { clock, control, qualityNames, remember, trackName, useNow, useTVs } from './playing.js';
 
 const states = { loading: 'Starting on', buffering: 'Loading on', playing: 'On', paused: 'Paused on' };
@@ -29,6 +30,7 @@ function useRemote(cast, reload) {
 
 export function CastBars() {
   const { casts, reload } = useTVs();
+  useEffect(() => { serve(); }, []); // what this browser casts goes on after a reload
   if (!casts.length) return null;
   return <div class="castbars">{casts.map((c) => <CastBar key={c.device.id} cast={c} reload={reload} />)}</div>;
 }
@@ -118,12 +120,8 @@ function Remote({ cast, r, onClose }) {
 }
 
 // PickTV asks which TV, for the button on a title.
-export function PickTV({ title, onPick, onClose }) {
-  const { devices } = useTVs();
-  return (
-    <Modal title="Play on a TV" about={title} class="ask" onClose={onClose}>
-      <Choice label="TV" options={devices.map((d) => [d.id, d.name, d.model])} onPick={onPick} />
-      {!devices.length && <p class="muted">No TV found.</p>}
-    </Modal>
-  );
-}
+export const PickTV = ({ title, request, onClose }) => (
+  <Modal title="Play on a TV" about={title} class="ask" onClose={onClose}>
+    <TVChoice request={request} onPick={onClose} />
+  </Modal>
+);

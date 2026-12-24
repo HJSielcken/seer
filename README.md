@@ -282,7 +282,14 @@ port 8009, and the TV has to reach seer. There are two ways to run it in a conta
 - **The normal network.** seer can't find TVs, so give their addresses under
   Settings → Playing, or as `SEER_CHROMECASTS`. Let your router always give a TV the
   same address. Also fill in **Address of seer for TVs**, such as
-  `http://192.168.1.10:8484`; without it TVs use the public URL.
+  `http://192.168.1.10:8484`, which only the TVs in that list use. Every other TV uses
+  the public URL.
+
+**Chrome** can also cast by itself: Play on TV → Find a TV (or Another TV). That works
+for TVs that seer can't reach, such as at somebody else's home, and those get the video
+from the public URL. It needs an `https` address for seer. The remote, the subtitles
+and Continue watching work the same. The TV plays on when you close Chrome, but the
+next episode and the remote need a page of seer open in it.
 
 The address a TV gets starts with `/play/`, works for that title alone and stops
 working when the TV does. With a sign-in in front of seer (Authelia, Cloudflare
@@ -436,7 +443,7 @@ library without changing anything.
 | `SEER_MOVIES_LIBRARY`, `SEER_TV_LIBRARY` | `/data/Movies`, `/data/Series` | Library folders, first start only |
 | `SEER_JELLYFIN_MAP_FROM`, `SEER_JELLYFIN_MAP_TO` | `/data`, `/media` | Where Jellyfin sees seer's `/data`, first start only |
 | `SEER_CHROMECASTS` | empty | Addresses of TVs that seer doesn't find by itself, comma separated, first start only |
-| `SEER_CAST_URL` | empty | Where TVs reach seer, such as `http://192.168.1.10:8484`, first start only |
+| `SEER_CAST_URL` | empty | Where the TVs in `SEER_CHROMECASTS` reach seer; other TVs use the public URL. Such as `http://192.168.1.10:8484`, first start only |
 | `SEER_DEBUG` | | Verbose logs, with every API call |
 
 To block password guessing at Cloudflare with fail2ban, see

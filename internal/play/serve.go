@@ -52,9 +52,25 @@ func (p *Player) ServeTV(w http.ResponseWriter, r *http.Request, id, part string
 		h.Set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
 		w.WriteHeader(http.StatusNoContent)
 	default:
-		p.serve(w, r, s, part)
+		p.serve(&fetching{w, s}, r, s, part)
 	}
 }
+
+// fetching notes when a TV gets a bit of the video.
+type fetching struct {
+	http.ResponseWriter
+	s *session
+}
+
+func (f *fetching) Write(b []byte) (int, error) {
+	n, err := f.ResponseWriter.Write(b)
+	f.s.mu.Lock()
+	f.s.fetch = time.Now()
+	f.s.mu.Unlock()
+	return n, err
+}
+
+func (f *fetching) Unwrap() http.ResponseWriter { return f.ResponseWriter }
 
 var subtitlePart = regexp.MustCompile(`^subtitles/(\d+)\.vtt$`)
 

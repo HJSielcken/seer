@@ -17,6 +17,8 @@ import { canReport, Report, TitleProblems } from './problems.jsx';
 import { Collection } from './collection.jsx';
 import { Releases } from './releases.jsx';
 import { MissingSearch } from './missing-search.jsx';
+import { chrome } from './chromecast.js';
+import { playOnTV } from './player.jsx';
 import { PickTV } from './remote.jsx';
 import { choices, clock, useTVs } from './playing.js';
 import { isSeen, left, setWatched, WatchedPart, watchedOf, watchHref } from './watching.jsx';
@@ -295,15 +297,10 @@ export function Title({ from, ...at }) {
   const watch = (e, at) => () => { location.hash = watchHref(id, e, at); };
   const mark = (watched, part) => async () => { try { await setWatched(id, watched, part); reloadPlayable(); } catch (e) { toast(e.message, true); } };
   const seen = playable?.items.length > 0 && playable.items.every(isSeen);
-  const cast = async (tv, e) => {
-    setToTV(null);
-    try {
-      await api.post('/cast', { device: tv, mediaId: id, season: e.season, episode: e.episode, ...choices() });
-      toast(`Playing on ${tvs.find((t) => t.id === tv)?.name || 'the TV'}.`);
-    } catch (err) { toast(err.message, true); }
-  };
-  const castable = can('cast') && tvs.length > 0;
-  const onTV = (e) => () => (tvs.length === 1 ? cast(tvs[0].id, e) : setToTV({ season: e.season, episode: e.episode }));
+  const forTV = (e) => ({ mediaId: id, season: e.season, episode: e.episode, ...choices() });
+  const castable = can('cast') && (tvs.length > 0 || chrome());
+  const oneTV = tvs.length === 1 && !chrome() && tvs[0];
+  const onTV = (e) => () => (oneTV ? playOnTV(oneTV, forTV(e)) : setToTV({ season: e.season, episode: e.episode }));
 
   const watching = next && (can('watch') || castable);
   // Who manages the library has two views of it: to watch, and to manage.
@@ -315,7 +312,7 @@ export function Title({ from, ...at }) {
   // less often is in the menu.
   const actions = m || item ? [
     toWatch && can('watch') && { label: toPlay, icon: 'play', words: 'watch start', lead: true, hint: next.position ? `From ${clock(next.position)}` : undefined, run: watch(next) },
-    toWatch && castable && { label: 'Play on TV', hint: tvs.length === 1 ? tvs[0].name : undefined, icon: 'cast', words: 'cast chromecast', lead: true, calm: can('watch'), run: onTV(next) },
+    toWatch && castable && { label: 'Play on TV', hint: oneTV ? oneTV.name : undefined, icon: 'cast', words: 'cast chromecast', lead: true, calm: can('watch'), run: onTV(next) },
     toWatch && next.position > 0 && can('watch') && { label: 'Play from the start', icon: 'play', run: watch(next, 0) },
     toWatch && can('watch') && playable.own && (seen ? { label: 'Mark as not watched', icon: 'x', run: mark(false) } : { label: type === 'tv' ? 'Mark all as watched' : 'Mark as watched', icon: 'check', run: mark(true) }),
     (toWatch || !split) && links?.jellyfin && { label: 'Open in Jellyfin', icon: 'link', words: 'watch play', lead: !(next && (can('watch') || castable)), href: links.jellyfin },
@@ -385,7 +382,7 @@ export function Title({ from, ...at }) {
   const episodeActions = (e) => (toManage ? monitorActions(e) : [
     progress(e) && can('watch') && { label: 'Play', icon: 'play', hint: progress(e).position ? `From ${clock(progress(e).position)}` : undefined, run: watch(e) },
     progress(e)?.position > 0 && can('watch') && { label: 'Play from the start', icon: 'play', run: watch(e, 0) },
-    progress(e) && castable && { label: 'Play on TV', hint: tvs.length === 1 ? tvs[0].name : undefined, icon: 'cast', run: onTV(e) },
+    progress(e) && castable && { label: 'Play on TV', hint: oneTV ? oneTV.name : undefined, icon: 'cast', run: onTV(e) },
     progress(e) && playable.own && can('watch') && { label: progress(e).played ? 'Mark as not watched' : 'Mark as watched', icon: progress(e).played ? 'x' : 'check', run: mark(!progress(e).played, { season: e.season, episode: e.episode }) },
   ]);
   const monitorActions = (e) => [
@@ -448,7 +445,7 @@ export function Title({ from, ...at }) {
       {bringing && theirs && <MoveHere media={m} f={theirs} onClose={() => setBringing(false)} onDone={() => { setBringing(false); reload(); }} />}
       {managing && <ManageFiles media={m} episodes={episodes} downloads={active.length} onClose={() => setManaging(false)} reload={reload} />}
 
-      {toTV && <PickTV title={title} onPick={(tv) => cast(tv, toTV)} onClose={() => setToTV(null)} />}
+      {toTV && <PickTV title={title} request={() => forTV(toTV)} onClose={() => setToTV(null)} />}
       {reporting && <Report media={m} episodes={episodes} onClose={() => setReporting(false)} />}
 
       {id && toManage && <TitleProblems mediaId={id} />}

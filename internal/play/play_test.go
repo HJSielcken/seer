@@ -468,3 +468,126 @@ func TestDevices(t *testing.T) {
 		t.Errorf("second way = %+v", d)
 	}
 }
+
+// ownTV is a browser or app with a TV of its own.
+type ownTV struct {
+	t   *testing.T
+	l   *lab
+	key string
+	mu  sync.Mutex
+	st  RelayStatus
+	got []map[string]any
+}
+
+func (o *ownTV) tell(a Answer) {
+	o.mu.Lock()
+	st := o.st
+	o.mu.Unlock()
+	a.Status = &st
+	_ = o.l.Answered(kid, o.key, a)
+}
+
+// listen does what seer says, until ctx is over.
+func (o *ownTV) listen(ctx context.Context) {
+	var last int64
+	for {
+		list, err := o.l.Orders(ctx, kid, o.key, last)
+		if err != nil {
+			return
+		}
+		for _, x := range list {
+			last = x.ID
+			o.mu.Lock()
+			o.got = append(o.got, x.Message)
+			why := ""
+			switch x.Message["type"] {
+			case "LOAD":
+				url := x.Message["media"].(map[string]any)["contentId"].(string)
+				if len(o.got) == 1 { // it only takes the second version
+					why = "load_media_failed"
+				} else {
+					o.st = RelayStatus{Player: "PLAYING", Position: x.Message["currentTime"].(float64), Content: url}
+				}
+			case "PAUSE":
+				o.st.Player = "PAUSED"
+			case "PLAY":
+				o.st.Player = "PLAYING"
+			}
+			o.mu.Unlock()
+			o.tell(Answer{Done: x.ID, Error: why})
+		}
+	}
+}
+
+func (o *ownTV) loads() (n int) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for _, m := range o.got {
+		if m["type"] == "LOAD" {
+			n++
+		}
+	}
+	return n
+}
+
+func TestBrowserCasts(t *testing.T) {
+	l, ctx := newLab(t, nil), context.Background()
+	l.settings.Notify.SeerURL = "https://seer.example.com"
+	link, err := l.CastThrough(ctx, kid, Link{Name: "Far away", Address: "https://other.example.com/"}, Request{MediaID: l.shown, Season: 1, Episode: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Orders(ctx, store.User{ID: "other"}, link.Key, 0); !errors.Is(err, ErrNoPlay) {
+		t.Errorf("somebody else gets the orders: %v", err)
+	}
+	o := &ownTV{t: t, l: l, key: link.Key}
+	open, leave := context.WithCancel(ctx)
+	defer leave()
+	go o.listen(open)
+	until(t, "playing a simpler version", func() bool { return l.cast().State == "playing" })
+	if n, url := o.loads(), o.got[1]["media"].(map[string]any)["contentId"].(string); n != 2 || !strings.HasPrefix(url, "https://seer.example.com/play/") {
+		t.Errorf("%d loads, the last of %s", n, url)
+	}
+	if err := l.Control(ctx, link.Device, "pause", Control{}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "paused", func() bool { return l.cast().State == "paused" })
+
+	// The end of an episode starts the next one.
+	o.mu.Lock()
+	o.st.Player, o.st.Ended = "IDLE", "FINISHED"
+	o.mu.Unlock()
+	o.tell(Answer{})
+	until(t, "next episode", func() bool { c := l.cast(); return c.State == "playing" && c.Playback.Episode == 3 })
+
+	// The page can be closed, and seer started again, while the TV goes on.
+	leave()
+	again := newLab(t, l.Store)
+	again.run(t)
+	until(t, "kept", func() bool { return again.cast().Playback != nil })
+	o.l = again
+	open, leave = context.WithCancel(ctx)
+	defer leave()
+	go o.listen(open)
+	o.tell(Answer{})
+	until(t, "playing after a restart", func() bool { return again.cast().State == "playing" })
+	_ = again.Answered(kid, link.Key, Answer{Gone: true})
+	until(t, "gone", func() bool { return len(again.TVs().Casts) == 0 })
+}
+
+func TestAddressForTV(t *testing.T) {
+	l := newLab(t, nil)
+	l.settings.Notify.SeerURL, l.settings.Play.CastURL = "https://seer.example.com/", "http://192.0.2.1:8484"
+	l.settings.Play.Chromecasts = []string{"203.0.113.7", "203.0.113.8:8010"}
+	for tv, want := range map[string]string{"203.0.113.7": "http://192.0.2.1:8484", "203.0.113.8": "http://192.0.2.1:8484",
+		"203.0.113.9": "https://seer.example.com", "": "https://seer.example.com"} {
+		if got, err := l.address(tv); got != want || err != nil {
+			t.Errorf("address for %q = %q, %v", tv, got, err)
+		}
+	}
+	for address, want := range map[string]string{"https://a.example/x": "https://a.example", "http://localhost:8484": "", "http://127.0.0.1": "", "javascript:1": ""} {
+		if got := outside(address); got != want {
+			t.Errorf("outside(%q) = %q", address, got)
+		}
+	}
+}
