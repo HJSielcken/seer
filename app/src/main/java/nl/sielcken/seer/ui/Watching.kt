@@ -109,7 +109,7 @@ suspend fun App.markWatched(mediaId: Long, watched: Boolean, season: Int? = null
     client.put("/play/watched", buildJsonObject { put("mediaId", mediaId); put("watched", watched); if (season != null) put("season", season); if (episode != null) put("episode", episode) })
 }
 
-/** Starts it on the TV; asks which one when there are more. */
+/** Asks which TV, also when there is only one, so nothing starts there by accident. */
 fun App.playOnTV(mediaId: Long, title: String, season: Int, episode: Int) = show { sheet ->
     val devices = tvs().devices
     fun start(tv: TV) {
@@ -124,7 +124,6 @@ fun App.playOnTV(mediaId: Long, title: String, season: Int, episode: Int) = show
             toast(w.playingOn(tv.name))
         }
     }
-    LaunchedEffect(devices.size) { devices.singleOrNull()?.let(::start) }
     SheetFrame(sheet, w.onATV, title) {
         Choices(devices.map { Triple(it.id, it.name, it.model) }, null) { id -> devices.find { it.id == id }?.let(::start) }
         if (devices.isEmpty()) Txt(w.noTV, color = colours.muted)

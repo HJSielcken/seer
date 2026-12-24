@@ -41,6 +41,10 @@ services:
 
       SEER_TMDB_API_KEY: ""
 
+      # A Sentry project for the errors of the web app and the Android app. Empty
+      # sends nothing.
+      SEER_SENTRY_DSN: ""
+
       SEER_QBIT_URL: http://qbittorrent:8888
       SEER_QBIT_USERNAME: admin
       SEER_QBIT_PASSWORD: ""

@@ -2,6 +2,7 @@
 // may not reach. seer still decides what plays: this page passes its orders on
 // to the TV and tells what the TV does (internal/play/relay.go).
 import { api } from './api.js';
+import { fill, strings } from './strings.js';
 
 const playerApp = 'CC1AD845'; // Google's own player for videos
 const kept = 'seer.casting'; // the key of what this browser casts
@@ -48,7 +49,12 @@ export async function castHere(request) {
     }
   }
   const session = context.getCurrentSession();
-  const name = session.getCastDevice().friendlyName;
+  const { friendlyName: name, capabilities } = session.getCastDevice();
+  // Chrome's own list has speakers too, such as a Chromecast Audio.
+  if (capabilities?.length && !capabilities.includes('video_out')) {
+    session.endSession(true);
+    throw new Error(fill(strings.play.noScreen, { tv: name }));
+  }
   const { key } = await api.post('/cast/links', { ...request, name, address: location.origin });
   keep(key);
   serve();

@@ -42,6 +42,9 @@ port 8009, and the TV has to reach seer. There are two ways to run it in a conta
   `http://192.168.1.10:8484`, which only the TVs in that list use. Every other TV uses
   the public URL.
 
+**Play on TV** always asks which TV, also when there is only one. Devices without a
+screen, such as a Chromecast Audio, a speaker or a group of them, are left out.
+
 **Chrome** can also cast by itself: Play on TV → Find a TV (or Another TV). That works
 for TVs that seer can't reach, such as at somebody else's home, and those get the video
 from the public URL. It needs an `https` address for seer. The remote, the subtitles

@@ -114,6 +114,7 @@ class ScreenshotTest(private val shot: Shot) {
             shot("29-pick-download", "/media/4", Strings.Title.pick, tall = 1000),
             shot("30-series", "/media/2", dark = true, tall = 2000), shot("31-series-manage", "/media/2", manage, tall = 2000),
             shot("32-not-in-library", "/tmdb/movie/105", tall = 1300),
+            shot("33-pick-tv", "/media/1", Strings.Play.onTV),
             shot("40-player", "/watch/1/0/0", dark = true), Shot("41-player-wide", "/watch/1/0/0", dark = true, wide = true),
             shot("42-player-subtitles", "/watch/1/0/0", Strings.Play.subtitles, dark = true),
             shot("43-player-options", "/watch/1/0/0", Strings.Play.options, dark = true),

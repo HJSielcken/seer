@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -197,5 +198,34 @@ func TestJellyfinLoginAndRoles(t *testing.T) {
 	}
 	if code := do(t, kid, "GET", srv.URL+"/api/library", ""); code != http.StatusUnauthorized {
 		t.Fatalf("after logout = %d", code)
+	}
+}
+
+func TestSentryDSNOnlyWhenSet(t *testing.T) {
+	log := slog.New(slog.DiscardHandler)
+	st, err := store.Open(filepath.Join(t.TempDir(), "seer.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	svc := core.New(st, log)
+	if err := svc.Load(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	const dsn = "https://key@sentry.example.com/1"
+	for _, want := range []string{"", dsn} {
+		h := (&Server{Svc: svc, Env: config.Env{AuthPassword: "secret", SentryDSN: want}, Log: log, Web: fstest.MapFS{}, Base: t.Context()}).Handler()
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", "/api/auth/me", nil))
+		var got map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+			t.Fatal(err)
+		}
+		if dsn, there := got["sentryDsn"]; there != (want != "") || there && dsn != want {
+			t.Errorf("with %q the web app got %v", want, got)
+		}
+		if got["user"] != nil || got["loginRequired"] != true {
+			t.Errorf("not signed in: %v", got)
+		}
 	}
 }

@@ -90,7 +90,9 @@ class CastFinder(private val context: Context) : TVFinder {
         if (on) { router.addCallback(selector, found, MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY); list() } else router.removeCallback(found)
     }
 
-    private fun routes() = router.routes.filter { !it.isDefault && it.matchesSelector(selector) }.mapNotNull { route -> CastDevice.getFromBundle(route.extras)?.let { route to it } }
+    /** Those with a screen: a Chromecast Audio or a speaker can't show a video. */
+    private fun routes() = router.routes.filter { !it.isDefault && it.matchesSelector(selector) }
+        .mapNotNull { route -> CastDevice.getFromBundle(route.extras)?.takeIf { it.hasCapability(CastDevice.CAPABILITY_VIDEO_OUT) }?.let { route to it } }
     private fun list() { nearby.value = routes().map { (_, d) -> tvOf(d) }.distinctBy { it.id } }
     private fun tvOf(d: CastDevice) = NearbyTV(d.deviceId, d.friendlyName.orEmpty(), d.modelName.orEmpty())
 
@@ -157,7 +159,7 @@ private class CastLink(private val session: CastSession, override val tv: Nearby
                 else -> ""
             },
             position = (media?.approximateStreamPosition ?: 0) / 1000.0, content = now?.mediaInfo?.contentId.orEmpty(),
-            volume = runCatching { session.volume }.getOrDefault(0.0), muted = runCatching { session.isMute }.getOrDefault(false),
+            volume = runCatching { session.volume }.getOrDefault(0.0).takeIf { it.isFinite() } ?: 0.0, muted = runCatching { session.isMute }.getOrDefault(false),
         )
     }
 

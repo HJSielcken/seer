@@ -1,7 +1,10 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    // What the app and seer say to each other while the phone casts (Casting.kt).
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.roborazzi)
+    alias(libs.plugins.sentry)
 }
 
 android {
@@ -94,6 +97,8 @@ val robolectricJars = tasks.register<Sync>("robolectricJars") {
 }
 tasks.withType<Test>().configureEach {
     maxHeapSize = "3g"
+    // CI only keeps the log, so that has to say why a test failed.
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
     if (screenshots) {
         dependsOn(robolectricJars)
         systemProperty("robolectric.offline", "true")
@@ -103,6 +108,22 @@ tasks.withType<Test>().configureEach {
         isFailOnNoMatchingTests = false
         if (screenshots) includeTestsMatching("*.screenshots.*") else excludeTestsMatching("*.screenshots.*")
     }
+}
+
+// With SENTRY_AUTH_TOKEN (a numbered release in CI) R8's mapping goes to Sentry, so its stack traces have the names of
+// the code. The plugin does nothing else: CrashReports.kt sets Sentry up.
+val sentryUpload = !System.getenv("SENTRY_AUTH_TOKEN").isNullOrBlank()
+sentry {
+    org.set("theharmen")
+    projectName.set("seer")
+    includeProguardMapping.set(sentryUpload)
+    autoUploadProguardMapping.set(sentryUpload)
+    uploadNativeSymbols.set(false)
+    includeSourceContext.set(false)
+    includeDependenciesReport.set(false)
+    telemetry.set(false)
+    autoInstallation { enabled.set(false) }
+    tracingInstrumentation { enabled.set(false) }
 }
 
 kotlin {
@@ -122,6 +143,7 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.play.services.code.scanner)
+    implementation(libs.sentry.android.core)
     implementation(libs.androidx.media3.exoplayer)
     implementation(libs.androidx.media3.exoplayer.hls)
     implementation(libs.androidx.media3.datasource.okhttp)

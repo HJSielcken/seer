@@ -115,6 +115,7 @@ class App(val platform: Platform, val scope: CoroutineScope, val format: Format 
 
     fun otherAddress() {
         platform.write(SERVER, null)
+        platform.reportTo(null)
         stage = Stage.ADDRESS
     }
 
@@ -124,6 +125,7 @@ class App(val platform: Platform, val scope: CoroutineScope, val format: Format 
         try {
             val now = client.session()
             session = now
+            platform.reportTo(now.sentryDsn)
             if (now.user == null) signedOut() else stage = Stage.IN
         } catch (e: Unreachable) {
             if (stage != Stage.IN) stage = Stage.OFFLINE
@@ -249,6 +251,7 @@ class App(val platform: Platform, val scope: CoroutineScope, val format: Format 
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
+        if (isMistake(e)) platform.report(e)
         toast(problem(e), true)
         false
     }
@@ -266,6 +269,9 @@ class App(val platform: Platform, val scope: CoroutineScope, val format: Format 
     }
 }
 
+/** Whether [e] is a mistake in the app, and not the server or the network saying no. */
+private fun isMistake(e: Throwable) = e !is ApiError && e !is Unreachable
+
 /** What went wrong, for the person. */
 fun problem(e: Throwable): String = when (e) {
     is ApiError -> e.message.orEmpty()
@@ -277,7 +283,7 @@ fun problem(e: Throwable): String = when (e) {
 
 /** An answer of the server as a page shows it: [data] stays while a newer one can't be had. */
 @Stable
-class Fetched<T : Any>(start: T?, private val load: suspend () -> T) {
+class Fetched<T : Any>(start: T?, private val onMistake: (Throwable) -> Unit = {}, private val load: suspend () -> T) {
     var data by mutableStateOf(start)
         private set
     var error by mutableStateOf<String?>(null)
@@ -292,6 +298,7 @@ class Fetched<T : Any>(start: T?, private val load: suspend () -> T) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (isMistake(e)) onMistake(e)
             error = problem(e)
         }
     }
@@ -311,7 +318,7 @@ fun <T : Any> fetch(path: String?, serializer: KSerializer<T>, every: Long = 0, 
     val box = remember(client, path) {
         @Suppress("UNCHECKED_CAST")
         val before = last[0].takeIf { keep && path != null } as T?
-        Fetched((if (fresh || path == null) null else client.kept<T>(path)) ?: before) {
+        Fetched((if (fresh || path == null) null else client.kept<T>(path)) ?: before, app.platform::report) {
             client.get(path!!, serializer).also { if (!fresh) client.keep(path, it) }
         }
     }

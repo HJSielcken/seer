@@ -23,6 +23,7 @@ import { Icon } from './icons.jsx';
 import { PaletteHost, openPalette } from './palette.jsx';
 import { managers, visiblePages } from './commands.js';
 import { finish, finishLabel, isLive } from './format.js';
+import { reportTo } from './reporting.js';
 import { initTheme, setTheme, useTheme } from './theme.js';
 import './fonts.css';
 import './style.css';
@@ -158,7 +159,7 @@ function App() {
   const { route, from, root } = useRoute();
   const [auth, setAuth] = useState(null); // {user, loginRequired, jellyfin} or {needLogin}
   const load = () => api.get('/auth/me').then(
-    (a) => { session.user = a.user; setAuth(a.user ? a : { ...a, needLogin: true }); },
+    (a) => { reportTo(a.sentryDsn); session.user = a.user; setAuth(a.user ? a : { ...a, needLogin: true }); },
     (e) => { session.user = null; setAuth({ needLogin: true, offline: e instanceof TypeError }); }, // fetch throws one without a connection
   );
   useEffect(() => { session.onUnauthorized = () => { session.user = null; clearCache(); setAuth({ needLogin: true }); }; load(); }, []);

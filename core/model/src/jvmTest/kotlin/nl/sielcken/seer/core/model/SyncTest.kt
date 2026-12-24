@@ -37,4 +37,10 @@ class SyncTest {
     @Test fun `every page and theme has an icon`() {
         (Page.entries.map { it.icon } + ThemeChoice.entries.map { it.icon }).forEach { assertTrue(it, it in SeerIcons.all) }
     }
+
+    @Test fun `the same is taken out of error reports`() {
+        val theirs = Regex("""^  \[/(.+)/gi, '(.+)'],$""", RegexOption.MULTILINE).findAll(web.resolve("scrub.js").readText())
+            .map { it.groupValues[1] to it.groupValues[2] }.toList()
+        assertEquals(Scrub.rules, theirs)
+    }
 }
