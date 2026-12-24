@@ -414,7 +414,7 @@ function Playing() {
       <Group title="TVs">
         <Toggle path="play.cast" label="Play on a TV" hint="On a Chromecast or a TV with Google Cast, from the app and every browser. The app and Chrome also find TVs that seer can't reach. For everyone with the permission Cast." />
         <Tags path="play.chromecasts" label="Addresses of TVs" placeholder="192.168.1.20" hint="Only for TVs that seer doesn't find by itself. In a container it finds none, unless it has network_mode: host." />
-        <Field path="play.castApp" label={strings.settings.castApp} placeholder={data?.app || '1A2B3C4D'} hint={fill(strings.settings.castAppHint, { address: `${(s.notify.seerUrl || location.origin).replace(/\/+$/, '')}/play/tv/` })} />
+        <Field path="play.castApp" label={strings.form.castApp} placeholder={data?.app || '1A2B3C4D'} hint={fill(strings.form.castAppHint, { address: `${(s.notify.seerUrl || location.origin).replace(/\/+$/, '')}/play/tv/` })} />
         {s.play.enabled && s.play.cast && data && (
           <div class="wide">
             <strong>{data.devices.length ? 'Found' : 'No TV found'}</strong>
