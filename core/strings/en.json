@@ -1303,6 +1303,7 @@
     "onATV": "Play on a TV",
     "noTV": "No TV found.",
     "noConnection": "The TV did not answer. Try again.",
+    "noScreen": "{tv} has no screen.",
     "theTV": "the TV",
     "playingOn": "Playing on {tv}.",
     "playHere": "Play here",

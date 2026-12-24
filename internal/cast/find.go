@@ -33,6 +33,7 @@ type Device struct {
 	host  string
 	port  int
 	audio bool // no screen
+	bare  bool // it only took a connection, so nothing else is known
 	seen  time.Time
 }
 
@@ -108,6 +109,13 @@ func (f *Finder) Device(id string) (Device, bool) {
 func (f *Finder) remember(d Device) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	for _, old := range f.found {
+		// Too busy to answer this time: a speaker must not become a TV by that.
+		if d.bare && !old.bare && old.host == d.host && old.port == d.port {
+			d = old
+			break
+		}
+	}
 	d.seen = time.Now()
 	for id, old := range f.found {
 		// The same one under another id: known by its address before it said more.
@@ -260,5 +268,6 @@ func setupPage(ctx context.Context, host string, port int) (Device, bool) {
 		return d, false
 	}
 	conn.Close()
+	d.bare = true
 	return d, true
 }

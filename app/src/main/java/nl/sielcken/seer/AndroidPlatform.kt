@@ -140,6 +140,9 @@ class AndroidPlatform(private val context: Context, private val http: OkHttpClie
             .addOnFailureListener { onError(it.message.orEmpty()) }
     }
 
+    override fun reportTo(dsn: String?) = CrashReports.sendTo(context, dsn)
+    override fun report(e: Throwable) = CrashReports.report(e)
+
     override fun read(key: String): String? = kept.getString("app $key", null)
     override fun write(key: String, value: String?) = kept.edit { if (value == null) remove("app $key") else putString("app $key", value) }
 }

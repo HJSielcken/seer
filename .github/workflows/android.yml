@@ -54,6 +54,8 @@ jobs:
           # Optional. Without them the app is signed with the key in the repository.
           RELEASE_KEYSTORE_BASE64: ${{ github.event_name != 'pull_request' && secrets.RELEASE_KEYSTORE_BASE64 || '' }}
           RELEASE_KEYSTORE_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.RELEASE_KEYSTORE_PASSWORD || '' }}
+          # Optional. With it the stack traces of a numbered release are readable in Sentry.
+          SENTRY_AUTH_TOKEN: ${{ github.event_name != 'pull_request' && secrets.SENTRY_AUTH_TOKEN || '' }}
       - uses: actions/upload-artifact@v7
         id: upload
         with:

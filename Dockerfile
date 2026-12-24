@@ -6,7 +6,10 @@ RUN npm ci
 COPY web/ ./
 # The texts shared with the Android app.
 COPY core/strings/ /src/core/strings/
-RUN npm run build
+# Which version an error is of, and with a token the source maps go to Sentry.
+ARG VERSION=dev
+RUN --mount=type=secret,id=sentry_auth_token \
+    VITE_VERSION="$VERSION" SENTRY_AUTH_TOKEN="$(cat /run/secrets/sentry_auth_token 2>/dev/null)" npm run build
 
 # --- backend
 FROM golang:1.26-alpine AS build

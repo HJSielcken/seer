@@ -66,6 +66,8 @@ class FakePlatform(private val server: HttpTransport, private val kept: MutableM
     override fun screen() = PlayDevice(listOf("mp4"), listOf("h264"), listOf("aac"))
     override fun video(server: String): Video = FakeVideo()
     override fun watching(on: Boolean, wide: Boolean) = Unit
+    override fun reportTo(dsn: String?) = Unit
+    override fun report(e: Throwable) = Unit
     override fun read(key: String) = kept[key]
     override fun write(key: String, value: String?) { if (value == null) kept.remove(key) else kept[key] = value }
 
