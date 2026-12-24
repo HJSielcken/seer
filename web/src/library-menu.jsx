@@ -7,7 +7,6 @@ import { toast } from './dialog.jsx';
 import { epCode } from './format.js';
 import { useFetch } from './hooks.js';
 import { ItemMenu } from './menu.jsx';
-import { playOnTV } from './player.jsx';
 import { choices, useTVs } from './playing.js';
 import { fill, strings } from './strings.js';
 import { isSeen, setWatched, watchHref } from './watching.jsx';
@@ -29,7 +28,6 @@ export function LibraryMenu({ m, at, playable, onAct, onSelect, onClose }) {
   const wait = watchable && !data && !error;
   const next = data?.next;
   const canPlay = wait || !!next;
-  const oneTV = devices.length === 1 && !chromeTVs && devices[0];
   const forTV = () => ({ mediaId: m.id, season: next.season, episode: next.episode, ...choices() });
   const seen = data?.items.length > 0 && data.items.every(isSeen);
   const mark = async () => {
@@ -41,7 +39,7 @@ export function LibraryMenu({ m, at, playable, onAct, onSelect, onClose }) {
       tools={[manage && { label: strings.library.select, icon: 'select', run: onSelect }]}
       items={[
         can('watch') && canPlay && { label: next?.position ? p.resume : p.play, hint: m.type === 'tv' ? (next ? epCode(next.season, next.episode) : '…') : undefined, icon: 'play', disabled: wait, run: () => { location.hash = watchHref(m.id, next); } },
-        can('cast') && canPlay && (devices.length > 0 || chromeTVs) && { label: p.onTV, hint: oneTV ? oneTV.name : undefined, icon: 'cast', disabled: wait, run: () => (oneTV ? playOnTV(oneTV, forTV()) : onAct('tv', forTV)) },
+        can('cast') && canPlay && (devices.length > 0 || chromeTVs) && { label: p.onTV, icon: 'cast', disabled: wait, run: () => onAct('tv', forTV) },
         can('watch') && canPlay && (wait || data.own) && { label: seen ? p.markUnseen : m.type === 'tv' ? p.markAllSeen : p.markSeen, icon: seen ? 'x' : 'check', disabled: wait, run: mark },
         m.links?.jellyfin && { label: w.openInJellyfin, icon: 'link', href: m.links.jellyfin },
         manage && { label: m.monitored ? w.turnOff : w.turnOn, icon: 'activity', run: () => onAct(m.monitored ? 'off' : 'on') },

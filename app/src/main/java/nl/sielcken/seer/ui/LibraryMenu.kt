@@ -67,7 +67,7 @@ fun App.libraryMenu(m: Media, onSelect: () -> Unit, onChange: (Change) -> Unit) 
             if (canWatch) add(MenuItem(if ((next?.position ?: 0.0) > 0) p.resume else p.play, "play", if (movie) null else next?.let { episodeCode(it.season, it.episode) } ?: "…", enabled = !wait) {
                 if (next != null) go(watchRoute(m.id, next.season, next.episode))
             })
-            if (tvs.isNotEmpty()) add(MenuItem(p.onTV, "cast", tvs.singleOrNull()?.name, enabled = !wait) { if (next != null) playOnTV(m.id, m.title, next.season, next.episode) })
+            if (tvs.isNotEmpty()) add(MenuItem(p.onTV, "cast", enabled = !wait) { if (next != null) playOnTV(m.id, m.title, next.season, next.episode) })
             if (canWatch && (wait || play?.own == true)) {
                 val seen = play?.allSeen == true
                 add(MenuItem(if (seen) p.markUnseen else if (movie) p.markSeen else p.markAllSeen, if (seen) "x" else "check", enabled = !wait) {
