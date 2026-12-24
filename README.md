@@ -80,8 +80,9 @@ qBittorrent, in the place of Sonarr, Radarr, Prowlarr, Bazarr and Jellyseerr.
 </p>
 
 Everything the web app does, on your phone: watch, cast, request and manage. Get the
-APK from the [android-latest release](https://github.com/HJSielcken/seer/releases/tag/android-latest),
-and sign in by scanning the QR code under My settings, Connect your phone.
+APK from the [releases](https://github.com/HJSielcken/seer/releases), and sign in by
+scanning the QR code under My settings, Connect your phone. `debug-latest` there is
+the newest build of `main`, and installs beside a numbered release.
 
 ![The player in the app](docs/images/app-player.webp)
 

@@ -6,7 +6,8 @@ SHOTS_REF=refs/screenshots/all
 FOLDER=${PR:+pr-$PR}
 FOLDER=${FOLDER:-main}
 
-# Tests the shared code and builds one APK in out/.
+# Tests the shared code and builds one APK in out/: a debug build, which is quicker, or with a version a release
+# build, made smaller and faster by R8.
 build() {
   if [ -n "${RELEASE_KEYSTORE_BASE64:-}" ]; then
     # A PKCS12 keystore with one password and the key under the alias "seer".
@@ -17,15 +18,17 @@ build() {
     echo "::error::The version has to look like 0.1.0, not $VERSION"
     exit 1
   fi
-  ./gradlew test :app:assembleRelease
   rm -rf out && mkdir out
-  local name="seer-main-$VERSION_CODE"
-  [ -n "${PR:-}" ] && name="seer-pr$PR-$VERSION_CODE"
-  [ -n "${VERSION:-}" ] && name="seer-$VERSION"
-  cp app/build/outputs/apk/release/app-release.apk "out/$name.apk"
+  if [ -n "${VERSION:-}" ]; then
+    ./gradlew test :app:assembleRelease
+    cp app/build/outputs/apk/release/app-release.apk "out/seer-$VERSION.apk"
+  else
+    ./gradlew test :app:assembleDebug
+    cp app/build/outputs/apk/debug/app-debug.apk "out/seer-debug-${PR:+pr$PR-}$VERSION_CODE.apk"
+  fi
 }
 
-# Puts the APK of main in the android-latest prerelease, or in a release of its own when a version is given.
+# Puts the debug APK of main in the debug-latest prerelease, or in a release of its own when a version is given.
 release() {
   local apk
   apk=$(ls out/*.apk)
@@ -34,13 +37,13 @@ release() {
     gh release create "app-v$VERSION" "$apk" --target "$SHA" --title "Android app $VERSION" --latest=false --generate-notes
     return
   fi
-  cp "$apk" out/seer.apk
-  if gh release view android-latest >/dev/null 2>&1; then
-    gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/android-latest" -f sha="$SHA" -F force=true >/dev/null
-    gh release upload android-latest out/seer.apk --clobber
+  cp "$apk" out/seer-debug.apk
+  if gh release view debug-latest >/dev/null 2>&1; then
+    gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/debug-latest" -f sha="$SHA" -F force=true >/dev/null
+    gh release upload debug-latest out/seer-debug.apk --clobber
   else
-    gh release create android-latest out/seer.apk --target "$SHA" --prerelease --title "Android app, latest build" \
-      --notes "The app as it is on main. It updates itself with every change to the app."
+    gh release create debug-latest out/seer-debug.apk --target "$SHA" --prerelease --title "Android app, latest debug build" \
+      --notes "The app as it is on main. Every change to the app makes a new one. It installs beside a numbered release."
   fi
 }
 
