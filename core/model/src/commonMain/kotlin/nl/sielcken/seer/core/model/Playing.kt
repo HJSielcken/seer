@@ -276,6 +276,8 @@ data class Cast(
     val device: TV, val state: String = "", val position: Double = 0.0, val volume: Double = 0.0, val muted: Boolean = false, val user: String = "", val error: String = "", val play: Playback? = null,
     /** seer's own player counts down to the next episode on the TV. */
     val counting: Boolean = false,
+    /** The TV can't change its volume, as with an amplifier behind it. */
+    val fixedVolume: Boolean = false,
 ) {
     val isReady get() = state != "loading" && error.isEmpty() && play != null
     val isPaused get() = state == "paused"

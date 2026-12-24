@@ -42,11 +42,16 @@ type TV struct {
 	since   time.Time
 	content string
 	volume  float64
+	keeps   bool // its volume
 	muted   bool
 	loads   []map[string]any
 	edits   []map[string]any
 	length  float64
 }
+
+// KeepVolume has the TV answer that it did, without another volume, as one with an
+// amplifier does.
+func (t *TV) KeepVolume(on bool) { t.mu.Lock(); t.keeps = on; t.mu.Unlock() }
 
 // Start listens on an address, such as "127.0.0.1:0".
 func Start(address string) (*TV, error) {
@@ -240,7 +245,7 @@ func (t *TV) handle(c net.Conn, m map[string]any) {
 		}
 	case "SET_VOLUME":
 		v, _ := m["volume"].(map[string]any)
-		if l, ok := v["level"].(float64); ok {
+		if l, ok := v["level"].(float64); ok && !t.keeps {
 			t.volume = l
 		}
 		if l, ok := v["muted"].(bool); ok {

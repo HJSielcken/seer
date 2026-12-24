@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -43,6 +44,7 @@ type Status struct {
 	Content  string // the address of what plays
 	Volume   float64
 	Muted    bool
+	Fixed    bool // the TV says that its volume can't change
 }
 
 // Conn is a connection to the player on a Chromecast.
@@ -201,8 +203,9 @@ type receiverStatus struct {
 			} `json:"namespaces"`
 		} `json:"applications"`
 		Volume struct {
-			Level *float64 `json:"level"`
-			Muted *bool    `json:"muted"`
+			Level   *float64 `json:"level"`
+			Muted   *bool    `json:"muted"`
+			Control string   `json:"controlType"`
 		} `json:"volume"`
 	} `json:"status"`
 }
@@ -230,6 +233,9 @@ func (c *Conn) receiverStatus(b []byte) {
 	}
 	if v := r.Status.Volume.Muted; v != nil {
 		c.status.Muted = *v
+	}
+	if v := r.Status.Volume.Control; v != "" {
+		c.status.Fixed = strings.EqualFold(v, "fixed")
 	}
 	st := c.status
 	close(c.receiver)

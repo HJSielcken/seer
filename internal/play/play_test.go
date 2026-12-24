@@ -400,6 +400,37 @@ func (l *lab) cast() Cast {
 	return Cast{}
 }
 
+// With an amplifier behind it a TV says yes and keeps its volume.
+func TestVolumeThatStays(t *testing.T) {
+	l, ctx := newLab(t, nil), context.Background()
+	tv, id := l.newTV(t)
+	if err := l.Cast(ctx, kid, id, Request{MediaID: l.film}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "playing", func() bool { return l.cast().State == "playing" })
+	set := func(level float64) {
+		t.Helper()
+		if err := l.Control(ctx, id, "volume", Control{Volume: &level}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if set(.6); l.cast().Fixed || l.cast().Volume != .6 {
+		t.Errorf("a volume that changes: %+v", l.cast())
+	}
+	tv.KeepVolume(true)
+	if set(.62); l.cast().Fixed {
+		t.Error("too small a step to tell")
+	}
+	if set(.9); !l.cast().Fixed || l.cast().Volume != .6 {
+		t.Errorf("a volume that stays: %+v", l.cast())
+	}
+	// It moved after all, as with the TV's own remote.
+	tv.KeepVolume(false)
+	if set(.3); l.cast().Fixed {
+		t.Error("still fixed")
+	}
+}
+
 func TestPlayOnTV(t *testing.T) {
 	l, ctx := newLab(t, nil), context.Background()
 	tv, id := l.newTV(t)

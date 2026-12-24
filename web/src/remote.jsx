@@ -105,12 +105,14 @@ function Remote({ cast, r, onClose }) {
           </div>
           {skip && <button type="button" class="remote-skip" onClick={() => (skip.last ? r.press('next') : r.seek(skip.end))}><Icon name="skip" size={18} />{skip.last ? strings.play.nextEpisode : skipLabel(skip)}</button>}
           {cast.counting && <button type="button" class="remote-skip" onClick={() => r.press('stay')}>{strings.play.notNow}</button>}
-          <div class="timeline">
-            <button type="button" class="icon plain" aria-label={cast.muted ? 'Sound on' : 'Sound off'} title={cast.muted ? 'Sound on' : 'Sound off'} onClick={() => r.press('mute', { muted: !cast.muted })}><Icon name={cast.muted ? 'mute' : 'volume'} size={22} /></button>
-            <input type="range" min={0} max={1} step={0.02} aria-label="Volume of the TV" value={loud} style={{ '--at': `${loud * 100}%` }}
-              onInput={(e) => { const v = Number(e.currentTarget.value); setVolume(v); later(() => r.press('volume', { volume: v }).then(() => setVolume(null))); }} />
-            <span>{Math.round(loud * 100)}%</span>
-          </div>
+          {!cast.fixedVolume && (
+            <div class="timeline">
+              <button type="button" class="icon plain" aria-label={cast.muted ? 'Sound on' : 'Sound off'} title={cast.muted ? 'Sound on' : 'Sound off'} onClick={() => r.press('mute', { muted: !cast.muted })}><Icon name={cast.muted ? 'mute' : 'volume'} size={22} /></button>
+              <input type="range" min={0} max={1} step={0.02} aria-label="Volume of the TV" value={loud} style={{ '--at': `${loud * 100}%` }}
+                onInput={(e) => { const v = Number(e.currentTarget.value); setVolume(v); later(() => r.press('volume', { volume: v }).then(() => setVolume(null))); }} />
+              <span>{Math.round(loud * 100)}%</span>
+            </div>
+          )}
           <div class="remote-more">
             {can('watch') && <button type="button" onClick={r.here}><Icon name="screen" size={16} />Play here</button>}
             <button type="button" onClick={() => { onClose(); r.press('stop'); }}><Icon name="stop" size={16} />Stop</button>
