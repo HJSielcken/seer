@@ -76,7 +76,21 @@ again. What was there before stays in the data folder as
 | `SEER_JELLYFIN_MAP_FROM`, `SEER_JELLYFIN_MAP_TO` | `/data`, `/media` | Where Jellyfin sees seer's `/data`, first start only |
 | `SEER_CHROMECASTS` | empty | Addresses of TVs that seer doesn't find by itself, comma separated, first start only |
 | `SEER_CAST_URL` | empty | Where the TVs in `SEER_CHROMECASTS` reach seer; other TVs use the public URL. Such as `http://192.168.1.10:8484`, first start only |
+| `SEER_SENTRY_DSN` | empty | Where the web app and the Android app [report errors](#error-reports). Empty reports nothing |
 | `SEER_DEBUG` | | Verbose logs, with every API call |
 
 To block password guessing at Cloudflare with fail2ban, see
 [deploy/fail2ban](../deploy/fail2ban/README.md).
+
+## Error reports
+
+seer reports nothing by itself. To see what goes wrong in the web app and the Android
+app, make a project at [Sentry](https://sentry.io) and set its DSN as
+`SEER_SENTRY_DSN`. The server hands it to the browsers and phones that use it, so the
+app from the releases needs nothing of its own. In Sentry the environments `web` and
+`android` tell them apart.
+
+Only errors are sent, with the pages opened and the calls made just before, without who
+it was. Passwords, sign-in codes, keys and what people searched for are taken out first.
+Titles and names of files can be in the text of an error. Errors of the server are not
+sent; they are under **System**.

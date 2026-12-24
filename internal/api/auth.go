@@ -329,17 +329,22 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 
 // me tells the UI who is signed in, or that a sign-in is needed.
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
-	jf := s.Svc.Settings().Jellyfin.URL != ""
+	answer := map[string]any{"user": nil, "loginRequired": s.loginRequired(), "jellyfin": s.Svc.Settings().Jellyfin.URL != ""}
+	if s.Env.SentryDSN != "" {
+		// Also before signing in, so errors on that page are reported. It only lets apps send reports.
+		answer["sentryDsn"] = s.Env.SentryDSN
+	}
 	u, ok := r.Context().Value(ctxKey{}).(store.User)
 	if !ok {
 		if s.loginRequired() {
 			// Not an error: the UI shows the sign-in page.
-			writeJSON(w, map[string]any{"user": nil, "loginRequired": true, "jellyfin": jf})
+			writeJSON(w, answer)
 			return
 		}
 		u = store.User{ID: "local", Name: "local", Admin: true}
 	}
-	writeJSON(w, map[string]any{"user": u, "loginRequired": s.loginRequired(), "jellyfin": jf})
+	answer["user"] = u
+	writeJSON(w, answer)
 }
 
 func (s *Server) patchMe(w http.ResponseWriter, r *http.Request) {
