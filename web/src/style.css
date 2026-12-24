@@ -782,7 +782,8 @@ legend + .steps { clear: both; }
 .manage-file strong, .manage-file .small { display: block; }
 .manage-row { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--line); }
 .manage-row > .manage-file { flex: 1; min-width: 0; border-top: 0; }
-.manage-row > button { margin-right: -12px; }
+.manage-row > button { margin-right: -12px; color: var(--muted); }
+.manage-row > button:hover { color: var(--text); }
 .manage-episodes { padding-left: 38px; }
 .file-details h3 { font-size: var(--h4); margin: 22px 0 8px; }
 .file-details .picker-list > :first-child, .file-details section:first-child > h3 { margin-top: 0; }

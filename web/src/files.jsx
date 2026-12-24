@@ -87,7 +87,7 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
           {(f.missing || (!isMovie && f.extras.length > 0)) && <span class="muted small">{f.missing ? 'No longer on disk' : `with ${plural(f.extras.length, 'extra file')}`}</span>}</span>
         <span class="manage-size muted small">{f.missing ? '' : bytes(f.size)}</span>
       </label>
-      {!f.missing && <button type="button" class="icon plain" aria-label={`Details of ${label(f)}`} title="File details" onClick={() => setLooking(f)}><Icon name="info" size={20} /></button>}
+      {!f.missing && <button type="button" class="icon plain" aria-label={`Details of ${label(f)}`} title="File details" onClick={() => setLooking(f)}><Icon name="info" size={20} width={1.5} /></button>}
     </div>
   );
 
