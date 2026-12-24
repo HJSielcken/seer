@@ -20,6 +20,11 @@ type Skip struct {
 
 var skipTypes = map[string]string{"Intro": "intro", "Recap": "recap", "Outro": "credits"}
 
+// lastBit is how many seconds before the end the next episode is offered when
+// Jellyfin doesn't know the credits. The countdown takes ten of them, so next to
+// nothing is lost.
+const lastBit = 15
+
 // afterCredits is how many seconds after the credits are still nothing to watch.
 const afterCredits = 20
 
@@ -31,7 +36,19 @@ func (p *Player) skips(ctx context.Context, s *session) []Skip {
 	if err != nil {
 		p.Log.Warn("Jellyfin did not tell where the intro and the credits are", "title", s.Title, "err", err)
 	}
-	return skipsOf(found, s.Duration)
+	out := skipsOf(found, s.Duration)
+	if s.Next != nil {
+		out = withEnd(out, s.Duration)
+	}
+	return out
+}
+
+// withEnd takes the last seconds for the credits when there are none at the end.
+func withEnd(skips []Skip, duration float64) []Skip {
+	if duration < 4*lastBit || slices.ContainsFunc(skips, func(x Skip) bool { return x.Last }) {
+		return skips
+	}
+	return append(skips, Skip{Type: "credits", Start: duration - lastBit, End: duration, Last: true})
 }
 
 func skipsOf(found []jellyfin.Segment, duration float64) []Skip {

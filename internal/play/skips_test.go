@@ -30,6 +30,25 @@ func TestSkips(t *testing.T) {
 	}
 }
 
+// Without credits from Jellyfin the next episode is offered in the last seconds.
+func TestNextWithoutCredits(t *testing.T) {
+	intro, scene, last := Skip{"intro", 60, 150, false}, Skip{"credits", 1600, 1700, false}, Skip{"credits", 1700, 1795, true}
+	end := Skip{"credits", 1785, 1800, true}
+	for name, c := range map[string]struct{ skips, want []Skip }{
+		"nothing known": {nil, []Skip{end}},
+		"only an intro": {[]Skip{intro}, []Skip{intro, end}},
+		"a scene after": {[]Skip{scene}, []Skip{scene, end}},
+		"credits":       {[]Skip{intro, last}, []Skip{intro, last}},
+	} {
+		if got := withEnd(c.skips, 1800); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: %+v, not %+v", name, got, c.want)
+		}
+	}
+	if got := withEnd(nil, 0); got != nil {
+		t.Errorf("without a length: %+v", got)
+	}
+}
+
 // At the credits an episode is watched, also when they start early.
 func TestCreditsAreTheEnd(t *testing.T) {
 	ctx := context.Background()

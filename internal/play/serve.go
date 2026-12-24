@@ -111,6 +111,13 @@ func (p *Player) failed(w http.ResponseWriter, r *http.Request, s *session, err 
 	if r.Context().Err() != nil {
 		return // the screen didn't wait for it
 	}
+	p.mu.Lock()
+	gone := p.sessions[s.ID] == nil
+	p.mu.Unlock()
+	if gone { // stopped, so Jellyfin gave up on the piece it was making
+		http.NotFound(w, r)
+		return
+	}
 	p.Log.Warn("can't send the video", "title", s.Title, "err", err)
 	http.Error(w, "Jellyfin did not send the video", http.StatusBadGateway)
 }

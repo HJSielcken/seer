@@ -33,7 +33,8 @@ Everybody else only sees what there is to watch or request.
   [seer's own player](#seers-own-player-on-the-tv) they are on the TV itself too, and
   the next episode starts there after 10 seconds as well; Google's player plays the
   credits to the end. Jellyfin (10.10 or newer) has to know where these parts are, which
-  takes a plugin such as Intro Skipper. Without it the next episode comes at the very end.
+  takes a plugin such as Intro Skipper. Without it the countdown comes in the last 15
+  seconds of an episode.
 - System shows what is playing and can stop it.
 
 Keys: space or `k` play and pause, arrows and `j` `l` go back and on, `f` full screen, `z` fill the screen,
