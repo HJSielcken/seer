@@ -1,7 +1,6 @@
-// What came of the search for something that is missing: why there is nothing
-// yet, and when seer looks again.
+// What came of the search for something that is missing: why there is nothing yet.
 import { Icon } from './icons.jsx';
-import { finishAt, plural } from './format.js';
+import { plural } from './format.js';
 
 // The server's reasons (internal/release and internal/core), as they follow a
 // number: "3 with too few seeders". Those not listed read well as they are.
@@ -44,14 +43,12 @@ export function MissingSearch({ state, outcome, onPick }) {
     return <div class="missing-search busy" role="status"><div class="spinner" /><div><strong>Searching…</strong><span class="muted small block">This can take a minute.</span></div></div>;
   }
   if (state.space) return <div class="missing-search"><h3>Not enough disk space</h3><span class="muted">It downloads once there is room.</span></div>;
-  const next = state.next && <span class="muted">Next search {finishAt(new Date(state.next))}.</span>;
-  if (!outcome) return next ? <div class="missing-search">{next}</div> : null;
+  if (!outcome) return null;
   const { found, failed } = outcome;
   return (
     <div class="missing-search">
       <h3>{found ? 'Nothing fits your settings' : failed.length ? 'Nothing found' : 'No site has this yet'}</h3>
       {found > 0 ? <span>{summary(outcome)}</span> : failed.length > 0 && <span>No answer from {failed.join(' and ')}.</span>}
-      {next}
       {found > 0 && onPick && <button class="primary" onClick={onPick}><Icon name="list" size={16} />Pick download</button>}
     </div>
   );

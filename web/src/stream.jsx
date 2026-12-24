@@ -58,7 +58,7 @@ export function Stream({ release, title, season, episode, onClose }) {
     if (!file) return;
     let p, gone = false;
     setSound(null);
-    import('./player.js').then(({ Player }) => {
+    import('./torrent-player.js').then(({ Player }) => {
       if (gone) return;
       const t = torrent.current;
       p = player.current = new Player(video.current, { size: file.size, read: (a, b) => t.read(file, a, b) }, { onSeek: () => t.forget(), onError: setErr });

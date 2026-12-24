@@ -73,6 +73,7 @@ type Settings struct {
 	Notify      Notify      `json:"notify"`
 	Users       Users       `json:"users"`
 	MCP         MCP         `json:"mcp"`
+	Play        Play        `json:"play"`
 	// SearchIntervalMinutes controls how often wanted items are searched.
 	SearchIntervalMinutes int `json:"searchIntervalMinutes"`
 	// FeedIntervalMinutes is how often the newest releases of the indexers are
@@ -273,6 +274,20 @@ type MCP struct {
 	Enabled bool `json:"enabled"`
 }
 
+// Play is watching what is in the library, in seer itself.
+type Play struct {
+	Enabled bool `json:"enabled"`
+	// Cast adds the Chromecasts in the network.
+	Cast bool `json:"cast"`
+	// Chromecasts are the addresses of Chromecasts ("host" or "host:port"),
+	// for when seer can't find them by itself. In a container it only can with
+	// network_mode: host.
+	Chromecasts []string `json:"chromecasts"`
+	// CastURL is where a Chromecast reaches seer. Empty picks one, see
+	// play.Player.address.
+	CastURL string `json:"castUrl"`
+}
+
 // Users controls who may sign in with Jellyfin and what they may request.
 type Users struct {
 	// DefaultPermissions are given to Jellyfin users seen for the first
@@ -376,6 +391,12 @@ func Default() Settings {
 			MinFreeGB:         10,
 			BlockedExtensions: []string{".exe", ".scr", ".bat", ".cmd", ".com", ".lnk", ".msi", ".ps1", ".vbs", ".js",
 				".jar", ".apk", ".dll", ".zip", ".rar", ".7z", ".iso", ".img", ".dmg"},
+		},
+		Play: Play{
+			Enabled:     true,
+			Cast:        true,
+			Chromecasts: splitList(os.Getenv("SEER_CHROMECASTS")),
+			CastURL:     os.Getenv("SEER_CAST_URL"),
 		},
 		SearchIntervalMinutes: 360,
 		FeedIntervalMinutes:   30,

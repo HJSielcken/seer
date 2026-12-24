@@ -50,6 +50,9 @@ async function stream(path, on, signal) {
 
 export const api = {
   stream,
+  // quiet is for what a player says all the time, which changes nothing that
+  // is on another page.
+  quiet: send,
   get: (p) => req('GET', p),
   post: (p, b) => req('POST', p, b || {}),
   put: (p, b) => req('PUT', p, b),

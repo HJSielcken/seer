@@ -67,6 +67,14 @@ func permFor(method, path string) string {
 		return store.PermManageDownloads
 	case path == "/api/library", path == "/api/library/target", path == "/api/stream", streaming(path), strings.HasPrefix(path, "/api/media/"), strings.HasPrefix(path, "/api/files/"):
 		return store.PermManageLibrary
+	case path == "/api/play/style", strings.HasPrefix(path, "/api/play/info/"):
+		return "" // the handlers look at both permissions to play
+	case path == "/api/play", strings.HasPrefix(path, "/api/play/"):
+		return store.PermWatch
+	case path == "/api/cast", strings.HasPrefix(path, "/api/cast/"):
+		return store.PermCast
+	case strings.HasPrefix(path, "/api/playing"):
+		return store.PermManageSettings
 	case strings.HasPrefix(path, "/api/mcp/"):
 		return store.PermAdmin // only administrators can connect Claude
 	case strings.HasPrefix(path, "/api/backup"):

@@ -1,0 +1,247 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/HJSielcken/seer/internal/play"
+	"github.com/HJSielcken/seer/internal/store"
+)
+
+// playRoutes are for watching in the browser and on a TV.
+func (s *Server) playRoutes(mux *http.ServeMux) {
+	if s.Play == nil {
+		return // in tests of something else
+	}
+	mux.HandleFunc("GET /api/play/info/{id}", s.playInfo)
+	mux.HandleFunc("GET /api/play/continue", s.playContinue)
+	mux.HandleFunc("PUT /api/play/watched", s.putWatched)
+	mux.HandleFunc("GET /api/play/style", s.getPlayStyle)
+	mux.HandleFunc("PUT /api/play/style", s.putPlayStyle)
+	mux.HandleFunc("POST /api/play", s.startPlay)
+	mux.HandleFunc("POST /api/play/{id}/progress", s.playProgress)
+	mux.HandleFunc("POST /api/play/{id}/stop", s.stopPlay)
+	mux.HandleFunc("GET /api/play/{id}/{part...}", func(w http.ResponseWriter, r *http.Request) {
+		s.Play.Serve(w, r, currentUser(r), r.PathValue("id"), r.PathValue("part"))
+	})
+	mux.HandleFunc("GET /api/playing", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.Play.Watching()) })
+	mux.HandleFunc("DELETE /api/playing/{id}", s.endPlaying)
+	mux.HandleFunc("GET /api/cast", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.Play.TVs()) })
+	mux.HandleFunc("POST /api/cast", s.startCast)
+	mux.HandleFunc("POST /api/cast/{device}/{action}", s.controlCast)
+	// For a browser or app that casts by itself, see play.Link.
+	mux.HandleFunc("POST /api/cast/links", s.linkCast)
+	mux.HandleFunc("GET /api/cast/links/{key}", s.castOrders)
+	mux.HandleFunc("POST /api/cast/links/{key}", s.castAnswer)
+	// Outside /api: a TV can't sign in, the address itself is the key.
+	tv := func(w http.ResponseWriter, r *http.Request) {
+		s.Play.ServeTV(w, r, r.PathValue("id"), r.PathValue("part"))
+	}
+	mux.HandleFunc("GET /play/{id}/{part...}", tv)
+	mux.HandleFunc("OPTIONS /play/{id}/{part...}", tv)
+}
+
+// isPlaying tells the calls apart that a player makes all the time.
+func isPlaying(r *http.Request) bool {
+	p := r.URL.Path
+	return strings.HasPrefix(p, "/api/cast/links/") || strings.HasPrefix(p, "/api/play/") && (r.Method == http.MethodGet || strings.HasSuffix(p, "/progress"))
+}
+
+func readBody(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(v); err != nil {
+		writeErr(w, http.StatusBadRequest, errors.New("seer can't read this request"))
+		return false
+	}
+	return true
+}
+
+func (s *Server) playInfo(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	u := currentUser(r)
+	if !u.Can(store.PermWatch) && !u.Can(store.PermCast) {
+		writeJSON(w, play.Info{Items: []play.Progress{}})
+		return
+	}
+	info, err := s.Play.Info(r.Context(), u, id)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, info)
+}
+
+func (s *Server) playContinue(w http.ResponseWriter, r *http.Request) {
+	list, err := s.Play.Continue(r.Context(), currentUser(r))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, list)
+}
+
+func (s *Server) putWatched(w http.ResponseWriter, r *http.Request) {
+	var m play.Mark
+	if !readBody(w, r, &m) {
+		return
+	}
+	if err := s.Play.SetWatched(r.Context(), currentUser(r), m); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) getPlayStyle(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, s.Play.Style(r.Context(), currentUser(r).ID))
+}
+
+func (s *Server) putPlayStyle(w http.ResponseWriter, r *http.Request) {
+	st := s.Play.Style(r.Context(), currentUser(r).ID)
+	if !readBody(w, r, &st) {
+		return
+	}
+	st, err := s.Play.SetStyle(r.Context(), currentUser(r), st)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, st)
+}
+
+func (s *Server) startPlay(w http.ResponseWriter, r *http.Request) {
+	var req play.Request
+	if !readBody(w, r, &req) {
+		return
+	}
+	p, err := s.Play.Start(r.Context(), currentUser(r), req)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, p)
+}
+
+func (s *Server) playProgress(w http.ResponseWriter, r *http.Request) {
+	var rep play.Report
+	if !readBody(w, r, &rep) {
+		return
+	}
+	if err := s.Play.Seen(r.Context(), currentUser(r), r.PathValue("id"), rep); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) stopPlay(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Position *float64 `json:"position"`
+	}
+	if !readBody(w, r, &body) {
+		return
+	}
+	if err := s.Play.Stop(r.Context(), currentUser(r), r.PathValue("id"), body.Position); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) endPlaying(w http.ResponseWriter, r *http.Request) {
+	if err := s.Play.End(r.Context(), r.PathValue("id")); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// castRequest is that of a playback, without what the screen can: seer knows
+// that of a TV.
+type castRequest struct {
+	MediaID      int64    `json:"mediaId"`
+	Season       int      `json:"season"`
+	Episode      int      `json:"episode"`
+	Audio        *int     `json:"audio"`
+	Subtitle     *int     `json:"subtitle"`
+	AudioLang    *string  `json:"audioLang"`
+	SubtitleLang *string  `json:"subtitleLang"`
+	Quality      string   `json:"quality"`
+	Position     *float64 `json:"position"`
+}
+
+func (c castRequest) request() play.Request {
+	return play.Request{MediaID: c.MediaID, Season: c.Season, Episode: c.Episode, Audio: c.Audio, Subtitle: c.Subtitle,
+		AudioLang: c.AudioLang, SubtitleLang: c.SubtitleLang, Quality: c.Quality, Position: c.Position}
+}
+
+func (s *Server) startCast(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		TV string `json:"device"`
+		castRequest
+	}
+	if !readBody(w, r, &body) {
+		return
+	}
+	if err := s.Play.Cast(r.Context(), currentUser(r), body.TV, body.request()); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
+func (s *Server) linkCast(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		play.Link
+		castRequest
+	}
+	if !readBody(w, r, &body) {
+		return
+	}
+	l, err := s.Play.CastThrough(r.Context(), currentUser(r), body.Link, body.request())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, l)
+}
+
+func (s *Server) castOrders(w http.ResponseWriter, r *http.Request) {
+	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+	list, err := s.Play.Orders(r.Context(), currentUser(r), r.PathValue("key"), after)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"orders": list})
+}
+
+func (s *Server) castAnswer(w http.ResponseWriter, r *http.Request) {
+	var a play.Answer
+	if !readBody(w, r, &a) {
+		return
+	}
+	if err := s.Play.Answered(currentUser(r), r.PathValue("key"), a); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) controlCast(w http.ResponseWriter, r *http.Request) {
+	var v play.Control
+	if !readBody(w, r, &v) {
+		return
+	}
+	if err := s.Play.Control(r.Context(), r.PathValue("device"), r.PathValue("action"), v); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

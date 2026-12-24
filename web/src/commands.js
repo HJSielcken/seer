@@ -8,18 +8,21 @@ import { setTheme } from './theme.js';
 import { SECTIONS } from './settings-sections.js';
 
 export const pages = [
-  { path: '/', label: 'This week', icon: 'week', words: 'home discover popular' },
-  { path: '/search', label: 'Search', icon: 'search', words: 'find request' },
+  { path: '/', label: 'Home', icon: 'home', words: 'continue watching this week discover popular' },
   { path: '/library', label: 'Library', icon: 'library', words: 'movies series missing searching' },
-  { path: '/requests', label: 'Requests', icon: 'requests', words: 'approve decline' },
-  { path: '/problems', label: 'Problems', icon: 'warn', words: 'report audio subtitles video broken' },
+  { path: '/search', label: 'Search', icon: 'search', words: 'find request' },
   { path: '/calendar', label: 'Calendar', icon: 'calendar', words: 'upcoming episodes releases' },
-  { path: '/downloads', label: 'Downloads', icon: 'activity', perm: 'manage_downloads', words: 'activity torrents history queue' },
-  { path: '/cleanup', label: 'Clean up', icon: 'trash', perm: 'manage_library', words: 'disk space watched delete old unused' },
-  { path: '/users', label: 'Users', icon: 'users', perm: 'manage_users', words: 'people permissions' },
-  { path: '/system', label: 'System', icon: 'system', perm: 'manage_settings', words: 'status logs indexers storage health' },
-  { path: '/settings', label: 'Settings', icon: 'settings', perm: 'manage_settings', words: 'preferences options' },
+  // From here on it is about getting and keeping things.
+  { path: '/requests', label: 'Requests', icon: 'requests', manage: true, words: 'approve decline' },
+  { path: '/problems', label: 'Problems', icon: 'warn', manage: true, words: 'report audio subtitles video broken' },
+  { path: '/downloads', label: 'Downloads', icon: 'activity', manage: true, perm: 'manage_downloads', words: 'activity torrents history queue' },
+  { path: '/cleanup', label: 'Clean up', icon: 'trash', manage: true, perm: 'manage_library', words: 'disk space watched delete old unused' },
+  { path: '/users', label: 'Users', icon: 'users', manage: true, perm: 'manage_users', words: 'people permissions' },
+  { path: '/system', label: 'System', icon: 'system', manage: true, perm: 'manage_settings', words: 'status logs indexers storage health' },
+  { path: '/settings', label: 'Settings', icon: 'settings', manage: true, perm: 'manage_settings', words: 'preferences options' },
 ];
+// managers have pages in both groups.
+export const managers = () => can('manage_library') || can('manage_settings') || can('manage_downloads');
 export const visiblePages = () => pages.filter((p) => !p.perm || can(p.perm));
 
 const go = (path) => () => { location.hash = '#' + path; };

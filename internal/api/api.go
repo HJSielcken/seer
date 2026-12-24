@@ -16,6 +16,8 @@ import (
 
 	"github.com/HJSielcken/seer/internal/config"
 	"github.com/HJSielcken/seer/internal/core"
+	"github.com/HJSielcken/seer/internal/jellyfin"
+	"github.com/HJSielcken/seer/internal/play"
 	"github.com/HJSielcken/seer/internal/qbit"
 	"github.com/HJSielcken/seer/internal/relay"
 	"github.com/HJSielcken/seer/internal/release"
@@ -32,6 +34,7 @@ type Server struct {
 	Log     *slog.Logger
 	Web     fs.FS // built frontend (index.html at the root)
 	Base    context.Context
+	Play    *play.Player
 
 	limiter loginLimiter
 	relay   relay.Relay
@@ -82,6 +85,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/media/{id}/releases", s.releases)
 	mux.HandleFunc("GET /api/media/{id}/titles", s.titles)
 	mux.HandleFunc("POST /api/media/{id}/grab", s.grab)
+	mux.HandleFunc("GET /api/files/{id}/details", s.fileDetails)
 	mux.HandleFunc("GET /api/files/{id}/subtitles", s.listSubtitles)
 	mux.HandleFunc("POST /api/files/{id}/subtitles", s.fileSubtitles)
 	mux.HandleFunc("GET /api/files/{id}/subtitles/{lang}", s.findSubtitles)
@@ -115,6 +119,7 @@ func (s *Server) Handler() http.Handler {
 	s.peopleRoutes(mux)
 	s.mcpRoutes(mux)
 	s.streamRoutes(mux)
+	s.playRoutes(mux)
 	mux.Handle("/", s.static())
 	return s.logging(s.auth(mux))
 }
@@ -158,7 +163,8 @@ func (s *Server) logCall(r *http.Request, w *statusWriter, took time.Duration) {
 	switch {
 	case w.status >= 500 && r.Context().Err() == nil: // else the browser left
 		level, msg = slog.LevelWarn, "call failed"
-	case streaming(r.URL.Path):
+	case isPlaying(r), streaming(r.URL.Path):
+		// A video takes as long as it takes, and the player calls all the time.
 	case r.Method != http.MethodGet && w.user != "":
 		level, msg = slog.LevelInfo, "call"
 	case took >= slowAnswer:
@@ -233,8 +239,12 @@ func fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.As(err, &bad):
 		writeErr(w, http.StatusBadRequest, err)
-	case errors.Is(err, store.ErrNotFound):
+	case errors.Is(err, store.ErrNotFound), errors.Is(err, play.ErrNoPlay), errors.Is(err, play.ErrNoFile), errors.Is(err, play.ErrNoTV):
 		writeErr(w, http.StatusNotFound, err)
+	case errors.Is(err, play.ErrStopped):
+		writeErr(w, http.StatusGone, err)
+	case errors.Is(err, play.ErrOff), errors.Is(err, play.ErrCastOff), errors.Is(err, play.ErrNotOwn), errors.Is(err, jellyfin.ErrNotVisible):
+		writeErr(w, http.StatusForbidden, err)
 	case errors.Is(err, tmdb.ErrNoKey):
 		writeErr(w, http.StatusPreconditionFailed, errors.New("add a TMDB API key in Settings first"))
 	default:
@@ -939,6 +949,9 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 	if err := s.Svc.SaveSettings(r.Context(), st); err != nil {
 		fail(w, err)
 		return
+	}
+	if s.Play != nil {
+		s.Play.Finder.Look()
 	}
 	s.getSettings(w, r)
 }

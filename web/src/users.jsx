@@ -10,6 +10,8 @@ import { PushPanel } from './push.jsx';
 
 const permInfo = [
   ['admin', 'Admin'],
+  ['watch', 'Watch', 'Play movies and series in seer'],
+  ['cast', 'Cast', 'Play them on a TV, and use its remote'],
   ['request', 'Request'],
   ['auto_approve', 'Auto-approve', 'Requests start without review'],
   ['manage_requests', 'Manage requests', 'No weekly limit'],
