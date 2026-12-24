@@ -118,6 +118,7 @@ type Request struct {
 	Quality      string   `json:"quality"`
 	Position     *float64 `json:"position"` // seconds; without it where they left off
 	Paused       bool     `json:"paused"`
+	App          bool     `json:"app"` // the Android app asks, not a browser
 }
 
 // Track is a sound or subtitle track to choose.
@@ -184,6 +185,7 @@ type session struct {
 	Upstream string `json:"upstream"` // address in Jellyfin, without the key
 	TV       string `json:"tv"`       // its name, "" in a browser
 	Screen   Device `json:"screen"`
+	App      bool   `json:"app"`
 
 	mu     sync.Mutex
 	paused bool
@@ -386,7 +388,7 @@ func (p *Player) start(ctx context.Context, u store.User, r Request, tv, base st
 		return nil, ErrNoFile
 	}
 	it := items[i]
-	s := &session{UserID: u.ID, UserName: u.Name, Viewer: viewer, Own: own, Item: it.ID, TV: tv, Screen: r.Device, seen: time.Now()}
+	s := &session{UserID: u.ID, UserName: u.Name, Viewer: viewer, Own: own, Item: it.ID, TV: tv, Screen: r.Device, App: r.App, seen: time.Now()}
 	s.ID, s.MediaID, s.Title, s.Poster = newID(), m.ID, m.Title, m.PosterPath
 	if m.Type == "tv" {
 		names := p.episodeNames(ctx, m.ID)
@@ -817,7 +819,8 @@ func (p *Player) SetStyle(ctx context.Context, u store.User, s Style) (Style, er
 type Watching struct {
 	ID       string  `json:"id"`
 	User     string  `json:"user"`
-	TV       string  `json:"tv"` // "" for a browser
+	TV       string  `json:"tv"`  // "" for a browser or the app
+	App      bool    `json:"app"` // the Android app
 	MediaID  int64   `json:"mediaId"`
 	Title    string  `json:"title"`
 	Line     string  `json:"line"`
@@ -837,7 +840,7 @@ func (p *Player) Watching() []Watching {
 	for _, s := range p.sessions {
 		s.mu.Lock()
 		if s.TV != "" || time.Since(s.seen) < showIdle {
-			out = append(out, Watching{s.ID[:16], s.UserName, s.TV, s.MediaID, s.Title, s.Line, s.Poster, s.Position, s.Duration, s.paused, s.Converts, cmp.Or(s.Resolution, s.Quality)})
+			out = append(out, Watching{s.ID[:16], s.UserName, s.TV, s.App, s.MediaID, s.Title, s.Line, s.Poster, s.Position, s.Duration, s.paused, s.Converts, cmp.Or(s.Resolution, s.Quality)})
 			if s.Quality != qualities[0].Name {
 				out[len(out)-1].Quality = s.Quality
 			}

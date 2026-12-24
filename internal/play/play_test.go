@@ -575,6 +575,16 @@ func TestBrowserCasts(t *testing.T) {
 	until(t, "gone", func() bool { return len(again.TVs().Casts) == 0 })
 }
 
+func TestWatchingInTheApp(t *testing.T) {
+	l := newLab(t, nil)
+	if _, err := l.Start(context.Background(), kid, Request{MediaID: l.film, App: true}); err != nil {
+		t.Fatal(err)
+	}
+	if w := l.Watching(); len(w) != 1 || !w[0].App {
+		t.Errorf("watching = %+v", w)
+	}
+}
+
 func TestAddressForTV(t *testing.T) {
 	l := newLab(t, nil)
 	l.settings.Notify.SeerURL, l.settings.Play.CastURL = "https://seer.example.com/", "http://192.0.2.1:8484"

@@ -463,7 +463,7 @@ button.history-step:hover { background: none; }
 .history-foot { padding: 4px 0 14px 58px; }
 .attention { margin-bottom: 28px; }
 .attention > h2 { font-size: var(--h3); margin: 0; border-top: 2px solid var(--edge); padding-top: 14px; }
-.attention > article { display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.attention > article { display: flex; align-items: flex-start; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .attention a { color: inherit; text-decoration: none; }
 .attention a:hover { text-decoration: underline; }
 .attention .actions { margin-top: 10px; }
@@ -1152,7 +1152,7 @@ html:has(.playing) { overflow: hidden; scrollbar-gutter: auto; }
 .scroller.going { grid-auto-columns: 272px; }
 .going-card { min-width: 0; }
 .going-play { display: block; position: relative; border-radius: 3px; overflow: hidden; }
-.going-picture { display: grid; place-items: center; aspect-ratio: 16 / 9; background: var(--sunk); }
+.going-picture { display: grid; place-items: center; grid-template: 100% / 100%; aspect-ratio: 16 / 9; background: var(--sunk); }
 .going-picture > * { grid-area: 1 / 1; }
 .going-picture img { width: 100%; height: 100%; object-fit: cover; }
 .going-picture .ic { z-index: 1; width: 52px; height: 52px; padding: 13px; border-radius: 3px; background: var(--video-shade); color: var(--on-video); }

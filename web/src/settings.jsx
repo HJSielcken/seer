@@ -411,7 +411,7 @@ function Playing() {
         <Toggle path="play.enabled" label="Play in seer" hint="Movies and series in the browser, for everyone with the permission Watch. Jellyfin converts what a browser can't play." />
       </Group>
       <Group title="TVs">
-        <Toggle path="play.cast" label="Play on a TV" hint="On a Chromecast or a TV with Google Cast, from every browser. Chrome also finds TVs that seer can't reach. For everyone with the permission Cast." />
+        <Toggle path="play.cast" label="Play on a TV" hint="On a Chromecast or a TV with Google Cast, from the app and every browser. The app and Chrome also find TVs that seer can't reach. For everyone with the permission Cast." />
         <Tags path="play.chromecasts" label="Addresses of TVs" placeholder="192.168.1.20" hint="Only for TVs that seer doesn't find by itself. In a container it finds none, unless it has network_mode: host." />
         <Field path="play.castUrl" label="Address of seer for TVs" placeholder="http://192.168.1.10:8484" hint="Where the TVs listed above get the video. Every other TV uses the public URL, or seer itself when both are in the same network." />
         {s.play.enabled && s.play.cast && data && (
@@ -469,7 +469,7 @@ function UsersSection() {
         <div class="field wide">
           <Label changed={changed}>New users can</Label>
           <div class="checks-inline">
-            {[['request', 'Request'], ['auto_approve', 'Auto-approve'], ['manage_requests', 'Manage requests'], ['manage_library', 'Manage library'], ['manage_downloads', 'Manage downloads'], ['manage_settings', 'Manage settings'], ['manage_users', 'Manage users']].map(([k, l]) => (
+            {[['watch', 'Watch'], ['cast', 'Cast'], ['request', 'Request'], ['auto_approve', 'Auto-approve'], ['manage_requests', 'Manage requests'], ['manage_library', 'Manage library'], ['manage_downloads', 'Manage downloads'], ['manage_settings', 'Manage settings'], ['manage_users', 'Manage users']].map(([k, l]) => (
               <Check key={k} label={l} checked={v.includes(k)} onChange={(on) => onChange(on ? [...v, k] : v.filter((x) => x !== k))} />
             ))}
           </div>
