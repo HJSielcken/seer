@@ -255,7 +255,7 @@ func TestPlayInBrowser(t *testing.T) {
 		t.Errorf("subtitles = %+v", p.Subtitles)
 	}
 	want := Details{File: Format{"MKV", "H.264, 1920 × 800, SDR, 23.976 fps", "Dolby Digital Plus, 5.1", 5000000}, Reasons: []Reason{
-		{"ContainerNotSupported", reasonTexts["ContainerNotSupported"]}, {"AudioCodecNotSupported", reasonTexts["AudioCodecNotSupported"]}}}
+		{"ContainerNotSupported", "This screen doesn't play MKV files"}, {"AudioCodecNotSupported", reasonTexts["AudioCodecNotSupported"]}}}
 	if p.Details.File != want.File || !slices.Equal(p.Details.Reasons, want.Reasons) || p.Details.Sent.Audio != "AAC, 5.1" || p.Details.Sent.Video != want.File.Video {
 		t.Errorf("details = %+v", p.Details)
 	}

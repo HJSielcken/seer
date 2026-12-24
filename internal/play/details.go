@@ -34,11 +34,8 @@ type Reason struct {
 // tvRefused is seer's own reason: the TV failed on a better version.
 var tvRefused = Reason{"TVRefused", "The TV did not play a better version"}
 
-// onlyFile is for a file that only gets another wrapping, which is no loss.
-var onlyFile = Reason{"ContainerNotSupported", "This screen needs a different kind of file, so only that changes"}
-
 var reasonTexts = map[string]string{
-	"ContainerNotSupported":        "This screen needs a different kind of file",
+	"ContainerNotSupported":        "This screen doesn't play this kind of file",
 	"VideoCodecNotSupported":       "This screen can't show this kind of picture",
 	"VideoCodecTagNotSupported":    "This screen wants the picture labelled differently",
 	"VideoProfileNotSupported":     "This screen can't show this version of the picture's format",
@@ -140,6 +137,11 @@ func details(src jellyfin.Source, audio int, address, converts string) Details {
 	number := func(k string) int { n, _ := strconv.Atoi(q.Get(k)); return n }
 	first := func(k string) string { s, _, _ := strings.Cut(q.Get(k), ","); return s }
 	d.Reasons = reasons(q.Get("TranscodeReasons"))
+	for i := range d.Reasons {
+		if d.Reasons[i].Code == "ContainerNotSupported" && d.File.Container != "" {
+			d.Reasons[i].Text = "This screen doesn't play " + d.File.Container + " files"
+		}
+	}
 	d.Sent.Container = "HLS, " + strings.ToUpper(first("SegmentContainer"))
 	d.Sent.Bitrate = 0
 	video, sound := v.BitRate, a.BitRate
@@ -158,9 +160,6 @@ func details(src jellyfin.Source, audio int, address, converts string) Details {
 	} else {
 		// Jellyfin also names the sound when only the kind of file is wrong.
 		d.Reasons = slices.DeleteFunc(d.Reasons, func(r Reason) bool { return strings.HasPrefix(r.Code, "Audio") })
-	}
-	if converts == "container" {
-		d.Reasons = []Reason{onlyFile}
 	}
 	if video > 0 {
 		d.Sent.Bitrate = video + sound
