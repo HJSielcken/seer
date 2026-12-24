@@ -110,7 +110,7 @@ class ScreenshotTest(private val shot: Shot) {
             shot("43-player-options", "/watch/1/0/0", Strings.Play.options, dark = true),
             shot("44-player-details", "/watch/1/0/0", Strings.Play.details, dark = true),
             shot("50-settings", "/settings"),
-        ) + listOf("quality", "indexers", "qbittorrent", "import", "jellyfin", "play", "subtitles", "tmdb", "users", "email", "webhooks", "claude")
+        ) + listOf("quality", "indexers", "qbittorrent", "import", "jellyfin", "play", "subtitles", "tmdb", "users", "email", "webhooks", "arr", "claude")
             .map { shot("51-settings-$it", "/settings/$it", tall = 1500) }
 
         @JvmStatic

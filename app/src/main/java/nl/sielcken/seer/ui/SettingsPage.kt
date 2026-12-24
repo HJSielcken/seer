@@ -232,7 +232,7 @@ private fun Trouble(content: @Composable ColumnScope.() -> Unit) = Ink(colours.b
 // ------------------------------------------------------------ fields
 
 @Composable
-private fun Group(title: String? = null, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(bottom = 32.dp).lineTop(colours.edge, 2.dp).padding(top = 14.dp)) {
+fun Group(title: String? = null, content: @Composable ColumnScope.() -> Unit) = Column(Modifier.fillMaxWidth().padding(bottom = 32.dp).lineTop(colours.edge, 2.dp).padding(top = 14.dp)) {
     if (title != null) Head(title, Modifier.padding(bottom = 14.dp).semantics { heading() })
     Column(verticalArrangement = Arrangement.spacedBy(20.dp), content = content)
 }
@@ -471,13 +471,20 @@ private fun Body(section: SettingsSection) = when (section) {
     SettingsSection.IMPORT -> Importing()
     SettingsSection.JELLYFIN -> Jellyfin()
     SettingsSection.PLAY -> Playing()
-    SettingsSection.ARR -> InBrowser(f.arr, "/settings/arr")
+    SettingsSection.ARR -> Arr()
     SettingsSection.SUBTITLES -> SubtitlesSection()
     SettingsSection.TMDB -> Tmdb()
     SettingsSection.USERS -> UsersSection()
     SettingsSection.EMAIL -> Email()
     SettingsSection.WEBHOOKS -> Webhooks()
     SettingsSection.CLAUDE -> Claude()
+}
+
+@Composable
+private fun Arr() {
+    val s = LocalDraft.current.now
+    val movies = s.texts("profile.resolutions")
+    ArrImport(movies, s.texts("profile.tvResolutions").ifEmpty { movies })
 }
 
 /** What only the browser can do. */
