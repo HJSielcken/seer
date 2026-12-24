@@ -63,7 +63,7 @@ fun watchRoute(mediaId: Long, season: Int, episode: Int, at: Double? = null) = "
 /** What a screen can play. */
 @Serializable
 data class PlayDevice(
-    val containers: List<String>, val video: List<String>, val audio: List<String>, val hdr: Boolean = false, val dolbyVision: Boolean = false, val maxHeight: Int = 0, val channels: Int = 0,
+    val name: String, val containers: List<String>, val video: List<String>, val audio: List<String>, val hdr: Boolean = false, val dolbyVision: Boolean = false, val maxHeight: Int = 0, val channels: Int = 0,
 )
 
 @Serializable
@@ -105,7 +105,7 @@ data class PlaySkip(val type: String = "", val start: Double = 0.0, val end: Dou
 
 @Serializable
 data class Playback(
-    val id: String = "", val mediaId: Long = 0, val season: Int = 0, val episode: Int = 0, val title: String = "", val line: String = "", val poster: String = "", val url: String = "", val type: String = "",
+    val id: String = "", val mediaId: Long = 0, val season: Int = 0, val episode: Int = 0, val title: String = "", val line: String = "", val poster: String = "", val on: String = "", val url: String = "", val type: String = "",
     val direct: Boolean = false, val converts: String = "", val width: Int = 0, val height: Int = 0, val resolution: String = "", val hdr: Boolean = false, val duration: Double = 0.0, val position: Double = 0.0,
     val audio: Int = -1, val audioTracks: List<PlayTrack> = emptyList(), val subtitle: Int = -1, val subtitles: List<PlayTrack> = emptyList(), val quality: String = "original", val qualities: List<String> = emptyList(),
     val next: PlayNext? = null, val details: PlayDetails = PlayDetails(), val bars: Bars = Bars(), val style: SubtitleLook = SubtitleLook(), val skips: List<PlaySkip> = emptyList(),
@@ -115,11 +115,12 @@ data class Playback(
     /** What happens to the video on its way. */
     val howSent: String get() {
         val from = listOf(resolution, if (hdr) "HDR" else "").filter { it.isNotEmpty() }.joinToString(" ")
+        val device = on.ifEmpty { w.thisScreen }
         return when (converts) {
             "" -> w.asItIs(from)
-            "container" -> w.repackaged(from)
+            "container" -> w.repackaged(device, from)
             "sound" -> w.soundConverted(from)
-            else -> w.converted(from)
+            else -> w.converted(device, from)
         }
     }
 

@@ -32,42 +32,54 @@ type Reason struct {
 }
 
 // tvRefused is seer's own reason: the TV failed on a better version.
-var tvRefused = Reason{"TVRefused", "The TV did not play a better version"}
+func tvRefused(on string) Reason {
+	return Reason{"TVRefused", named("%s did not play a better version", on)}
+}
 
+// named puts the name of the device in a text, or "this screen" without one.
+func named(text, on string) string {
+	if on != "" {
+		return strings.ReplaceAll(text, "%s", on)
+	}
+	text = strings.ReplaceAll(text, "%s", "this screen")
+	return strings.ToUpper(text[:1]) + text[1:]
+}
+
+// In these, %s is the name of the device.
 var reasonTexts = map[string]string{
-	"ContainerNotSupported":        "This screen doesn't play this kind of file",
-	"VideoCodecNotSupported":       "This screen can't show this kind of picture",
-	"VideoCodecTagNotSupported":    "This screen wants the picture labelled differently",
-	"VideoProfileNotSupported":     "This screen can't show this version of the picture's format",
-	"VideoLevelNotSupported":       "The picture is too heavy for this screen",
-	"VideoResolutionNotSupported":  "The picture is larger than this screen takes",
-	"VideoBitDepthNotSupported":    "This screen can't show this colour depth",
-	"VideoRangeTypeNotSupported":   "This screen can't show this kind of HDR",
-	"VideoFramerateNotSupported":   "The picture has more frames a second than this screen takes",
-	"VideoBitrateNotSupported":     "The picture has a higher bit rate than this screen takes",
-	"RefFramesNotSupported":        "The picture is too heavy for this screen",
+	"ContainerNotSupported":        "%s doesn't play this kind of file",
+	"VideoCodecNotSupported":       "%s can't show this kind of picture",
+	"VideoCodecTagNotSupported":    "%s wants the picture labelled differently",
+	"VideoProfileNotSupported":     "%s can't show this version of the picture's format",
+	"VideoLevelNotSupported":       "The picture is too heavy for %s",
+	"VideoResolutionNotSupported":  "The picture is larger than %s takes",
+	"VideoBitDepthNotSupported":    "%s can't show this colour depth",
+	"VideoRangeTypeNotSupported":   "%s can't show this kind of HDR",
+	"VideoFramerateNotSupported":   "The picture has more frames a second than %s takes",
+	"VideoBitrateNotSupported":     "The picture has a higher bit rate than %s takes",
+	"RefFramesNotSupported":        "The picture is too heavy for %s",
 	"AnamorphicVideoNotSupported":  "The picture is stored with stretched pixels",
 	"InterlacedVideoNotSupported":  "The picture is interlaced",
 	"ContainerBitrateExceedsLimit": "The file has a higher bit rate than the chosen quality",
-	"AudioCodecNotSupported":       "This screen can't play this kind of sound",
-	"AudioProfileNotSupported":     "This screen can't play this version of the sound's format",
-	"AudioChannelsNotSupported":    "The sound has more channels than this screen takes",
-	"AudioSampleRateNotSupported":  "This screen can't play the sample rate of the sound",
-	"AudioBitDepthNotSupported":    "This screen can't play the bit depth of the sound",
-	"AudioBitrateNotSupported":     "The sound has a higher bit rate than this screen takes",
+	"AudioCodecNotSupported":       "%s can't play this kind of sound",
+	"AudioProfileNotSupported":     "%s can't play this version of the sound's format",
+	"AudioChannelsNotSupported":    "The sound has more channels than %s takes",
+	"AudioSampleRateNotSupported":  "%s can't play the sample rate of the sound",
+	"AudioBitDepthNotSupported":    "%s can't play the bit depth of the sound",
+	"AudioBitrateNotSupported":     "The sound has a higher bit rate than %s takes",
 	"AudioIsExternal":              "The sound is in a file of its own",
-	"SecondaryAudioNotSupported":   "This screen can only play the first sound track of a file",
+	"SecondaryAudioNotSupported":   "%s can only play the first sound track of a file",
 	"SubtitleCodecNotSupported":    "This subtitle has to go into the picture",
 	"DirectPlayError":              "Playing the file as it is failed",
 }
 
-func reasons(list string) []Reason {
+func reasons(list, on string) []Reason {
 	out := []Reason{}
 	for _, code := range strings.Split(list, ",") {
 		if code = strings.TrimSpace(code); code != "" {
-			text := reasonTexts[code]
-			if text == "" {
-				text = code
+			text := code
+			if known := reasonTexts[code]; known != "" {
+				text = named(known, on)
 			}
 			out = append(out, Reason{code, text})
 		}
@@ -95,8 +107,9 @@ func size(w, h int) string {
 }
 
 // details compares the file with the address Jellyfin gave to convert it,
-// which is empty when it sends the file. converts is what converts() made of it.
-func details(src jellyfin.Source, audio int, address, converts string) Details {
+// which is empty when it sends the file. converts is what converts() made of it,
+// on the name of the device.
+func details(src jellyfin.Source, audio int, address, converts, on string) Details {
 	var v, a jellyfin.Stream
 	for _, x := range src.Streams {
 		switch {
@@ -136,10 +149,10 @@ func details(src jellyfin.Source, audio int, address, converts string) Details {
 	q := u.Query()
 	number := func(k string) int { n, _ := strconv.Atoi(q.Get(k)); return n }
 	first := func(k string) string { s, _, _ := strings.Cut(q.Get(k), ","); return s }
-	d.Reasons = reasons(q.Get("TranscodeReasons"))
+	d.Reasons = reasons(q.Get("TranscodeReasons"), on)
 	for i := range d.Reasons {
 		if d.Reasons[i].Code == "ContainerNotSupported" && d.File.Container != "" {
-			d.Reasons[i].Text = "This screen doesn't play " + d.File.Container + " files"
+			d.Reasons[i].Text = named("%s doesn't play "+d.File.Container+" files", on)
 		}
 	}
 	d.Sent.Container = "HLS, " + strings.ToUpper(first("SegmentContainer"))

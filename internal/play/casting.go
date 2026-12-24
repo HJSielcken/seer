@@ -323,7 +323,7 @@ func (c *casting) load(ctx context.Context, save bool) {
 		s, err := c.p.start(ctx, u, r, c.tv.Name, base)
 		if err == nil {
 			if way > sendBest && s.Converts != "" {
-				s.Details.Reasons = append([]Reason{tvRefused}, s.Details.Reasons...)
+				s.Details.Reasons = append([]Reason{tvRefused(s.On)}, s.Details.Reasons...)
 			}
 			// From here the page shows the new one, also while the TV gets ready.
 			c.mu.Lock()

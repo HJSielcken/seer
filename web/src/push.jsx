@@ -7,6 +7,7 @@ import { Error } from './components.jsx';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { day } from './format.js';
+import { deviceName, ios } from './device.js';
 
 // ---------------------------------------------------------------- the app
 
@@ -52,7 +53,6 @@ export function Offline({ onRetry }) {
 
 // ---------------------------------------------------------------- push
 
-const ios = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 
 // why this browser can't get messages, or ''.
@@ -61,14 +61,6 @@ function obstacle() {
   if ('PushManager' in window && 'Notification' in window && 'serviceWorker' in navigator) return '';
   return ios && !installed() ? 'First add seer to your Home Screen: tap Share, then Add to Home Screen. Open it from there.'
     : 'This browser can\'t get notifications.';
-}
-
-function deviceName() {
-  const ua = navigator.userAgent;
-  const os = /iPad/.test(ua) || (ios && !/iPhone/.test(ua)) ? 'iPad' : /iPhone/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android'
-    : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : /Linux|CrOS/.test(ua) ? 'Linux' : '';
-  const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
-  return os ? `${browser} on ${os}` : browser;
 }
 
 // The registration, or null when there is none: .ready would wait for ever.

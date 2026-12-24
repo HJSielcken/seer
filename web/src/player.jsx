@@ -9,6 +9,7 @@ import { canMove, choices, cleanDelay, clock, delayText, filled, howSent, placeS
 import { parseVTT, screenBars, styled } from './screen.jsx';
 import { Seg, Spinner } from './components.jsx';
 import { bitRate } from './format.js';
+import { deviceName } from './device.js';
 import { fill as words, strings } from './strings.js';
 
 // ---------------------------------------------------------------- what this browser plays
@@ -22,6 +23,7 @@ function thisDevice() {
   const audio = { aac: 'mp4a.40.2', mp3: 'mp4a.69', opus: 'opus', flac: 'flac', ac3: 'ac-3', eac3: 'ec-3' };
   const pick = (all, kind) => Object.keys(all).filter((k) => plays(`${kind}/mp4; codecs="${all[k]}"`));
   return {
+    name: deviceName(),
     containers: ['mp4', plays('video/webm; codecs="vp9,opus"') && 'webm'].filter(Boolean),
     video: pick(video, 'video'), audio: pick(audio, 'audio'),
     // Firefox shows HDR in the wrong colours.
