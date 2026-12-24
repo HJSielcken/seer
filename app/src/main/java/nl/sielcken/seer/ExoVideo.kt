@@ -70,6 +70,7 @@ class ExoVideo(context: Context, http: OkHttpClient) : Video {
         .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(40_000, 90_000, 1_500, 3_000).setBackBuffer(20_000, true).build())
         .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         .setHandleAudioBecomingNoisy(true)
+        .setWakeMode(C.WAKE_MODE_NETWORK) // for the sound, with the screen off
         .build()
 
     init {

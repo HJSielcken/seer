@@ -95,7 +95,9 @@ private val w = Strings.Play
 fun tvs(): CastState {
     val app = LocalApp.current
     var busy by remember { mutableStateOf(false) }
-    val state = fetch<CastState>(if (app.can(Permission.CAST)) "/cast" else null, if (busy) 2_000 else 15_000).data ?: CastState()
+    val heard = fetch<CastState>(if (app.can(Permission.CAST)) "/cast" else null, if (busy) 2_000 else 15_000).data
+    val state = heard ?: CastState()
+    LaunchedEffect(heard) { heard?.let(app.playing::heard) }
     val nearby by app.platform.tvs.nearby
     LaunchedEffect(state.app) { app.platform.tvs.player = state.app }
     LaunchedEffect(state.casts.isEmpty()) { busy = state.casts.isNotEmpty() }
@@ -365,7 +367,7 @@ private fun CastBar(cast: Cast) {
 }
 
 /** The whole remote of a TV. It closes when the TV stops. */
-private fun App.remote(tv: String) = show { sheet ->
+internal fun App.remote(tv: String, onClosed: () -> Unit = {}) = show(onClosed = onClosed) { sheet ->
     val state = tvs()
     val cast = state.casts.find { it.device.id == tv }
     LaunchedEffect(cast == null) { if (cast == null) { delay(500); sheet.close() } }

@@ -18,6 +18,7 @@ import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.OptionsProvider
 import com.google.android.gms.cast.framework.SessionManagerListener
 import com.google.android.gms.cast.framework.SessionProvider
+import com.google.android.gms.cast.framework.media.CastMediaOptions
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import com.google.android.gms.common.api.PendingResult
 import java.io.IOException
@@ -45,7 +46,9 @@ private const val SPACE = "urn:x-cast:nl.sielcken.seer"
 
 /** Named in the manifest: Google Cast asks it how to start. */
 class CastSetup : OptionsProvider {
-    override fun getCastOptions(context: Context): CastOptions = CastOptions.Builder().setReceiverApplicationId(RECEIVER).setStopReceiverApplicationWhenEndingSession(false).build()
+    override fun getCastOptions(context: Context): CastOptions = CastOptions.Builder().setReceiverApplicationId(RECEIVER).setStopReceiverApplicationWhenEndingSession(false)
+        // The notification is seer's own (PlayingService.kt), the same as for a TV that the server casts to.
+        .setCastMediaOptions(CastMediaOptions.Builder().setMediaSessionEnabled(false).setNotificationOptions(null).build()).build()
     override fun getAdditionalSessionProviders(context: Context): List<SessionProvider>? = null
 }
 

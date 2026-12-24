@@ -2,6 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- For the media notification (PlayingService). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- Many people reach seer at home by its address without https, so that has to work. The sign-in page warns. -->
     <application
@@ -44,5 +48,14 @@
                 <data android:host="approve" />
             </intent-filter>
         </activity>
+        <!-- Android itself reaches it through its media session, so no other app needs to start it. -->
+        <service
+            android:name=".PlayingService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

@@ -38,7 +38,9 @@ import nl.sielcken.seer.core.client.OkHttpTransport
 import nl.sielcken.seer.core.client.SessionCookies
 import nl.sielcken.seer.core.model.PlayDevice
 import nl.sielcken.seer.ui.Fonts
+import nl.sielcken.seer.ui.NowPlaying
 import nl.sielcken.seer.ui.Platform
+import nl.sielcken.seer.ui.PlayingControls
 import nl.sielcken.seer.ui.TVFinder
 import nl.sielcken.seer.ui.Video
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -90,6 +92,9 @@ class AndroidPlatform(private val context: Context, private val http: OkHttpClie
     override val tvs: TVFinder = CastFinder(context)
 
     override fun screen(): PlayDevice = deviceOf(activity.get() ?: context)
+
+    val playing by lazy { PlayingNotification(context) }
+    override fun nowPlaying(now: NowPlaying?, controls: PlayingControls?) = playing.show(now, controls)
 
     override fun watching(on: Boolean) { activity.get()?.watching(on) }
 

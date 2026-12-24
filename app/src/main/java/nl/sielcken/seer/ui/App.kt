@@ -69,6 +69,7 @@ val LocalApp = staticCompositionLocalOf<App> { error("No app") }
 @Stable
 class App(val platform: Platform, val scope: CoroutineScope, val format: Format = Format()) {
     val casting = OwnCasting(this)
+    val playing = PlayingNews(this)
 
     var stage by mutableStateOf(Stage.LOADING)
         private set
@@ -92,6 +93,7 @@ class App(val platform: Platform, val scope: CoroutineScope, val format: Format 
     // ------------------------------------------------------------ the server
 
     fun start() {
+        playing.start()
         val server = platform.read(SERVER)
         if (server == null) stage = Stage.ADDRESS else { use(server); scope.launch { load() } }
     }
@@ -144,6 +146,7 @@ class App(val platform: Platform, val scope: CoroutineScope, val format: Format 
 
     private fun signedOut() {
         client.forget()
+        playing.signedOut()
         session = session.copy(user = null)
         pages.clear()
         pages += Entry(Page.WEEK.path)
