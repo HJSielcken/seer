@@ -82,6 +82,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/media/{id}/releases", s.releases)
 	mux.HandleFunc("GET /api/media/{id}/titles", s.titles)
 	mux.HandleFunc("POST /api/media/{id}/grab", s.grab)
+	mux.HandleFunc("GET /api/files/{id}/details", s.fileDetails)
 	mux.HandleFunc("GET /api/files/{id}/subtitles", s.listSubtitles)
 	mux.HandleFunc("POST /api/files/{id}/subtitles", s.fileSubtitles)
 	mux.HandleFunc("GET /api/files/{id}/subtitles/{lang}", s.findSubtitles)
