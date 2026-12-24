@@ -94,7 +94,7 @@ fun OfflinePage() {
     val app = LocalApp.current
     Front {
         Txt(Strings.App.cannotReach)
-        Btn(Strings.App.tryAgain, Modifier.fillMaxWidth(), Kind.PRIMARY) { app.run { app.load() } }
+        Btn(Strings.App.tryAgain, Modifier.fillMaxWidth(), Kind.PRIMARY) { app.launch { app.load() } }
         LinkBtn(words.otherAddress) { app.otherAddress() }
     }
 }

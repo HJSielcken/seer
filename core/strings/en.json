@@ -257,7 +257,8 @@
     "asInSettingsNow": "As in Settings ({quality})",
     "only": "Only {quality}",
     "then": ", then ",
-    "saved": "Quality saved."
+    "saved": "Quality saved.",
+    "now": "Now {quality}."
   },
   "title": {
     "openInJellyfin": "Open in Jellyfin",
@@ -516,7 +517,8 @@
     "all": "All",
     "packLabel": "{code} ({n} ep)",
     "noFileFor": "No file found for {episodes}.",
-    "episodesUnavailable": "Episodes unavailable: {error}"
+    "episodesUnavailable": "Episodes unavailable: {error}",
+    "readyAt": "ready {time}"
   },
   "cancel": {
     "one": "Cancel {name}?",
@@ -656,7 +658,8 @@
     "fileMoved": "File moved to {title}.",
     "filesMoved": "{files} moved to {title}.",
     "movedAndGone": "{moved} {title} is no longer in seer.",
-    "season": "Season"
+    "season": "Season",
+    "special": "Special {n}"
   },
   "requests": {
     "mine": "My requests",
@@ -1176,5 +1179,34 @@
     "backupText": "Has everything except your media files. Keep it safe: it holds your passwords and API keys.",
     "backupWeb": "Making and restoring a backup, and importing from Sonarr and Radarr, is done in the browser.",
     "openBrowser": "Open in the browser"
+  },
+  "fileDetails": {
+    "title": "File details",
+    "of": "Details of {file}",
+    "video": "Video",
+    "sound": "Sound",
+    "subtitles": "Subtitles",
+    "file": "File",
+    "noSound": "No sound",
+    "noSubtitles": "No subtitles",
+    "codec": "Codec",
+    "pictureSize": "Picture size",
+    "colours": "Colours",
+    "bits": "{n}-bit",
+    "frameRate": "Frame rate",
+    "perSecond": "{n} per second",
+    "bitRate": "Bit rate",
+    "default": "default",
+    "pictures": "{codec} (pictures)",
+    "forced": "forced",
+    "hi": "for the hearing-impaired",
+    "external": "separate file",
+    "container": "Container",
+    "size": "Size",
+    "length": "Length",
+    "totalBitRate": "Total bit rate",
+    "added": "Added",
+    "release": "Release",
+    "location": "Location"
   }
 }

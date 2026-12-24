@@ -49,7 +49,7 @@ fun App.requestSeries(tmdbId: Long, title: String) = show { sheet ->
                 Btn(Strings.Common.cancel, Modifier.weight(1f), Kind.PLAIN, enabled = !sheet.busy) { sheet.close() }
                 Btn(if (sheet.busy) Strings.Common.working else Strings.Title.request, Modifier.weight(1f), Kind.PRIMARY, enabled = !sheet.busy && show != null && (!bySeason || picked.isNotEmpty())) {
                     sheet.busy = true
-                    run {
+                    launch {
                         try {
                             client.post("/requests", buildJsonObject {
                                 put("type", SERIES)
@@ -91,7 +91,7 @@ fun App.monitorSeries(title: String, episodes: List<Episode>, onChoose: suspend 
                 Btn(Strings.Common.cancel, Modifier.weight(1f), Kind.PLAIN, enabled = !sheet.busy) { sheet.close() }
                 Btn(words.turnOn, Modifier.weight(1f), Kind.PRIMARY, enabled = !sheet.busy && (choice != Monitor.SEASONS || picked.isNotEmpty())) {
                     sheet.busy = true
-                    run { try { onChoose(choice, picked); sheet.close() } finally { sheet.busy = false } }
+                    launch { try { onChoose(choice, picked); sheet.close() } finally { sheet.busy = false } }
                 }
             }
         },

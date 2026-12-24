@@ -203,7 +203,7 @@ private fun RankedRow(rank: Int, r: Found, onTap: () -> Unit) {
         if (r.status.isNotEmpty()) Badge(r.status)
         else if (app.can(Permission.REQUEST)) Btn(Strings.Title.request, icon = "plus", enabled = !busy) {
             if (r.type != MOVIE) app.requestSeries(r.tmdbId, r.title)
-            else app.run {
+            else app.launch {
                 busy = true
                 try { app.requestMovie(r.tmdbId) } finally { busy = false }
             }

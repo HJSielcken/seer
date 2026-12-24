@@ -180,7 +180,7 @@ private fun MoreSheet(app: App, sheet: Sheet, pages: List<Page>, waiting: Waitin
         Box(
             Modifier.heightIn(min = Size.c3).widthIn(min = 44.dp).clip(rounded)
                 .tap(label = Strings.Pages.signOut) {
-                    app.run {
+                    app.launch {
                         if (app.ask(Strings.SignIn.sure, null, Choice(Strings.Pages.signOut, true, Kind.PRIMARY)) == true) app.signOut()
                     }
                 }.semantics { contentDescription = Strings.Pages.signOut },

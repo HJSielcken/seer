@@ -114,7 +114,7 @@ fun ProfilePage() {
     var busy by remember { mutableStateOf(false) }
     val u = draft ?: page.data?.user
     Form(draft, busy, { draft = null }, {
-        app.run {
+        app.launch {
             busy = true
             try {
                 app.client.patch("/me", buildJsonObject { preferences(u!!) })
@@ -155,7 +155,7 @@ fun UsersPage() {
             Chips(UserFilter.entries.map { it to it.label }, show, counts = if (all == null) emptyMap() else UserFilter.entries.associateWith { f -> all.count(f.fits) }) { show = it }
             Flow(Modifier.padding(top = 14.dp, bottom = 22.dp)) {
                 Btn(if (busy) words.importing else words.import, icon = "refresh", enabled = !busy) {
-                    app.run { busy = true; try { app.importUsers() } finally { busy = false } }
+                    app.launch { busy = true; try { app.importUsers() } finally { busy = false } }
                 }
                 if (app.can(Permission.SETTINGS)) Btn(words.newUsers) { app.go("/settings/users") }
             }
@@ -200,7 +200,7 @@ fun UserPage(id: String) {
     val saved = page.data
     val u = draft ?: saved
     Form(draft, busy, { draft = null }, {
-        app.run {
+        app.launch {
             busy = true
             try {
                 app.client.patch(path, buildJsonObject {
@@ -234,7 +234,7 @@ fun UserPage(id: String) {
             SectionTitle(words.remove, Modifier.padding(bottom = 14.dp))
             Txt(if (saved.gone) words.removeGone else words.removeText, Modifier.padding(bottom = 12.dp))
             Btn(words.removeGo, kind = Kind.DANGER, icon = "trash") {
-                app.run {
+                app.launch {
                     if (app.ask(words.removeSure(saved.name), words.requestsStay, Choice(Strings.Common.remove, true, Kind.DELETE)) == true) {
                         app.client.delete(path)
                         app.back()

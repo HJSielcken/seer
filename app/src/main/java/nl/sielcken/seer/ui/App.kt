@@ -249,7 +249,7 @@ class App(val platform: Platform, val scope: CoroutineScope, val format: Format 
     }
 
     /** Starts [work] that goes on when the page closes. */
-    fun run(work: suspend () -> Unit) { scope.launch { attempt(work) } }
+    fun launch(work: suspend () -> Unit) { scope.launch { attempt(work) } }
 
     private companion object {
         const val SERVER = "server"
