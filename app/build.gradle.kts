@@ -94,6 +94,8 @@ val robolectricJars = tasks.register<Sync>("robolectricJars") {
 }
 tasks.withType<Test>().configureEach {
     maxHeapSize = "3g"
+    // CI only keeps the log, so that has to say why a test failed.
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
     if (screenshots) {
         dependsOn(robolectricJars)
         systemProperty("robolectric.offline", "true")
