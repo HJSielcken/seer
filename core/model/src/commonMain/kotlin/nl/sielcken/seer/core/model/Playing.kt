@@ -97,12 +97,18 @@ data class PlayReason(val code: String = "", val text: String = "")
 @Serializable
 data class PlayDetails(val file: MediaFormat = MediaFormat(), val sent: MediaFormat = MediaFormat(), val reasons: List<PlayReason> = emptyList())
 
+/** The intro, a recap or the credits. [last] are credits with nothing after them. */
+@Serializable
+data class PlaySkip(val type: String = "", val start: Double = 0.0, val end: Double = 0.0, val last: Boolean = false) {
+    val label get() = when (type) { "intro" -> w.skipIntro; "recap" -> w.skipRecap; else -> w.skipCredits }
+}
+
 @Serializable
 data class Playback(
     val id: String = "", val mediaId: Long = 0, val season: Int = 0, val episode: Int = 0, val title: String = "", val line: String = "", val poster: String = "", val url: String = "", val type: String = "",
     val direct: Boolean = false, val converts: String = "", val width: Int = 0, val height: Int = 0, val resolution: String = "", val hdr: Boolean = false, val duration: Double = 0.0, val position: Double = 0.0,
     val audio: Int = -1, val audioTracks: List<PlayTrack> = emptyList(), val subtitle: Int = -1, val subtitles: List<PlayTrack> = emptyList(), val quality: String = "original", val qualities: List<String> = emptyList(),
-    val next: PlayNext? = null, val details: PlayDetails = PlayDetails(), val bars: Bars = Bars(), val style: SubtitleLook = SubtitleLook(),
+    val next: PlayNext? = null, val details: PlayDetails = PlayDetails(), val bars: Bars = Bars(), val style: SubtitleLook = SubtitleLook(), val skips: List<PlaySkip> = emptyList(),
 ) {
     val name get() = "$title $line".trim()
 
@@ -131,6 +137,9 @@ data class Playback(
     val subtitleChoices: List<Triple<Int, String, String?>> get() = listOf(Triple(-1, w.off, null)) + subtitles.map { Triple(it.index, it.label, if (it.image) w.image else null) }
     val soundChoices get() = audioTracks.map { Triple(it.index, it.label, null as String?) }
     val qualityChoices get() = qualities.map { Triple(it, playQuality(it), null as String?) }
+
+    /** What can be skipped at [position]. The last credits only make way for a next episode. */
+    fun skipAt(position: Double) = skips.find { position >= it.start && position < it.end - 1 && (!it.last || next != null) }
 
     /** How many seconds later the text of [track] comes, or earlier when it is below zero. */
     fun delayOf(track: Int) = subtitles.find { it.index == track }?.delay ?: 0.0

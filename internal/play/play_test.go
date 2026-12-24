@@ -109,6 +109,13 @@ func newJellyfin(t *testing.T) *fakeJellyfin {
 	mux.HandleFunc("GET /Videos/{id}/src/Subtitles/3/0/Stream.vtt", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, "WEBVTT\n\n00:01.000 --> 00:02.000 line:90%\nHello\nthere\n")
 	})
+	mux.HandleFunc("GET /MediaSegments/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if r.PathValue("id") != "e2" {
+			http.Error(w, "", http.StatusNotFound)
+			return
+		}
+		fmt.Fprint(w, `{"Items":[{"Type":"Outro","StartTicks":450000000,"EndTicks":590000000},{"Type":"Intro","StartTicks":50000000,"EndTicks":150000000}],"TotalRecordCount":2}`)
+	})
 	mux.HandleFunc("DELETE /Videos/ActiveEncodings", func(w http.ResponseWriter, r *http.Request) {
 		f.add("stop %s", r.URL.Query().Get("deviceId"))
 	})

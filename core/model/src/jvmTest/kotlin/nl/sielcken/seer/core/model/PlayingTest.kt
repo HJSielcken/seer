@@ -54,6 +54,15 @@ class PlayingTest {
         assertEquals(Bars(), screenBars(1600.0, 900.0, 2400, 1000, Bars(), fill = true))
     }
 
+    @Test fun `offers to skip the intro, and the credits when something follows`() {
+        val p = Playback(next = PlayNext(1, 2), skips = listOf(PlaySkip("intro", 60.0, 150.0), PlaySkip("credits", 1700.0, 1795.0, last = true)))
+        assertNull(p.skipAt(59.0))
+        assertEquals("intro", p.skipAt(60.0)?.type)
+        assertNull(p.skipAt(149.5))
+        assertEquals(true, p.skipAt(1750.0)?.last)
+        assertNull(p.copy(next = null).skipAt(1750.0))
+    }
+
     @Test fun `reads subtitles`() {
         val cues = readCues("WEBVTT\r\n\r\n1\r\n00:00:01.500 --> 00:00:03.000 line:90%\r\nOne\r\nTwo\r\n\r\n01:02.000 --> 01:03.000\r\n<i>Three</i>")
         assertEquals(listOf("One\nTwo", "<i>Three</i>"), cues.map { it.text })

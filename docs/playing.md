@@ -27,11 +27,16 @@ Everybody else only sees what there is to watch or request.
   picture so no black bars are left, until you show the whole picture again. In a browser a
   page can only darken the picture, not the screen, and an iPhone doesn't let a page turn
   the screen or change the volume.
+- **Skip intro**, **Skip recap** and **Skip credits** show while there is something to
+  skip. When the credits of an episode begin, the next one starts after 10 seconds, unless
+  you press **Not now**. A TV gets these buttons in its remote and plays the credits to
+  the end by itself. Jellyfin (10.10 or newer) has to know where these parts are, which
+  takes a plugin such as Intro Skipper. Without it the next episode comes at the very end.
 - System shows what is playing and can stop it.
 
 Keys: space or `k` play and pause, arrows and `j` `l` go back and on, `f` full screen, `z` fill the screen,
 `m` sound, `c` subtitles, `+` `-` their size, Page Up and Page Down their height,
-`g` `h` earlier and later, `n` next episode, `i` details.
+`g` `h` earlier and later, `n` next episode, `s` skip, `i` details.
 
 ## On a TV
 

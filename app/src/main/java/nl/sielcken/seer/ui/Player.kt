@@ -312,6 +312,7 @@ private fun PlayerScreen(watch: Watch) {
     var swiped by remember { mutableStateOf<Pair<Swipe, Float>?>(null) }
     var swiping by remember { mutableStateOf(false) }
     var dimmed by remember { mutableStateOf(kept != null) }
+    var declined by remember { mutableStateOf(false) } // the next episode, during these credits
     LaunchedEffect(swiping) { if (!swiping) { delay(700); swiped = null } }
     val devices = tvs().devices
     val shown = active || !state.playing || held || (panel != null && panel != PanelKind.DETAILS) // details can stay while you watch
@@ -474,7 +475,14 @@ private fun PlayerScreen(watch: Watch) {
                 }
             }
         }
-        p?.next?.takeIf { watch.ended }?.let { UpNext(it, Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = if (height <= 480.dp) 24.dp else 130.dp), { go(it) }) { back() } }
+        // The intro to skip, or the next episode as soon as the credits begin.
+        val skip = p?.skipAt(state.position)?.takeIf { watch.error == null && !watch.ended && (panel == null || panel == PanelKind.DETAILS) }
+        LaunchedEffect(skip?.last) { if (skip?.last != true && !watch.ended) declined = false }
+        val corner = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(end = 24.dp, bottom = if (shown && !watch.ended || height > 480.dp) 130.dp else 24.dp)
+        val next = p?.next
+        if (next != null && (watch.ended || skip?.last == true && !declined)) {
+            UpNext(next, watch.ended || state.playing, if (watch.ended) w.stop else w.notNow, corner.widthIn(max = if (height <= 480.dp) 250.dp else 340.dp), { go(next) }) { if (watch.ended) back() else declined = true }
+        } else if (skip != null && !skip.last) Btn(skip.label, corner, Kind.PRIMARY, "skip") { watch.seek(skip.end) }
     }
 }
 
@@ -493,17 +501,17 @@ private fun SwipeLevel(what: Swipe, level: Float, modifier: Modifier) = Row(
     Txt("${(level * 100).roundToInt()}%", Modifier.width(44.dp).semantics { contentDescription = "${what.label} ${(level * 100).roundToInt()}%" }, Size.t2, FontWeight.SemiBold, align = TextAlign.End)
 }
 
-/** Starts the next episode by itself after a few seconds. */
+/** Starts the next episode by itself after a few seconds. It waits while the video is paused: not [counting]. */
 @Composable
-private fun UpNext(next: PlayNext, modifier: Modifier, onGo: () -> Unit, onStay: () -> Unit) {
+private fun UpNext(next: PlayNext, counting: Boolean, stay: String, modifier: Modifier, onGo: () -> Unit, onStay: () -> Unit) {
     var left by remember { mutableStateOf(10) }
-    LaunchedEffect(Unit) { while (left > 1) { delay(1000); left-- }; delay(1000); onGo() }
-    Column(modifier.padding(start = 24.dp).widthIn(max = 340.dp).fillMaxWidth().clip(rounded).background(panelColour).border(1.dp, panelLine, rounded).pointerInput(Unit) { detectTapGestures { } }.padding(18.dp)) {
+    LaunchedEffect(counting) { if (counting) { while (left > 1) { delay(1000); left-- }; delay(1000); onGo() } }
+    Column(modifier.fillMaxWidth().clip(rounded).background(panelColour).border(1.dp, panelLine, rounded).pointerInput(Unit) { detectTapGestures { } }.padding(18.dp)) {
         Small(w.nextIn(left), color = Color.White)
         Head(next.title, Modifier.padding(top = 4.dp, bottom = 14.dp), Size.h4)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Btn(w.playNow, kind = Kind.PRIMARY, icon = "play", onTap = onGo)
-            Btn(w.stop, onTap = onStay)
+            Btn(w.playNow, kind = Kind.PRIMARY, onTap = onGo)
+            Btn(stay, onTap = onStay)
         }
     }
 }

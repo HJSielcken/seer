@@ -11,6 +11,13 @@ export const clock = (s) => {
   return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`;
 };
 
+const skipLabels = { intro: strings.play.skipIntro, recap: strings.play.skipRecap, credits: strings.play.skipCredits };
+export const skipLabel = (s) => skipLabels[s.type];
+
+// skipAt is what can be skipped now. The last credits only make way for a next
+// episode. The Android app does the same (Playback.skipAt).
+export const skipAt = (p, time) => p?.skips?.find((s) => time >= s.start && time < s.end - 1 && (!s.last || p.next));
+
 // spoken is a time for a screen reader.
 export const spoken = (s) => {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = Math.floor(s % 60);

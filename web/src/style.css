@@ -1120,6 +1120,8 @@ html:has(.playing) { overflow: hidden; scrollbar-gutter: auto; }
 .becomes { font-weight: 600; }
 
 .up-next { position: absolute; z-index: 3; right: max(24px, env(safe-area-inset-right)); bottom: 130px; width: min(340px, calc(100vw - 48px)); background: var(--video-panel); border: 1px solid var(--video-line); border-radius: 3px; padding: 18px; }
+.player-skip { position: absolute; z-index: 3; right: max(24px, env(safe-area-inset-right)); bottom: 130px; transition: bottom .2s; }
+@media (max-height: 480px) { .up-next { width: 250px; } .player.idle .player-skip, .player.idle .up-next { bottom: 24px; } }
 .up-next strong { display: block; font: 700 var(--h4)/1.15 var(--head); margin: 4px 0 14px; }
 
 /* ---- on a TV ---- */
@@ -1138,6 +1140,7 @@ html:has(.playing) { overflow: hidden; scrollbar-gutter: auto; }
 .castbar.bad .small { color: var(--yellow); white-space: normal; }
 .remote { width: min(480px, 100vw); }
 .remote-buttons { display: flex; justify-content: center; align-items: center; gap: 14px; margin: 10px 0; }
+.remote-skip { width: 100%; justify-content: center; margin-bottom: 10px; }
 .remote-buttons .icon { width: 54px; min-height: 54px; }
 .remote-more { display: flex; gap: 8px; margin: 12px 0 0; }
 .remote-more button { flex: 1; }

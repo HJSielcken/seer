@@ -7,7 +7,8 @@ import { useCommands } from './commands.js';
 import { Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { Choice, Details, Slider, Subtitles, TVChoice } from './player.jsx';
-import { clock, control, qualityNames, remember, trackName, useNow, useTVs } from './playing.js';
+import { strings } from './strings.js';
+import { clock, control, qualityNames, remember, skipAt, skipLabel, trackName, useNow, useTVs } from './playing.js';
 
 const states = { loading: 'Starting on', buffering: 'Loading on', playing: 'On', paused: 'Paused on' };
 
@@ -88,6 +89,7 @@ function Remote({ cast, r, onClose }) {
     delaying.current = setTimeout(() => r.press('delay', { subtitle: p.subtitle, delay: next }), 300);
   };
   const loud = volume ?? cast.volume;
+  const skip = skipAt(p, r.now);
   return (
     <Modal title={cast.device.name} about={p ? [p.title, p.line].filter(Boolean).join(' ') : ''} class="ask remote" onClose={onClose}>
       {cast.error && <p class="error">{cast.error}</p>}
@@ -101,6 +103,7 @@ function Remote({ cast, r, onClose }) {
             <button type="button" class="icon plain" aria-label="On 30 seconds" title="On 30 seconds" onClick={() => r.seek(r.now + 30)}><Icon name="on30" size={28} /></button>
             {p.next && <button type="button" class="icon plain" aria-label={`Next: ${p.next.title}`} title={`Next: ${p.next.title}`} onClick={() => r.press('next')}><Icon name="skip" size={26} /></button>}
           </div>
+          {skip && <button type="button" class="remote-skip" onClick={() => (skip.last ? r.press('next') : r.seek(skip.end))}><Icon name="skip" size={18} />{skip.last ? strings.play.nextEpisode : skipLabel(skip)}</button>}
           <div class="timeline">
             <button type="button" class="icon plain" aria-label={cast.muted ? 'Sound on' : 'Sound off'} title={cast.muted ? 'Sound on' : 'Sound off'} onClick={() => r.press('mute', { muted: !cast.muted })}><Icon name={cast.muted ? 'mute' : 'volume'} size={22} /></button>
             <input type="range" min={0} max={1} step={0.02} aria-label="Volume of the TV" value={loud} style={{ '--at': `${loud * 100}%` }}

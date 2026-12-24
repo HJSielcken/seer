@@ -5,10 +5,10 @@ import { api, can } from './api.js';
 import { castHere, chrome, load, needsHTTPS } from './chromecast.js';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
-import { canMove, choices, cleanDelay, clock, delayText, filled, howSent, placeSubtitle, qualityNames, remember, spoken, stepDelay, trackName, useTVs, usualStyle } from './playing.js';
+import { canMove, choices, cleanDelay, clock, delayText, filled, howSent, placeSubtitle, qualityNames, remember, skipAt, skipLabel, spoken, stepDelay, trackName, useTVs, usualStyle } from './playing.js';
 import { Seg, Spinner } from './components.jsx';
 import { bitRate } from './format.js';
-import { strings } from './strings.js';
+import { fill as words, strings } from './strings.js';
 
 // ---------------------------------------------------------------- what this browser plays
 
@@ -328,6 +328,7 @@ export function Player({ mediaId, season, episode, at }) {
   const [subtitle, setSubtitle] = useState(-1);
   const [ended, setEnded] = useState(false);
   const [full, setFull] = useState(!!document.fullscreenElement);
+  const [declined, setDeclined] = useState(false); // the next episode, during these credits
   const [fill, setFill] = useState(filled);
   const [bright, setBright] = useState(() => onward ?? 1);
   const [level, setLevel] = useState(null); // what a swipe changes now
@@ -537,7 +538,7 @@ export function Player({ mediaId, season, episode, at }) {
       c: p && (() => { if (subtitle >= 0) pickSubtitle(-1); else { const t = p.subtitles.find((x) => x.index === lastSubtitle.current) || p.subtitles[0]; if (t) pickSubtitle(t.index); } }),
       '+': () => restyle({ ...style, size: Math.min(300, style.size + 10) }), '=': () => restyle({ ...style, size: Math.min(300, style.size + 10) }), '-': () => restyle({ ...style, size: Math.max(50, style.size - 10) }),
       PageUp: () => restyle({ ...style, position: Math.min(90, style.position + 2) }), PageDown: () => restyle({ ...style, position: Math.max(0, style.position - 2) }),
-      z: toggleFill,
+      z: toggleFill, s: skippable && (() => { if (skippable.last) go(p.next); else seek(skippable.end); }),
       g: canMove(track) && (() => setDelay(cleanDelay(delay - stepDelay))), h: canMove(track) && (() => setDelay(cleanDelay(delay + stepDelay))),
       Escape: () => { if (panel) setPanel(''); else if (!document.fullscreenElement) back(); },
     }[e.key];
@@ -560,6 +561,10 @@ export function Player({ mediaId, season, episode, at }) {
     const t = setInterval(() => { const time = video.current?.currentTime; if (time !== undefined) setState((s) => ({ ...s, time })); }, 100);
     return () => clearInterval(t);
   }, [cues, state.paused]);
+
+  // The intro to skip, or the next episode as soon as the credits begin.
+  const skippable = !error && !ended && (!panel || panel === 'details') ? skipAt(p, state.time) : null;
+  useEffect(() => { if (!skippable?.last && !ended) setDeclined(false); }, [skippable?.last]);
 
   const covers = fill && box.width > box.height;
   const shown = active || state.paused || (!!panel && panel !== 'details'); // details can stay while you watch
@@ -654,23 +659,27 @@ export function Player({ mediaId, season, episode, at }) {
           {panel === 'tv' && <TVChoice request={forTV} onPick={() => { setPanel(''); video.current.pause(); }} onPlaying={back} />}
         </div>
       )}
-      {ended && p?.next && <UpNext next={p.next} onGo={() => go(p.next)} onStay={back} />}
+      {p?.next && (ended || (skippable?.last && !declined))
+        ? <UpNext next={p.next} counts={ended || !state.paused} stay={ended ? strings.play.stop : strings.play.notNow} onGo={() => go(p.next)} onStay={ended ? back : () => setDeclined(true)} />
+        : skippable && !skippable.last && <button type="button" class="primary player-skip" onClick={press(() => seek(skippable.end))}><Icon name="skip" size={18} />{skipLabel(skippable)}</button>}
     </div>
   );
 }
 
-// UpNext starts the next episode by itself after a few seconds.
-function UpNext({ next, onGo, onStay }) {
+// UpNext starts the next episode by itself after a few seconds. It waits while
+// the video is paused.
+function UpNext({ next, counts, stay, onGo, onStay }) {
   const [left, setLeft] = useState(10);
   useEffect(() => {
+    if (!counts) return;
     const t = setTimeout(() => { if (left <= 1) onGo(); else setLeft(left - 1); }, 1000);
     return () => clearTimeout(t);
-  }, [left]);
+  }, [left, counts]);
   return (
     <div class="up-next" onClick={(e) => e.stopPropagation()}>
-      <span class="small">Next in {left}</span>
+      <span class="small">{words(strings.play.nextIn, { n: left })}</span>
       <strong>{next.title}</strong>
-      <div class="actions"><button type="button" class="primary" onClick={onGo}><Icon name="play" size={16} />Play now</button><button type="button" onClick={onStay}>Stop</button></div>
+      <div class="actions"><button type="button" class="primary" onClick={onGo}>{strings.play.playNow}</button><button type="button" onClick={onStay}>{stay}</button></div>
     </div>
   );
 }

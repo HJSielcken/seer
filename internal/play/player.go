@@ -169,6 +169,7 @@ type Playback struct {
 	Quality     string   `json:"quality"`
 	Qualities   []string `json:"qualities"`
 	Next        *Next    `json:"next"`
+	Skips       []Skip   `json:"skips,omitempty"`
 	Details     Details  `json:"details"`
 	Bars        Bars     `json:"bars"` // in the video itself, when known
 	Style       Style    `json:"style"`
@@ -412,6 +413,7 @@ func (p *Player) start(ctx context.Context, u store.User, r Request, tv, base st
 	if s.Duration > 0 && s.Position > s.Duration-5 {
 		s.Position = 0
 	}
+	s.Skips = p.skips(ctx, s)
 	s.Style = p.Style(ctx, u.ID)
 	delays := p.delays(ctx, s)
 	p.mu.Lock()
@@ -739,8 +741,9 @@ func (p *Player) at(ctx context.Context, s *session, position float64, paused, n
 	// The same limits as Jellyfin's own: the first bit doesn't count, and with
 	// only the credits left it is done.
 	part := position / max(s.Duration, 1)
-	finish := save && part >= .9
-	again := s.done && part < .9
+	seen := s.seenAt(position)
+	finish := save && seen
+	again := s.done && !seen
 	if finish && s.done {
 		save = false
 	}

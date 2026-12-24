@@ -38,7 +38,7 @@ class FakeServer(private val signedIn: Boolean, private val casting: Boolean) : 
         if (path == "/auth/me" && !signedIn) return HttpAnswer(200, """{"user":null,"needLogin":true,"loginRequired":true,"jellyfin":true}""")
         if (path.endsWith(".vtt")) return HttpAnswer(200, resource("subtitles.vtt"))
         if (method != "GET" && path != "/play") return HttpAnswer(200, "{}")
-        val answer = (if (casting && path == "/cast") answers["/cast playing"] else null) ?: answers[full] ?: answers[path]
+        val answer = (if (casting && path == "/cast") answers["/cast playing"] else if (path == "/play" && body.orEmpty().contains("\"mediaId\":2")) answers[if (body.orEmpty().contains("\"episode\":1")) "/play intro" else "/play credits"] else null) ?: answers[full] ?: answers[path]
         return if (answer != null) HttpAnswer(200, answer.toString()) else HttpAnswer(404, """{"error":"$full is not in server.json"}""")
     }
 

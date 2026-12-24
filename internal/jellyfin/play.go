@@ -109,6 +109,25 @@ func WithoutKey(address string) string {
 }
 
 // StopEncoding ends a conversion and removes what it made.
+// Segment is a part of an item, such as its intro. Type is Intro, Outro, Recap,
+// Preview, Commercial or Unknown.
+type Segment struct {
+	Type  string `json:"Type"`
+	Start int64  `json:"StartTicks"`
+	End   int64  `json:"EndTicks"`
+}
+
+// Segments are the parts Jellyfin knows of an item. It finds none by itself: a
+// plugin does that. Before version 10.10 it had none.
+func (c *Client) Segments(ctx context.Context, itemID string) ([]Segment, error) {
+	var out struct{ Items []Segment }
+	err := c.req(ctx, http.MethodGet, "/MediaSegments/"+url.PathEscape(itemID), nil, &out)
+	if IsNotFound(err) {
+		return nil, nil
+	}
+	return out.Items, err
+}
+
 func (c *Client) StopEncoding(ctx context.Context, device, session string) error {
 	return c.as(device).req(ctx, http.MethodDelete, "/Videos/ActiveEncodings", url.Values{"deviceId": {device}, "playSessionId": {session}}, nil)
 }
