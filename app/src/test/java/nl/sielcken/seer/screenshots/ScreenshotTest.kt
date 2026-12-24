@@ -87,7 +87,7 @@ class ScreenshotTest(private val shot: Shot) {
             Shot("01-sign-in", "/", signedIn = false),
             shot("02-home", "/"), shot("02-home-dark", "/", dark = true),
             Shot("03-home-casting", "/", casting = true),
-            Shot("04-tv-remote", "/", listOf(Strings.Play.remoteOf("Living room")), casting = true),
+            Shot("04-tv-remote", "/", listOf(Strings.Play.on("Living room")), casting = true),
             shot("05-search", "/search"),
             shot("06-library", "/library"), shot("06-library-filter", "/library", Strings.Library.filter),
             shot("07-downloads", "/downloads", tall = 1500), shot("07-downloads-cancel", "/downloads", Strings.Downloads.cancel),
