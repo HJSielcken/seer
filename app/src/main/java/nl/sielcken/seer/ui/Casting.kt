@@ -128,12 +128,13 @@ class OwnCasting(private val app: App) {
         }
     }
 
-    /** Says how the TV is doing at every change, and every ten seconds. */
+    /** Says how the TV is doing at every change, and every few seconds. */
     private suspend fun tell(link: TVLink, key: String) = coroutineScope {
-        suspend fun say(body: JsonObject) { try { app.client.quiet("POST", "/cast/links/$key", body) } catch (e: CancellationException) { throw e } catch (e: Exception) { /* the next time */ } }
-        suspend fun status() = say(buildJsonObject { put("status", SeerJson.encodeToJsonElement(link.status.value)) })
-        launch { while (true) { delay(10_000); status() } }
-        launch { link.over.first { it }; say(buildJsonObject { put("gone", true) }) }
+        // Nothing that goes wrong here may end the app, also not in writing the message.
+        suspend fun say(body: () -> JsonObject) { try { app.client.quiet("POST", "/cast/links/$key", body()) } catch (e: CancellationException) { throw e } catch (e: Exception) { /* the next time */ } }
+        suspend fun status() = say { buildJsonObject { put("status", SeerJson.encodeToJsonElement(link.status.value)) } }
+        launch { while (true) { delay(BEAT); status() } }
+        launch { link.over.first { it }; say { buildJsonObject { put("gone", true) } } }
         // The place moves all the time, which is no news.
         launch { link.status.map { it.copy(position = 0.0) }.distinctUntilChanged().drop(1).collect { status() } }
         Unit
@@ -145,5 +146,10 @@ class OwnCasting(private val app: App) {
     @Serializable
     private data class Order(val id: Long, val message: JsonObject)
 
-    private companion object { const val KEY = "castKey" }
+    private companion object {
+        const val KEY = "castKey"
+
+        /** While the TV loads, nothing asks for orders, and seer thinks the app is gone after 8 seconds of silence (`awayAfter`). */
+        const val BEAT = 4_000L
+    }
 }

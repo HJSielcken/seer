@@ -230,7 +230,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
             val part = if (movie) "" else episodeCode(next.season, next.episode)
             val from = if (next.position > 0) p.from(clock(next.position)) else null
             if (canWatch) add(TitleButton(TitleAction.PLAY, if (next.position > 0) (if (movie) p.resume else p.resumePart(part)) else if (movie) p.play else p.playPart(part), from) { app.go(watchRoute(id, next.season, next.episode)) })
-            if (castable) add(TitleButton(TitleAction.TV, p.onTV, tvs.singleOrNull()?.name, calm = canWatch) { viewer.cast(app, next) })
+            if (castable) add(TitleButton(TitleAction.TV, p.onTV, calm = canWatch) { viewer.cast(app, next) })
             if (canWatch && next.position > 0) add(TitleButton(TitleAction.RESTART, p.fromStart) { app.go(watchRoute(id, next.season, next.episode, 0.0)) })
             if (canWatch && play.own) add(
                 if (play.allSeen) TitleButton(TitleAction.UNSEEN, p.markUnseen) { viewer.mark(app, false) }
@@ -520,7 +520,7 @@ private fun EpisodeLine(m: Media, state: TitleState, e: Episode, viewer: Viewer)
         } else if (at == null) emptyList() else listOf(
             if (viewer.canWatch) MenuItem(p.play, "play", if (at.position > 0) p.from(clock(at.position)) else null) { watch() } else null,
             if (viewer.canWatch && at.position > 0) MenuItem(p.fromStart, "play") { watch(0.0) } else null,
-            if (viewer.tvs.isNotEmpty()) MenuItem(p.onTV, "cast", viewer.tvs.singleOrNull()?.name) { viewer.cast(app, at) } else null,
+            if (viewer.tvs.isNotEmpty()) MenuItem(p.onTV, "cast") { viewer.cast(app, at) } else null,
             if (viewer.canWatch && viewer.play.own) MenuItem(if (at.played) p.markUnseen else p.markSeen, if (at.played) "x" else "check") { viewer.mark(app, !at.played, e.season, e.episode) } else null,
         )
         if (items.isNotEmpty()) MenuBtn(Strings.Common.moreFor(w.episode(e.episode)), items, small = true)

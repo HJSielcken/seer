@@ -98,6 +98,10 @@ func TestFindByAddress(t *testing.T) {
 			if l := f.Devices(); len(l) != 1 {
 				t.Errorf("a speaker is listed: %+v", l)
 			}
+			f.remember(Device{ID: "ip10x0x0x1", Name: "10.0.0.1", host: "10.0.0.1", bare: true})
+			if l := f.Devices(); len(l) != 1 {
+				t.Errorf("a speaker that said nothing this time is listed: %+v", l)
+			}
 			return
 		}
 		time.Sleep(100 * time.Millisecond)
