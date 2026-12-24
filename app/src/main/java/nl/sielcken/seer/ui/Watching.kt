@@ -403,7 +403,7 @@ private fun Remote(sheet: Sheet, cast: Cast) {
             Btn(if (skip.last) w.nextEpisode else skip.label, Modifier.fillMaxWidth().padding(bottom = 10.dp), icon = "skip") { if (skip.last) control.press("next") else control.seek(skip.end) }
         }
         if (cast.counting) Btn(w.notNow, Modifier.fillMaxWidth().padding(bottom = 10.dp)) { control.press("stay") }
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        if (!cast.fixedVolume) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             IconBtn(if (cast.muted) "mute" else "volume", if (cast.muted) w.soundOn else w.soundOff, kind = Kind.PLAIN, size = 22.dp) { control.press("mute", buildJsonObject { put("muted", !cast.muted) }) }
             val loud = volume ?: cast.volume.toFloat()
             Slide(loud, w.volume, Modifier.weight(1f), onHold = { volume = it }) { v ->

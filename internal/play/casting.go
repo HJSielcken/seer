@@ -40,6 +40,8 @@ type Cast struct {
 	Playback *Playback `json:"play"`
 	// Counting is true while seer's own player counts down to the next episode.
 	Counting bool `json:"counting,omitempty"`
+	// Fixed is true when the volume can't change, as with an amplifier behind the TV.
+	Fixed bool `json:"fixedVolume,omitempty"`
 }
 
 // Casts is the state of everything that has to do with TVs.
@@ -142,7 +144,7 @@ func (c *casting) state() Cast {
 	}
 	if c.conn != nil {
 		st := c.conn.Status()
-		out.Volume, out.Muted = st.Volume, st.Muted
+		out.Volume, out.Muted, out.Fixed = st.Volume, st.Muted, c.fixed(st)
 		if !c.loading {
 			out.Position = position(st)
 			if out.Playback != nil && out.Playback.Duration > 0 {
@@ -212,6 +214,44 @@ func (c *casting) dial(ctx context.Context) (*cast.Conn, error) {
 	return cast.Dial(ctx, c.tv.Address(), func(cast.Status) { c.happened() }, c.said)
 }
 
+// fixed tells whether the TV has a volume that can't change. A TV with an
+// amplifier behind it may not say so, and then keeps the volume it has. Once
+// that is another one, by its own remote, it can change again.
+func (c *casting) fixed(st cast.Status) bool {
+	at, ok := c.p.stuck.Load(c.tv.ID)
+	return st.Fixed || ok && at == st.Volume
+}
+
+// volume asks for a volume and looks whether the TV does it.
+func (c *casting) volume(ctx context.Context, conn screen, level float64) error {
+	was := conn.Status().Volume
+	if err := conn.Volume(ctx, level); err != nil {
+		return err
+	}
+	if math.Abs(min(max(level, 0), 1)-was) < volumeStep {
+		return nil // maybe less than its smallest step
+	}
+	for end := time.Now().Add(volumeTime); conn.Status().Volume == was; {
+		if time.Now().After(end) {
+			c.p.Log.Info("the TV doesn't change its volume", "tv", c.tv.Name, "volume", was)
+			c.p.stuck.Store(c.tv.ID, was)
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	c.p.stuck.Delete(c.tv.ID)
+	return nil
+}
+
+const (
+	volumeStep = .06
+	volumeTime = 2 * time.Second // for the TV to do it
+)
+
 // happened has follow look at the TV.
 func (c *casting) happened() {
 	select {
@@ -227,6 +267,7 @@ func (c *casting) connect(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	c.p.Log.Info("connected with the TV", "tv", c.tv.Name, "own player", conn.Own())
 	c.mu.Lock()
 	c.conn = conn
 	c.mu.Unlock()
@@ -628,7 +669,7 @@ func (p *Player) Control(ctx context.Context, device, action string, v Control) 
 		if v.Volume == nil {
 			return errControl
 		}
-		return conn.Volume(ctx, *v.Volume)
+		return c.volume(ctx, conn, *v.Volume)
 	case "mute":
 		return conn.Mute(ctx, v.Muted != nil && *v.Muted)
 	case "next":

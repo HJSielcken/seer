@@ -29,7 +29,7 @@ func (p *Player) ownApp() string {
 }
 
 // tryAgain is how long a TV that can't open seer's own player gets Google's.
-const tryAgain = time.Hour
+const tryAgain = 5 * time.Minute
 
 // launch starts seer's own player, or Google's when there is none or the TV
 // can't open it.

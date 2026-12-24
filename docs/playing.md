@@ -59,6 +59,9 @@ port 8009, and the TV has to reach seer. There are two ways to run it in a conta
 **Play on TV** always asks which TV, also when there is only one. Devices without a
 screen, such as a Chromecast Audio, a speaker or a group of them, are left out.
 
+With an amplifier or soundbar behind the TV, that often sets the volume and the TV can't.
+The remote then leaves out its volume, at the latest once you tried it.
+
 **Chrome** can also cast by itself: Play on TV → Find a TV (or Another TV). That works
 for TVs that seer can't reach, such as at somebody else's home, and those get the video
 from the public URL. It needs an `https` address for seer. The remote, the subtitles
@@ -90,6 +93,6 @@ browser. Google starts it only when you register it, which costs $5 once:
    in the same console. That takes about 15 minutes; then restart the TV. While it isn't
    published, Chrome and the Android app find only those TVs by themselves.
 
-A TV that can't open it gets Google's player, and seer tries again after an hour. That
+A TV that can't open it gets Google's player, and seer tries again after 5 minutes. That
 is for the TVs seer casts to itself. The player loads the video from your public URL when
 the TV doesn't let it use an address in your own network.

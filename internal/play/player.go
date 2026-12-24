@@ -56,6 +56,7 @@ type Player struct {
 	viewer   string // a Jellyfin administrator, see person
 	bars     map[string]Bars
 	noOwn    map[string]time.Time // TVs that could not open seer's own player
+	stuck    sync.Map             // by TV: the volume that stayed when seer asked for another
 }
 
 // New makes a player. Run starts looking for TVs.
