@@ -20,6 +20,11 @@ and menus, how things are written, and the client of the API.
 `./gradlew :app:assembleDebug` builds it with the Android SDK, and
 `./gradlew :app:recordRoborazziDebug -Pscreenshots` draws every screen. A pull
 request gets a debug APK in a comment, and the screenshots with the label
-`screenshots`. A merge to `main` updates the `debug-latest` release. Run the
-Android workflow by hand with a version for a numbered release, which R8 makes
-smaller and faster. `CLAUDE.md` says how the web app and the app stay in sync.
+`screenshots`. A merge to `main` updates the `debug-latest` release. `CLAUDE.md` says how the web app and the app stay in sync.
+
+## Releasing
+
+Run the **Release** workflow by hand on `main` with a version, such as `0.2.0`. It
+tests and builds the Docker image and the app (which R8 makes smaller and faster),
+and then makes the tag `v0.2.0` and one release with the APK. Don't make a tag or a
+release by hand: nothing is built for it.

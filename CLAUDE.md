@@ -35,6 +35,7 @@ request the label `screenshots` does.
   can't show a TV.
 - `app/shared.keystore` is public on purpose, so every build installs over the last one.
 - The workflow is `.github/workflows/android.yml`; what it does is in `.github/scripts/android.sh`.
+- The app and the server are released together, with one version, by `.github/workflows/release.yml`.
 
 ## Errors in Sentry
 
