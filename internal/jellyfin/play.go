@@ -16,42 +16,6 @@ const Ticks = 10_000_000
 // ErrNotVisible means that the user's Jellyfin account can't see an item.
 var ErrNotVisible = errors.New("your Jellyfin account can't see this title")
 
-// Stream is a picture, sound or subtitle track in a file.
-type Stream struct {
-	Index          int     `json:"Index"`
-	Type           string  `json:"Type"` // Video, Audio or Subtitle
-	Codec          string  `json:"Codec"`
-	Profile        string  `json:"Profile"`
-	BitRate        int64   `json:"BitRate"`
-	Language       string  `json:"Language"`
-	Title          string  `json:"Title"`
-	DisplayTitle   string  `json:"DisplayTitle"`
-	Channels       int     `json:"Channels"`
-	Width          int     `json:"Width"`
-	Height         int     `json:"Height"`
-	AspectRatio    string  `json:"AspectRatio"`
-	VideoRangeType string  `json:"VideoRangeType"`
-	Forced         bool    `json:"IsForced"`
-	HI             bool    `json:"IsHearingImpaired"`
-	External       bool    `json:"IsExternal"`
-	Text           bool    `json:"IsTextSubtitleStream"`
-	FrameRate      float64 `json:"RealFrameRate"`
-}
-
-// Source is a file of an item, with how Jellyfin wants to send it.
-type Source struct {
-	ID              string   `json:"Id"`
-	Path            string   `json:"Path"`
-	Container       string   `json:"Container"`
-	Bitrate         int64    `json:"Bitrate"`
-	RunTimeTicks    int64    `json:"RunTimeTicks"`
-	DirectPlay      bool     `json:"SupportsDirectPlay"`
-	TranscodingURL  string   `json:"TranscodingUrl"`
-	Streams         []Stream `json:"MediaStreams"`
-	DefaultAudio    *int     `json:"DefaultAudioStreamIndex"`
-	DefaultSubtitle *int     `json:"DefaultSubtitleStreamIndex"`
-}
-
 // Playback is Jellyfin's answer to how an item can be played.
 type Playback struct {
 	Sources   []Source `json:"MediaSources"`

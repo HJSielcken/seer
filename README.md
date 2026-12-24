@@ -343,6 +343,10 @@ and asks before it deletes anything, because it can't be undone.
   too, unless it also holds files you keep.
 - With everything selected, the title can be removed from seer as well.
 
+The ⓘ button of a file shows what is in it: the video codec, picture size, HDR,
+bit rate, and every sound and subtitle track. seer reads this from Jellyfin, so a
+new file has it once Jellyfin has scanned it.
+
 **Remove** only takes a title out of seer and leaves its files alone.
 
 ### Moving a wrong download

@@ -20,8 +20,8 @@ type Details struct {
 // Format is what a video is made of, in words.
 type Format struct {
 	Container string `json:"container"` // "MKV"
-	Video     string `json:"video"`     // "HEVC Main 10, 3840x1608, HDR10, 24 fps"
-	Audio     string `json:"audio"`     // "Dolby Digital+ 5.1"
+	Video     string `json:"video"`     // "HEVC Main 10, 3840 × 1608, HDR10, 24 fps"
+	Audio     string `json:"audio"`     // "Dolby Digital Plus, 5.1"
 	Bitrate   int64  `json:"bitrate"`   // bits a second, 0 when not known
 }
 
@@ -75,46 +75,12 @@ func reasons(list string) []Reason {
 	return out
 }
 
-var codecNames = map[string]string{
-	"hevc": "HEVC", "h265": "HEVC", "h264": "H.264", "av1": "AV1", "vp9": "VP9", "vp8": "VP8", "mpeg2video": "MPEG-2", "mpeg4": "MPEG-4", "vc1": "VC-1",
-	"aac": "AAC", "mp3": "MP3", "opus": "Opus", "vorbis": "Vorbis", "flac": "FLAC", "ac3": "Dolby Digital", "eac3": "Dolby Digital+", "truehd": "Dolby TrueHD", "dts": "DTS",
-}
-
-func codecName(c string) string {
-	if n := codecNames[strings.ToLower(c)]; n != "" {
-		return n
+// codec is a codec Jellyfin converts to, in words.
+func codec(kind, name string) string {
+	if name == "h265" {
+		name = "hevc" // Jellyfin takes both
 	}
-	return strings.ToUpper(c)
-}
-
-var rangeNames = map[string]string{"HDR10": "HDR10", "HDR10Plus": "HDR10+", "HLG": "HLG"}
-
-func rangeName(r string) string {
-	switch {
-	case r == "", r == "SDR", r == "Unknown":
-		return "SDR"
-	case strings.HasPrefix(r, "DOVI"):
-		return "Dolby Vision"
-	case rangeNames[r] != "":
-		return rangeNames[r]
-	}
-	return r
-}
-
-func channels(n int) string {
-	switch n {
-	case 0:
-		return ""
-	case 1:
-		return "mono"
-	case 2:
-		return "stereo"
-	case 6:
-		return "5.1"
-	case 8:
-		return "7.1"
-	}
-	return fmt.Sprintf("%d channels", n)
+	return jellyfin.Stream{Type: kind, Codec: name}.CodecName()
 }
 
 func words(sep string, l ...string) string {
@@ -125,7 +91,7 @@ func size(w, h int) string {
 	if w == 0 || h == 0 {
 		return ""
 	}
-	return fmt.Sprintf("%dx%d", w, h)
+	return fmt.Sprintf("%d × %d", w, h)
 }
 
 // details compares the file with the address Jellyfin gave to convert it,
@@ -154,18 +120,10 @@ func details(src jellyfin.Source, audio int, address, converts string) Details {
 		fps = strconv.FormatFloat(float64(int(v.FrameRate*1000+.5))/1000, 'f', -1, 64) + " fps"
 	}
 	if v.Type != "" {
-		profile := v.Profile
-		if v.Codec == "h264" {
-			profile = "" // everything there is, screens play
-		}
-		d.File.Video = words(", ", words(" ", codecName(v.Codec), profile), size(v.Width, v.Height), rangeName(v.VideoRangeType), fps)
+		d.File.Video = words(", ", v.Words(), fps)
 	}
 	if a.Type != "" {
-		atmos := ""
-		if strings.Contains(a.Profile, "Atmos") {
-			atmos = "with Atmos"
-		}
-		d.File.Audio = words(" ", codecName(a.Codec), channels(a.Channels), atmos)
+		d.File.Audio = a.Words()
 	}
 	d.Sent = d.File
 	if converts == "" {
@@ -185,7 +143,7 @@ func details(src jellyfin.Source, audio int, address, converts string) Details {
 	if converts == "picture" {
 		w, h := scaled(v.Width, v.Height, number("MaxWidth"), number("MaxHeight"))
 		video = int64(number("VideoBitrate"))
-		d.Sent.Video = words(", ", codecName(first("VideoCodec")), size(w, h), "SDR", fps)
+		d.Sent.Video = words(", ", codec("Video", first("VideoCodec")), size(w, h), "SDR", fps)
 	}
 	if a.Type != "" && !slices.Contains(strings.Split(q.Get("AudioCodec"), ","), a.Codec) {
 		sound = int64(number("AudioBitrate"))
@@ -193,7 +151,7 @@ func details(src jellyfin.Source, audio int, address, converts string) Details {
 		if most := number("TranscodingMaxAudioChannels"); most > 0 {
 			n = min(n, most)
 		}
-		d.Sent.Audio = words(" ", codecName(first("AudioCodec")), channels(n))
+		d.Sent.Audio = words(", ", codec("Audio", first("AudioCodec")), jellyfin.Stream{Channels: n}.ChannelName())
 	} else {
 		// Jellyfin also names the sound when only the kind of file is wrong.
 		d.Reasons = slices.DeleteFunc(d.Reasons, func(r Reason) bool { return strings.HasPrefix(r.Code, "Audio") })

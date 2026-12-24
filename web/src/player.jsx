@@ -6,6 +6,7 @@ import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { choices, clock, howSent, placeSubtitle, qualityNames, remember, spoken, trackName, useTVs, usualStyle } from './playing.js';
 import { Spinner } from './components.jsx';
+import { bitRate } from './format.js';
 
 // ---------------------------------------------------------------- what this browser plays
 
@@ -200,8 +201,6 @@ export function Choice({ label, options, value, onPick }) {
 
 export const subtitleOptions = (p) => [[-1, 'Off'], ...p.subtitles.map((t) => [t.index, trackName(t), t.image ? 'Goes into the picture, which converts it' : ''])];
 
-const mbps = (bits) => (bits ? `${(bits / 1e6).toFixed(1)} Mbps` : '');
-
 // Details tells what is in the file, what is sent and why that differs. more
 // are rows for this screen alone.
 export function Details({ p, more = [] }) {
@@ -210,7 +209,7 @@ export function Details({ p, more = [] }) {
   const rows = [
     ['Why', reasons.length > 0 && [...new Set(reasons.map((r) => r.text))].map((t) => <span key={t} class="block">{t}.</span>)],
     both('Picture', file.video, sent.video), both('Sound', file.audio, sent.audio),
-    both('File', file.container, sent.container), both('Bit rate', mbps(file.bitrate), mbps(sent.bitrate)), ...more,
+    both('File', file.container, sent.container), both('Bit rate', bitRate(file.bitrate), bitRate(sent.bitrate)), ...more,
   ].filter((r) => r && r[1]);
   return (
     <div class="play-details">
