@@ -274,15 +274,17 @@ data class TV(val id: String, val name: String = "", val model: String = "")
 @Serializable
 data class Cast(
     val device: TV, val state: String = "", val position: Double = 0.0, val volume: Double = 0.0, val muted: Boolean = false, val user: String = "", val error: String = "", val play: Playback? = null,
+    /** seer's own player counts down to the next episode on the TV. */
+    val counting: Boolean = false,
 ) {
     val isReady get() = state != "loading" && error.isEmpty() && play != null
     val isPaused get() = state == "paused"
     val stateText get() = error.ifEmpty { when (state) { "loading" -> w.starting(device.name); "buffering" -> w.loading(device.name); "paused" -> w.paused(device.name); else -> w.on(device.name) } }
 }
 
-/** `/api/cast`. */
+/** `/api/cast`. [app] is the ID of seer's own player for the TV, or nothing for Google's. */
 @Serializable
-data class CastState(val devices: List<TV> = emptyList(), val casts: List<Cast> = emptyList())
+data class CastState(val devices: List<TV> = emptyList(), val casts: List<Cast> = emptyList(), val app: String = "")
 
 /** Who watches what, for whoever may change the settings. */
 @Serializable

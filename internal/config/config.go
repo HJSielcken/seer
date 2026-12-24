@@ -284,9 +284,9 @@ type Play struct {
 	// for when seer can't find them by itself. In a container it only can with
 	// network_mode: host.
 	Chromecasts []string `json:"chromecasts"`
-	// CastURL is where a Chromecast reaches seer. Empty picks one, see
-	// play.Player.address.
-	CastURL string `json:"castUrl"`
+	// CastApp is the app ID of seer's own player for the TV, from Google's
+	// Cast developer console. Empty uses SEER_CAST_APP, or else Google's player.
+	CastApp string `json:"castApp"`
 }
 
 // Users controls who may sign in with Jellyfin and what they may request.
@@ -397,7 +397,6 @@ func Default() Settings {
 			Enabled:     true,
 			Cast:        true,
 			Chromecasts: splitList(os.Getenv("SEER_CHROMECASTS")),
-			CastURL:     os.Getenv("SEER_CAST_URL"),
 		},
 		SearchIntervalMinutes: 360,
 		FeedIntervalMinutes:   30,

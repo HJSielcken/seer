@@ -3,6 +3,7 @@ package cast
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -118,15 +119,15 @@ func TestConn(t *testing.T) {
 	tv := fake(t)
 	ctx := t.Context()
 	states := make(chan Status, 100)
-	c, err := Dial(ctx, tv.Address(), func(s Status) { states <- s })
+	c, err := Dial(ctx, tv.Address(), func(s Status) { states <- s }, func(json.RawMessage) {})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close()
-	if on, err := c.Join(ctx); on || err != nil {
+	if on, err := c.Join(ctx, GooglePlayer); on || err != nil {
 		t.Fatalf("joined a player that isn't there: %v, %v", on, err)
 	}
-	if err := c.Launch(ctx); err != nil {
+	if err := c.Launch(ctx, GooglePlayer); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.Load(ctx, Video{URL: video.URL + "/v.mp4", Type: "video/mp4", Title: "T", Start: 30, Duration: 100}); err != nil {
@@ -148,12 +149,12 @@ func TestConn(t *testing.T) {
 	}
 
 	// Another connection finds the player that runs.
-	c2, err := Dial(ctx, tv.Address(), func(Status) {})
+	c2, err := Dial(ctx, tv.Address(), func(Status) {}, func(json.RawMessage) {})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c2.Close()
-	if on, err := c2.Join(ctx); !on || err != nil || c2.Status().Position != 50 {
+	if on, err := c2.Join(ctx, GooglePlayer); !on || err != nil || c2.Status().Position != 50 {
 		t.Errorf("join: %v, %v, %+v", on, err, c2.Status())
 	}
 	tv.End("FINISHED")

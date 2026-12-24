@@ -24,18 +24,24 @@ import java.io.IOException
 import java.util.concurrent.Executors
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import nl.sielcken.seer.ui.NearbyTV
 import nl.sielcken.seer.ui.TVFinder
 import nl.sielcken.seer.ui.TVLink
 import nl.sielcken.seer.ui.TVStatus
 import org.json.JSONObject
 
-/** Google Cast's own player on the TV, the one the server uses too. */
+/** Google's player on the TV, for when seer has none of its own (web/tv). */
 private const val RECEIVER = CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID
+
+/** Where seer's own player listens. */
+private const val SPACE = "urn:x-cast:nl.sielcken.seer"
 
 /** Named in the manifest: Google Cast asks it how to start. */
 class CastSetup : OptionsProvider {
@@ -48,7 +54,25 @@ class CastFinder(private val context: Context) : TVFinder {
     override val nearby = mutableStateOf(emptyList<NearbyTV>())
     override val link = MutableStateFlow<TVLink?>(null)
     private val router by lazy { MediaRouter.getInstance(context) }
-    private val selector = MediaRouteSelector.Builder().addControlCategory(CastMediaControlIntent.categoryForCast(RECEIVER)).build()
+    private fun selectorOf(id: String) = MediaRouteSelector.Builder().addControlCategory(CastMediaControlIntent.categoryForCast(id)).build()
+    private var selector = selectorOf(RECEIVER)
+
+    override var player = ""
+        set(value) {
+            if (field == value) return
+            field = value
+            use(value.ifEmpty { RECEIVER })
+        }
+
+    /** Another player: the phone looks for the TVs that have it. What plays goes on. */
+    private fun use(id: String) {
+        val wasLooking = looking
+        if (cast != null && wasLooking) router.removeCallback(found)
+        selector = selectorOf(id)
+        cast?.setReceiverApplicationId(id)
+        if (wasLooking) look(true)
+    }
+
     private var cast: CastContext? = null
     private var asked = false
     private var looking = false
@@ -80,6 +104,7 @@ class CastFinder(private val context: Context) : TVFinder {
             runCatching {
                 CastContext.getSharedInstance(context, Executors.newSingleThreadExecutor()).addOnSuccessListener {
                     cast = it
+                    if (player.isNotEmpty()) it.setReceiverApplicationId(player)
                     it.sessionManager.addSessionManagerListener(sessions, CastSession::class.java)
                     it.sessionManager.currentCastSession?.takeIf { s -> s.isConnected }?.let(::use)
                     look(looking)
@@ -123,6 +148,8 @@ private class CastLink(private val session: CastSession, override val tv: Nearby
     override val status = MutableStateFlow(TVStatus())
     override val over = MutableStateFlow(false)
     private val media get() = session.remoteMediaClient
+    override val player get() = session.applicationMetadata?.applicationId.orEmpty()
+    override val said = MutableSharedFlow<JsonObject>(extraBufferCapacity = 8)
     private val news = object : RemoteMediaClient.Callback() { override fun onStatusUpdated() = read() }
     private val places = RemoteMediaClient.ProgressListener { _, _ -> read() }
     private val sound = object : com.google.android.gms.cast.Cast.Listener() { override fun onVolumeChanged() = read() }
@@ -131,6 +158,8 @@ private class CastLink(private val session: CastSession, override val tv: Nearby
         media?.registerCallback(news)
         media?.addProgressListener(places, 1000)
         session.addCastListener(sound)
+        // Only seer's own player has it, and only while there is a connection.
+        runCatching { session.setMessageReceivedCallbacks(SPACE) { _, _, text -> runCatching { Json.parseToJsonElement(text).jsonObject }.onSuccess { said.tryEmit(it) } } }
         read()
     }
 
@@ -138,6 +167,7 @@ private class CastLink(private val session: CastSession, override val tv: Nearby
         media?.unregisterCallback(news)
         media?.removeProgressListener(places)
         session.removeCastListener(sound)
+        runCatching { session.removeMessageReceivedCallbacks(SPACE) }
         over.value = true
     }
 
@@ -183,6 +213,9 @@ private class CastLink(private val session: CastSession, override val tv: Nearby
                     if (volume.has("muted")) session.setMute(volume.getBoolean("muted"))
                     ""
                 }
+                "SEER" -> withTimeoutOrNull(10_000) {
+                    suspendCancellableCoroutine { c -> session.sendMessage(SPACE, order.getJSONObject("message").toString()).setResultCallback { r -> c.resume(if (r.isSuccess) "" else CastStatusCodes.getStatusCodeString(r.statusCode)) } }
+                } ?: "The TV did not answer"
                 else -> "Unknown order $type"
             }
         } catch (e: IOException) {

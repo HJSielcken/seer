@@ -77,6 +77,7 @@ class FakePlatform(private val server: HttpTransport, private val kept: MutableM
     override val tvs = object : TVFinder {
         override val nearby = mutableStateOf(emptyList<NearbyTV>())
         override val link = MutableStateFlow<TVLink?>(null)
+        override var player = ""
         override fun look(on: Boolean) = Unit
         override suspend fun connect(id: String): TVLink? = null
         override fun disconnect() = Unit

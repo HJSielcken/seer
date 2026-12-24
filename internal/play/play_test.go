@@ -176,7 +176,8 @@ func newLab(t *testing.T, st *store.Store) *lab {
 		l.ServeTV(w, r, parts[0], parts[1])
 	}))
 	t.Cleanup(l.web.Close)
-	l.settings.Play.CastURL = l.web.URL
+	l.Listen = l.web.Listener.Addr().String()
+	l.settings.Notify.SeerURL = l.web.URL
 	return l
 }
 
@@ -659,10 +660,8 @@ func TestWatchingInTheApp(t *testing.T) {
 
 func TestAddressForTV(t *testing.T) {
 	l := newLab(t, nil)
-	l.settings.Notify.SeerURL, l.settings.Play.CastURL = "https://seer.example.com/", "http://192.0.2.1:8484"
-	l.settings.Play.Chromecasts = []string{"203.0.113.7", "203.0.113.8:8010"}
-	for tv, want := range map[string]string{"203.0.113.7": "http://192.0.2.1:8484", "203.0.113.8": "http://192.0.2.1:8484",
-		"203.0.113.9": "https://seer.example.com", "": "https://seer.example.com"} {
+	l.settings.Notify.SeerURL = "https://seer.example.com/"
+	for tv, want := range map[string]string{"127.0.0.1": l.web.URL, "203.0.113.9": "https://seer.example.com", "": "https://seer.example.com"} {
 		if got, err := l.address(tv); got != want || err != nil {
 			t.Errorf("address for %q = %q, %v", tv, got, err)
 		}

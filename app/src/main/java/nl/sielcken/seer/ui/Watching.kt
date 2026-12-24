@@ -97,6 +97,7 @@ fun tvs(): CastState {
     var busy by remember { mutableStateOf(false) }
     val state = fetch<CastState>(if (app.can(Permission.CAST)) "/cast" else null, if (busy) 2_000 else 15_000).data ?: CastState()
     val nearby by app.platform.tvs.nearby
+    LaunchedEffect(state.app) { app.platform.tvs.player = state.app }
     LaunchedEffect(state.casts.isEmpty()) { busy = state.casts.isNotEmpty() }
     return if (app.can(Permission.CAST)) state.copy(devices = state.with(nearby)) else state
 }
@@ -401,6 +402,7 @@ private fun Remote(sheet: Sheet, cast: Cast) {
         p.skipAt(now)?.let { skip ->
             Btn(if (skip.last) w.nextEpisode else skip.label, Modifier.fillMaxWidth().padding(bottom = 10.dp), icon = "skip") { if (skip.last) control.press("next") else control.seek(skip.end) }
         }
+        if (cast.counting) Btn(w.notNow, Modifier.fillMaxWidth().padding(bottom = 10.dp)) { control.press("stay") }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             IconBtn(if (cast.muted) "mute" else "volume", if (cast.muted) w.soundOn else w.soundOff, kind = Kind.PLAIN, size = 22.dp) { control.press("mute", buildJsonObject { put("muted", !cast.muted) }) }
             val loud = volume ?: cast.volume.toFloat()

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"math"
 	"net"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -39,12 +38,16 @@ type Cast struct {
 	User     string    `json:"user"` // who started it
 	Error    string    `json:"error"`
 	Playback *Playback `json:"play"`
+	// Counting is true while seer's own player counts down to the next episode.
+	Counting bool `json:"counting,omitempty"`
 }
 
 // Casts is the state of everything that has to do with TVs.
 type Casts struct {
 	Devices []TV   `json:"devices"`
 	Casts   []Cast `json:"casts"`
+	// App is the ID of seer's own player, for who casts with Google's button.
+	App string `json:"app,omitempty"`
 }
 
 // casting is a TV that plays something, from the moment somebody picks it.
@@ -69,6 +72,7 @@ type casting struct {
 	heights int             // the subtitle it has for every height, see tvTracks
 	delays  map[int]float64 // the delays its subtitle files were made with
 	later   *time.Timer
+	stayed  string // the session of which somebody watches the credits
 }
 
 // keptCast is what it takes to find a TV again after a restart.
@@ -84,6 +88,7 @@ type keptCast struct {
 	Session               *session
 	// Of a TV that a browser or app casts to.
 	Key, Owner, Base string
+	Own              bool // it runs seer's own player
 }
 
 func (c *casting) current() *session { c.mu.Lock(); defer c.mu.Unlock(); return c.s }
@@ -100,6 +105,7 @@ func (p *Player) TVs() Casts {
 	if st := p.Settings().Play; !st.Enabled || !st.Cast {
 		return out
 	}
+	out.App = p.ownApp()
 	for _, d := range p.Finder.Devices() {
 		out.Devices = append(out.Devices, TV{d.ID, d.Name, d.Model})
 	}
@@ -146,6 +152,7 @@ func (c *casting) state() Cast {
 			case "PLAYING", "PAUSED", "BUFFERING":
 				out.State = strings.ToLower(st.Player)
 			}
+			out.Counting = c.counting(out.Position)
 		}
 	}
 	return out
@@ -202,7 +209,7 @@ func (p *Player) newCasting(d cast.Device, u store.User, r Request) *casting {
 }
 
 func (c *casting) dial(ctx context.Context) (*cast.Conn, error) {
-	return cast.Dial(ctx, c.tv.Address(), func(cast.Status) { c.happened() })
+	return cast.Dial(ctx, c.tv.Address(), func(cast.Status) { c.happened() }, c.said)
 }
 
 // happened has follow look at the TV.
@@ -216,12 +223,8 @@ func (c *casting) happened() {
 func isRelay(s screen) bool { _, ok := s.(*relay); return ok }
 
 func (c *casting) connect(ctx context.Context) error {
-	conn, err := c.dial(ctx)
+	conn, err := c.launch(ctx)
 	if err != nil {
-		return err
-	}
-	if err := conn.Launch(ctx); err != nil {
-		conn.Close()
 		return err
 	}
 	c.mu.Lock()
@@ -230,18 +233,9 @@ func (c *casting) connect(ctx context.Context) error {
 	return nil
 }
 
-// address is where the TV reaches seer. A TV whose own address is in the
-// settings uses the address for TVs, one in the server's network the server,
-// and every other the public address.
+// address is where the TV reaches seer. A TV in the server's network uses the
+// server, and every other the public address.
 func (p *Player) address(tv string) (string, error) {
-	st := p.Settings()
-	local := strings.TrimRight(st.Play.CastURL, "/")
-	if local != "" && slices.ContainsFunc(st.Play.Chromecasts, func(a string) bool {
-		host, _, ok := cast.SplitAddress(a)
-		return ok && host == tv
-	}) {
-		return local, nil
-	}
 	if conn, err := net.Dial("udp4", net.JoinHostPort(tv, "9")); err == nil {
 		own := conn.LocalAddr().(*net.UDPAddr).IP.To4()
 		conn.Close()
@@ -251,11 +245,8 @@ func (p *Player) address(tv string) (string, error) {
 			return "http://" + net.JoinHostPort(own.String(), port), nil
 		}
 	}
-	if a := strings.TrimRight(st.Notify.SeerURL, "/"); a != "" {
+	if a := strings.TrimRight(p.Settings().Notify.SeerURL, "/"); a != "" {
 		return a, nil
-	}
-	if local != "" {
-		return local, nil // better than nothing
 	}
 	return "", errors.New("fill in the public URL, under Settings, General")
 }
@@ -331,6 +322,10 @@ func (c *casting) send(ctx context.Context, conn screen, s *session, paused bool
 	v := cast.Video{URL: s.URL, Type: s.Type, Title: s.Title, Subtitle: s.Line, Start: s.Position, Duration: s.Duration, Paused: paused, Style: s.Style.tvStyle()}
 	if s.Poster != "" {
 		v.Image = "https://image.tmdb.org/t/p/w500" + s.Poster
+	}
+	if conn.Own() {
+		v.Own = s.own()
+		return conn.Load(ctx, v)
 	}
 	v.Tracks = tvTracks(s, s.Style)
 	delays := map[int]float64{}
@@ -521,7 +516,7 @@ func (c *casting) reconnect() bool {
 			cancel()
 			continue
 		}
-		runs, err := conn.Join(ctx)
+		runs, err := conn.Join(ctx, cast.GooglePlayer, cmp.Or(c.p.ownApp(), cast.GooglePlayer))
 		cancel()
 		s := c.current()
 		if err != nil || !runs || s == nil || conn.Status().Content != s.URL {
@@ -640,9 +635,16 @@ func (p *Player) Control(ctx context.Context, device, action string, v Control) 
 		if s.Next == nil {
 			return errors.New("there is no next episode")
 		}
-		p.at(ctx, s, position(conn.Status()), true, true)
-		c.toNext()
+		c.goOn(ctx)
 		return nil
+	case "stay":
+		if !conn.Own() {
+			return errControl
+		}
+		c.mu.Lock()
+		c.stayed = s.ID
+		c.mu.Unlock()
+		return conn.Say(ctx, map[string]any{"type": "STAY"})
 	case "tracks":
 		return c.tracks(ctx, v)
 	case "style":
@@ -687,16 +689,24 @@ func (c *casting) tracks(ctx context.Context, v Control) error {
 	c.mu.Lock()
 	id := trackID(s, *v.Subtitle, c.heights, s.Style, c.loaded, c.delays)
 	c.mu.Unlock()
-	if was.Image || to.Image || id < 0 {
+	own := conn.Own()
+	if was.Image || to.Image || id < 0 && !own {
 		c.again(func(r *Request) { r.Subtitle = v.Subtitle })
 		return nil
 	}
-	if err := conn.Tracks(ctx, id, s.Style.tvStyle()); err != nil {
-		return err
+	if !own {
+		if err := conn.Tracks(ctx, id, s.Style.tvStyle()); err != nil {
+			return err
+		}
 	}
 	s.mu.Lock()
 	s.Subtitle = *v.Subtitle
 	s.mu.Unlock()
+	if own {
+		if err := s.show(ctx, conn); err != nil {
+			return err
+		}
+	}
 	c.p.keepCasts()
 	return nil
 }
@@ -730,6 +740,9 @@ func (c *casting) restyle(ctx context.Context, want Style) error {
 // the video starts again for it.
 func (c *casting) redraw(ctx context.Context) error {
 	conn, s := c.link()
+	if conn.Own() {
+		return s.show(ctx, conn)
+	}
 	s.mu.Lock()
 	on, want := s.Subtitle, s.Style
 	s.mu.Unlock()
@@ -759,7 +772,7 @@ func (p *Player) keepCasts() {
 			k := keptCast{ID: c.tv.ID, Name: c.tv.Name, Model: c.tv.Model, Host: c.tv.Host(), Port: c.tv.Port(), User: c.user, Ask: c.ask,
 				Way: c.way, Loaded: c.loaded, Heights: c.heights, Delays: c.delays, Session: c.s.kept()}
 			if r, ok := c.conn.(*relay); ok {
-				k.Key, k.Owner, k.Base = r.key, r.owner, r.base
+				k.Key, k.Owner, k.Base, k.Own = r.key, r.owner, r.base, r.own
 			}
 			list = append(list, k)
 		}
@@ -790,6 +803,7 @@ func (p *Player) resume(ctx context.Context) {
 		c.s, c.way, c.loaded, c.heights, c.delays = k.Session, k.Way, k.Loaded, k.Heights, k.Delays
 		if k.Key != "" { // the browser or app goes on asking for orders
 			r := newRelay(k.Key, k.Owner, k.Base, c)
+			r.own = k.Own
 			r.status = cast.Status{Player: "PLAYING", Position: k.Session.Position, At: time.Now(), Content: k.Session.URL}
 			r.s.Store(k.Session)
 			c.conn = r

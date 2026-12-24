@@ -7,17 +7,22 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"sync"
 	"time"
 )
 
-// playerApp is Google's own player for videos. It needs no registration.
-const playerApp = "CC1AD845"
+// GooglePlayer is Google's own player for videos. It needs no registration.
+const GooglePlayer = "CC1AD845"
+
+// nsSeer is how seer and its own player on the TV talk (web/tv).
+const nsSeer = "urn:x-cast:nl.sielcken.seer"
 
 const (
 	pingEvery  = 5 * time.Second
 	silentFor  = 20 * time.Second // then the connection is gone
 	launchTime = 30 * time.Second // a TV that is off takes a while
+	ownTime    = 20 * time.Second // to load the page of seer's own player as well
 	answerTime = 30 * time.Second
 )
 
@@ -44,6 +49,7 @@ type Status struct {
 type Conn struct {
 	// Changed is called after every change, not at the same time as another.
 	changed func(Status)
+	said    func(json.RawMessage)
 
 	tls  net.Conn
 	send sync.Mutex
@@ -51,7 +57,9 @@ type Conn struct {
 	mu        sync.Mutex
 	request   int
 	waiting   map[int]chan answer
-	transport string // of the app
+	apps      []string // the players it looks for
+	app       string   // the one that runs
+	transport string   // of the app
 	session   string
 	media     int
 	status    Status
@@ -66,15 +74,16 @@ type answer struct {
 }
 
 // Dial connects to a Chromecast. changed hears about everything that happens
-// there, also when somebody uses the remote.
-func Dial(ctx context.Context, address string, changed func(Status)) (*Conn, error) {
+// there, also when somebody uses the remote. said hears what seer's own player
+// says, see Say.
+func Dial(ctx context.Context, address string, changed func(Status), said func(json.RawMessage)) (*Conn, error) {
 	// A Chromecast's certificate is signed by nobody a server knows.
 	d := tls.Dialer{NetDialer: &net.Dialer{Timeout: 8 * time.Second}, Config: &tls.Config{InsecureSkipVerify: true}} //nolint:gosec
 	raw, err := d.DialContext(ctx, "tcp", address)
 	if err != nil {
 		return nil, err
 	}
-	c := &Conn{changed: changed, tls: raw, waiting: map[int]chan answer{}, receiver: make(chan struct{}), done: make(chan struct{})}
+	c := &Conn{changed: changed, said: said, tls: raw, waiting: map[int]chan answer{}, receiver: make(chan struct{}), done: make(chan struct{})}
 	c.status.Player = "IDLE"
 	go c.listen()
 	go c.ping()
@@ -161,6 +170,8 @@ func (c *Conn) listen() {
 			c.receiverStatus([]byte(m.payload))
 		case head.Type == "MEDIA_STATUS":
 			c.mediaStatus([]byte(m.payload))
+		case m.namespace == nsSeer && c.isApp(m.source):
+			c.said(json.RawMessage(m.payload))
 		}
 		if head.RequestID != 0 {
 			c.mu.Lock()
@@ -203,16 +214,16 @@ func (c *Conn) receiverStatus(b []byte) {
 	}
 	c.mu.Lock()
 	had := c.session
-	session, transport := "", ""
+	session, transport, app := "", "", ""
 	for _, a := range r.Status.Applications {
 		for _, ns := range a.Namespaces {
-			if a.AppID == playerApp && ns.Name == nsMedia {
-				session, transport = a.SessionID, a.Transport
+			if slices.Contains(c.apps, a.AppID) && ns.Name == nsMedia {
+				session, transport, app = a.SessionID, a.Transport, a.AppID
 			}
 		}
 	}
 	if had == "" {
-		c.session, c.transport = session, transport
+		c.session, c.transport, c.app = session, transport, app
 	}
 	if v := r.Status.Volume.Level; v != nil {
 		c.status.Volume = *v
@@ -305,8 +316,18 @@ func (c *Conn) ask(ctx context.Context, ns, to string, v map[string]any) (answer
 	}
 }
 
-// Join connects to the player if it runs already, and reports whether it does.
-func (c *Conn) Join(ctx context.Context) (bool, error) {
+// App is the player that runs.
+func (c *Conn) App() string { c.mu.Lock(); defer c.mu.Unlock(); return c.app }
+
+// Own tells whether that is seer's own.
+func (c *Conn) Own() bool { app := c.App(); return app != "" && app != GooglePlayer }
+
+// Join connects to one of these players if it runs already, and reports whether
+// one does.
+func (c *Conn) Join(ctx context.Context, apps ...string) (bool, error) {
+	c.mu.Lock()
+	c.apps = apps
+	c.mu.Unlock()
 	if _, err := c.ask(ctx, nsReceiver, "receiver-0", map[string]any{"type": "GET_STATUS"}); err != nil {
 		return false, err
 	}
@@ -323,11 +344,18 @@ func (c *Conn) Join(ctx context.Context) (bool, error) {
 	return err == nil, err
 }
 
-// Launch starts the player, which turns most TVs on.
-func (c *Conn) Launch(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, launchTime)
+// Launch starts a player, which turns most TVs on.
+func (c *Conn) Launch(ctx context.Context, app string) error {
+	wait := launchTime
+	if app != GooglePlayer {
+		wait += ownTime
+	}
+	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
-	a, err := c.ask(ctx, nsReceiver, "receiver-0", map[string]any{"type": "LAUNCH", "appId": playerApp})
+	c.mu.Lock()
+	c.apps = []string{app}
+	c.mu.Unlock()
+	a, err := c.ask(ctx, nsReceiver, "receiver-0", map[string]any{"type": "LAUNCH", "appId": app})
 	if err != nil {
 		return err
 	}
@@ -419,6 +447,17 @@ func (c *Conn) Tracks(ctx context.Context, track int, style map[string]any) erro
 	return c.command(ctx, "EDIT_TRACKS_INFO", TracksMessage(track, style))
 }
 
+// Say tells seer's own player something. It gives no answer.
+func (c *Conn) Say(_ context.Context, v map[string]any) error {
+	c.mu.Lock()
+	to := c.transport
+	c.mu.Unlock()
+	if to == "" {
+		return ErrGone
+	}
+	return c.write(nsSeer, to, v)
+}
+
 // TracksMessage is what tells the player to turn on a subtitle track.
 func TracksMessage(track int, style map[string]any) map[string]any {
 	ids := []int{}
@@ -471,6 +510,7 @@ type Video struct {
 	Tracks   []Track
 	Active   int // the track that is on, 0 for none
 	Style    map[string]any
+	Own      any // what seer's own player gets besides
 }
 
 // Track is a subtitle the TV can show.
@@ -496,6 +536,9 @@ func (v Video) Message() map[string]any {
 	}
 	if v.Type == HLS {
 		media["hlsSegmentFormat"], media["hlsVideoSegmentFormat"] = "fmp4", "fmp4"
+	}
+	if v.Own != nil {
+		media["customData"] = v.Own
 	}
 	active := []int{}
 	if len(v.Tracks) > 0 {

@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -25,12 +26,15 @@ type TV struct {
 	Name, Model string
 	// Refuses says whether the TV can't play what is in the playlist.
 	Refuses func(playlist string) bool
+	// Opens are the apps it can start besides Google's player.
+	Opens []string
 
 	ln net.Listener
 
 	mu      sync.Mutex
 	conns   map[net.Conn]bool
-	app     bool
+	app     string
+	said    []map[string]any
 	media   int
 	state   string
 	idle    string
@@ -99,11 +103,30 @@ func (t *TV) Edits() []map[string]any {
 	return append([]map[string]any{}, t.edits...)
 }
 
+// Said is what seer told its own player.
+func (t *TV) Said() []map[string]any {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return append([]map[string]any{}, t.said...)
+}
+
+// Say is what seer's own player says to who is connected.
+func (t *TV) Say(v map[string]any) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for c := range t.conns {
+		send(c, "web-1", seer, v)
+	}
+}
+
+// Content is the address of what plays.
+func (t *TV) Content() string { t.mu.Lock(); defer t.mu.Unlock(); return t.content }
+
 // Position is where the video is, and what it does.
 func (t *TV) Position() (float64, string) { t.mu.Lock(); defer t.mu.Unlock(); return t.now(), t.state }
 
 // Running tells whether the player is on the TV.
-func (t *TV) Running() bool { t.mu.Lock(); defer t.mu.Unlock(); return t.app }
+func (t *TV) Running() bool { t.mu.Lock(); defer t.mu.Unlock(); return t.app != "" }
 
 // End is what happens when a video is over, or stops for another reason.
 func (t *TV) End(reason string) {
@@ -137,12 +160,13 @@ const (
 	receiver = "urn:x-cast:com.google.cast.receiver"
 	media    = "urn:x-cast:com.google.cast.media"
 	beat     = "urn:x-cast:com.google.cast.tp.heartbeat"
+	seer     = "urn:x-cast:nl.sielcken.seer"
 )
 
 func (t *TV) receiverStatus(id int) map[string]any {
 	apps := []any{}
-	if t.app {
-		apps = append(apps, map[string]any{"appId": "CC1AD845", "sessionId": "s1", "transportId": "web-1", "namespaces": []any{map[string]any{"name": media}}})
+	if t.app != "" {
+		apps = append(apps, map[string]any{"appId": t.app, "sessionId": "s1", "transportId": "web-1", "namespaces": []any{map[string]any{"name": media}}})
 	}
 	return map[string]any{"type": "RECEIVER_STATUS", "requestId": id,
 		"status": map[string]any{"applications": apps, "volume": map[string]any{"level": t.volume, "muted": t.muted}}}
@@ -202,10 +226,15 @@ func (t *TV) handle(c net.Conn, m map[string]any) {
 	case "PING":
 		send(c, "receiver-0", beat, map[string]any{"type": "PONG"})
 	case "LAUNCH":
-		t.app = true
+		app, _ := m["appId"].(string)
+		if app != "CC1AD845" && !slices.Contains(t.Opens, app) {
+			send(c, "receiver-0", receiver, map[string]any{"type": "LAUNCH_ERROR", "requestId": id, "reason": "NOT_FOUND"})
+			return
+		}
+		t.app = app
 		send(c, "receiver-0", receiver, t.receiverStatus(id))
 	case "STOP":
-		t.app, t.media, t.state = false, 0, ""
+		t.app, t.media, t.state = "", 0, ""
 		for c := range t.conns {
 			send(c, "receiver-0", receiver, t.receiverStatus(0))
 		}
@@ -238,6 +267,8 @@ func (t *TV) handle(c net.Conn, m map[string]any) {
 			t.state = "PAUSED"
 		}
 		send(c, "web-1", media, t.mediaStatus(id))
+	case "SHOW", "STAY":
+		t.said = append(t.said, m)
 	case "PLAY", "PAUSE", "SEEK", "EDIT_TRACKS_INFO":
 		t.at, t.since = t.now(), time.Now()
 		switch kind {

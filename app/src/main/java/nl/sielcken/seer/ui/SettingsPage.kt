@@ -633,7 +633,7 @@ private fun Playing() {
     Group(f.tvs) {
         Toggle("play.cast", f.castOn, f.castHint)
         Tags("play.chromecasts", f.tvAddresses, f.tvAddressesHint, "192.168.1.20")
-        TextSetting("play.castUrl", f.castUrl, "http://192.168.1.10:8484", f.castUrlHint, keyboard = KeyboardType.Uri)
+        TextSetting("play.castApp", f.castApp, cast?.app.orEmpty().ifEmpty { "1A2B3C4D" }, f.castAppHint(d.now.text("notify.seerUrl").ifEmpty { LocalApp.current.client.base }.trimEnd('/') + "/play/tv/"))
         if (d.now.on("play.enabled") && d.now.on("play.cast") && cast != null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Strong(if (cast.devices.isEmpty()) f.noTV else f.found)
             cast.devices.forEach { tv ->

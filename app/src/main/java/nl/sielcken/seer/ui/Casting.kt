@@ -10,9 +10,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
@@ -50,6 +52,12 @@ interface TVLink {
     val status: StateFlow<TVStatus>
     val over: StateFlow<Boolean>
 
+    /** The ID of the player that runs on the TV. */
+    val player: String get() = ""
+
+    /** What seer's own player on the TV says to seer. */
+    val said: Flow<JsonObject> get() = emptyFlow()
+
     /** Does what seer asks, a message of Google Cast's media channel. Answers what went wrong, or nothing. */
     suspend fun send(message: JsonObject): String
 }
@@ -57,6 +65,9 @@ interface TVLink {
 /** Finding TVs, and connecting with one. A phone without Google's services finds none. */
 interface TVFinder {
     val nearby: State<List<NearbyTV>>
+
+    /** The ID of seer's own player for the TV, as Google knows it. Empty is Google's player. */
+    var player: String
 
     /** The connection there is: made by [connect], or still there from before the app was closed. */
     val link: StateFlow<TVLink?>
@@ -87,7 +98,7 @@ class OwnCasting(private val app: App) {
     suspend fun start(tv: String, wish: JsonObject) {
         if (!tv.startsWith(OWN)) { app.client.post("/cast", JsonObject(wish + ("device" to JsonPrimitive(tv)))); return }
         val link = finder.connect(tv.removePrefix(OWN)) ?: throw ApiError(0, Strings.Play.noConnection)
-        val answer = app.client.post("/cast/links", JsonObject(wish + buildJsonObject { put("name", link.tv.name); put("model", link.tv.model); put("host", link.host); put("address", app.client.base) }))
+        val answer = app.client.post("/cast/links", JsonObject(wish + buildJsonObject { put("name", link.tv.name); put("model", link.tv.model); put("host", link.host); put("address", app.client.base); put("app", link.player) }))
         val key = answer.jsonObject["key"]?.jsonPrimitive?.contentOrNull ?: return
         app.platform.write(KEY, key)
         follow(link, key)
@@ -135,6 +146,7 @@ class OwnCasting(private val app: App) {
         suspend fun status() = say { buildJsonObject { put("status", SeerJson.encodeToJsonElement(link.status.value)) } }
         launch { while (true) { delay(BEAT); status() } }
         launch { link.over.first { it }; say { buildJsonObject { put("gone", true) } } }
+        launch { link.said.collect { m -> say { buildJsonObject { put("said", m) } } } }
         // The place moves all the time, which is no news.
         launch { link.status.map { it.copy(position = 0.0) }.distinctUntilChanged().drop(1).collect { status() } }
         Unit
