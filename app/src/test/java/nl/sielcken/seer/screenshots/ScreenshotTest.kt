@@ -1,0 +1,120 @@
+package nl.sielcken.seer.screenshots
+
+import android.app.Application
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performClick
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import kotlin.time.Clock
+import kotlin.time.Instant
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.datetime.TimeZone
+import nl.sielcken.seer.core.model.Format
+import nl.sielcken.seer.core.model.Strings
+import nl.sielcken.seer.core.model.ThemeChoice
+import nl.sielcken.seer.seerFonts
+import nl.sielcken.seer.ui.App
+import nl.sielcken.seer.ui.Seer
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private const val TITLE = "The Salt Lantern"
+
+/** What to draw: the page at [route], after tapping what is called [taps], one after the other. */
+data class Shot(
+    val name: String, val route: String, val taps: List<String> = emptyList(), val dark: Boolean = false, val tall: Int = 0,
+    val signedIn: Boolean = true, val casting: Boolean = false, val wide: Boolean = false,
+) {
+    override fun toString() = name
+}
+
+private fun shot(name: String, route: String, vararg taps: String, dark: Boolean = false, tall: Int = 0) = Shot(name, route, taps.toList(), dark, tall)
+
+/**
+ * Draws every screen, drawer and menu of the app with invented titles: ./gradlew recordRoborazziDebug -Pscreenshots.
+ * The pictures land in app/build/outputs/roborazzi. A new screen gets a line in [shots].
+ */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = RobolectricDeviceQualifiers.Pixel7, application = Application::class)
+@OptIn(ExperimentalRoborazziApi::class)
+class ScreenshotTest(private val shot: Shot) {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun draw() {
+        if (shot.tall > 0) RuntimeEnvironment.setQualifiers("+h${shot.tall}dp")
+        if (shot.wide) RuntimeEnvironment.setQualifiers("+w891dp-h411dp-land")
+        val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
+        val clock = object : Clock { override fun now() = Instant.parse("2026-12-24T09:12:00Z") }
+        val platform = FakePlatform(FakeServer(shot.signedIn, shot.casting), mutableMapOf("server" to "https://seer.example.com"))
+        val app = App(platform, scope, Format(TimeZone.of("Europe/Amsterdam"), clock))
+        app.use(if (shot.dark) ThemeChoice.DARK else ThemeChoice.LIGHT)
+        app.start()
+        compose.setContent { Seer(app, seerFonts) }
+        settle()
+        if (shot.route != "/") { compose.runOnUiThread { app.go(shot.route) }; settle() }
+        shot.taps.forEach { name ->
+            compose.onAllNodes(hasText(name) or hasContentDescription(name), useUnmergedTree = true).onLast().performClick()
+            settle()
+        }
+        captureScreenRoboImage("build/outputs/roborazzi/${shot.name}.png")
+        scope.cancel()
+    }
+
+    // Answers come at once, but what slides in or fades takes a moment.
+    private fun settle() = repeat(3) { compose.mainClock.advanceTimeBy(400); compose.waitForIdle() }
+
+    companion object {
+        private val manage = Strings.Pages.manage
+        private val more = Strings.Common.moreFor(TITLE)
+        private val files = "Files (1)"
+
+        private val shots = listOf(
+            Shot("01-sign-in", "/", signedIn = false),
+            shot("02-home", "/"), shot("02-home-dark", "/", dark = true),
+            Shot("03-home-casting", "/", casting = true),
+            Shot("04-tv-remote", "/", listOf(Strings.Play.on("Living room")), casting = true),
+            shot("05-search", "/search"),
+            shot("06-library", "/library"), shot("06-library-filter", "/library", Strings.Library.filter),
+            shot("07-downloads", "/downloads", tall = 1500), shot("07-downloads-cancel", "/downloads", Strings.Downloads.cancel, tall = 2000),
+            shot("08-history", "/downloads?history=1", tall = 2400), shot("09-blocked", "/downloads/blocked"),
+            shot("10-more", "/", Strings.Pages.more), shot("11-commands", "/", Strings.Pages.more, Strings.Pages.commands, dark = true),
+            shot("12-calendar", "/calendar"), shot("13-requests", "/requests"), shot("14-problems", "/problems"),
+            shot("15-cleanup", "/cleanup", dark = true), shot("16-users", "/users"), shot("17-user", "/users/u2", tall = 1500),
+            shot("18-profile", "/profile", tall = 1300), shot("19-system", "/system", tall = 2300),
+            shot("20-movie", "/media/1", tall = 1800), shot("20-movie-dark", "/media/1", dark = true),
+            shot("21-movie-manage", "/media/1", manage, files, tall = 1300), shot("22-movie-menu", "/media/1", more),
+            shot("23-movie-manage-menu", "/media/1", manage, more), shot("24-report", "/media/1", more, Strings.Title.report),
+            shot("25-manage-files", "/media/1", manage, Strings.Title.manageFiles),
+            shot("26-file-details", "/media/1", manage, Strings.Title.manageFiles, Strings.FileDetails.of("The Salt Lantern (2026) 1080p.mkv"), tall = 1300),
+            shot("27-subtitles", "/media/1", manage, files, "EN"), shot("28-subtitles-search", "/media/1", manage, files, Strings.Title.subtitleMissing("NL"), tall = 1000),
+            shot("29-pick-download", "/media/4", Strings.Title.pick, tall = 1000),
+            shot("30-series", "/media/2", dark = true, tall = 2000), shot("31-series-manage", "/media/2", manage, tall = 2000),
+            shot("32-not-in-library", "/tmdb/movie/105", tall = 1300),
+            shot("40-player", "/watch/1/0/0", dark = true), Shot("41-player-wide", "/watch/1/0/0", dark = true, wide = true),
+            shot("42-player-subtitles", "/watch/1/0/0", Strings.Play.subtitles, dark = true),
+            shot("43-player-options", "/watch/1/0/0", Strings.Play.options, dark = true),
+            shot("44-player-details", "/watch/1/0/0", Strings.Play.details, dark = true),
+            shot("50-settings", "/settings"),
+        ) + listOf("quality", "indexers", "qbittorrent", "import", "jellyfin", "play", "subtitles", "tmdb", "users", "email", "webhooks", "arr", "claude")
+            .map { shot("51-settings-$it", "/settings/$it", tall = 1500) }
+
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
+        fun all() = shots.map { arrayOf<Any>(it) }
+    }
+}

@@ -2,3 +2,10 @@ web/node_modules
 web/dist
 .git
 dev/
+app
+core
+!core/strings
+gradle
+**/build
+.gradle
+.kotlin

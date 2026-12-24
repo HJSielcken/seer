@@ -2,6 +2,18 @@
 
 For everyone who uses seer.
 
+## Signing in
+
+With your Jellyfin user name and password, or without typing a password:
+
+- **QR code** on the sign-in page: scan it with the Android app where you are
+  signed in, under My settings, Sign in a browser. The app asks before it does.
+- **Connect your phone** under My settings: a QR code that signs the app in.
+- **Jellyfin code**: enter the code seer shows in a Jellyfin app, under your
+  profile, Quick Connect. It is there when Quick Connect is on in Jellyfin.
+
+Each code works once, for five minutes.
+
 ## Problems, requests and collections
 
 - **Report a problem** on a title's page tells the people who manage the library

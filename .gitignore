@@ -4,3 +4,13 @@ web/dist/*
 !web/dist/.gitkeep
 *.db
 *.db-*
+.gradle/
+.kotlin/
+build/
+/local.properties
+/out/
+*.iml
+.idea/
+# A private release key must never be committed. app/shared.keystore is there on purpose.
+*.jks
+release.keystore

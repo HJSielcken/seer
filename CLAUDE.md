@@ -1,0 +1,41 @@
+# Notes for working on this repository
+
+## The web app and the Android app stay in sync
+
+seer has two apps: the web app (`web/`, Preact) and the Android app (`app/`, Compose). They look the same on a phone and
+can do the same things. When you change one, change the other in the same pull request, or say in it why not: a screen,
+a drawer, a menu and the order of its items, a button, a text, a colour, an icon, a permission, a new route of the API.
+
+Put what both need in one place instead of writing it twice:
+
+| What | Where |
+| --- | --- |
+| Texts | `core/strings/en.json`. The app gets them as `Strings` (`:core:model:generateStrings`), the web app through `web/src/strings.js` |
+| Pages, their order, icons and permissions, the words for a status | `core/model`: `Pages.kt`. The web app's copy is `web/src/commands.js` |
+| Order of menu items, how dates, sizes and names are written | `core/model`: `Format.kt` and the files beside it. The web app's copy is `web/src/format.js` |
+| Colours of both themes | `core/model`: `Colours.kt`, the same as the variables at the top of `web/src/style.css` |
+| Icons | `core/model`: `SeerIcons.kt`, the same as `web/src/icons.jsx` |
+| Answers of the server | `core/model`: `Media.kt`, `Downloads.kt`, `People.kt`, `Files.kt`; the calls are in `core/client` |
+
+Not all of the web app reads `en.json` yet. Move a text there when you touch it.
+
+The web app on a phone (760px and narrower in `style.css`) is the example for how the Android app looks: compare a
+screenshot of both after a change. `./gradlew :app:recordRoborazziDebug -Pscreenshots` draws the app's screens; on a pull
+request the label `screenshots` does.
+
+## The Android app
+
+- `core/` knows nothing of Android: Kotlin for the JVM and JavaScript.
+- `app/src/main/java/nl/sielcken/seer/ui` has no Android imports: it asks the phone for things through `Platform`, whose
+  one implementation is `AndroidPlatform`. It uses Compose's foundation, not Material, as the look is seer's own.
+- Every dialog, drawer and menu is opened with `App.show`, `App.ask` or `MenuBtn`, and looks as `web/src/dialog.jsx` does on a phone.
+- A page asks the server with `fetch`, which also loads again after any change and only while the app is on the screen.
+- `app/shared.keystore` is public on purpose, so every build installs over the last one.
+- The workflow is `.github/workflows/android.yml`; what it does is in `.github/scripts/android.sh`.
+
+## Signing in
+
+A session is a cookie, also in the app. Besides a password there are codes that work once, for five minutes
+(`internal/api/codes.go`): a QR code each way between the web app and the phone (`web/public/open.html` hands one that
+the phone's own camera scanned to the app), and Jellyfin's Quick Connect. Keep codes and secrets out of the path of a call,
+because paths end up in logs.

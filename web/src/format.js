@@ -94,7 +94,7 @@ export const playTime = (s) => {
   return [m >= 60 && `${Math.floor(m / 60)} h`, m % 60 > 0 && `${m % 60} min`].filter(Boolean).join(' ');
 };
 
-export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+export const plural = (n, one, many = one + 's') => `${Number(n).toLocaleString('en')} ${n === 1 ? one : many}`;
 
 const names = new Intl.DisplayNames('en', { type: 'language' });
 export const languageName = (code) => { try { return names.of(code); } catch { return code.toUpperCase(); } };

@@ -38,6 +38,7 @@ type Server struct {
 
 	limiter loginLimiter
 	relay   relay.Relay
+	codes   signInCodes
 }
 
 func (s *Server) Handler() http.Handler {
@@ -58,6 +59,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/auth/login", s.login)
 	mux.HandleFunc("POST /api/auth/logout", s.logout)
 	mux.HandleFunc("GET /api/auth/me", s.me)
+	s.codeRoutes(mux)
 	mux.HandleFunc("PATCH /api/me", s.patchMe)
 	mux.HandleFunc("GET /api/users", s.users)
 	mux.HandleFunc("GET /api/users/{id}", s.getUser)
