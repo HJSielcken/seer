@@ -1,4 +1,4 @@
-import { render } from 'preact';
+import { Fragment, render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { clearCache, isTitle, useFetch, useRefresh, useRoute } from './hooks.js';
 import { api, session, can } from './api.js';
@@ -14,12 +14,14 @@ import { Profile, Users, UserEdit } from './users.jsx';
 import { Settings } from './settings.jsx';
 import { Problems } from './problems.jsx';
 import { Cleanup } from './cleanup.jsx';
+import { Player } from './player.jsx';
+import { CastBars } from './remote.jsx';
 import { Offline, startApp, turnOff } from './push.jsx';
 import { Spinner } from './components.jsx';
 import { Overlays, Modal } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { PaletteHost, openPalette } from './palette.jsx';
-import { visiblePages } from './commands.js';
+import { managers, visiblePages } from './commands.js';
 import { finish, finishLabel, isLive } from './format.js';
 import { initTheme, setTheme, useTheme } from './theme.js';
 import './fonts.css';
@@ -114,7 +116,14 @@ function Shell({ route, auth, logout, children }) {
       <a class="skip" href="#main" onClick={(e) => { e.preventDefault(); document.querySelector('main').focus(); }}>Skip to content</a>
       <aside class="side">
         <a class="logo" href="#/">seer</a>
-        <nav aria-label="Pages">{pages.map((p) => <NavLink key={p.path} page={p} route={route} count={count(p)} />)}</nav>
+        <nav aria-label="Pages">
+          {(managers() ? [['Watch', pages.filter((p) => !p.manage)], ['Manage', pages.filter((p) => p.manage)]] : [['', pages]]).map(([name, list]) => (
+            <Fragment key={name}>
+              {name && <span class="nav-group">{name}</span>}
+              {list.map((p) => <NavLink key={p.path} page={p} route={route} count={count(p)} />)}
+            </Fragment>
+          ))}
+        </nav>
         <div class="side-end">
           {can('manage_downloads') && <NextUp downloads={downloads} />}
           <ThemeSwitch />
@@ -122,6 +131,7 @@ function Shell({ route, auth, logout, children }) {
         </div>
       </aside>
       <main tabindex={-1}>{children}</main>
+      {can('cast') && <CastBars />}
       <nav class="tabbar" aria-label="Pages">
         {tabs.map((p) => <NavLink key={p.path} page={p} route={route} count={count(p)} />)}
         <button class={rest.some((p) => isActive(route, p.path)) || route.startsWith('/profile') ? 'on' : ''} aria-expanded={more === 'open'} onClick={() => setMore('open')}>
@@ -169,6 +179,10 @@ function App() {
   const logout = async () => { await turnOff(); await api.post('/auth/logout'); session.user = null; clearCache(); setAuth({ needLogin: true }); };
 
   let page, m;
+  if ((m = route.match(/^\/watch\/(\d+)\/(\d+)\/(\d+)/)) && can('watch')) {
+    const at = new URLSearchParams(route.split('?')[1]).get('at');
+    return <><Player key={route} mediaId={Number(m[1])} season={Number(m[2])} episode={Number(m[3])} at={at ? Number(at) : undefined} /><Overlays /></>;
+  }
   if ((m = route.match(/^\/tmdb\/(movie|tv)\/(\d+)/))) page = <Title key={route} type={m[1]} tmdbId={Number(m[2])} from={from} />;
   else if ((m = route.match(/^\/media\/(\d+)/))) page = <Title key={route} mediaId={Number(m[1])} from={from} />;
   else if (route.startsWith('/search')) page = <Search route={route} initial={new URLSearchParams(route.split('?')[1]).get('q')} />;

@@ -5,6 +5,7 @@ import { useFetch, useList, useParam, usePatience } from './hooks.js';
 import { Badge, Error, HitCard, Seg, Skeleton, Thumb } from './components.jsx';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
+import { ContinueWatching } from './watching.jsx';
 import { requested, RequestSeries } from './monitor.jsx';
 import { addDays, dlEpisodes, epCode, finish, finishText, inTrouble, iso, isPaused } from './format.js';
 
@@ -121,6 +122,7 @@ export function Home() {
   const { data, error, reload } = useFetch(`/discover/home?type=${type}`, 300000, { keep: true });
   return (
     <section class="full">
+      <ContinueWatching />
       <Week>
         <div class="section-head">
           <h2>Popular to request</h2>

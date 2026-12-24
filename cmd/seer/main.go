@@ -18,6 +18,7 @@ import (
 	"github.com/HJSielcken/seer/internal/api"
 	"github.com/HJSielcken/seer/internal/config"
 	"github.com/HJSielcken/seer/internal/core"
+	"github.com/HJSielcken/seer/internal/play"
 	"github.com/HJSielcken/seer/internal/store"
 	"github.com/HJSielcken/seer/internal/webpush"
 	"github.com/HJSielcken/seer/web"
@@ -67,12 +68,14 @@ func run(log *slog.Logger, logs *core.LogBuffer) error {
 	if svc.Push, err = webpush.Open(env.DataDir); err != nil {
 		log.Warn("push notifications are off", "err", err)
 	}
+	player := play.New(st, log, svc.Settings, svc.Jellyfin, svc.ResolveJellyfinID, env.Listen)
+	go player.Run(ctx)
 	loop := make(chan struct{})
 	go func() { svc.Run(ctx); close(loop) }()
 
 	srv := &http.Server{
 		Addr: env.Listen,
-		Handler: (&api.Server{Svc: svc, Env: env, Log: log, Web: web.Dist(), Base: ctx,
+		Handler: (&api.Server{Svc: svc, Env: env, Log: log, Web: web.Dist(), Base: ctx, Play: player,
 			Restart: func() { restart.Store(true); stop() }}).Handler(),
 		ReadHeaderTimeout: 10 * time.Second,
 		// A crash while answering is logged with the rest.

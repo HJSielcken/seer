@@ -1,0 +1,773 @@
+package play
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/HJSielcken/seer/internal/cast"
+	"github.com/HJSielcken/seer/internal/store"
+)
+
+var (
+	ErrNoTV    = errors.New("this TV can't be found now")
+	ErrCastOff = errors.New("playing on a TV is turned off in the settings")
+)
+
+// TV is a Chromecast to choose.
+type TV struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Model string `json:"model"`
+}
+
+// Cast is what is on a TV.
+type Cast struct {
+	TV TV `json:"device"`
+	// State is loading, buffering, playing or paused.
+	State    string    `json:"state"`
+	Position float64   `json:"position"`
+	Volume   float64   `json:"volume"`
+	Muted    bool      `json:"muted"`
+	User     string    `json:"user"` // who started it
+	Error    string    `json:"error"`
+	Playback *Playback `json:"play"`
+}
+
+// Casts is the state of everything that has to do with TVs.
+type Casts struct {
+	Devices []TV   `json:"devices"`
+	Casts   []Cast `json:"casts"`
+}
+
+// casting is a TV that plays something, from the moment somebody picks it.
+type casting struct {
+	p    *Player
+	tv   cast.Device
+	user store.User
+
+	work   sync.Mutex // one load at a time
+	events chan struct{}
+	over   chan struct{}
+	once   sync.Once
+
+	mu      sync.Mutex
+	conn    screen
+	s       *session
+	ask     Request
+	way     int // see sendBest
+	loading bool
+	error   string
+	loaded  Style // the style its subtitle files were made for
+	heights int   // the subtitle it has for every height, see tvTracks
+	later   *time.Timer
+}
+
+// keptCast is what it takes to find a TV again after a restart.
+type keptCast struct {
+	ID, Name, Model, Host string
+	Port                  int
+	User                  store.User
+	Ask                   Request
+	Way                   int
+	Loaded                Style
+	Heights               int
+	Session               *session
+	// Of a TV that a browser or app casts to.
+	Key, Owner, Base string
+}
+
+func (c *casting) current() *session { c.mu.Lock(); defer c.mu.Unlock(); return c.s }
+
+func (c *casting) link() (screen, *session) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.conn, c.s
+}
+
+// TVs lists the TVs, and what is on them.
+func (p *Player) TVs() Casts {
+	out := Casts{Devices: []TV{}, Casts: []Cast{}}
+	if st := p.Settings().Play; !st.Enabled || !st.Cast {
+		return out
+	}
+	for _, d := range p.Finder.Devices() {
+		out.Devices = append(out.Devices, TV{d.ID, d.Name, d.Model})
+	}
+	p.mu.Lock()
+	list := make([]*casting, 0, len(p.casts))
+	for _, c := range p.casts {
+		list = append(list, c)
+	}
+	p.mu.Unlock()
+	for _, c := range list {
+		st := c.state()
+		out.Casts = append(out.Casts, st)
+		if conn, _ := c.link(); isRelay(conn) {
+			out.Devices = append(out.Devices, st.TV) // to choose while it is on
+		}
+	}
+	return out
+}
+
+func (c *casting) state() Cast {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := Cast{TV: TV{c.tv.ID, c.tv.Name, c.tv.Model}, State: "loading", User: c.user.Name, Error: c.error}
+	if c.s != nil {
+		c.s.mu.Lock()
+		pb := c.s.Playback
+		c.s.mu.Unlock()
+		pb.URL = "" // only for the TV
+		pb.Subtitles = append([]Track{}, pb.Subtitles...)
+		for i := range pb.Subtitles {
+			pb.Subtitles[i].URL = ""
+		}
+		out.Playback, out.Position = &pb, pb.Position
+	}
+	if c.conn != nil {
+		st := c.conn.Status()
+		out.Volume, out.Muted = st.Volume, st.Muted
+		if !c.loading {
+			out.Position = position(st)
+			if out.Playback != nil && out.Playback.Duration > 0 {
+				out.Position = min(out.Position, out.Playback.Duration)
+			}
+			switch st.Player {
+			case "PLAYING", "PAUSED", "BUFFERING":
+				out.State = strings.ToLower(st.Player)
+			}
+		}
+	}
+	return out
+}
+
+// position is where the video is now. The TV only says it now and then.
+func position(st cast.Status) float64 {
+	if st.Player == "PLAYING" && !st.At.IsZero() {
+		return st.Position + time.Since(st.At).Seconds()
+	}
+	return st.Position
+}
+
+// Cast plays something on a TV. It returns at once: what comes of it is in TVs.
+func (p *Player) Cast(ctx context.Context, u store.User, device string, r Request) error {
+	st := p.Settings().Play
+	if !st.Enabled || !st.Cast {
+		return ErrCastOff
+	}
+	p.mu.Lock()
+	c := p.casts[device]
+	p.mu.Unlock()
+	if c != nil {
+		// The TV is on already: this takes the place of what it plays.
+		c.mu.Lock()
+		c.user, c.ask, c.way, c.error = u, r, sendBest, ""
+		c.mu.Unlock()
+		go c.load(context.WithoutCancel(ctx), true)
+		return nil
+	}
+	d, ok := p.Finder.Device(device)
+	if !ok {
+		return ErrNoTV
+	}
+	c = p.newCasting(d, u, r)
+	c.loading = true
+	p.mu.Lock()
+	p.casts[device] = c
+	p.mu.Unlock()
+	go func() {
+		ctx := context.WithoutCancel(ctx)
+		if err := c.connect(ctx); err != nil {
+			c.fail(fmt.Errorf("can't reach %s: %w", d.Name, err))
+			return
+		}
+		go c.follow()
+		c.load(ctx, true)
+	}()
+	return nil
+}
+
+func (p *Player) newCasting(d cast.Device, u store.User, r Request) *casting {
+	return &casting{p: p, tv: d, user: u, ask: r, events: make(chan struct{}, 1), over: make(chan struct{})}
+}
+
+func (c *casting) dial(ctx context.Context) (*cast.Conn, error) {
+	return cast.Dial(ctx, c.tv.Address(), func(cast.Status) { c.happened() })
+}
+
+// happened has follow look at the TV.
+func (c *casting) happened() {
+	select {
+	case c.events <- struct{}{}:
+	default:
+	}
+}
+
+func isRelay(s screen) bool { _, ok := s.(*relay); return ok }
+
+func (c *casting) connect(ctx context.Context) error {
+	conn, err := c.dial(ctx)
+	if err != nil {
+		return err
+	}
+	if err := conn.Launch(ctx); err != nil {
+		conn.Close()
+		return err
+	}
+	c.mu.Lock()
+	c.conn = conn
+	c.mu.Unlock()
+	return nil
+}
+
+// address is where the TV reaches seer. A TV whose own address is in the
+// settings uses the address for TVs, one in the server's network the server,
+// and every other the public address.
+func (p *Player) address(tv string) (string, error) {
+	st := p.Settings()
+	local := strings.TrimRight(st.Play.CastURL, "/")
+	if local != "" && slices.ContainsFunc(st.Play.Chromecasts, func(a string) bool {
+		host, _, ok := cast.SplitAddress(a)
+		return ok && host == tv
+	}) {
+		return local, nil
+	}
+	if conn, err := net.Dial("udp4", net.JoinHostPort(tv, "9")); err == nil {
+		own := conn.LocalAddr().(*net.UDPAddr).IP.To4()
+		conn.Close()
+		there := net.ParseIP(tv).To4()
+		_, port, err := net.SplitHostPort(p.Listen)
+		if own != nil && there != nil && err == nil && (own.Mask(net.CIDRMask(24, 32)).Equal(there.Mask(net.CIDRMask(24, 32)))) {
+			return "http://" + net.JoinHostPort(own.String(), port), nil
+		}
+	}
+	if a := strings.TrimRight(st.Notify.SeerURL, "/"); a != "" {
+		return a, nil
+	}
+	if local != "" {
+		return local, nil // better than nothing
+	}
+	return "", errors.New("fill in the public URL, under Settings, General")
+}
+
+// load sends what c.ask says to the TV. When the TV can't play it, it gets a
+// version that is easier.
+func (c *casting) load(ctx context.Context, save bool) {
+	c.work.Lock()
+	defer c.work.Unlock()
+	c.mu.Lock()
+	c.loading, c.error = true, ""
+	old, conn, u, r := c.s, c.conn, c.user, c.ask
+	c.mu.Unlock()
+	if conn == nil {
+		return
+	}
+	if old != nil && save {
+		c.p.at(ctx, old, position(conn.Status()), true, true)
+	}
+	base, err := c.p.address(c.tv.Host())
+	if r, ok := conn.(*relay); ok && err != nil && r.base != "" {
+		base, err = r.base, nil
+	}
+	if err != nil {
+		c.fail(err)
+		return
+	}
+	for {
+		c.mu.Lock()
+		way := c.way
+		c.mu.Unlock()
+		r.Device = tvDevice(c.tv.Model, way)
+		s, err := c.p.start(ctx, u, r, c.tv.Name, base)
+		if err == nil {
+			if way > sendBest && s.Converts != "" {
+				s.Details.Reasons = append([]Reason{tvRefused}, s.Details.Reasons...)
+			}
+			// From here the page shows the new one, also while the TV gets ready.
+			c.mu.Lock()
+			c.s = s
+			c.mu.Unlock()
+			if r, ok := conn.(*relay); ok {
+				r.s.Store(s)
+			}
+			if old != nil {
+				c.p.drop(old)
+			}
+			old = s
+			err = c.send(ctx, conn, s, r.Paused)
+			if errors.Is(err, cast.ErrLoad) && way+1 < sendWays {
+				c.p.Log.Warn("the TV can't play this, trying a simpler version", "tv", c.tv.Name, "model", c.tv.Model, "title", s.Title, "way", way, "err", err)
+				c.next(way)
+				at := s.where()
+				r.Position = &at
+				continue
+			}
+		}
+		if err != nil {
+			c.fail(err)
+			return
+		}
+		c.mu.Lock()
+		c.loading = false
+		c.mu.Unlock()
+		c.p.keepCasts()
+		return
+	}
+}
+
+func (c *casting) next(way int) { c.mu.Lock(); c.way = way + 1; c.mu.Unlock() }
+
+func (c *casting) send(ctx context.Context, conn screen, s *session, paused bool) error {
+	v := cast.Video{URL: s.URL, Type: s.Type, Title: s.Title, Subtitle: s.Line, Start: s.Position, Duration: s.Duration, Paused: paused, Style: s.Style.tvStyle()}
+	if s.Poster != "" {
+		v.Image = "https://image.tmdb.org/t/p/w500" + s.Poster
+	}
+	v.Tracks = tvTracks(s, s.Style)
+	v.Active = trackID(s, s.Subtitle, s.Subtitle, s.Style, s.Style)
+	c.mu.Lock()
+	c.loaded, c.heights = s.Style, s.Subtitle
+	c.mu.Unlock()
+	return conn.Load(ctx, v)
+}
+
+// tvTracks are the subtitles for the TV. The one that is on is there once for
+// each height (see nearest), the others only for the height it has now.
+func tvTracks(s *session, st Style) []cast.Track {
+	var out []cast.Track
+	avoid := 0
+	if st.AvoidBars {
+		avoid = 1
+	}
+	for i, t := range s.Subtitles {
+		if t.Image {
+			continue
+		}
+		add := func(id, position int) {
+			out = append(out, cast.Track{ID: id, Name: t.Name, Language: t.Lang,
+				URL: fmt.Sprintf("%s?position=%d&size=%d&avoid=%d", t.URL, position, st.Size, avoid)})
+		}
+		add(i*100+100, st.Position)
+		if t.Index == s.Subtitle {
+			for p := 0; p <= maxPosition; p += stepPosition {
+				add(i*100+101+p, p)
+			}
+		}
+	}
+	return out
+}
+
+// trackID finds the track for a subtitle in a style, among those the TV got: 0
+// for none, -1 when it has to load again for it. heights is the one it got for
+// every height.
+func trackID(s *session, index, heights int, want, loaded Style) int {
+	for i, t := range s.Subtitles {
+		if t.Index != index || t.Image {
+			continue
+		}
+		if want == loaded {
+			return i*100 + 100
+		}
+		if p, ok := nearest(want, loaded, s.Bars.onScreen(s.Width, s.Height)); ok && t.Index == heights {
+			return i*100 + 101 + p
+		}
+		return -1
+	}
+	return 0
+}
+
+// follow keeps up with the TV until it is over.
+func (c *casting) follow() {
+	t := time.NewTicker(saveEvery)
+	defer t.Stop()
+	for {
+		conn, _ := c.link()
+		select {
+		case <-c.over:
+			return
+		case <-c.events:
+			c.changed()
+		case <-t.C:
+			ctx, cancel := context.WithTimeout(context.Background(), saveEvery)
+			_ = conn.Refresh(ctx)
+			cancel()
+			c.changed()
+		case <-conn.Done():
+			if errors.Is(conn.Err(), cast.ErrGone) || !c.reconnect() {
+				c.finish()
+				return
+			}
+		}
+	}
+}
+
+// changed looks at what the TV does now.
+func (c *casting) changed() {
+	c.mu.Lock()
+	loading, conn, s, way := c.loading, c.conn, c.s, c.way
+	c.mu.Unlock()
+	if loading || s == nil {
+		return
+	}
+	ctx := context.Background()
+	st := conn.Status()
+	if st.Content != "" && st.Content != s.URL {
+		c.finish() // somebody else plays something with the same player
+		return
+	}
+	if st.Player != "IDLE" {
+		c.p.at(ctx, s, position(st), st.Player == "PAUSED", false)
+		return
+	}
+	switch st.Ended {
+	case "ERROR":
+		// It began, and then came something the TV can't play.
+		if way+1 < sendWays {
+			c.p.Log.Warn("the TV stopped with an error, trying a simpler version", "tv", c.tv.Name, "title", s.Title, "way", way)
+			c.next(way)
+			c.again(nil)
+			return
+		}
+		c.fail(cast.ErrLoad)
+	case "FINISHED":
+		c.p.at(ctx, s, s.Duration, true, true)
+		if s.Next == nil {
+			_ = c.stop(ctx)
+			return
+		}
+		c.toNext()
+	case "CANCELLED", "INTERRUPTED":
+		c.finish()
+	}
+}
+
+// again loads the same title where it is now, with other choices.
+func (c *casting) again(change func(*Request)) {
+	c.mu.Lock()
+	s := c.s
+	st := c.conn.Status()
+	r := c.ask
+	at := position(st)
+	if st.Player == "IDLE" || c.loading {
+		at = s.where()
+	}
+	r.Season, r.Episode, r.Position, r.Audio, r.Subtitle, r.Quality = s.Season, s.Episode, &at, &s.Audio, &s.Subtitle, s.Quality
+	if s.Audio < 0 {
+		r.Audio = nil
+	}
+	r.Paused = st.Player == "PAUSED"
+	if change != nil {
+		change(&r)
+	}
+	c.ask, c.loading = r, true
+	c.mu.Unlock()
+	go c.load(context.Background(), false)
+}
+
+func (c *casting) toNext() {
+	c.mu.Lock()
+	s, r := c.s, c.ask
+	zero := 0.0
+	r.Season, r.Episode, r.Position, r.Paused = s.Next.Season, s.Next.Episode, &zero, false
+	// The same languages. The tracks have other numbers in another file.
+	lang := func(l []Track, index int) *string { t, _ := byIndex(l, index); return &t.Lang }
+	r.AudioLang, r.SubtitleLang, r.Audio, r.Subtitle, r.Quality = lang(s.AudioTracks, s.Audio), lang(s.Subtitles, s.Subtitle), nil, nil, s.Quality
+	c.ask, c.loading = r, true
+	c.mu.Unlock()
+	go c.load(context.Background(), false)
+}
+
+// reconnect finds the TV again after the connection broke. What plays goes on
+// without seer.
+func (c *casting) reconnect() bool {
+	if conn, _ := c.link(); isRelay(conn) {
+		return false
+	}
+	for _, wait := range []time.Duration{0, 2, 5, 10, 20, 30} {
+		select {
+		case <-c.over:
+			return false
+		case <-time.After(wait * time.Second):
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		conn, err := c.dial(ctx)
+		if err != nil {
+			cancel()
+			continue
+		}
+		runs, err := conn.Join(ctx)
+		cancel()
+		s := c.current()
+		if err != nil || !runs || s == nil || conn.Status().Content != s.URL {
+			conn.Close()
+			if err != nil {
+				continue
+			}
+			return false // the TV does something else now
+		}
+		c.mu.Lock()
+		c.conn = conn
+		c.mu.Unlock()
+		return true
+	}
+	return false
+}
+
+// fail shows for a while why it doesn't play.
+func (c *casting) fail(err error) {
+	c.p.Log.Warn("playing on a TV failed", "tv", c.tv.Name, "model", c.tv.Model, "address", c.tv.Address(), "err", err)
+	c.mu.Lock()
+	c.error = err.Error()
+	c.mu.Unlock()
+	time.AfterFunc(15*time.Second, func() {
+		c.mu.Lock()
+		still := c.error != ""
+		c.mu.Unlock()
+		if still {
+			_ = c.stop(context.Background())
+		}
+	})
+}
+
+// finish forgets the TV. It leaves alone what is on it.
+func (c *casting) finish() {
+	c.once.Do(func() {
+		close(c.over)
+		conn, s := c.link()
+		c.p.mu.Lock()
+		if c.p.casts[c.tv.ID] == c {
+			delete(c.p.casts, c.tv.ID)
+		}
+		c.p.mu.Unlock()
+		if conn != nil {
+			conn.Close()
+		}
+		if s != nil {
+			c.p.drop(s)
+		}
+		c.p.keepCasts()
+	})
+}
+
+func (c *casting) stop(ctx context.Context) error {
+	conn, s := c.link()
+	if conn != nil {
+		c.mu.Lock()
+		loading := c.loading
+		c.mu.Unlock()
+		if st := conn.Status(); s != nil && !loading && st.Player != "IDLE" {
+			c.p.at(ctx, s, position(st), true, true)
+		}
+		_ = conn.Stop(ctx)
+	}
+	c.finish()
+	return nil
+}
+
+// Control is a button on the remote.
+type Control struct {
+	Position *float64 `json:"position"`
+	Volume   *float64 `json:"volume"`
+	Muted    *bool    `json:"muted"`
+	Audio    *int     `json:"audio"`
+	Subtitle *int     `json:"subtitle"`
+	Quality  *string  `json:"quality"`
+	Style    *Style   `json:"style"`
+}
+
+var errControl = errors.New("seer doesn't know that button")
+
+// Control does something with what is on a TV.
+func (p *Player) Control(ctx context.Context, device, action string, v Control) error {
+	p.mu.Lock()
+	c := p.casts[device]
+	p.mu.Unlock()
+	if c == nil {
+		return ErrNoPlay
+	}
+	if action == "stop" {
+		return c.stop(ctx)
+	}
+	conn, s := c.link()
+	if conn == nil || s == nil {
+		return errors.New("the TV is not ready yet")
+	}
+	switch action {
+	case "play":
+		return conn.Play(ctx)
+	case "pause":
+		return conn.Pause(ctx)
+	case "seek":
+		if v.Position == nil {
+			return errControl
+		}
+		return conn.Seek(ctx, min(max(*v.Position, 0), max(s.Duration-2, 0)))
+	case "volume":
+		if v.Volume == nil {
+			return errControl
+		}
+		return conn.Volume(ctx, *v.Volume)
+	case "mute":
+		return conn.Mute(ctx, v.Muted != nil && *v.Muted)
+	case "next":
+		if s.Next == nil {
+			return errors.New("there is no next episode")
+		}
+		p.at(ctx, s, position(conn.Status()), true, true)
+		c.toNext()
+		return nil
+	case "tracks":
+		return c.tracks(ctx, v)
+	case "style":
+		if v.Style == nil {
+			return errControl
+		}
+		return c.restyle(ctx, *v.Style)
+	}
+	return errControl
+}
+
+// tracks changes the sound, the subtitle or the quality. Only another subtitle
+// goes without loading the video again.
+func (c *casting) tracks(ctx context.Context, v Control) error {
+	conn, s := c.link()
+	if v.Audio != nil && *v.Audio != s.Audio || v.Quality != nil && *v.Quality != s.Quality {
+		c.again(func(r *Request) {
+			if v.Audio != nil {
+				r.Audio = v.Audio
+			}
+			if v.Subtitle != nil {
+				r.Subtitle = v.Subtitle
+			}
+			r.Quality = cmp.Or(value(v.Quality), r.Quality)
+		})
+		return nil
+	}
+	if v.Subtitle == nil || *v.Subtitle == s.Subtitle {
+		return nil
+	}
+	was, _ := byIndex(s.Subtitles, s.Subtitle)
+	to, _ := byIndex(s.Subtitles, *v.Subtitle)
+	c.mu.Lock()
+	id := trackID(s, *v.Subtitle, c.heights, s.Style, c.loaded)
+	c.mu.Unlock()
+	if was.Image || to.Image || id < 0 {
+		c.again(func(r *Request) { r.Subtitle = v.Subtitle })
+		return nil
+	}
+	if err := conn.Tracks(ctx, id, s.Style.tvStyle()); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.Subtitle = *v.Subtitle
+	s.mu.Unlock()
+	c.p.keepCasts()
+	return nil
+}
+
+func value(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+// restyle changes the size and place of the subtitles, for whoever started the
+// video. Most of it goes at once. What the TV has no file for waits until you
+// stop pressing, as the video starts again for it.
+func (c *casting) restyle(ctx context.Context, want Style) error {
+	c.mu.Lock()
+	u := c.user
+	conn, s := c.conn, c.s
+	c.mu.Unlock()
+	want, err := c.p.SetStyle(ctx, u, want)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.Style = want
+	s.mu.Unlock()
+	c.mu.Lock()
+	if c.later != nil {
+		c.later.Stop()
+		c.later = nil
+	}
+	id := trackID(s, s.Subtitle, c.heights, want, c.loaded)
+	if id < 0 {
+		c.later = time.AfterFunc(1500*time.Millisecond, func() { c.again(nil) })
+	}
+	c.mu.Unlock()
+	if id < 0 {
+		return nil
+	}
+	return conn.Tracks(ctx, id, want.tvStyle())
+}
+
+// keepCasts remembers what is on the TVs, for after a restart.
+func (p *Player) keepCasts() {
+	p.mu.Lock()
+	list := []keptCast{}
+	for _, c := range p.casts {
+		c.mu.Lock()
+		if c.s != nil && !c.loading {
+			k := keptCast{ID: c.tv.ID, Name: c.tv.Name, Model: c.tv.Model, Host: c.tv.Host(), Port: c.tv.Port(), User: c.user, Ask: c.ask,
+				Way: c.way, Loaded: c.loaded, Heights: c.heights, Session: c.s.kept()}
+			if r, ok := c.conn.(*relay); ok {
+				k.Key, k.Owner, k.Base = r.key, r.owner, r.base
+			}
+			list = append(list, k)
+		}
+		c.mu.Unlock()
+	}
+	p.mu.Unlock()
+	var v any
+	if len(list) > 0 {
+		v = list
+	}
+	if err := p.Store.KeepPlayState(context.Background(), "casts", v); err != nil {
+		p.Log.Warn("remember what is on the TVs", "err", err)
+	}
+}
+
+// resume goes on with what was on the TVs before seer restarted. The
+// addresses the TVs have keep working right away.
+func (p *Player) resume(ctx context.Context) {
+	var list []keptCast
+	if err := p.Store.PlayState(ctx, "casts", &list); err != nil {
+		p.Log.Warn("read what was on the TVs", "err", err)
+	}
+	for _, k := range list {
+		if k.Session == nil {
+			continue
+		}
+		c := p.newCasting(cast.Device{ID: k.ID, Name: k.Name, Model: k.Model}.At(k.Host, k.Port), k.User, k.Ask)
+		c.s, c.way, c.loaded, c.heights = k.Session, k.Way, k.Loaded, k.Heights
+		if k.Key != "" { // the browser or app goes on asking for orders
+			r := newRelay(k.Key, k.Owner, k.Base, c)
+			r.status = cast.Status{Player: "PLAYING", Position: k.Session.Position, At: time.Now(), Content: k.Session.URL}
+			r.s.Store(k.Session)
+			c.conn = r
+		}
+		p.mu.Lock()
+		p.casts[k.ID], p.sessions[k.Session.ID] = c, k.Session
+		p.mu.Unlock()
+		if k.Key != "" {
+			go c.follow()
+			continue
+		}
+		go func() {
+			if c.reconnect() {
+				p.Log.Info("still on the TV", "tv", k.Name, "title", k.Session.Title)
+				c.follow()
+				return
+			}
+			c.finish()
+		}()
+	}
+}
