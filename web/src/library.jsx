@@ -5,6 +5,9 @@ import { Badge, Card, Error, isLeftAlone, Rating, SearchField, Seg, Skeleton, Sw
 import { Modal } from './dialog.jsx';
 import { BulkBar } from './library-bulk.jsx';
 import { day, plural } from './format.js';
+import { strings } from './strings.js';
+
+const w = strings.library;
 
 const statuses = {
   missing: ['Not found yet', (m) => ['wanted', 'notfound', 'space'].includes(m.status) || (m.status === 'partial' && m.monitored)],
@@ -17,18 +20,26 @@ const statuses = {
 
 const byTitle = (a, b) => a.title.localeCompare(b.title);
 const sorts = {
-  added: ['Newest first', () => 0], // the order it comes in
+  added: [w.newest, () => 0], // the order it comes in
   title: ['Title', byTitle],
   year: ['Year', (a, b) => b.year - a.year || byTitle(a, b)],
   rating: ['Rating', (a, b) => b.rating - a.rating || byTitle(a, b)],
-  size: ['Size on disk', (a, b) => b.size - a.size || byTitle(a, b)],
+  size: [w.bySize, (a, b) => b.size - a.size || byTitle(a, b)],
 };
+
+// A series counts as soon as one of its episodes is there.
+const isPlayable = (m) => m.hasFile || m.episodeFiles > 0;
+
+// Only titles with something to play are shown, unless ?show=all or a status
+// is asked for: a status is about what isn't there yet.
+const onlyPlayable = (f) => !f.show && !f.status;
 
 // The filters as they are in the address; '' is no filter.
 const names = ['type', 'status', 'genre', 'from', 'to', 'monitor', 'subtitles'];
 const none = Object.fromEntries(names.map((k) => [k, '']));
 
-const matches = (f, words) => (m) => (!f.type || m.type === f.type)
+const matches = (f, words) => (m) => (!onlyPlayable(f) || isPlayable(m))
+  && (!f.type || m.type === f.type)
   && (!f.status || statuses[f.status][1](m))
   && (!f.genre || m.genres?.includes(f.genre))
   && (!f.from || m.year >= Number(f.from))
@@ -73,7 +84,7 @@ function FilterDialog({ items, value, onApply, onClose }) {
           <Switch label="Only with missing subtitles" checked={f.subtitles} onChange={(on) => set('subtitles', on ? 'missing' : '')} />
         </div>
         <div class="actions">
-          <button type="button" class="plain" disabled={!describe(f).length} onClick={() => setF(none)}>Clear</button>
+          <button type="button" class="plain" disabled={!describe(f).length} onClick={() => setF({ ...none, show: f.show })}>Clear</button>
           <button type="submit" class="primary">Show {plural(n, 'title')}</button>
         </div>
       </form>
@@ -92,6 +103,8 @@ export function Library() {
 
   const filter = Object.fromEntries(names.map((k) => [k, param(k)]));
   if (!statuses[filter.status]) filter.status = '';
+  filter.show = param('show');
+  const playable = onlyPlayable(filter);
   const sort = sorts[param('sort')] ? param('sort') : 'added';
   const words = q.trim().toLowerCase();
   const all = data || [];
@@ -123,15 +136,17 @@ export function Library() {
           {Object.entries(sorts).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}
         </select>
       </div>
-      {more > 0 && (
-        <p class="inline library-chosen"><span><strong>{plural(items.length, 'title')}</strong> · {chosen.join(' · ')}</span><button class="link" onClick={() => change(none)}>Clear filters</button></p>
-      )}
+      <div class="library-line">
+        <span class="muted">{data && plural(items.length, 'title')}</span>
+        <Switch label={w.onlyPlayable} checked={playable} onChange={(on) => change(on ? { show: '', status: '' } : { show: 'all' })} />
+      </div>
+      {more > 0 && <p class="inline library-chosen"><span>{chosen.join(' · ')}</span><button class="link" onClick={() => change(none)}>{w.clearFilters}</button></p>}
       <Error error={error} />
       {!data && !error && <Skeleton kind={view === 'grid' ? 'grid' : 'rows'} n={18} />}
       {view === 'grid' ? (
-        <div class="grid">
+        <div class="grid one-line">
           {items.map((m) => {
-            const card = <Card href={`#/media/${m.id}`} poster={m.posterPath} title={m.title} type={m.type} status={m.status} hideType={sort === 'rating'}
+            const card = <Card href={`#/media/${m.id}`} poster={m.posterPath} title={m.title} type={m.type} status={playable ? '' : m.status} hideType={sort === 'rating'}
               year={sort === 'size' && m.size ? bytes(m.size) : m.year} rating={sort === 'rating' ? m.rating : 0} />;
             return <div key={m.id} class={`pickable ${picked?.includes(m.id) ? 'on' : ''}`} {...pickable(m)}>{card}{picked && box(m)}</div>;
           })}
@@ -139,7 +154,7 @@ export function Library() {
       ) : items.length > 0 && (
         <div class="table-wrap">
           <table class={`list titles by-${sort}`}>
-            <thead><tr>{picked && <th><span class="sr">Choose</span></th>}<th><span class="sr">Poster</span></th><th>Title</th><th>Type</th><th>Episodes</th><th>Rating</th><th>Size</th><th>Added</th><th>Status</th><th>Links</th></tr></thead>
+            <thead><tr>{picked && <th><span class="sr">Choose</span></th>}<th><span class="sr">Poster</span></th><th>Title</th><th>Type</th><th>Episodes</th><th>Rating</th><th>Size</th><th>Added</th>{!playable && <th>Status</th>}<th>Links</th></tr></thead>
             <tbody>
               {items.map((m) => (
                 <tr key={m.id} class={picked ? 'picking' : ''} {...pickable(m)}>
@@ -151,7 +166,7 @@ export function Library() {
                   <td class="cell-rating nowrap"><Rating value={m.rating} /></td>
                   <td class="cell-size nowrap">{bytes(m.size)}</td>
                   <td class="cell-added nowrap">{day(m.addedAt)}</td>
-                  <td class="cell-status nowrap"><Badge status={m.status} />{isLeftAlone(m) && <span class="muted small"> Auto-download off</span>}</td>
+                  {!playable && <td class="cell-status nowrap"><Badge status={m.status} />{isLeftAlone(m) && <span class="muted small"> Auto-download off</span>}</td>}
                   <td class="cell-links">
                     {m.links?.jellyfin && <a href={m.links.jellyfin} target="_blank" rel="noreferrer">Jellyfin</a>}
                     {m.links?.tmdb && <a href={m.links.tmdb} target="_blank" rel="noreferrer">TMDB</a>}
@@ -163,7 +178,7 @@ export function Library() {
           </table>
         </div>
       )}
-      {data && !items.length && <p class="muted">{data.length ? 'Nothing matches this filter.' : <>Nothing here yet. <a href="#/search">Find something to request.</a></>}</p>}
+      {data && !items.length && <p class="muted">{data.length ? (playable ? w.noPlayable : w.noMatch) : <>Nothing here yet. <a href="#/search">Find something to request.</a></>}</p>}
       {picked && <BulkBar titles={selected} total={items.length} onAll={() => setPicked(items.map((m) => m.id))} onNone={() => setPicked([])}
         onDone={(failed) => setPicked(failed.length ? failed : null)} />}
       {filtering && <FilterDialog items={all} value={filter} onApply={(f) => { change(f); setFiltering(false); }} onClose={() => setFiltering(false)} />}

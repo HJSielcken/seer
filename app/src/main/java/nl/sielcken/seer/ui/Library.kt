@@ -3,8 +3,11 @@ package nl.sielcken.seer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,6 +38,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -81,7 +85,7 @@ fun param(route: String, name: String): String =
 
 private fun filterOf(route: String) = LibraryFilter(
     param(route, "type"), LibraryStatus.entries.find { it.key == param(route, "status") }, param(route, "genre"), param(route, "from").toIntOrNull(), param(route, "to").toIntOrNull(),
-    param(route, "monitor").isNotEmpty(), param(route, "subtitles").isNotEmpty(),
+    param(route, "monitor").isNotEmpty(), param(route, "subtitles").isNotEmpty(), param(route, "show").isNotEmpty(),
 )
 
 @Composable
@@ -104,41 +108,46 @@ fun LibraryPage(route: String) {
         Box(Modifier.weight(1f)) {
             PageList {
                 item {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).heightIn(min = 44.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    HeadRow { third ->
                         PageTitle(Page.LIBRARY.label, Modifier.weight(1f))
                         IconSeg(listOf(Triple(false, "grid", w.posters), Triple(true, "list", w.list)), list) { list = it; app.platform.write(VIEW, if (it) "list" else null) }
                         if (app.can(Permission.LIBRARY)) Btn(
-                            if (picked != null) Strings.Common.done else w.choose, Modifier.width(96.dp), if (picked != null) Kind.SOLID else Kind.EDGE, enabled = !all.isNullOrEmpty(), padding = 0.dp,
+                            if (picked != null) Strings.Common.done else w.choose, Modifier.width(third), if (picked != null) Kind.SOLID else Kind.EDGE, enabled = !all.isNullOrEmpty(), padding = 0.dp,
                         ) { picked = if (picked == null) emptySet() else null }
                     }
                 }
                 item {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    HeadRow { third ->
                         SearchField(words, w.searchTitle, Modifier.weight(1f)) { words = it }
-                        BtnBox(Modifier.width(96.dp), enabled = all != null, padding = 0.dp, onTap = { app.filterLibrary(all.orEmpty(), filter) { filter = it } }) {
+                        BtnBox(Modifier.width(third), enabled = all != null, padding = 0.dp, onTap = { app.filterLibrary(all.orEmpty(), filter) { filter = it } }) {
                             Txt(w.filter, weight = FontWeight.SemiBold, lines = 1)
                             if (filter.more.isNotEmpty()) CountMark(filter.more.size)
                         }
                     }
                 }
                 item {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 20.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                    HeadRow { third ->
                         Seg(listOf("" to Strings.Common.all, MOVIE to Strings.Types.movies, SERIES to Strings.Types.series), filter.type, Modifier.weight(1f), fill = true) { filter = filter.copy(type = it) }
-                        Select(w.sortBy, LibrarySort.entries.map { it to it.label }, sort, Modifier.width(144.dp)) { sort = it }
+                        Select(w.sortBy, LibrarySort.entries.map { it to it.label }, sort, Modifier.width(third)) { sort = it }
+                    }
+                }
+                item {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                        Txt(if (all != null) Count.titles(items.size) else "", Modifier.weight(1f), color = colours.muted, lines = 1)
+                        SwitchRow(w.onlyPlayable, filter.onlyPlayable, Modifier.width(IntrinsicSize.Max), gap = 10.dp) { filter = filter.withOnlyPlayable(it) }
                     }
                 }
                 if (filter.more.isNotEmpty()) item {
                     Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                        val titles = Count.titles(items.size)
-                        Txt(emphasised(dotted(titles, *filter.words.toTypedArray()), titles), Modifier.weight(1f, false))
-                        LinkBtn(w.clearFilters) { filter = LibraryFilter() }
+                        Txt(dotted(*filter.words.toTypedArray()), Modifier.weight(1f, false))
+                        LinkBtn(w.clearFilters) { filter = filter.cleared }
                     }
                 }
                 library.error?.let { item { ErrorBox(it) } }
                 if (library.waiting) item { if (list) SkeletonRows(9, 68.dp, 8.dp) else SkeletonGrid(9) }
-                if (all != null && items.isEmpty()) item { Txt(if (all.isEmpty()) w.empty else w.noMatch, color = colours.muted) }
-                if (list) items(items, { it.id }) { m -> LibraryRow(m, sort, picked?.contains(m.id)) { tap(m) } }
-                else grid(items, key = { it.id }) { m -> LibraryCard(m, sort, picked?.contains(m.id)) { tap(m) } }
+                if (all != null && items.isEmpty()) item { Txt(if (all.isEmpty()) w.empty else if (filter.onlyPlayable) w.noPlayable else w.noMatch, color = colours.muted) }
+                if (list) items(items, { it.id }) { m -> LibraryRow(m, sort, !filter.onlyPlayable, picked?.contains(m.id)) { tap(m) } }
+                else grid(items, key = { it.id }) { m -> LibraryCard(m, sort, !filter.onlyPlayable, picked?.contains(m.id)) { tap(m) } }
             }
         }
         // Only what is on screen counts, so a filter never hides what you change.
@@ -147,9 +156,16 @@ fun LibraryPage(route: String) {
 }
 
 private val filterSaver = listSaver<LibraryFilter, Any>(
-    { listOf(it.type, it.status?.key.orEmpty(), it.genre, it.from ?: 0, it.to ?: 0, it.onlyOff, it.onlyMissingSubtitles) },
-    { l -> LibraryFilter(l[0] as String, LibraryStatus.entries.find { it.key == l[1] }, l[2] as String, (l[3] as Int).takeIf { it > 0 }, (l[4] as Int).takeIf { it > 0 }, l[5] as Boolean, l[6] as Boolean) },
+    { listOf(it.type, it.status?.key.orEmpty(), it.genre, it.from ?: 0, it.to ?: 0, it.onlyOff, it.onlyMissingSubtitles, it.everything) },
+    { l -> LibraryFilter(l[0] as String, LibraryStatus.entries.find { it.key == l[1] }, l[2] as String, (l[3] as Int).takeIf { it > 0 }, (l[4] as Int).takeIf { it > 0 }, l[5] as Boolean, l[6] as Boolean, l[7] as Boolean) },
 )
+
+/** A row of the page's head, which gets the width of one of the three posters below it, so both line up. */
+@Composable
+private fun HeadRow(content: @Composable RowScope.(third: Dp) -> Unit) = BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+    val third = (maxWidth - 20.dp) / 3
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { content(third) }
+}
 
 /** Posters that are on their way. */
 @Composable
@@ -158,18 +174,18 @@ fun SkeletonGrid(n: Int) = Column(verticalArrangement = Arrangement.spacedBy(18.
 }
 
 @Composable
-private fun LibraryCard(m: Media, sort: LibrarySort, picked: Boolean?, onTap: () -> Unit) = Box {
+private fun LibraryCard(m: Media, sort: LibrarySort, status: Boolean, picked: Boolean?, onTap: () -> Unit) = Box {
     val rating = sort == LibrarySort.RATING
     Card(
-        m.posterPath, m.title, m.year, m.type.takeIf { !rating }, m.status, if (rating) m.rating else 0.0, small = true,
-        about = if (sort == LibrarySort.SIZE && m.size > 0) bytes(m.size) else null, onTap = onTap,
+        m.posterPath, m.title, m.year, m.type.takeIf { !rating }, if (status) m.status else "", if (rating) m.rating else 0.0, small = true,
+        about = if (sort == LibrarySort.SIZE && m.size > 0) bytes(m.size) else null, lines = 1, onTap = onTap,
     )
     if (picked == true) Box(Modifier.fillMaxWidth().aspectRatio(2 / 3f).frame(colours.blue, 4.dp))
     if (picked != null) Box(Modifier.padding(8.dp).semantics { selected = picked; contentDescription = m.title }) { CheckMark(picked) }
 }
 
 @Composable
-private fun LibraryRow(m: Media, sort: LibrarySort, picked: Boolean?, onTap: () -> Unit) = Row(
+private fun LibraryRow(m: Media, sort: LibrarySort, status: Boolean, picked: Boolean?, onTap: () -> Unit) = Row(
     Modifier.fillMaxWidth().lineBottom(colours.line).heightIn(min = 68.dp).tap(onTap = onTap).padding(vertical = 6.dp),
     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
 ) {
@@ -188,7 +204,7 @@ private fun LibraryRow(m: Media, sort: LibrarySort, picked: Boolean?, onTap: () 
             val extra = when (sort) { LibrarySort.RATING -> stars(m.rating); LibrarySort.SIZE -> bytes(m.size); LibrarySort.NEWEST -> LocalApp.current.format.day(m.addedAt); else -> "" }
             if (extra.isNotEmpty()) Small(extra, lines = 1)
             Spacer(Modifier.weight(1f))
-            Badge(m.status, small = true)
+            if (status) Badge(m.status, small = true)
         }
     }
 }
@@ -204,7 +220,7 @@ private fun App.filterLibrary(items: List<Media>, now: LibraryFilter, onApply: (
         sheet, w.filter,
         foot = {
             SheetActions(top = 0.dp) {
-                Btn(Strings.Common.clear, Modifier.weight(1f), Kind.PLAIN, enabled = f.words.isNotEmpty()) { f = LibraryFilter() }
+                Btn(Strings.Common.clear, Modifier.weight(1f), Kind.PLAIN, enabled = f.words.isNotEmpty()) { f = f.cleared }
                 Btn(w.showTitles(Count.titles(items.count(f::fits))), Modifier.weight(1f), Kind.PRIMARY) { onApply(f); sheet.close() }
             }
         },

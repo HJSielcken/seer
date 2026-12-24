@@ -705,7 +705,7 @@ html:has(dialog[open]) { overflow: hidden; }
   .page-head { margin-bottom: 20px; gap: 14px 20px; }
   .lead { font-size: var(--t3); }
   .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 10px; }
-  .grid .tag { font-size: var(--t1); padding: 2px 6px; }
+  .grid .tag { font-size: 11px; padding: 2px 5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .card-title { font-size: var(--t3); }
   .scroller { grid-auto-columns: 118px; gap: 12px; }
   .recommended .rating { display: none; }
@@ -876,7 +876,7 @@ textarea::placeholder { color: var(--muted); opacity: 1; }
 
 .rating { white-space: nowrap; }
 /* ---- library: tools, filters and choosing several ---- */
-.library-head { display: grid; grid-template: "title title views choose" "types search sort filter" / auto 1fr 160px 96px; gap: 18px 10px; align-items: center; margin-bottom: 20px; }
+.library-head { display: grid; grid-template: "title title views choose" "types search sort filter" / auto 1fr 160px 96px; gap: 18px 10px; align-items: center; margin-bottom: 10px; }
 .library-head > h1 { grid-area: title; }
 .library-head > .seg { grid-area: types; flex-wrap: nowrap; }
 .library-head > .seg.icons { grid-area: views; justify-self: end; }
@@ -889,12 +889,20 @@ textarea::placeholder { color: var(--muted); opacity: 1; }
 .library-head .count { margin: 0; }
 .library-head button[aria-pressed=true] { background: var(--solid); border-color: var(--solid); color: var(--on-solid); }
 @media (max-width: 1000px) {
-  /* The sort field starts halfway the view switch, so there is room for its words. */
-  .library-head { grid-template: "title views views choose" "search search search filter" "types types sort sort" / 1fr 44px 38px 96px; row-gap: 10px; }
+  .library-head { grid-template: "title views choose" "search search filter" "types types sort" / 1fr auto 160px; row-gap: 10px; margin-bottom: 10px; }
   .library-head > .seg:not(.icons) button { flex: 1 1 auto; padding: 0 6px; }
 }
-@media (max-width: 460px) { .library-head .seg b { display: none; } }
-.library-chosen { margin: -4px 0 16px; }
+@media (max-width: 760px) {
+  /* The same three columns as the posters below. */
+  .library-head { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .library-head > h1 { white-space: nowrap; }
+  .library-head > select { padding-right: 4px; }
+}
+@media (max-width: 560px) { .library-head .seg b { display: none; } }
+.library-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.library-line .switch { font-weight: 600; gap: 10px; }
+.grid.one-line .card-title { display: block; white-space: nowrap; text-overflow: ellipsis; }
+.library-chosen { margin: -8px 0 14px; }
 .library-filters { display: grid; gap: 14px; }
 .library-years { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .pickable { position: relative; min-width: 0; }
