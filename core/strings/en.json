@@ -5,7 +5,8 @@
     "tryAgain": "Try again",
     "connectionLost": "The connection was lost before every site had answered.",
     "loading": "Loading",
-    "failed": "Something went wrong ({status})."
+    "failed": "Something went wrong ({status}).",
+    "openPage": "Open in the browser"
   },
   "common": {
     "cancel": "Cancel",
@@ -513,7 +514,9 @@
     "contentPath": "Content path",
     "infoHash": "Info hash",
     "all": "All",
-    "packLabel": "{code} ({n} ep)"
+    "packLabel": "{code} ({n} ep)",
+    "noFileFor": "No file found for {episodes}.",
+    "episodesUnavailable": "Episodes unavailable: {error}"
   },
   "cancel": {
     "one": "Cancel {name}?",
@@ -591,7 +594,9 @@
     "filesInLibrary": "Files in your library",
     "endedImported": "ready",
     "endedUpgraded": "has a new version",
-    "endedFailed": "failed"
+    "endedFailed": "failed",
+    "endedStarted": "started",
+    "endedCancelled": "cancelled"
   },
   "files": {
     "jellyfinLost": "Jellyfin has this file, but seer can't find it there. Check the Jellyfin folder in Settings.",

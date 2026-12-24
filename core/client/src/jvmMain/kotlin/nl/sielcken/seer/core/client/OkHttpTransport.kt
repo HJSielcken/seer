@@ -3,10 +3,12 @@ package nl.sielcken.seer.core.client
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.job
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.coroutineContext
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
@@ -63,14 +65,14 @@ class OkHttpTransport(private val client: OkHttpClient) : HttpTransport {
     /** Cancelling the coroutine cancels the call, so a page that closes doesn't wait for an answer. */
     private suspend fun <T> open(client: OkHttpClient, request: Request, use: suspend (okhttp3.Response) -> T): T = withContext(Dispatchers.IO) {
         val call = client.newCall(request)
-        val stop = coroutineContext.job.invokeOnCompletion(onCancelling = true) { if (it != null) call.cancel() }
+        val watch = launch(start = CoroutineStart.UNDISPATCHED) { try { awaitCancellation() } finally { call.cancel() } }
         try {
             call.execute().use { use(it) }
         } catch (e: IOException) {
-            if (!coroutineContext.job.isActive) throw CancellationException("The call was cancelled", e)
+            if (!isActive) throw CancellationException("The call was cancelled", e)
             throw Unreachable(e)
         } finally {
-            stop.dispose()
+            watch.cancel()
         }
     }
 
