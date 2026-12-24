@@ -373,7 +373,8 @@ private fun PlayerScreen(watch: Watch) {
         }
         swiped?.let { (what, level) -> SwipeLevel(what, level, Modifier.align(Alignment.TopCenter).padding(top = height * .2f)) }
         val error = watch.error
-        if (error == null && state.waiting) Spinner(Modifier.align(Alignment.Center), 44.dp)
+        val middle = if (height <= 480.dp) (-28).dp else 0.dp
+        if (error == null && state.waiting) Spinner(Modifier.align(Alignment.Center).offset(y = middle), 44.dp)
         if (error != null) Column(Modifier.fillMaxSize().background(videoShade).padding(24.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Icon("warn", 32.dp)
             Txt(error, size = Size.t4, align = TextAlign.Center)
@@ -399,8 +400,8 @@ private fun PlayerScreen(watch: Watch) {
                 if (devices.isNotEmpty()) IconBtn("cast", w.onATV, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.TV) }
             }
         }
-        // In the middle, where you touch the picture anyway.
-        AnimatedVisibility(p != null && error == null && shown && !watch.ended && (panel == null || panel == PanelKind.DETAILS), Modifier.align(Alignment.Center), fadeIn(), fadeOut()) {
+        // In the middle, where you touch the picture anyway. On a low screen a bit higher, above the subtitles.
+        AnimatedVisibility(p != null && error == null && shown && !watch.ended && (panel == null || panel == PanelKind.DETAILS), Modifier.align(Alignment.Center).offset(y = middle), fadeIn(), fadeOut()) {
             Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
                 Round("back10", w.back10, 56.dp, 28.dp) { wake(); watch.skip(-10.0) }
                 if (state.waiting) Box(Modifier.size(76.dp)) // the spinner is there

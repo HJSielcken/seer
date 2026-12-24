@@ -1065,6 +1065,7 @@ html:has(.playing) { overflow: hidden; scrollbar-gutter: auto; }
 .player-middle .waiting { visibility: hidden; }
 .player.idle .player-middle { opacity: 0; }
 .player.idle .player-middle button { pointer-events: none; }
+@media (max-height: 480px) { .player-middle, .player-wait { translate: 0 -28px; } }
 @media (hover: none) { .player-middle { display: flex; } .player-buttons .with-mouse { display: none; } }
 .player-buttons { display: flex; align-items: center; gap: 6px; }
 .player-buttons .big { width: 56px; min-height: 56px; }
