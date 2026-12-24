@@ -137,33 +137,48 @@ fun SheetActions(modifier: Modifier = Modifier, top: Dp = 20.dp, content: @Compo
 
 class MenuItem(val label: String, val icon: String? = null, val hint: String? = null, val danger: Boolean = false, val enabled: Boolean = true, val run: () -> Unit)
 
-fun App.menu(title: String, items: List<MenuItem>) = show { sheet ->
-    SheetFrame(sheet, title) {
-        val c = colours
-        items.forEach { item ->
-            Ink(if (item.danger) c.bad else c.text) {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = Size.c3).clip(rounded).tap(item.enabled) { sheet.close(); item.run() }.padding(vertical = 6.dp),
-                    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-                ) {
-                    val color = if (item.enabled) LocalInk.current else c.muted
-                    if (item.icon != null) Icon(item.icon, color = color)
-                    Column(Modifier.weight(1f)) {
-                        Strong(item.label, color = color)
-                        if (item.hint != null) Small(item.hint)
-                    }
+fun App.menu(title: String, items: List<MenuItem>) = show { sheet -> SheetFrame(sheet, title) { MenuRows(sheet, items) } }
+
+@Composable
+private fun MenuRows(sheet: Sheet, items: List<MenuItem>) {
+    val c = colours
+    items.forEach { item ->
+        Ink(if (item.danger) c.bad else c.text) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = Size.c3).clip(rounded).tap(item.enabled) { sheet.close(); item.run() }.padding(vertical = 6.dp),
+                Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+            ) {
+                val color = if (item.enabled) LocalInk.current else c.muted
+                if (item.icon != null) Icon(item.icon, color = color)
+                Column(Modifier.weight(1f)) {
+                    Strong(item.label, color = color)
+                    if (item.hint != null) Small(item.hint)
                 }
             }
         }
     }
 }
 
+/** The menu of something in a list, which a long press opens. [head] is above the rows, with [tools] beside it. */
+@Composable
+fun ItemMenu(sheet: Sheet, items: List<MenuItem>, tools: List<MenuItem> = emptyList(), head: @Composable RowScope.() -> Unit) = Column {
+    Row(
+        Modifier.fillMaxWidth().swipeDown(sheet).lineBottom(colours.line).padding(start = 18.dp, top = 12.dp, end = 10.dp, bottom = 8.dp),
+        Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
+    ) {
+        head()
+        tools.forEach { t -> IconBtn(t.icon.orEmpty(), t.label, kind = Kind.PLAIN, size = 20.dp) { sheet.close(); t.run() } }
+        IconBtn("x", Strings.Common.close, kind = Kind.PLAIN) { sheet.close() }
+    }
+    Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(start = 18.dp, top = 6.dp, end = 18.dp, bottom = 18.dp)) { MenuRows(sheet, items) }
+}
+
 /** The ⋯ button with what you don't need all the time. Without items there is no button. */
 @Composable
-fun MenuBtn(title: String, items: List<MenuItem?>, modifier: Modifier = Modifier, small: Boolean = false) {
+fun MenuBtn(title: String, items: List<MenuItem?>, modifier: Modifier = Modifier, small: Boolean = false, enabled: Boolean = true) {
     val app = LocalApp.current
     val list = items.filterNotNull()
-    if (list.isNotEmpty()) IconBtn("more", title, modifier, if (small) Kind.PLAIN else Kind.EDGE, 20.dp) { app.menu(title, list) }
+    if (list.isNotEmpty()) IconBtn("more", title, modifier, if (small) Kind.PLAIN else Kind.EDGE, 20.dp, enabled) { app.menu(title, list) }
 }
 
 /** Picks one of [options]; the one in use has a tick. */

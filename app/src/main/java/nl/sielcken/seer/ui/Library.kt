@@ -1,6 +1,5 @@
 package nl.sielcken.seer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,11 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -40,25 +35,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
-import kotlinx.serialization.json.JsonObjectBuilder
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
-import nl.sielcken.seer.core.client.ApiError
 import nl.sielcken.seer.core.model.Count
 import nl.sielcken.seer.core.model.LibraryFilter
 import nl.sielcken.seer.core.model.LibrarySort
 import nl.sielcken.seer.core.model.LibraryStatus
 import nl.sielcken.seer.core.model.MOVIE
 import nl.sielcken.seer.core.model.Media
-import nl.sielcken.seer.core.model.MediaPage
-import nl.sielcken.seer.core.model.Monitor
 import nl.sielcken.seer.core.model.Page
-import nl.sielcken.seer.core.model.Permission
-import nl.sielcken.seer.core.model.Quality
 import nl.sielcken.seer.core.model.SERIES
-import nl.sielcken.seer.core.model.Status
 import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.about
 import nl.sielcken.seer.core.model.by
@@ -71,9 +55,7 @@ import nl.sielcken.seer.core.model.label
 import nl.sielcken.seer.core.model.line
 import nl.sielcken.seer.core.model.shown
 import nl.sielcken.seer.core.model.stars
-import nl.sielcken.seer.core.model.text
 import nl.sielcken.seer.core.model.typeName
-import nl.sielcken.seer.core.model.why
 import nl.sielcken.seer.core.model.yearText
 
 private val w = Strings.Library
@@ -97,23 +79,26 @@ fun LibraryPage(route: String) {
     var sort by rememberSaveable { mutableStateOf(LibrarySort.entries.find { it.key == param(route, "sort") } ?: LibrarySort.NEWEST) }
     var words by rememberSaveable { mutableStateOf("") }
     var list by remember { mutableStateOf(app.platform.read(VIEW) == "list") }
-    // Ids while choosing titles, else null.
+    // Ids while selecting titles, else null.
     var picked by remember { mutableStateOf<Set<Long>?>(null) }
+    var step by remember { mutableStateOf("") }
     val all = library.data
     val items = remember(all, filter, words, sort) { all.orEmpty().shown(filter, words, sort) }
-    app.platform.Back(picked != null) { picked = null }
-    fun tap(m: Media) { val ids = picked; if (ids == null) app.go("/media/${m.id}") else picked = if (m.id in ids) ids - m.id else ids + m.id }
+    app.platform.Back(picked != null && step.isEmpty()) { picked = null }
+    fun toggle(m: Media) { val ids = picked.orEmpty(); picked = if (m.id in ids) ids - m.id else ids + m.id }
+    fun tap(m: Media) = if (picked == null) app.go("/media/${m.id}") else toggle(m)
+    // What a change failed for stays selected.
+    fun change(titles: List<Media>, how: Change) = app.change(titles, how, { step = it }) { failed -> if (picked != null) picked = failed.ifEmpty { null } }
+    // A long press opens the menu of a title; while selecting it selects one more.
+    fun hold(m: Media) = if (picked != null) toggle(m) else app.libraryMenu(m, { picked = setOf(m.id) }) { change(listOf(m), it) }
 
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f)) {
             PageList {
                 item {
-                    HeadRow { third ->
+                    HeadRow {
                         PageTitle(Page.LIBRARY.label, Modifier.weight(1f))
                         IconSeg(listOf(Triple(false, "grid", w.posters), Triple(true, "list", w.list)), list) { list = it; app.platform.write(VIEW, if (it) "list" else null) }
-                        if (app.can(Permission.LIBRARY)) Btn(
-                            if (picked != null) Strings.Common.done else w.choose, Modifier.width(third), if (picked != null) Kind.SOLID else Kind.EDGE, enabled = !all.isNullOrEmpty(), padding = 0.dp,
-                        ) { picked = if (picked == null) emptySet() else null }
                     }
                 }
                 item {
@@ -146,12 +131,15 @@ fun LibraryPage(route: String) {
                 library.error?.let { item { ErrorBox(it) } }
                 if (library.waiting) item { if (list) SkeletonRows(9, 68.dp, 8.dp) else SkeletonGrid(9) }
                 if (all != null && items.isEmpty()) item { Txt(if (all.isEmpty()) w.empty else if (filter.onlyPlayable) w.noPlayable else w.noMatch, color = colours.muted) }
-                if (list) items(items, { it.id }) { m -> LibraryRow(m, sort, !filter.onlyPlayable, picked?.contains(m.id)) { tap(m) } }
-                else grid(items, key = { it.id }) { m -> LibraryCard(m, sort, !filter.onlyPlayable, picked?.contains(m.id)) { tap(m) } }
+                if (list) items(items, { it.id }) { m -> LibraryRow(m, sort, !filter.onlyPlayable, picked?.contains(m.id), { hold(m) }) { tap(m) } }
+                else grid(items, key = { it.id }) { m -> LibraryCard(m, sort, !filter.onlyPlayable, picked?.contains(m.id), { hold(m) }) { tap(m) } }
             }
         }
         // Only what is on screen counts, so a filter never hides what you change.
-        picked?.let { ids -> BulkBar(items.filter { it.id in ids }, items.size, { picked = items.mapTo(mutableSetOf()) { it.id } }, { picked = emptySet() }) { failed -> picked = failed.ifEmpty { null } } }
+        picked?.let { ids ->
+            val titles = items.filter { it.id in ids }
+            BulkBar(titles, items.size, step, { picked = items.mapTo(mutableSetOf()) { it.id } }, { picked = emptySet() }, { picked = null }) { change(titles, it) }
+        }
     }
 }
 
@@ -174,19 +162,19 @@ fun SkeletonGrid(n: Int) = Column(verticalArrangement = Arrangement.spacedBy(18.
 }
 
 @Composable
-private fun LibraryCard(m: Media, sort: LibrarySort, status: Boolean, picked: Boolean?, onTap: () -> Unit) = Box {
+private fun LibraryCard(m: Media, sort: LibrarySort, status: Boolean, picked: Boolean?, onLong: () -> Unit, onTap: () -> Unit) = Box {
     val rating = sort == LibrarySort.RATING
     Card(
         m.posterPath, m.title, m.year, m.type.takeIf { !rating }, if (status) m.status else "", if (rating) m.rating else 0.0, small = true,
-        about = if (sort == LibrarySort.SIZE && m.size > 0) bytes(m.size) else null, lines = 1, onTap = onTap,
+        about = if (sort == LibrarySort.SIZE && m.size > 0) bytes(m.size) else null, lines = 1, onLong = onLong, onTap = onTap,
     )
     if (picked == true) Box(Modifier.fillMaxWidth().aspectRatio(2 / 3f).frame(colours.blue, 4.dp))
     if (picked != null) Box(Modifier.padding(8.dp).semantics { selected = picked; contentDescription = m.title }) { CheckMark(picked) }
 }
 
 @Composable
-private fun LibraryRow(m: Media, sort: LibrarySort, status: Boolean, picked: Boolean?, onTap: () -> Unit) = Row(
-    Modifier.fillMaxWidth().lineBottom(colours.line).heightIn(min = 68.dp).tap(onTap = onTap).padding(vertical = 6.dp),
+private fun LibraryRow(m: Media, sort: LibrarySort, status: Boolean, picked: Boolean?, onLong: () -> Unit, onTap: () -> Unit) = Row(
+    Modifier.fillMaxWidth().lineBottom(colours.line).heightIn(min = 68.dp).tap(onLong = onLong, onTap = onTap).padding(vertical = 6.dp),
     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
 ) {
     if (picked != null) CheckMark(picked)
@@ -236,106 +224,5 @@ private fun App.filterLibrary(items: List<Media>, now: LibraryFilter, onApply: (
             SwitchRow(w.onlyOff, f.onlyOff) { f = f.copy(onlyOff = it) }
             SwitchRow(w.onlySubtitles, f.onlyMissingSubtitles) { f = f.copy(onlyMissingSubtitles = it) }
         }
-    }
-}
-
-// ------------------------------------------------------------ changing several titles at once
-
-/** How many titles are chosen and what can be done with them. [onDone] gets the ones it failed for, which stay chosen. */
-@Composable
-private fun BulkBar(titles: List<Media>, total: Int, onAll: () -> Unit, onNone: () -> Unit, onDone: (Set<Long>) -> Unit) {
-    val app = LocalApp.current
-    val c = colours
-    var step by remember { mutableStateOf("") }
-    val ready = titles.isNotEmpty() && step.isEmpty()
-    // One after the other, so the server isn't asked everything at once.
-    fun run(done: (String) -> String, act: suspend (Media) -> Unit) = app.launch {
-        val failed = mutableListOf<Pair<Media, String>>()
-        titles.forEachIndexed { i, m ->
-            step = w.step(i + 1, titles.size)
-            try { act(m) } catch (e: ApiError) { failed += m to e.message.orEmpty().trimEnd('.') } catch (e: java.io.IOException) { failed += m to problem(e).trimEnd('.') }
-        }
-        step = ""
-        if (titles.size > failed.size) app.toast(done(Count.titles(titles.size - failed.size)))
-        if (failed.isNotEmpty()) app.toast(w.failed(failed.joinToString(", ") { (m, why) -> "${m.title} ($why)" }), true)
-        onDone(failed.mapTo(mutableSetOf()) { it.first.id })
-    }
-    fun patch(done: (String) -> String, body: JsonObjectBuilder.(Media) -> Unit) = run(done) { m -> app.client.patch("/media/${m.id}", buildJsonObject { body(m) }) }
-
-    Ink(c.sideText) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = Size.page, vertical = 8.dp).clip(rounded).background(c.side).frame(c.sideLine, 1.dp).padding(10.dp), Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-                Strong(step.ifEmpty { if (titles.isEmpty()) w.chooseTitles else w.chosen(titles.size) }, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
-                if (titles.size < total) BarBtn(w.allOf(total), enabled = step.isEmpty(), onTap = onAll) else BarBtn(Strings.Common.none, enabled = ready, onTap = onNone)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                BarBtn(Strings.Status.autoOn, Modifier.weight(1f), ready) {
-                    app.monitorMany(titles) { choice -> patch(w::autoOn) { m -> put("monitored", true); if (m.type == SERIES) put("monitor", choice.key) } }
-                }
-                BarBtn(Strings.Status.autoOff, Modifier.weight(1f), ready) { patch(w::autoOff) { put("monitored", false) } }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                BarBtn(Strings.Quality.title, Modifier.weight(1f), ready) { app.qualityOfMany(titles) { list -> patch(w::qualityChanged) { put("resolutions", textList(list)) } } }
-                BarBtn(Strings.Common.remove, Modifier.weight(1f), ready) {
-                    app.launch {
-                        val names = titles.take(8).joinToString(", ") { it.title }.let { if (titles.size > 8) w.andMore(it, titles.size - 8) else it }
-                        if (app.ask(w.removeSome(Count.titles(titles.size)), w.removeText(names), Choice(Strings.Common.remove, true, Kind.DELETE)) == true) run(w::removed) { m -> app.client.delete("/media/${m.id}") }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BarBtn(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onTap: () -> Unit) =
-    Box(
-        modifier.alpha(if (enabled) 1f else .5f).heightIn(min = Size.c1).clip(rounded).frame(colours.sideMuted).tap(enabled, onTap = onTap).padding(horizontal = 12.dp), Alignment.Center,
-    ) { Txt(text, weight = FontWeight.SemiBold, lines = 1) }
-
-private fun App.monitorMany(titles: List<Media>, onChoose: (Monitor) -> Unit) = show { sheet ->
-    var choice by remember { mutableStateOf(Monitor.FUTURE) }
-    val series = titles.count { it.type == SERIES }
-    SheetFrame(
-        sheet, w.turnOnFor(Count.titles(titles.size)),
-        foot = {
-            SheetActions(top = 0.dp) {
-                Btn(Strings.Common.cancel, Modifier.weight(1f), Kind.PLAIN) { sheet.close() }
-                Btn(w.turnOn, Modifier.weight(1f), Kind.PRIMARY) { sheet.close(); onChoose(choice) }
-            }
-        },
-    ) {
-        if (series > 0) {
-            Txt(w.whichEpisodes(series), Modifier.padding(bottom = 8.dp))
-            Monitor.forMany.forEach { m -> CheckRow(m.label, m == choice, hint = m.hint.ifEmpty { null }, radio = true) { choice = m } }
-        }
-    }
-}
-
-private fun App.qualityOfMany(titles: List<Media>, onChoose: (List<String>) -> Unit) = show { sheet ->
-    // Movies and series follow a list of their own in Settings. A title of each says which.
-    @Composable fun of(type: String): String {
-        val id = titles.firstOrNull { it.type == type }?.id
-        return Quality.name(fetch<MediaPage>(id?.let { "/media/$it" }).data?.defaultResolutions.orEmpty())
-    }
-    val movies = of(MOVIE)
-    val series = of(SERIES)
-    val now = when {
-        movies.isEmpty() && series.isEmpty() -> null
-        movies.isNotEmpty() && series.isNotEmpty() && movies != series -> w.qualityBoth(movies, series)
-        else -> w.qualityNow(movies.ifEmpty { series })
-    }
-    var choice by remember { mutableStateOf(emptyList<String>()) }
-    SheetFrame(
-        sheet, Strings.Quality.title, w.filesStay(Count.titles(titles.size)),
-        foot = {
-            SheetActions(top = 0.dp) {
-                Btn(Strings.Common.cancel, Modifier.weight(1f), Kind.PLAIN) { sheet.close() }
-                Btn(Strings.Common.save, Modifier.weight(1f), Kind.PRIMARY) { sheet.close(); onChoose(choice) }
-            }
-        },
-    ) {
-        PickRow(Strings.Quality.asInSettings, now, choice.isEmpty(), true) { choice = emptyList() }
-        Quality.choices.forEach { q -> PickRow(Quality.label(q), null, choice == q, false) { choice = q } }
     }
 }

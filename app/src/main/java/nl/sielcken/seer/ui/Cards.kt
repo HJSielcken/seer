@@ -24,8 +24,8 @@ import nl.sielcken.seer.core.model.yearText
 
 /** A poster with its title, year (or what [about] says) and how it is doing. */
 @Composable
-fun Card(poster: String, title: String, year: Int, type: String?, status: String, rating: Double, modifier: Modifier = Modifier, small: Boolean = false, about: String? = null, lines: Int = 2, onTap: () -> Unit) =
-    Column(modifier.fillMaxWidth().tap(onTap = onTap), horizontalAlignment = Alignment.Start) {
+fun Card(poster: String, title: String, year: Int, type: String?, status: String, rating: Double, modifier: Modifier = Modifier, small: Boolean = false, about: String? = null, lines: Int = 2, onLong: (() -> Unit)? = null, onTap: () -> Unit) =
+    Column(modifier.fillMaxWidth().tap(onLong = onLong, onTap = onTap), horizontalAlignment = Alignment.Start) {
         Poster(poster, title)
         Strong(title, Modifier.padding(top = 9.dp), lines = lines, leading = 1.25f)
         Row(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 6.dp), Arrangement.spacedBy(8.dp)) {

@@ -66,6 +66,8 @@ object SeerIcons {
         "out" to listOf(IconPart("M10 4H4v16h6M15 8l4 4-4 4M19 12H9")),
         "terminal" to listOf(IconPart("M5 7l5 5-5 5M12 18h7")),
         "grid" to listOf(IconPart("M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z")),
+        "select" to listOf(IconPart("M4 7l2 2 4-4M4 17l2 2 4-4M14 7h6M14 17h6")),
+        "all" to listOf(IconPart("M4 4h16v16H4zM8 12l3 3 5-6")),
         "list" to listOf(IconPart("M4 6h16M4 12h16M4 18h16")),
         "eye" to listOf(
             IconPart("M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"),

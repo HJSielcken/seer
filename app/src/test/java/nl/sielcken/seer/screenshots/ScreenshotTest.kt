@@ -5,7 +5,9 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -31,6 +33,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 private const val TITLE = "The Salt Lantern"
+
+/** Before the name of what is pressed long instead of tapped. */
+private const val HOLD = "hold: "
 
 /** What to draw: the page at [route], after tapping what is called [taps], one after the other. */
 data class Shot(
@@ -68,7 +73,9 @@ class ScreenshotTest(private val shot: Shot) {
         settle()
         if (shot.route != "/") { compose.runOnUiThread { app.go(shot.route) }; settle() }
         shot.taps.forEach { name ->
-            compose.onAllNodes(hasText(name) or hasContentDescription(name), useUnmergedTree = true).onLast().performClick()
+            val called = name.removePrefix(HOLD)
+            val node = compose.onAllNodes(hasText(called) or hasContentDescription(called), useUnmergedTree = true).onLast()
+            if (called == name) node.performClick() else node.performTouchInput { longClick() }
             settle()
         }
         captureScreenRoboImage("build/outputs/roborazzi/${shot.name}.png")
@@ -90,6 +97,8 @@ class ScreenshotTest(private val shot: Shot) {
             Shot("04-tv-remote", "/", listOf(Strings.Play.on("Living room")), casting = true),
             shot("05-search", "/search"),
             shot("06-library", "/library"), shot("06-library-everything", "/library?show=all"), shot("06-library-filter", "/library", Strings.Library.filter),
+            shot("06-library-menu", "/library", HOLD + TITLE), shot("06-library-select", "/library", HOLD + TITLE, Strings.Library.select, "The Cartographers", dark = true),
+            shot("06-library-select-more", "/library", HOLD + TITLE, Strings.Library.select, more),
             shot("07-downloads", "/downloads", tall = 1500), shot("07-downloads-cancel", "/downloads", Strings.Downloads.cancel, tall = 2000),
             shot("08-history", "/downloads?history=1", tall = 2400), shot("09-blocked", "/downloads/blocked"),
             shot("10-more", "/", Strings.Pages.more), shot("11-commands", "/", Strings.Pages.more, Strings.Pages.commands, dark = true),
