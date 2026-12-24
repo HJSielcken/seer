@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -397,6 +398,15 @@ private fun PlayerScreen(watch: Watch) {
                 if (devices.isNotEmpty()) IconBtn("cast", w.onATV, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.TV) }
             }
         }
+        // In the middle, where you touch the picture anyway.
+        AnimatedVisibility(p != null && error == null && shown && !watch.ended && (panel == null || panel == PanelKind.DETAILS), Modifier.align(Alignment.Center), fadeIn(), fadeOut()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                Round("back10", w.back10, 56.dp, 28.dp) { wake(); watch.skip(-10.0) }
+                if (state.waiting) Box(Modifier.size(76.dp)) // the spinner is there
+                else Round(if (state.playing) "pause" else "play", if (state.playing) w.pause else w.play, 76.dp, 40.dp) { wake(); watch.toggle() }
+                Round("on30", w.on30, 56.dp, 28.dp) { wake(); watch.skip(30.0) }
+            }
+        }
         // Out of the way while you place the subtitles.
         AnimatedVisibility(p != null && error == null && shown && panel != PanelKind.SUBTITLES, Modifier.align(Alignment.BottomStart), fadeIn(), fadeOut()) {
             Column(
@@ -407,9 +417,6 @@ private fun PlayerScreen(watch: Watch) {
                 TimeLine(state.position, p?.duration ?: 0.0, state.buffered, true, { held = it; if (!it) wake() }) { watch.seek(it) }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     fun open(to: PanelKind) { panel = if (panel == to) null else to }
-                    IconBtn("back10", w.back10, kind = Kind.PLAIN, size = 26.dp) { wake(); watch.skip(-10.0) }
-                    BtnBox(Modifier.width(56.dp), Kind.PLAIN, height = 56.dp, padding = 0.dp, label = if (state.playing) w.pause else w.play, onTap = { wake(); watch.toggle() }) { Icon(if (state.playing) "pause" else "play", 32.dp) }
-                    IconBtn("on30", w.on30, kind = Kind.PLAIN, size = 26.dp) { wake(); watch.skip(30.0) }
                     p?.next?.let { n -> IconBtn("skip", w.next(n.title), kind = Kind.PLAIN, size = 24.dp) { go(n) } }
                     Box(Modifier.weight(1f))
                     IconBtn("subtitle", w.subtitles, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.SUBTITLES) }
@@ -426,13 +433,18 @@ private fun PlayerScreen(watch: Watch) {
                 width <= 760.dp -> Modifier.align(Alignment.BottomStart).fillMaxWidth().heightIn(max = height * .33f).background(panelColour).lineTop(panelLine).navigationBarsPadding()
                 else -> Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 18.dp).width(370.dp).heightIn(max = height - 200.dp).clip(rounded).background(panelColour).border(1.dp, panelLine, rounded)
             }
-            Column(place.pointerInput(Unit) { detectTapGestures { } }.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
+            val scroll = rememberScrollState()
+            val scope = rememberCoroutineScope()
+            Column(place.pointerInput(Unit) { detectTapGestures { } }.verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Head(open.label, Modifier.weight(1f).semantics { heading() }, Size.h4)
                     IconBtn("x", Strings.Common.close, kind = Kind.PLAIN) { panel = null }
                 }
                 when (open) {
-                    PanelKind.SUBTITLES -> Subtitles(p, watch.subtitle, looks, { looks = it }, watch.look, p.delayOf(watch.subtitle), { watch.later(it) }, { watch.restyle(it) }) { watch.pick(it) }
+                    PanelKind.SUBTITLES -> Subtitles(p, watch.subtitle, looks, { looks = it }, watch.look, p.delayOf(watch.subtitle), { watch.later(it) }, { watch.restyle(it) }) {
+                        watch.pick(it)
+                        scope.launch { scroll.scrollTo(0) } // the list can be long, and its settings are at the top
+                    }
                     PanelKind.OPTIONS -> {
                         if (p.audioTracks.size > 1) {
                             Part(w.sound)
@@ -465,6 +477,11 @@ private fun PlayerScreen(watch: Watch) {
         p?.next?.takeIf { watch.ended }?.let { UpNext(it, Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = if (height <= 480.dp) 24.dp else 130.dp), { go(it) }) { back() } }
     }
 }
+
+/** A round button on the picture itself. */
+@Composable
+private fun Round(icon: String, label: String, size: Dp, iconSize: Dp, onTap: () -> Unit) =
+    Box(Modifier.size(size).clip(CircleShape).background(Color.Black.copy(alpha = .5f)).tap(label = label, onTap = onTap), Alignment.Center) { Icon(icon, iconSize, color = Color.White) }
 
 /** How bright or loud it is now, while you swipe. */
 @Composable

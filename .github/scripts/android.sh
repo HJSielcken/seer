@@ -55,7 +55,13 @@ screenshots() {
     echo "No label \"screenshots\", so none are made."
     return
   fi
-  ./gradlew :app:recordRoborazziDebug -Pscreenshots
+  # Maven Central sometimes turns down its download of Android with "too many requests". Only that is tried again.
+  local try log="$RUNNER_TEMP/gradle.log"
+  for try in 1 2 3; do
+    if ./gradlew :app:recordRoborazziDebug -Pscreenshots 2>&1 | tee "$log"; then break; fi
+    if [ "$try" = 3 ] || ! grep -q "status code 429" "$log"; then return 1; fi
+    sleep $((try * 60))
+  done
 
   local shots="$PWD/app/build/outputs/roborazzi" tree="$RUNNER_TEMP/shots" base now try
   now=$(date +%s)

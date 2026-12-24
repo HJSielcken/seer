@@ -22,7 +22,7 @@ Everybody else only sees what there is to watch or request.
 - A subtitle that comes too early or too late gets a **Delay** at the same place, in steps
   of a quarter of a second. It counts for that subtitle of that file alone, and seer
   remembers it for the next time, on any screen. Subtitles made of pictures can't have one.
-- On a phone the player opens on its side. Swipe up or down over the picture: on the left
+- On a phone the player opens on its side. Tap the picture for the play button in the middle. Swipe up or down over the picture: on the left
   for brightness, on the right for volume. **Fill the screen** cuts off the edges of the
   picture so no black bars are left, until you show the whole picture again. In a browser a
   page can only darken the picture, not the screen, and an iPhone doesn't let a page turn

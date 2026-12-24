@@ -1059,6 +1059,13 @@ html:has(.playing) { overflow: hidden; scrollbar-gutter: auto; }
 .player-top strong { font: 700 var(--h4)/1.1 var(--head); display: block; }
 .player-foot { bottom: 0; flex-direction: column; gap: 2px; padding-top: 48px; padding-bottom: max(10px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--video-shade) 60%); }
 .player.idle .player-top, .player.idle .player-foot, .player-foot.away { opacity: 0; pointer-events: none; }
+.player-middle { display: none; position: absolute; inset: 0; margin: auto; width: max-content; height: 76px; align-items: center; gap: 28px; transition: opacity .2s; pointer-events: none; }
+.player-middle button { width: 56px; min-height: 56px; border: 0; border-radius: 50%; background: rgb(0 0 0 / .5); pointer-events: auto; }
+.player-middle .big { width: 76px; min-height: 76px; }
+.player-middle .waiting { visibility: hidden; }
+.player.idle .player-middle { opacity: 0; }
+.player.idle .player-middle button { pointer-events: none; }
+@media (hover: none) { .player-middle { display: flex; } .player-buttons .with-mouse { display: none; } }
 .player-buttons { display: flex; align-items: center; gap: 6px; }
 .player-buttons .big { width: 56px; min-height: 56px; }
 .player-volume { display: flex; align-items: center; gap: 4px; }

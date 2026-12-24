@@ -511,6 +511,7 @@ export function Player({ mediaId, season, episode, at }) {
   };
 
   const pickSubtitle = (index) => {
+    screen.current.querySelector('.player-panel')?.scrollTo(0, 0); // the list can be long, and its settings are at the top
     const to = p.subtitles.find((t) => t.index === index), was = p.subtitles.find((t) => t.index === subtitle);
     remember('subtitles', to?.lang || '');
     if (to?.image || was?.image) { start({ subtitle: index }); return; }
@@ -562,6 +563,8 @@ export function Player({ mediaId, season, episode, at }) {
 
   const covers = fill && box.width > box.height;
   const shown = active || state.paused || (!!panel && panel !== 'details'); // details can stay while you watch
+  const pauses = state.paused ? strings.play.play : strings.play.pause;
+  const press = (does) => (e) => { e.stopPropagation(); wake(); does(); };
   const frames = panel === 'details' && video.current?.getVideoPlaybackQuality?.();
   const names = { subtitles: 'Subtitles', options: 'Sound and quality', details: 'Playback details', tv: 'Play on a TV' };
   const button = (name, icon, more) => (
@@ -599,14 +602,22 @@ export function Player({ mediaId, season, episode, at }) {
         {p && button('Playback details', 'info', 'details')}
         {can('cast') && (devices.length > 0 || chrome()) && button('Play on a TV', 'cast', 'tv')}
       </div>
+      {p && !error && !ended && (!panel || panel === 'details') && (
+        <div class="player-middle" inert={!shown}>
+          <button type="button" class="icon" aria-label={strings.play.back10} onClick={press(() => skip(-10))}><Icon name="back10" size={28} /></button>
+          <button type="button" class={`icon big ${state.waiting ? 'waiting' : ''}`} aria-label={pauses} onClick={press(toggle)}><Icon name={state.paused ? 'play' : 'pause'} size={40} /></button>
+          <button type="button" class="icon" aria-label={strings.play.on30} onClick={press(() => skip(30))}><Icon name="on30" size={28} /></button>
+        </div>
+      )}
       {p && !error && (
         // Out of the way while you place the subtitles.
         <div class={`player-foot ${panel === 'subtitles' ? 'away' : ''}`} onClick={(e) => e.stopPropagation()} inert={!shown || panel === 'subtitles'}>
           <Slider value={state.time} max={p.duration} buffered={state.buffered} onChange={seek} onHold={(on) => wake(on ? 60000 : 3000)} />
           <div class="player-buttons">
-            <button type="button" class="icon plain" aria-label="Back 10 seconds" title="Back 10 seconds" onClick={() => skip(-10)}><Icon name="back10" size={26} /></button>
-            <button type="button" class="icon plain big" aria-label={state.paused ? 'Play' : 'Pause'} title={state.paused ? 'Play' : 'Pause'} onClick={toggle}><Icon name={state.paused ? 'play' : 'pause'} size={32} /></button>
-            <button type="button" class="icon plain" aria-label="On 30 seconds" title="On 30 seconds" onClick={() => skip(30)}><Icon name="on30" size={26} /></button>
+            {/* A touch screen has these in the middle of the picture. */}
+            <button type="button" class="icon plain with-mouse" aria-label={strings.play.back10} title={strings.play.back10} onClick={() => skip(-10)}><Icon name="back10" size={26} /></button>
+            <button type="button" class="icon plain big with-mouse" aria-label={pauses} title={pauses} onClick={toggle}><Icon name={state.paused ? 'play' : 'pause'} size={32} /></button>
+            <button type="button" class="icon plain with-mouse" aria-label={strings.play.on30} title={strings.play.on30} onClick={() => skip(30)}><Icon name="on30" size={26} /></button>
             {p.next && <button type="button" class="icon plain" aria-label={`Next: ${p.next.title}`} title={`Next: ${p.next.title}`} onClick={() => go(p.next)}><Icon name="skip" size={24} /></button>}
             <span class="grow" />
             <span class="player-volume">
