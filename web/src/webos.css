@@ -53,6 +53,12 @@
 .on-tv .library-head { grid-template: "title search sort filter" / auto minmax(0, 1fr) 260px 150px; gap: 24px; }
 .on-tv .library-head:has(> .seg) { grid-template: "title title title title" "types search sort filter" / auto minmax(0, 1fr) 260px 150px; }
 .on-tv .library-head .seg button { min-height: var(--c2); }
+/* The first letter of a title, for the remote. */
+.on-tv .letters { display: flex; margin: 24px 0 18px; padding: 4px; border-radius: 3px; background: var(--card); }
+.on-tv .letters button { flex: 1 1 0; min-width: 0; min-height: var(--c2); padding: 0; justify-content: center; border: 0; background: none; font-size: var(--t3); }
+.on-tv .letters button:first-child { flex-grow: 1.6; }
+.on-tv .letters button[aria-pressed=true] { background: var(--blue); color: var(--on-blue); }
+.on-tv .letters :focus { outline-offset: 0; }
 .on-tv .page-head input.search { max-width: 620px; }
 .on-tv .bigfield input { height: 110px; }
 
