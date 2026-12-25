@@ -256,7 +256,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
         if (m != null && state?.hasFiles == true) add(TitleButton(TitleAction.REPORT, w.report) { app.reportProblem(m, data.episodes) })
         if (hidden != null) add(TitleButton(if (hidden) TitleAction.UNHIDE else TitleAction.HIDE, if (hidden) Strings.Hidden.unhide else Strings.Hidden.hide) { app.setHidden(type, tmdbId, title, !hidden) })
         if (m == null || !manage) own.forEach { r -> add(TitleButton(TitleAction.WITHDRAW, if (own.size > 1 && r.part.isNotEmpty()) w.withdrawPart(r.part) else w.withdraw) { app.withdraw(r) }) }
-        if (m != null && manages) add(TitleButton(TitleAction.REMOVE, w.remove) { app.removeTitle(m) })
+        if (m != null && manages) add(TitleButton(TitleAction.REMOVE, w.remove) { app.removeTitle(m, state?.active?.size ?: 0) })
     }
 
     val besides = toWatch || !split
@@ -426,8 +426,11 @@ private fun App.monitorSeries(m: Media, episodes: List<Episode>, downloads: List
     })
 }
 
-private fun App.removeTitle(m: Media) = launch {
-    if (ask(w.removeSure(m.title), w.removeText, Choice(Strings.Common.remove, true, Kind.DELETE)) == true) {
+/** What removing does: [text], and which downloads it cancels. */
+internal fun removeAbout(text: String, downloads: Int) = if (downloads > 0) "$text ${w.removeCancels(Count.downloads(downloads))}" else text
+
+private fun App.removeTitle(m: Media, downloads: Int) = launch {
+    if (ask(w.removeSure(m.title), removeAbout(w.removeText, downloads), Choice(Strings.Common.remove, true, Kind.DELETE)) == true) {
         client.delete("/media/${m.id}")
         client.forget()
         go("/library")

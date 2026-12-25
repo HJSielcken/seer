@@ -100,7 +100,7 @@ private fun ManageFiles(sheet: Sheet, media: Media, episodes: List<Episode>, dow
     val opened = remember { mutableStateMapOf<Int, Boolean>() }
     var confirming by remember { mutableStateOf(false) }
     var stop by remember { mutableStateOf(emptySet<Int>()) }
-    var removeTitle by remember { mutableStateOf(true) }
+    var removeTitle by remember { mutableStateOf(false) }
 
     // A movie with one file leaves nothing to choose.
     val ids = picked ?: if (movie && files.size == 1) setOf(files[0].id) else emptySet()

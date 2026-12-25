@@ -625,16 +625,10 @@ func (s *Server) deleteMedia(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	m, err := s.Svc.Store.Media(r.Context(), id)
-	if err != nil {
+	if err := s.Svc.RemoveFromLibrary(r.Context(), id, currentUser(r).Name); err != nil {
 		fail(w, err)
 		return
 	}
-	if err := s.Svc.Store.DeleteMedia(r.Context(), id, currentUser(r).Name); err != nil {
-		fail(w, err)
-		return
-	}
-	s.Svc.Removed(r.Context(), m, currentUser(r).Name)
 	w.WriteHeader(http.StatusNoContent)
 }
 

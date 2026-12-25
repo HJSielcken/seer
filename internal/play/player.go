@@ -279,12 +279,26 @@ func (p *Player) items(ctx context.Context, m store.Media, viewer string) ([]jel
 	if m.JellyfinID == "" {
 		return nil, nil
 	}
-	if m.Type == "movie" {
-		return j.PlayItems(ctx, viewer, url.Values{"Ids": {m.JellyfinID}})
+	eps, err := p.itemsOf(ctx, m, viewer)
+	if err != nil || len(eps) == 0 {
+		// Jellyfin forgets a title without files, and gives it another id when
+		// it comes back in another folder.
+		if has, e := j.Has(ctx, m.JellyfinID); e != nil || has {
+			return eps, err
+		}
+		if err := p.Store.SetJellyfinID(ctx, m.ID, ""); err != nil {
+			return nil, err
+		}
+		m.JellyfinID = ""
+		if p.Resolve(ctx, &m); m.JellyfinID == "" {
+			return nil, nil
+		}
+		if eps, err = p.itemsOf(ctx, m, viewer); err != nil {
+			return nil, err
+		}
 	}
-	eps, err := j.PlayItems(ctx, viewer, url.Values{"ParentId": {m.JellyfinID}, "IncludeItemTypes": {"Episode"}, "IsMissing": {"false"}})
-	if err != nil {
-		return nil, err
+	if m.Type == "movie" {
+		return eps, nil
 	}
 	eps = slices.DeleteFunc(eps, func(e jellyfin.Item) bool { return e.LocationType == "Virtual" })
 	slices.SortStableFunc(eps, func(a, b jellyfin.Item) int {
@@ -292,6 +306,26 @@ func (p *Player) items(ctx context.Context, m store.Media, viewer string) ([]jel
 	})
 	return eps, nil
 }
+
+// itemsOf asks Jellyfin, and leaves out what was deleted since it last looked.
+func (p *Player) itemsOf(ctx context.Context, m store.Media, viewer string) ([]jellyfin.Item, error) {
+	ask := func(fields string) ([]jellyfin.Item, error) {
+		q := url.Values{"Ids": {m.JellyfinID}, "Fields": {fields}}
+		if m.Type != "movie" {
+			q = url.Values{"ParentId": {m.JellyfinID}, "IncludeItemTypes": {"Episode"}, "IsMissing": {"false"}, "Fields": {fields}}
+		}
+		return p.Jellyfin().PlayItems(ctx, viewer, q)
+	}
+	gone := func(it jellyfin.Item) bool { return p.gone(it.Paths()) }
+	items, err := ask("Path")
+	if err == nil && slices.ContainsFunc(items, gone) {
+		// There may be another version, which takes longer to list.
+		items, err = ask("Path,MediaSources")
+	}
+	return slices.DeleteFunc(items, gone), err
+}
+
+func (p *Player) gone(paths []string) bool { return p.Files != nil && p.Files.Gone(paths) }
 
 func holds(it jellyfin.Item, season, episode int) bool {
 	return it.ParentIndexNumber == season && episode >= it.IndexNumber && episode <= max(it.IndexNumber, it.IndexNumberEnd)
@@ -507,8 +541,12 @@ func (p *Player) ask(ctx context.Context, s *session, r Request, q Quality) erro
 	if err != nil {
 		return err
 	}
-	src := info.Sources[0]
-	again := false
+	i := slices.IndexFunc(info.Sources, func(x jellyfin.Source) bool { return !p.gone([]string{x.Path}) })
+	if i < 0 {
+		return ErrNoFile
+	}
+	src := info.Sources[i]
+	again := i > 0
 	audio := tracks(src, "Audio")
 	if r.Audio == nil && r.AudioLang != nil && *r.AudioLang != "" {
 		if t, ok := byLang(audio, *r.AudioLang); ok && (src.DefaultAudio == nil || *src.DefaultAudio != t.Index) {

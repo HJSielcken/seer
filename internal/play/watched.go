@@ -58,6 +58,9 @@ func (p *Player) Continue(ctx context.Context, u store.User) ([]Going, error) {
 		if !ok {
 			continue // not in seer, or already in the list
 		}
+		if p.gone(it.Paths()) {
+			continue
+		}
 		delete(known, id)
 		g := Going{MediaID: m.ID, Type: m.Type, Title: m.Title, Poster: m.PosterPath, Backdrop: m.BackdropPath,
 			Position: float64(it.UserData.PositionTicks) / jellyfin.Ticks, Duration: float64(it.RunTimeTicks) / jellyfin.Ticks}

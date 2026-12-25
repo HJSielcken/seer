@@ -153,7 +153,7 @@ export function MoveTo({ from, files, keeps, here, running, lose = [], whole, po
         files: (tv ? chosen : files.slice(0, 1)).map((f) => ({ id: f.id, name: f.name, ...places[f.path] })) };
       const r = await api.post(post, body);
       if (r.problems.length) toast(r.problems.join(' '), true);
-      toast(running ? `This download is for ${named(to)} now.` : `${one ? 'File' : plural(r.moved, 'file')} moved to ${named(to)}${r.removed ? `, and ${old} is no longer in seer` : ''}.`);
+      toast(running ? `This download is for ${named(to)} now.` : `${one ? 'File' : plural(r.moved, 'file')} moved to ${named(to)}${r.removed ? `, and ${old} is no longer in the library` : ''}.`);
       if (r.removed) clearCache();
       onDone();
     } catch (e) { setErr(e); setBusy(false); }

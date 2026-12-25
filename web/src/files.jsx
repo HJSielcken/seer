@@ -9,6 +9,9 @@ import { Icon } from './icons.jsx';
 import { epCode, fileTitle, plural } from './format.js';
 import { FileDetails } from './file-details.jsx';
 import { MoveTo } from './move.jsx';
+import { fill, strings } from './strings.js';
+
+const w = strings.files;
 
 const fileName = (path) => path.split('/').pop();
 const total = (files) => files.reduce((n, f) => n + f.size + f.extras.reduce((x, e) => x + e.size, 0), 0);
@@ -42,7 +45,7 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
   const [moving, setMoving] = useState(false);
   const [looking, setLooking] = useState(null); // the file whose details are open
   const [stop, setStop] = useState([]); // seasons to turn auto-download off for
-  const [removeTitle, setRemoveTitle] = useState(true);
+  const [removeTitle, setRemoveTitle] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
 
@@ -72,7 +75,7 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
     try {
       const r = await api.post(`/media/${media.id}/files/delete`, { files: ids, stopSeasons: dropping ? [] : stop.filter((sn) => rest.some((x) => x.sn === sn)), removeTitle: dropping });
       if (r.problems.length) toast(r.problems.join(' '), true);
-      if (r.deleted) toast(`${plural(r.deleted, 'file')} deleted${r.removed ? `, and ${media.title} is no longer in seer` : ''}.`);
+      if (r.deleted) toast(fill(r.removed ? w.deletedTitle : w.deleted, { files: plural(r.deleted, 'file'), title: media.title }));
       onClose();
       if (r.removed) { clearCache(); location.hash = '#/library'; }
       else reload();
@@ -145,7 +148,7 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
             {everything && (
               <label class="manage-option">
                 <input type="checkbox" checked={removeTitle} onChange={() => setRemoveTitle(!removeTitle)} />
-                <span>Also remove {media.title} from seer{downloads > 0 ? `, and cancel ${plural(downloads, 'download')}` : ''}</span>
+                <span>{fill(downloads > 0 ? w.alsoRemoveCancel : w.alsoRemove, { title: media.title, downloads: plural(downloads, 'download') })}</span>
               </label>
             )}
             {!dropping && rest.map(({ sn, n }) => (

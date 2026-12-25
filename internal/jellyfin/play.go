@@ -145,10 +145,10 @@ func (c *Client) Continue(ctx context.Context, userID string) ([]Item, error) {
 	var resume, next struct {
 		Items []Item `json:"Items"`
 	}
-	if err := c.req(ctx, http.MethodGet, "/UserItems/Resume", url.Values{"userId": {userID}, "mediaTypes": {"Video"}, "limit": {"24"}, "enableUserData": {"true"}}, &resume); err != nil {
+	if err := c.req(ctx, http.MethodGet, "/UserItems/Resume", url.Values{"userId": {userID}, "mediaTypes": {"Video"}, "limit": {"24"}, "enableUserData": {"true"}, "fields": {"Path"}}, &resume); err != nil {
 		return nil, err
 	}
-	err := c.req(ctx, http.MethodGet, "/Shows/NextUp", url.Values{"userId": {userID}, "limit": {"24"}, "enableResumable": {"false"}, "enableUserData": {"true"}}, &next)
+	err := c.req(ctx, http.MethodGet, "/Shows/NextUp", url.Values{"userId": {userID}, "limit": {"24"}, "enableResumable": {"false"}, "enableUserData": {"true"}, "fields": {"Path"}}, &next)
 	return append(resume.Items, next.Items...), err
 }
 

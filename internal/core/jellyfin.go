@@ -3,11 +3,15 @@ package core
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/HJSielcken/seer/internal/jellyfin"
 	"github.com/HJSielcken/seer/internal/release"
 	"github.com/HJSielcken/seer/internal/store"
 )
@@ -33,11 +37,14 @@ func (s *Service) SyncJellyfin(ctx context.Context) (int, error) {
 	}
 	for _, it := range movies {
 		id, _ := strconv.ParseInt(it.Provider("Tmdb"), 10, 64)
-		if id == 0 {
+		if id == 0 || s.Gone(it.Paths()) {
 			continue
 		}
 		m, err := s.Store.MediaByTMDB(ctx, "movie", id)
 		if errors.Is(err, store.ErrNotFound) {
+			if out, err := s.Store.KeptOut(ctx, "movie", id); err != nil || out {
+				continue
+			}
 			mv, err := s.TMDB().Movie(ctx, id)
 			if err != nil {
 				s.Log.Warn("jellyfin import: tmdb lookup", "title", it.Name, "err", err)
@@ -65,14 +72,29 @@ func (s *Service) SyncJellyfin(ctx context.Context) (int, error) {
 	if err != nil {
 		return matched, err
 	}
+	episodes, err := j.Items(ctx, "Episode")
+	if err != nil {
+		return matched, err
+	}
+	// Jellyfin lists what was deleted until it looks at the folder again.
+	deleted := map[string]bool{} // jellyfin series id -> none of its episodes is left
+	episodes = slices.DeleteFunc(episodes, func(it jellyfin.Item) bool {
+		gone := s.Gone(it.Paths())
+		before, seen := deleted[it.SeriesID]
+		deleted[it.SeriesID] = gone && (before || !seen)
+		return gone
+	})
 	seriesMedia := map[string]int64{} // jellyfin series id -> media id
 	for _, it := range series {
 		id, _ := strconv.ParseInt(it.Provider("Tmdb"), 10, 64)
-		if id == 0 {
+		if id == 0 || deleted[it.ID] || s.Gone(it.Paths()) {
 			continue
 		}
 		m, err := s.Store.MediaByTMDB(ctx, "tv", id)
 		if errors.Is(err, store.ErrNotFound) {
+			if out, err := s.Store.KeptOut(ctx, "tv", id); err != nil || out {
+				continue
+			}
 			m, _, err = s.refreshShow(ctx, id)
 			if err != nil {
 				s.Log.Warn("jellyfin import: tmdb lookup", "title", it.Name, "err", err)
@@ -88,27 +110,103 @@ func (s *Service) SyncJellyfin(ctx context.Context) (int, error) {
 		matched++
 	}
 
-	episodes, err := j.Items(ctx, "Episode")
-	if err != nil {
-		return matched, err
-	}
 	for _, it := range episodes {
 		mid, ok := seriesMedia[it.SeriesID]
-		if !ok || it.IndexNumber == 0 {
+		if !ok {
 			continue
 		}
-		last := max(it.IndexNumberEnd, it.IndexNumber)
-		for e := it.IndexNumber; e <= last; e++ {
-			if err := s.Store.SetEpisodeFile(ctx, mid, it.ParentIndexNumber, e, true); err != nil {
-				return matched, err
-			}
-		}
-		sn, ep := it.ParentIndexNumber, it.IndexNumber
-		if err := s.addFound(ctx, store.File{MediaID: mid, Season: &sn, Episode: &ep}, it.Paths(), owners); err != nil {
+		if err := s.haveEpisode(ctx, mid, it, owners); err != nil {
 			return matched, err
 		}
 	}
 	return matched, nil
+}
+
+// haveEpisode records an episode that Jellyfin has.
+func (s *Service) haveEpisode(ctx context.Context, mediaID int64, it jellyfin.Item, owners map[string]int64) error {
+	if it.IndexNumber == 0 {
+		return nil
+	}
+	for e := it.IndexNumber; e <= max(it.IndexNumberEnd, it.IndexNumber); e++ {
+		if err := s.Store.SetEpisodeFile(ctx, mediaID, it.ParentIndexNumber, e, true); err != nil {
+			return err
+		}
+	}
+	sn, ep := it.ParentIndexNumber, it.IndexNumber
+	return s.addFound(ctx, store.File{MediaID: mediaID, Season: &sn, Episode: &ep}, it.Paths(), owners)
+}
+
+// linkFiles does for one title that was just added what a sync does for all,
+// so seer doesn't download what is there. Without an answer from Jellyfin the
+// next sync does it.
+func (s *Service) linkFiles(ctx context.Context, m store.Media) {
+	j := s.Jellyfin()
+	if !j.Configured() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	if err := s.linkFrom(ctx, j, m); err != nil {
+		s.Log.Warn("look for files in jellyfin", "title", m.Title, "err", err)
+	}
+}
+
+func (s *Service) linkFrom(ctx context.Context, j *jellyfin.Client, m store.Media) error {
+	items, err := j.Find(ctx, m.Type, m.TMDBID, "")
+	if err != nil {
+		return err
+	}
+	owners, err := s.Store.FileOwners(ctx)
+	if err != nil {
+		return err
+	}
+	for _, it := range items {
+		if s.Gone(it.Paths()) {
+			continue
+		}
+		if err := s.Store.SetMediaFile(ctx, m.ID, m.Type == "movie", it.ID); err != nil {
+			return err
+		}
+		if m.Type == "movie" {
+			if err := s.addFound(ctx, store.File{MediaID: m.ID}, it.Paths(), owners); err != nil {
+				return err
+			}
+			continue
+		}
+		eps, err := j.EpisodesOf(ctx, it.ID)
+		if err != nil {
+			return err
+		}
+		for _, ep := range eps {
+			if s.Gone(ep.Paths()) {
+				continue
+			}
+			if err := s.haveEpisode(ctx, m.ID, ep, owners); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// Gone tells whether files that Jellyfin lists were deleted: Jellyfin only
+// notices that a while later. What seer can't look at counts as still there.
+func (s *Service) Gone(paths []string) bool {
+	back := s.Settings().Paths.JellyfinMap.Back()
+	for _, p := range paths {
+		p = filepath.Clean(back.Apply(p))
+		root := s.libraryRoot(p)
+		if root == "" {
+			return false
+		}
+		if _, err := os.Stat(p); !errors.Is(err, fs.ErrNotExist) {
+			return false
+		}
+		if _, err := os.Stat(root); err != nil {
+			return false
+		}
+	}
+	return len(paths) > 0
 }
 
 // addFound records files that seer knows only from Jellyfin, when it can reach

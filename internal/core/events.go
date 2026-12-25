@@ -62,6 +62,27 @@ var eventTitles = map[string]string{
 	EventAnswered:  "Problem answered",
 }
 
+// RemoveFromLibrary takes a title out of the library and stops what is still
+// coming in for it. Its files stay, so Jellyfin still has them: a sync doesn't
+// bring the title back, adding it does.
+func (s *Service) RemoveFromLibrary(ctx context.Context, id int64, by string) error {
+	m, err := s.Store.Media(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := s.cancelDownloads(ctx, id, by); err != nil {
+		return fmt.Errorf("%s stays in the library, because its download could not be cancelled: %w", m.Title, err)
+	}
+	if err := s.Store.KeepOut(ctx, m.Type, m.TMDBID); err != nil {
+		return err
+	}
+	if err := s.Store.DeleteMedia(ctx, id, by); err != nil {
+		return err
+	}
+	s.Removed(ctx, m, by)
+	return nil
+}
+
 // Removed records that someone removed an item from the library. The
 // event keeps the title; the media id no longer resolves.
 func (s *Service) Removed(ctx context.Context, m store.Media, by string) {

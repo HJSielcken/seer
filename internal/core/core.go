@@ -466,6 +466,7 @@ func (s *Service) monitorMovie(ctx context.Context, tmdbID int64) (store.Media, 
 	if err != nil {
 		return store.Media{}, err
 	}
+	fresh := s.isNew(ctx, "movie", tmdbID)
 	media := store.Media{Type: "movie", TMDBID: m.ID, IMDBID: m.IMDBID, Title: m.Title, OriginalTitle: m.OriginalTitle,
 		OriginalLanguage: m.OriginalLang, Runtime: m.Runtime,
 		Year: m.Year(), Overview: m.Overview, PosterPath: m.PosterPath, BackdropPath: m.BackdropPath,
@@ -473,12 +474,32 @@ func (s *Service) monitorMovie(ctx context.Context, tmdbID int64) (store.Media, 
 	if err := s.Store.UpsertMedia(ctx, &media); err != nil {
 		return media, err
 	}
+	if fresh {
+		s.linkFiles(ctx, media)
+	}
 	return media, s.Store.SetMonitored(ctx, media.ID, true)
 }
 
+func (s *Service) isNew(ctx context.Context, typ string, tmdbID int64) bool {
+	_, err := s.Store.MediaByTMDB(ctx, typ, tmdbID)
+	return errors.Is(err, store.ErrNotFound)
+}
+
 // AddToLibrary adds a movie or show without monitoring or searching, so it
-// can be tracked (and requested later).
+// can be tracked (and requested later). Files that Jellyfin has of it are there
+// at once.
 func (s *Service) AddToLibrary(ctx context.Context, typ string, tmdbID int64) (store.Media, error) {
+	fresh := s.isNew(ctx, typ, tmdbID)
+	m, err := s.addTitle(ctx, typ, tmdbID)
+	if err != nil || !fresh {
+		return m, err
+	}
+	s.linkFiles(ctx, m)
+	return s.Store.Media(ctx, m.ID)
+}
+
+// addTitle does so without looking for files.
+func (s *Service) addTitle(ctx context.Context, typ string, tmdbID int64) (store.Media, error) {
 	if existing, err := s.Store.MediaByTMDB(ctx, typ, tmdbID); err == nil {
 		return existing, nil
 	}
@@ -516,9 +537,13 @@ func (s *Service) RequestShow(ctx context.Context, tmdbID int64, seasons []int, 
 // show. When the show was off, what it was set to before is forgotten: only
 // what is asked for now should be downloaded.
 func (s *Service) monitorShow(ctx context.Context, tmdbID int64, seasons []int, choice string) (store.Media, []int, error) {
+	fresh := s.isNew(ctx, "tv", tmdbID)
 	media, show, err := s.refreshShow(ctx, tmdbID)
 	if err != nil {
 		return media, seasons, err
+	}
+	if fresh {
+		s.linkFiles(ctx, media)
 	}
 	current, err := s.Store.Media(ctx, media.ID)
 	if err != nil {

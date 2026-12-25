@@ -25,7 +25,7 @@ import { choices, clock, useTVs } from './playing.js';
 import { isSeen, left, setWatched, WatchedPart, watchedOf, watchHref } from './watching.jsx';
 import { requestPart, useMyRequests, withdraw } from './withdraw.jsx';
 import { ago, comingEpisodes, day, epCode, fileTitle, finish, finishAt, isLive, languageName, plural, today } from './format.js';
-import { strings } from './strings.js';
+import { fill, strings } from './strings.js';
 
 // Action is a button on a title, or a link that looks like one.
 function Action({ a, primary, busy }) {
@@ -231,7 +231,9 @@ export function Title({ from, ...at }) {
   const monitorEpisode = (e, monitored) => run(async () => { await api.patch(`/media/${id}/episodes/${e.id}`, { monitored }); });
   const setQuality = (resolutions) => run(async () => { await api.patch(`/media/${id}`, { resolutions }); return 'Quality saved.'; });
   const remove = async () => {
-    if (!await ask({ title: `Remove ${title} from seer?`, text: 'Files on disk are not touched.', options: [{ label: 'Remove', value: true, kind: 'delete' }] })) return;
+    const w = strings.title;
+    const text = [w.removeText, active.length > 0 && fill(w.removeCancels, { downloads: plural(active.length, 'download') })].filter(Boolean).join(' ');
+    if (!await ask({ title: fill(w.removeSure, { title }), text, options: [{ label: strings.common.remove, value: true, kind: 'delete' }] })) return;
     try { await api.del(`/media/${id}`); clearCache(); location.hash = '#/library'; } catch (e) { toast(e.message, true); }
   };
   const addOnly = () => run(async () => { await api.post('/library', { type, tmdbId }); return `${title} added to the library.`; });
@@ -333,7 +335,7 @@ export function Title({ from, ...at }) {
     m && canReport(m, episodes) && { label: 'Report a problem', icon: 'warn', words: 'audio subtitles video broken', run: () => setReporting(true) },
     hidden !== undefined && { label: hidden ? strings.hidden.unhide : strings.hidden.hide, icon: hidden ? 'eye' : 'hide', words: 'blocklist hidden', run: () => setHidden({ type, tmdbId, title }, !hidden) },
     ...(m && manage ? [] : own.map((r) => ({ label: `Withdraw request${own.length > 1 && requestPart(r) ? ` for ${requestPart(r)}` : ''}`, icon: 'x', danger: true, run: async () => { await withdraw(r); reloadAll(); } }))),
-    m && manage && toManage && { label: 'Remove from seer', icon: 'trash', danger: true, words: 'delete', run: remove },
+    m && manage && toManage && { label: strings.title.remove, icon: 'trash', danger: true, words: 'delete', run: remove },
   ].filter(Boolean) : [];
   const buttons = actions.filter((a) => a.lead);
   const others = actions.filter((a) => !a.lead && !a.hidden);

@@ -73,9 +73,11 @@ export function useChange(onDone) {
   const turnOn = (titles, monitor) => run(titles, patch((m) => (m.type === 'tv' ? { monitored: true, monitor } : { monitored: true })), w.autoOn);
   const remove = async (titles) => {
     const names = titles.slice(0, 8).map((m) => m.title).join(', ');
+    const downloads = titles.reduce((n, m) => n + m.downloading, 0);
+    const about = titles.length === 1 ? strings.title.removeText
+      : fill(w.removeText, { titles: titles.length > 8 ? fill(w.andMore, { titles: names, n: titles.length - 8 }) : names });
     const yes = await ask({ title: fill(w.removeSome, { titles: what(titles) }),
-      text: titles.length === 1 ? strings.title.removeText
-        : fill(w.removeText, { titles: titles.length > 8 ? fill(w.andMore, { titles: names, n: titles.length - 8 }) : names }),
+      text: downloads > 0 ? `${about} ${fill(strings.title.removeCancels, { downloads: plural(downloads, 'download') })}` : about,
       options: [{ label: strings.common.remove, value: true, kind: 'delete' }] });
     if (yes) run(titles, (m) => api.del(`/media/${m.id}`), w.removed);
   };

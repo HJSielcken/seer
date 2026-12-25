@@ -185,3 +185,179 @@ func TestSubtitleSweepLeavesFoundFiles(t *testing.T) {
 		t.Fatalf("subtitles = %v", files[0].Subtitles)
 	}
 }
+
+// Jellyfin lists deleted files until it looks at the folder again.
+func TestDeletedSeriesStaysDeleted(t *testing.T) {
+	w := newWire(t)
+	ctx, lib := context.Background(), w.svc.Settings().Paths.TVLibrary
+	in := func(path string) string { return "/media" + path[len(lib):] }
+	episodes := []map[string]any{}
+	for i, k := range []EpisodeKey{{1, 1}, {1, 3}, {2, 1}} {
+		episodes = append(episodes, map[string]any{"Id": w.paths[i], "SeriesId": "wire", "ParentIndexNumber": k.Season, "IndexNumber": k.Episode, "Path": in(w.paths[i])})
+	}
+	withJellyfin(t, w.svc, lib, map[string][]map[string]any{
+		"Series":  {{"Id": "wire", "ProviderIds": map[string]string{"Tmdb": "1438"}, "Path": in(w.series)}},
+		"Episode": episodes,
+	})
+	sync := func() {
+		t.Helper()
+		if _, err := w.svc.SyncJellyfin(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sync()
+	if m := mustMedia(t, w.svc, w.id); m.JellyfinID != "wire" {
+		t.Fatalf("not found in Jellyfin: %+v", m)
+	}
+	nothing := func(when string) {
+		t.Helper()
+		eps, _ := w.svc.Store.Episodes(ctx, w.id)
+		for _, e := range eps {
+			if e.HasFile {
+				t.Errorf("%s: S%02dE%02d has a file again", when, e.Season, e.Episode)
+			}
+		}
+	}
+
+	w.delete(t, DeleteFiles{Files: w.ids})
+	m := mustMedia(t, w.svc, w.id) // the series itself stays
+	if w.svc.ResolveJellyfinID(ctx, &m); m.JellyfinID != "" {
+		t.Errorf("found the deleted series: %q", m.JellyfinID)
+	}
+	sync()
+	nothing("after a sync")
+
+	// Removed as well, it doesn't come back by itself, and is empty when added.
+	if err := w.svc.Store.DeleteMedia(ctx, w.id, "harmen"); err != nil {
+		t.Fatal(err)
+	}
+	sync()
+	if _, err := w.svc.Store.MediaByTMDB(ctx, "tv", 1438); err != store.ErrNotFound {
+		t.Errorf("the series came back: %v", err)
+	}
+	m = store.Media{Type: "tv", TMDBID: 1438, Title: "The Wire"}
+	if err := w.svc.Store.UpsertMedia(ctx, &m); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.svc.Store.UpsertEpisode(ctx, &store.Episode{MediaID: m.ID, Season: 1, Episode: 1}); err != nil {
+		t.Fatal(err)
+	}
+	w.id = m.ID
+	sync()
+	nothing("added again")
+	if w.svc.ResolveJellyfinID(ctx, &m); m.JellyfinID != "" {
+		t.Errorf("added again with the old files: %q", m.JellyfinID)
+	}
+}
+
+func TestGone(t *testing.T) {
+	svc, _ := newService(t, nil)
+	_, lib := withLibrary(t, svc)
+	there := filepath.Join(svc.Settings().Paths.TVLibrary, "a.mkv")
+	write(t, there, 1)
+	missing := filepath.Join(filepath.Dir(there), "b.mkv")
+	for _, c := range []struct {
+		paths []string
+		want  bool
+	}{
+		{nil, false}, {[]string{missing}, true}, {[]string{missing, there}, false}, // another version
+		{[]string{filepath.Join(lib, "elsewhere.mkv")}, false}, // seer can't tell
+	} {
+		if got := svc.Gone(c.paths); got != c.want {
+			t.Errorf("%v: %v", c.paths, got)
+		}
+	}
+	// A library out of reach is no deleted library.
+	if err := os.Rename(filepath.Dir(there), filepath.Dir(there)+"-away"); err != nil {
+		t.Fatal(err)
+	}
+	if svc.Gone([]string{missing}) {
+		t.Error("deleted while the library is away")
+	}
+}
+
+func TestRemoveFromLibrary(t *testing.T) {
+	svc, ft := newService(t, []release.Release{rel("Heat.1995.1080p.BluRay.x264", 9, 80), rel("Show.S01.1080p.BluRay.x264", 9, 80)})
+	_, lib := withLibrary(t, svc)
+	ctx := context.Background()
+	p := svc.Settings().Paths
+	in := func(path string) string { return "/media" + path[len(lib):] }
+	film, episode := filepath.Join(p.MoviesLibrary, "Heat (1995)/Heat 1080p.mkv"), filepath.Join(p.TVLibrary, "Show/Season 1/Show.S01E01.mkv")
+	write(t, film, 500)
+	write(t, episode, 500)
+	tmdb := func(id string) map[string]string { return map[string]string{"Tmdb": id} }
+	withJellyfin(t, svc, lib, map[string][]map[string]any{
+		"Movie":   {{"Id": "heat", "ProviderIds": tmdb("949"), "Path": in(film)}},
+		"Series":  {{"Id": "show", "ProviderIds": tmdb("5"), "Path": in(filepath.Join(p.TVLibrary, "Show"))}},
+		"Episode": {{"Id": "ep", "SeriesId": "show", "ParentIndexNumber": 1, "IndexNumber": 1, "Path": in(episode)}},
+	})
+	st := svc.Settings()
+	st.TMDB.APIKey = "k"
+	if err := svc.SaveSettings(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	svc.TMDB().BaseURL = jsonServer(t, map[string]any{
+		"/movie/949":     obj{"id": 949, "title": "Heat", "release_date": "1995-12-15"},
+		"/tv/5":          obj{"id": 5, "name": "Show", "first_air_date": "2020-01-01", "seasons": list{obj{"season_number": 1}}},
+		"/tv/5/season/1": tmdbSeason(1, "2020-01-01"),
+	})
+	sync := func() {
+		t.Helper()
+		if _, err := svc.SyncJellyfin(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, x := range []struct {
+		typ  string
+		id   int64
+		path string
+	}{{"movie", 949, film}, {"tv", 5, episode}} {
+		sync()
+		m, err := svc.Store.MediaByTMDB(ctx, x.typ, x.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.Store.AddDownload(ctx, &store.Download{MediaID: m.ID, InfoHash: x.typ, Status: store.DownloadDownloading}); err != nil {
+			t.Fatal(err)
+		}
+		remove := func() {
+			t.Helper()
+			if err := svc.RemoveFromLibrary(ctx, m.ID, "harmen"); err != nil {
+				t.Fatal(err)
+			}
+			sync()
+			if _, err := svc.Store.MediaByTMDB(ctx, x.typ, x.id); err != store.ErrNotFound {
+				t.Fatalf("%s came back: %v", x.typ, err)
+			}
+			if !exists(x.path) {
+				t.Fatalf("%s is deleted", x.path)
+			}
+		}
+		linked := func(how string) {
+			t.Helper()
+			files, _ := svc.Store.Files(ctx, m.ID)
+			if len(files) != 1 || files[0].Path != x.path || m.JellyfinID == "" {
+				t.Errorf("%s: %+v has %+v", how, m, files)
+			}
+			if sum, _ := svc.Summarize(ctx, m); sum.Status != StatusAvailable {
+				t.Errorf("%s: %s", how, sum.Status)
+			}
+		}
+		remove()
+		if ft.deleted[len(ft.deleted)-1] != x.typ {
+			t.Errorf("the download goes on: %v", ft.deleted)
+		}
+		if m, err = svc.AddToLibrary(ctx, x.typ, x.id); err != nil {
+			t.Fatal(err)
+		}
+		linked("added")
+		remove()
+		if m, err = svc.Request(ctx, x.typ, x.id, nil, "", Requester{ID: "h", Name: "harmen", Approved: true}); err != nil {
+			t.Fatal(err)
+		}
+		linked("requested")
+		if err := svc.SearchMedia(ctx, m.ID); err != nil || len(ft.added) != 0 {
+			t.Errorf("downloads what is there: %v %v", ft.added, err)
+		}
+	}
+}
