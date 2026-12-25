@@ -555,6 +555,17 @@
     "space": "and there is no disk space for another",
     "dismiss": "Dismiss"
   },
+  "hidden": {
+    "title": "Hidden titles",
+    "hide": "Hide for me",
+    "unhide": "Show again",
+    "done": "{title} is hidden. Find it under My settings, Hidden titles.",
+    "shown": "{title} is shown again.",
+    "about": "Movies and series you hid. You don't see them in the library, search, Home and the calendar. Others still do.",
+    "manage": "Manage hidden titles",
+    "nothing": "You hid nothing yet. Choose “Hide for me” in the menu of a title.",
+    "since": "Hidden {ago}"
+  },
   "blocked": {
     "search": "Search by title, name or reason",
     "nothing": "Nothing is blocked.",

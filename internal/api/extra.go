@@ -176,6 +176,8 @@ func (s *Server) calendar(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	h := s.hidden(r)
+	out = without(out, func(e core.CalendarEntry) bool { return h.media[e.MediaID] })
 	writeJSON(w, map[string]any{"from": from, "to": to, "entries": out})
 }
 

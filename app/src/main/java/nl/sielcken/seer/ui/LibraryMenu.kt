@@ -80,8 +80,9 @@ fun App.libraryMenu(m: Media, onSelect: () -> Unit, onChange: (Change) -> Unit) 
             add(MenuItem(if (m.monitored) t.turnOff else t.turnOn, "activity") { onChange(if (m.monitored) Change.OFF else Change.ON) })
             if (movie) add(MenuItem(t.pick, "list") { pickDownload(m.id, m.title) })
             add(MenuItem(Strings.Quality.title, "settings", if (m.resolutions.isEmpty()) Strings.Quality.asInSettings else Quality.name(m.resolutions)) { onChange(Change.QUALITY) })
-            add(MenuItem(t.remove, "trash", danger = true) { onChange(Change.REMOVE) })
         }
+        add(MenuItem(Strings.Hidden.hide, "hide") { setHidden(m.type, m.tmdbId, m.title, true) })
+        if (manage) add(MenuItem(t.remove, "trash", danger = true) { onChange(Change.REMOVE) })
     }
     ItemMenu(sheet, items, if (manage) listOf(MenuItem(w.select, "select", run = onSelect)) else emptyList()) {
         Row(Modifier.weight(1f).clip(rounded).tap { sheet.close(); go("/media/${m.id}") }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {

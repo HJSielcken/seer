@@ -107,7 +107,8 @@ func (s *Server) playContinue(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, list)
+	h := s.hidden(r)
+	writeJSON(w, without(list, func(g play.Going) bool { return h.media[g.MediaID] }))
 }
 
 func (s *Server) putWatched(w http.ResponseWriter, r *http.Request) {

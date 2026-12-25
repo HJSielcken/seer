@@ -387,6 +387,18 @@ var migrations = []string{
 		key TEXT PRIMARY KEY,
 		data TEXT NOT NULL
 	);`,
+	// What somebody doesn't want to see. It may not be in the library, so it
+	// has its own title and poster.
+	`CREATE TABLE hidden_titles (
+		user_id TEXT NOT NULL,
+		type TEXT NOT NULL,
+		tmdb_id INTEGER NOT NULL,
+		title TEXT NOT NULL,
+		year INTEGER NOT NULL DEFAULT 0,
+		poster_path TEXT NOT NULL DEFAULT '',
+		hidden_at TIMESTAMP NOT NULL,
+		PRIMARY KEY (user_id, type, tmdb_id)
+	);`,
 }
 
 // perHour turns a size limit in the settings into one per hour.
@@ -1075,7 +1087,8 @@ func (s *Store) MarkGone(ctx context.Context, keep []string) (int, error) {
 	return int(n), nil
 }
 
-// DeleteUser forgets a user, their sessions and their devices; their requests stay.
+// DeleteUser forgets a user, their sessions, their devices and what they hid;
+// their requests stay.
 func (s *Store) DeleteUser(ctx context.Context, id string) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, id); err != nil {
 		return err
@@ -1084,6 +1097,9 @@ func (s *Store) DeleteUser(ctx context.Context, id string) error {
 		return err
 	}
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM mcp_connections WHERE user_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM hidden_titles WHERE user_id = ?`, id); err != nil {
 		return err
 	}
 	_, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id)

@@ -28,6 +28,14 @@ Each code works once, for five minutes.
   new ones as they are announced, are then added by themselves (checked every 12
   hours).
 
+## Hiding titles
+
+**Hide for me**, in the menu of a title in the library or on its page, keeps a
+movie or series out of your library, search, Home, the calendar and the
+suggestions. It is only for you: others still see it, and nothing happens to its
+files or downloads. Pages about managing, such as Downloads and Requests, still
+show it. **My settings → Hidden titles** lists what you hid, to show it again.
+
 ## seer as an app, with notifications
 
 Install seer from the browser's menu (on an iPhone or iPad: Share → Add to Home

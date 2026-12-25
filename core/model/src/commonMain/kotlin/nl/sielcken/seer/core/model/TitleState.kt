@@ -135,6 +135,8 @@ enum class TitleAction(val icon: String, val lead: Boolean = false, val calm: Bo
     SEARCH("search"),
     QUALITY("settings"),
     REPORT("warn"),
+    HIDE("hide"),
+    UNHIDE("eye"),
     WITHDRAW("x", danger = true),
     REMOVE("trash", danger = true),
 }

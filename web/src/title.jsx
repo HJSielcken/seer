@@ -8,6 +8,7 @@ import { pages, useCommands } from './commands.js';
 import { ask, toast } from './dialog.jsx';
 import { DownloadList } from './activity.jsx';
 import { History } from './history.jsx';
+import { setHidden, useHidden } from './hidden.jsx';
 import { Icon } from './icons.jsx';
 import { JellyfinFile, ManageFiles, MoveHere } from './files.jsx';
 import { Menu } from './menu.jsx';
@@ -23,6 +24,7 @@ import { choices, clock, useTVs } from './playing.js';
 import { isSeen, left, setWatched, WatchedPart, watchedOf, watchHref } from './watching.jsx';
 import { requestPart, useMyRequests, withdraw } from './withdraw.jsx';
 import { ago, day, epCode, finish, finishAt, isLive, languageName, plural, today } from './format.js';
+import { strings } from './strings.js';
 
 // Action is a button on a title, or a link that looks like one.
 function Action({ a, primary, busy }) {
@@ -166,7 +168,7 @@ function useTitle({ mediaId, type, tmdbId }) {
   const tmdb = useFetch(kind ? `/tmdb/${kind}/${number}` : null, 30000);
   // Without TMDB's answer the library itself tells whether the title is in it.
   const lost = !!tmdb.error && !tmdb.data && !known;
-  const library = useFetch(lost ? '/library' : null);
+  const library = useFetch(lost ? '/library?hidden=1' : null);
   const found = tmdb.data ? tmdb.data.library?.media.id : library.data?.find((x) => x.type === kind && x.tmdbId === number)?.id;
   useEffect(() => { if (found) setKnown(found); }, [found]);
   return {
@@ -194,6 +196,7 @@ export function Title({ from, ...at }) {
   const [toTV, setToTV] = useState(null); // {season, episode} to pick a TV for
   const [busy, setBusy] = useState(false);
   const wide = useWide();
+  const hidden = useHidden(type, tmdbId);
   const manage = can('manage_library');
 
   const { data: waiting, reload: reloadWaiting } = useFetch(can('request') ? '/requests?status=pending' : null, 15000);
@@ -326,6 +329,7 @@ export function Title({ from, ...at }) {
     searchable && toManage && { label: 'Download now', icon: 'search', words: 'search find missing', run: search },
     m && manage && toManage && { label: 'Quality', icon: 'settings', hint: m.resolutions?.length ? qualityName(m.resolutions) : asInSettings(data.defaultResolutions), words: 'resolution', run: () => setSettingQuality(true) },
     m && canReport(m, episodes) && { label: 'Report a problem', icon: 'warn', words: 'audio subtitles video broken', run: () => setReporting(true) },
+    hidden !== undefined && { label: hidden ? strings.hidden.unhide : strings.hidden.hide, icon: hidden ? 'eye' : 'hide', words: 'blocklist hidden', run: () => setHidden({ type, tmdbId, title }, !hidden) },
     ...(m && manage ? [] : own.map((r) => ({ label: `Withdraw request${own.length > 1 && requestPart(r) ? ` for ${requestPart(r)}` : ''}`, icon: 'x', danger: true, run: async () => { await withdraw(r); reloadAll(); } }))),
     m && manage && toManage && { label: 'Remove from seer', icon: 'trash', danger: true, words: 'delete', run: remove },
   ].filter(Boolean) : [];
