@@ -51,14 +51,32 @@ function nearest(el, way, list) {
   return best;
 }
 
-// go puts the focus on something. A field to type in stays closed until OK,
-// or the keyboard would cover the screen on the way past it.
+// A TV opens its keyboard for any field that has the focus, also a read-only one,
+// and it would cover the screen on the way past it. So until OK the focus is on what
+// is around the field, and here() gives the field.
+let field = null, around = null;
+const here = () => (around && document.activeElement === around ? field : document.activeElement);
+
+function stand(el) {
+  const on = el.parentElement;
+  field = el;
+  around = on;
+  on.tabIndex = -1;
+  el.classList.add('here');
+  on.addEventListener('blur', () => {
+    on.removeAttribute('tabindex');
+    el.classList.remove('here');
+    if (field === el) field = around = null;
+  }, { once: true });
+  on.focus({ preventScroll: true });
+}
+
+// Whether the keyboard is open, and when that changed. A TV tells it.
+let keyboard = null, keyboardAt = 0;
+
+// go puts the focus on something.
 function go(el, block = el.closest('dialog, .side, .menu-items, .player-panel') ? 'nearest' : 'center') {
-  if (el.matches(typed) && !el.readOnly) {
-    el.readOnly = true;
-    el.addEventListener('blur', () => { el.readOnly = false; }, { once: true });
-  }
-  el.focus({ preventScroll: true });
+  if (el.matches(typed)) { if (here() !== el || document.activeElement === el) stand(el); } else el.focus({ preventScroll: true });
   el.scrollIntoView({ block, inline: row(el) ? 'center' : 'nearest', behavior: 'smooth' });
 }
 
@@ -72,7 +90,7 @@ function twin(el, way) {
 let inMain = null; // where you were on the page when you went to the menu
 
 function move(way) {
-  const top = layer(), list = all(top), now = document.activeElement;
+  const top = layer(), list = all(top), now = here();
   if (!list.includes(now)) { const first = start(top, list); if (first) go(first); return; }
   const other = twin(now, way);
   if (other) { go(other); return; }
@@ -209,14 +227,19 @@ function back() {
 // go, on things that have a menu.
 let held = null;
 function ok(e) {
-  const el = document.activeElement;
+  const el = here();
   if (e.repeat) { e.preventDefault(); return; }
   if (el.matches('select')) { e.preventDefault(); choose(el); return; }
   if (el.matches('input[type=checkbox], input[type=radio]')) { e.preventDefault(); el.click(); return; }
-  if (el.matches(typed) && el.readOnly) {
+  if (el.matches(typed)) {
+    if (el !== document.activeElement) { e.preventDefault(); el.focus(); return; }
+    // The keyboard was closed with Back: OK opens it again, once the TV has seen that
+    // the focus was gone.
+    if (keyboard === false && Date.now() - keyboardAt > 300) { e.preventDefault(); stand(el); setTimeout(() => { if (here() === el) el.focus(); }, 200); return; }
+    if (el.matches('textarea')) return;
+    // Enter on the keyboard of the TV, which sends no form by itself.
     e.preventDefault();
-    el.blur(); // which opens the field
-    el.focus();
+    if (el.form) el.form.querySelector('button:not([type=button])')?.click(); else stand(el);
     return;
   }
   if (!el.closest('.pressable')) return;
@@ -230,13 +253,13 @@ function ok(e) {
 function onKey(e) {
   if (remoteKey(e) === 'Back') { e.preventDefault(); back(); return; }
   if (e.defaultPrevented || e.isComposing) return;
-  const el = document.activeElement;
+  const el = here();
   if (e.key === 'Enter') { ok(e); return; }
   if (!/^Arrow/.test(e.key)) return;
   const sideways = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
   if (sideways) {
     if (el.matches('input[type=range]')) return; // changes it
-    if (el.matches(typed) && !el.readOnly && el.value) {
+    if (el === document.activeElement && el.matches(typed) && el.value) {
       const at = el.selectionStart, end = e.key === 'ArrowLeft' ? 0 : el.value.length;
       if (at === null || at !== end || el.selectionEnd !== at) return; // moves in the text
     }
@@ -255,11 +278,13 @@ export function startArrows() {
     clearTimeout(timer);
     if (el.isConnected) el.click();
   });
-  document.addEventListener('focusin', (e) => {
-    const b = box(e.target);
-    if (e.target.matches('.player-buttons button, .player-top button')) button = e.target;
-    last = { page: location.hash, name: nameOf(e.target), at: { x: b.left, y: b.top } };
-    if (!isSide(e.target) && layer() === document.body) { arriving = false; left.set(location.hash, last.name); }
+  document.addEventListener('keyboardStateChange', (e) => { keyboard = !!e.detail?.visibility; keyboardAt = Date.now(); });
+  document.addEventListener('focusin', () => {
+    const el = here(), b = box(el);
+    if (el.matches('.player-buttons button, .player-top button')) button = el;
+    // Home comes in the place of signing in, and begins at its first title.
+    last = el.closest('.login') ? null : { page: location.hash, name: nameOf(el), at: { x: b.left, y: b.top } };
+    if (last && !isSide(el) && layer() === document.body) { arriving = false; left.set(location.hash, last.name); }
   });
   // The pointer of the Magic Remote and the arrows are one: what you point at
   // is where the arrows go on.
@@ -269,7 +294,6 @@ export function startArrows() {
   });
   document.addEventListener('mousedown', (e) => {
     if (e.target.matches?.('select')) { e.preventDefault(); choose(e.target); }
-    if (e.target.matches?.(typed)) e.target.readOnly = false;
   });
   addEventListener('hashchange', () => {
     since = Date.now();

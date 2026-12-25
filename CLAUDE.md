@@ -52,6 +52,8 @@ request the label `screenshots` does.
 - The TV has a menu and Home of its own (`tvPages` in `main.jsx`, `tv-home.jsx`): you come to watch, so the rest is under More.
 - Something with a minus and a plus is a `Stepper` (`player.jsx`): one stop, where left and right change it.
 - A `<select>` opens as a dialog (`pick.jsx`). Nothing takes the focus into a text field by itself, as that opens the keyboard.
+  The arrows stop at what is around a field (`stand` in `arrows.js`), and OK goes into it: a TV opens its keyboard for a
+  read-only field too. Enter on that keyboard sends no form by itself.
 - LG's own player plays the video. It doesn't send cookies, so it gets `/play/<id>` addresses (`openLink`).
 - webOS 24 is Chrome 108, 25 is 120 and 26 is 132: don't use what is newer.
 - What is only for a TV and its remote has no counterpart in the Android app.
