@@ -7,12 +7,13 @@ import { castHere, chrome, load, needsHTTPS } from './chromecast.js';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { canMove, choices, cleanDelay, clock, delayText, filled, howSent, placeSubtitle, qualityNames, remember, showPlaying, skipAt, skipLabel, spoken, stepDelay, trackName, useTVs, usualStyle } from './playing.js';
-import { parseVTT, screenBars, styled } from './screen.jsx';
+import { parseVTT, positionAt, screenBars, styled } from './screen.jsx';
 import { Seg, Spinner } from './components.jsx';
+import { chosen, lookOf, lookOptions, other, usualLook } from './subtitle-look.js';
 import { useSubtitleTools } from './subtitle-tools.jsx';
 import { bitRate } from './format.js';
 import { deviceName } from './device.js';
-import { fill as words, strings } from './strings.js';
+import { fill as fillIn, strings } from './strings.js';
 import { onTV, remoteKey, tvPlayer } from './webos.js';
 
 // ---------------------------------------------------------------- what this browser plays
@@ -110,12 +111,13 @@ function Subtitle({ text, style, bars, box, lift, onMove }) {
   const [height, setHeight] = useState(0);
   // On a phone that stands up the picture is small, and so is its text.
   const size = Math.max(11, Math.min(box.height, box.width * 0.5625) * 0.048 * (style.size / 100));
-  useLayoutEffect(() => { setHeight(ref.current ? (ref.current.offsetHeight / box.height) * 100 : 0); }, [text, size, box.height, box.width]);
+  useLayoutEffect(() => { setHeight(ref.current ? (ref.current.offsetHeight / box.height) * 100 : 0); }, [text, size, style.font, style.background, box.height, box.width]);
   if (!text) return null;
+  const look = lookOf(style, size);
   const drag = (e) => {
     e.stopPropagation();
     const from = e.clientY, was = placeSubtitle(style, height, bars);
-    const move = (m) => onMove(Math.round(Math.min(90, Math.max(0, was + ((from - m.clientY) / box.height) * 100))), false);
+    const move = (m) => onMove(positionAt(was + ((from - m.clientY) / box.height) * 100, bars), false);
     const up = (m) => {
       removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
       if (Math.abs(m.clientY - from) > 3) onMove(null, true);
@@ -123,8 +125,8 @@ function Subtitle({ text, style, bars, box, lift, onMove }) {
     addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   };
   return (
-    <div class="sub-text" ref={ref} style={{ fontSize: `${size}px`, bottom: `${Math.max(placeSubtitle(style, height, bars), lift)}%` }}
-      onPointerDown={drag} onClick={(e) => e.stopPropagation()}><span>{styled(text)}</span></div>
+    <div class="sub-text" ref={ref} style={{ ...look.text, bottom: `${Math.max(placeSubtitle(style, height, bars), lift)}%` }}
+      onPointerDown={drag} onClick={(e) => e.stopPropagation()}><span style={look.box}>{styled(text)}</span></div>
   );
 }
 
@@ -149,15 +151,27 @@ function Stepper({ label, value, less, more, onLess, onMore, icons = ['minus', '
   );
 }
 
-// SubtitleStyle is the size and the place of subtitles and the delay of the one
-// that is on, for the player and for a TV.
-export function SubtitleStyle({ style, delay, onChange, onDelay }) {
+// SubtitleStyle is the look of subtitles, or, with adjust, their size and place and
+// the delay of the one that is on. They are apart because together they don't fit on
+// a phone that lies down.
+function SubtitleStyle({ adjust, style, delay, onChange, onDelay }) {
   const words = strings.play;
   const set = (more) => onChange({ ...style, ...more });
   const timing = delay === null
     ? <div class="stepper"><span class="grow">{words.delay}</span><span class="small muted">{words.delayOff}</span></div>
     : <Stepper label={words.delay} value={delayText(delay)} less={words.earlier} more={words.later}
       onLess={() => onDelay(cleanDelay(delay - stepDelay))} onMore={() => onDelay(cleanDelay(delay + stepDelay))} />;
+  const usual = (more) => <button type="button" class="small plain" onClick={more}>{words.usual}</button>;
+  if (!adjust) return (
+    <div class="sub-style">
+      {lookOptions.map(([key, label, all]) => (
+        <Stepper key={key} label={label} value={all[chosen(style, key, all)].label} icons={['left', 'right']}
+          less={fillIn(words.optionBefore, { what: label })} more={fillIn(words.optionAfter, { what: label })}
+          onLess={() => set({ [key]: other(style, key, all, -1) })} onMore={() => set({ [key]: other(style, key, all, 1) })} />
+      ))}
+      {usual(() => set(usualLook))}
+    </div>
+  );
   return (
     <div class="sub-style">
       {onTV && timing /* what you come for while you watch */}
@@ -166,28 +180,24 @@ export function SubtitleStyle({ style, delay, onChange, onDelay }) {
       <Stepper label={words.height} value={`${style.position}%`} less={words.lower} more={words.higher} icons={['down', 'up']}
         onLess={() => set({ position: Math.max(0, style.position - 2) })} onMore={() => set({ position: Math.min(90, style.position + 2) })} />
       {!onTV && timing}
-      <label class="switch">
-        <span>{words.avoidBars}<small class="muted">{words.avoidBarsHint}</small></span>
-        <input type="checkbox" role="switch" checked={style.avoidBars} onChange={() => set({ avoidBars: !style.avoidBars })} />
-      </label>
-      <button type="button" class="small plain" onClick={() => { onChange(usualStyle); if (delay) onDelay(0); }}>{words.usual}</button>
+      {usual(() => { set({ size: usualStyle.size, position: usualStyle.position }); if (delay) onDelay(0); })}
     </div>
   );
 }
 
 // Subtitles are the choice of one and, beside it, how it looks: a file can have
 // so many that nobody finds what is above or below them. tools are the buttons to
-// download one and to take out its tags.
-export function Subtitles({ p, value, tab, onTab, onPick, tools, ...looks }) {
+// download one and to take out its tags, and close is a button beside the tabs.
+export function Subtitles({ p, value, tab, onTab, onPick, tools, close, ...looks }) {
   const words = strings.play;
   if (!p.subtitles.length) return <><p class="muted">{words.noSubtitles}</p>{tools}</>;
   const track = p.subtitles.find((t) => t.index === value);
   return (
     <>
-      <Seg label={words.subtitles} options={[['choose', words.choose], ['looks', words.looks]]} value={tab} onChange={onTab} />
+      <div class="sub-tabs"><Seg label={words.subtitles} options={[['choose', words.choose], ['adjust', words.adjust], ['looks', words.looks]]} value={tab} onChange={onTab} />{close}</div>
       {tab === 'choose' && tools}
       {tab === 'choose' && <Choice label={words.subtitles} options={subtitleOptions(p)} value={value} onPick={onPick} />}
-      {tab === 'looks' && (track?.image ? <p class="muted">{words.noLooks}</p> : <SubtitleStyle {...looks} delay={track ? looks.delay : null} />)}
+      {tab !== 'choose' && (track?.image ? <p class="muted">{words.noLooks}</p> : <SubtitleStyle {...looks} adjust={tab === 'adjust'} delay={track ? looks.delay : null} />)}
     </>
   );
 }
@@ -591,7 +601,7 @@ export function Player({ mediaId, season, episode, at }) {
   const cues = useCues(p, subtitle);
   const time = state.time - delay;
   let text = cues.filter((c) => time >= c.from && time < c.to).map((c) => c.text).join('\n');
-  if (!text && panel === 'subtitles' && (canMove(track) || (!track && tab === 'looks'))) text = strings.play.example;
+  if (!text && panel === 'subtitles' && (canMove(track) || (!track && tab !== 'choose'))) text = strings.play.example;
   // Smooth enough for text, which timeupdate (four times a second) isn't.
   useEffect(() => {
     if (!cues.length || state.paused) return;
@@ -609,6 +619,8 @@ export function Player({ mediaId, season, episode, at }) {
   const press = (does) => (e) => { e.stopPropagation(); wake(); does(); };
   const frames = panel === 'details' && video.current?.getVideoPlaybackQuality?.();
   const names = { subtitles: 'Subtitles', options: 'Sound and quality', details: 'Playback details', tv: 'Play on a TV' };
+  const tabbed = panel === 'subtitles' && p.subtitles.length > 0;
+  const close = <button type="button" class="icon plain" aria-label="Close" onClick={() => setPanel('')}><Icon name="x" /></button>;
   const button = (name, icon, more) => (
     <button type="button" class="icon plain" aria-label={name} title={name} aria-expanded={more ? panel === more : undefined} onClick={() => { if (onTV) setTab('choose'); setPanel(panel === more ? '' : more); }}><Icon name={icon} size={24} /></button>
   );
@@ -624,7 +636,7 @@ export function Player({ mediaId, season, episode, at }) {
     {tools.dialog}
     <div class={`player ${shown ? '' : 'idle'}`} ref={screen} onPointerDown={swipe} onPointerMove={(e) => { if (e.pointerType !== 'touch' && Date.now() - awayAt.current > 1500) wake(); }} onClick={tap}>
       <video ref={video} class={covers ? 'fill' : ''} playsInline crossOrigin={onTV ? undefined : 'use-credentials'} onPlay={read} onPause={() => { read(); tell(); }} onTimeUpdate={read} onWaiting={read} onPlaying={read} onCanPlay={read} onProgress={read} onVolumeChange={read} onEnded={onEnded} />
-      {!error && <Subtitle text={text} style={style} bars={screenBars(box, video.current, bars, covers)} box={box} onMove={move}
+      {!error && <Subtitle text={text} style={style} bars={screenBars(box, video.current, bars, covers, p)} box={box} onMove={move}
         lift={shown && panel !== 'subtitles' ? Math.min(40, ((onTV ? 240 : 108) / box.height) * 100) : 0} />}
       {bright < 1 && <div class="player-dark" style={{ opacity: (1 - bright) * 0.9 }} />}
       {level && (
@@ -670,7 +682,7 @@ export function Player({ mediaId, season, episode, at }) {
                 onInput={(e) => { video.current.muted = false; video.current.volume = Number(e.currentTarget.value); }} />
             </span>}
             {/* Out of step is what you notice while you watch, so a remote gets there at once. */}
-            {onTV && canMove(track) && <button type="button" class="icon plain" aria-label={strings.tv.subtitleDelay} onClick={() => { setTab('looks'); setPanel('subtitles'); }}><Icon name="clock" size={24} /></button>}
+            {onTV && canMove(track) && <button type="button" class="icon plain" aria-label={strings.tv.subtitleDelay} onClick={() => { setTab('adjust'); setPanel('subtitles'); }}><Icon name="clock" size={24} /></button>}
             {button('Subtitles', 'subtitle', 'subtitles')}
             {button('Sound and quality', 'tune', 'options')}
             {!onTV && <button type="button" class="icon plain player-fill" aria-label={fill ? strings.play.whole : strings.play.fill} title={fill ? strings.play.whole : strings.play.fill} onClick={toggleFill}><Icon name={fill ? 'fit' : 'fill'} size={24} /></button>}
@@ -680,9 +692,9 @@ export function Player({ mediaId, season, episode, at }) {
       )}
       {panel && (
         <div class={`player-panel ${panel === 'details' ? 'watching' : ''}`} role="dialog" aria-label={names[panel]} onClick={(e) => e.stopPropagation()}>
-          <div class="player-panel-head"><h2>{names[panel]}</h2><button type="button" class="icon plain" aria-label="Close" onClick={() => setPanel('')}><Icon name="x" /></button></div>
+          {!tabbed && <div class="player-panel-head"><h2>{names[panel]}</h2>{close}</div>}
           {panel === 'subtitles' && (
-            <Subtitles p={p} value={subtitle} tab={tab} onTab={setTab} onPick={(index) => pickSubtitle(index)} tools={tools.buttons} style={style} delay={delay} onChange={restyle} onDelay={setDelay} />
+            <Subtitles p={p} value={subtitle} tab={tab} onTab={setTab} onPick={(index) => pickSubtitle(index)} tools={tools.buttons} close={tabbed && close} style={style} delay={delay} onChange={restyle} onDelay={setDelay} />
           )}
           {panel === 'options' && (
             <>
@@ -719,7 +731,7 @@ function UpNext({ next, counts, stay, onGo, onStay }) {
   }, [left, counts]);
   return (
     <div class="up-next" onClick={(e) => e.stopPropagation()}>
-      <span class="small">{words(strings.play.nextIn, { n: left })}</span>
+      <span class="small">{fillIn(strings.play.nextIn, { n: left })}</span>
       <strong>{next.title}</strong>
       <div class="actions"><button type="button" class="solid" onClick={onGo}>{strings.play.playNow}</button><button type="button" onClick={onStay}>{stay}</button></div>
     </div>

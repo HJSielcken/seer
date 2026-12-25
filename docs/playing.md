@@ -17,9 +17,12 @@ Everybody else only sees what there is to watch or request.
   details** in the player (or `i`) and in the remote of a TV say what is converted and
   why. Converting 4K takes a strong server or hardware conversion in Jellyfin.
 - seer passes the video on, so the browser never gets a key or address of Jellyfin.
-- Subtitles have a size and a height on the screen that count everywhere. Drag the text
-  up or down, or use **Size and delay** behind the subtitle button. The text never stands halfway in a black bar.
-- A subtitle that comes too early or too late gets a **Delay** at the same place, in steps
+- Subtitles have a size, a height, a font, a colour, an outline, a shadow and a background,
+  which count everywhere. Drag the text up or down, or use **Adjust** and **Style** behind
+  the subtitle button. The height is a part of the picture, without black bars, so it is the
+  same for every movie, and the text never stands in a bar. Google's player on a
+  Chromecast has its own fonts and shows an outline or a shadow, not both.
+- A subtitle that comes too early or too late gets a **Delay** under **Adjust**, in steps
   of a quarter of a second. It counts for that subtitle of that file alone, and seer
   remembers it for the next time, on any screen. Subtitles made of pictures can't have one.
 - **Download** in the same panel finds another subtitle for what is playing, and
@@ -82,7 +85,7 @@ it runs out, or the TV removes seer.
 |---|---|
 | Arrows | To the next button. In a video: back and on, and up or down for the buttons |
 | OK | Opens it. In a video: play and pause |
-| Left and right on Delay, Size or Height | Changes it while you watch. **Subtitle delay** is a button of its own under the video |
+| Left and right on Delay, Size, Font or another line | Changes it while you watch. **Subtitle delay** is a button of its own under the video |
 | Hold OK | The menu of a title |
 | Back | Closes what is open, or goes to the page before. In a video: hides the buttons first |
 | Play, pause, stop, rewind, forward | The same as on any player |

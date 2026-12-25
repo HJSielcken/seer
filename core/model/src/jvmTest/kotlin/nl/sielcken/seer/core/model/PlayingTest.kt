@@ -8,12 +8,12 @@ class PlayingTest {
     @Test fun `subtitles keep out of the black bars`() {
         val look = SubtitleLook(position = 6)
         assertEquals(6.0, look.place(10.0, Bars()), .001)
-        assertEquals(13.0, look.place(10.0, Bars(12.0, 12.0)), .001)
-        // Off, they stand in the bar when they fit, and never halfway.
-        val free = look.copy(avoidBars = false)
-        assertEquals(2.0, free.place(10.0, Bars(12.0, 12.0)), .001)
-        assertEquals(13.0, free.place(20.0, Bars(12.0, 12.0)), .001)
-        // Nor above the picture.
+        assertEquals(13.0, look.copy(position = 0).place(10.0, Bars(12.0, 12.0)), .001)
+        // The height is a part of the picture, so it is the same between bars as without.
+        assertEquals(12 + 6 * .76, look.place(10.0, Bars(12.0, 12.0)), .001)
+        assertEquals(12 + 20 * .76, look.copy(position = 20).place(10.0, Bars(12.0, 12.0)), .001)
+        assertEquals(20, look.at(12 + 20 * .76, Bars(12.0, 12.0)).position)
+        // Never above the picture.
         assertEquals(77.0, look.copy(position = 90).place(10.0, Bars(12.0, 12.0)), .001)
     }
 

@@ -48,27 +48,31 @@ export function styled(text) {
 }
 
 // screenBars are the bars on the screen: around the video and in it. A video that
-// fills the screen loses what sticks out, bars first.
-export function screenBars(box, video, own, fill) {
+// fills the screen loses what sticks out, bars first. The player of a TV may not
+// tell the size of the video; then it is that of the file.
+export function screenBars(box, video, own, fill, file) {
   const { width: w, height: h } = box;
-  if (!w || !h || !video?.videoWidth) return { top: 0, bottom: 0 };
-  const part = Math[fill ? 'max' : 'min'](1, (w * video.videoHeight) / video.videoWidth / h);
+  const [vw, vh] = video?.videoWidth ? [video.videoWidth, video.videoHeight] : [file?.width, file?.height];
+  if (!w || !h || !vw || !vh) return { top: 0, bottom: 0 };
+  const part = Math[fill ? 'max' : 'min'](1, (w * vh) / vw / h);
   const around = ((1 - part) / 2) * 100;
   return { top: Math.max(0, around + own.top * part), bottom: Math.max(0, around + own.bottom * part) };
 }
 
 const gap = 1;
 
+// positionAt is the position that has the text start this far from the bottom of
+// the screen, for dragging it.
+export const positionAt = (at, bars) => Math.round(Math.min(90, Math.max(0, ((at - bars.bottom) / (100 - bars.top - bars.bottom)) * 100)));
+
 // placeSubtitle gives how far the bottom of a text of this height is from the
-// bottom of the screen, everything in percent of the screen. It never lets
-// text stand halfway in a black bar. The server does the same for a TV
-// (Style.place in internal/play).
+// bottom of the screen, everything in percent of the screen. The position is a
+// part of the picture, and the text stays inside it. The server does the same for
+// a TV (Style.place in internal/play).
 export function placeSubtitle(style, height, bars) {
-  let at = style.position;
   const top = 100 - bars.top;
-  if (bars.bottom > gap && at < bars.bottom + gap && (style.avoidBars || at + height > bars.bottom)) {
-    at = !style.avoidBars && height + gap <= bars.bottom ? bars.bottom - height : bars.bottom + gap;
-  }
-  if (at + height > top && (bars.top <= gap || style.avoidBars || at < top)) at = top - height - (bars.top > gap ? gap : 0);
+  let at = bars.bottom + (style.position * (top - bars.bottom)) / 100;
+  if (bars.bottom > gap) at = Math.max(at, bars.bottom + gap);
+  if (at + height > top) at = top - height - (bars.top > gap ? gap : 0);
   return Math.max(at, 0);
 }
