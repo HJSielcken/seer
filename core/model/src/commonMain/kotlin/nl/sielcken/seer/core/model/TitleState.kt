@@ -18,7 +18,7 @@ class TitleState(private val page: MediaPage, private val today: String) {
     val episodes = page.episodes
     private val movie = media.type == MOVIE
     val active = page.downloads.filter { it.isLive }
-    private val downloading = active.flatMap { d -> d.episodes.map { (d.season ?: 0) to it } }.toSet()
+    private val downloading = page.downloads.coming
     val searching = page.search?.busy == true
 
     /** The files with an episode in them: none, one, or more versions of it. */
