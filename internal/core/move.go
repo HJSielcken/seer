@@ -143,7 +143,7 @@ func (s *Service) moveTo(ctx context.Context, req Move) (store.Media, []store.Ep
 			}
 		}
 	}
-	m, err := s.AddToLibrary(ctx, req.Type, req.TMDBID)
+	m, err := s.addTitle(ctx, req.Type, req.TMDBID)
 	if err != nil || req.Type == "movie" {
 		return m, nil, err
 	}
@@ -299,7 +299,7 @@ func (s *Service) MoveFiles(ctx context.Context, mediaID int64, req Move, by str
 	s.noteMove(ctx, from, to, movedWhat(req, len(moved)), by)
 	if req.RemoveTitle && from.ID != to.ID {
 		if err := s.removeEmpty(ctx, from, by); err != nil {
-			res.Problems = append(res.Problems, from.Title+" stays in seer: "+Sentence(err.Error()))
+			res.Problems = append(res.Problems, from.Title+" stays in the library: "+Sentence(err.Error()))
 		} else {
 			res.Removed = true
 		}
@@ -327,14 +327,8 @@ func (s *Service) removeEmpty(ctx context.Context, m store.Media, by string) err
 	if len(files) > 0 || m.Type == "movie" && have.HasFile || slices.ContainsFunc(eps, func(e store.Episode) bool { return e.HasFile }) {
 		return errors.New("it has other files")
 	}
-	if err := s.cancelDownloads(ctx, m.ID, by); err != nil {
-		return err
-	}
-	if err := s.Store.DeleteMedia(ctx, m.ID, by); err != nil {
-		return err
-	}
-	s.Removed(ctx, m, by)
-	return nil
+	// Jellyfin may still have the files under this title.
+	return s.RemoveFromLibrary(ctx, m.ID, by)
 }
 
 func movedWhat(req Move, n int) string {

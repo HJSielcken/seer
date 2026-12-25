@@ -120,7 +120,7 @@ fun App.change(titles: List<Media>, how: Change, onStep: (String) -> Unit, onDon
         Change.REMOVE -> launch {
             val names = titles.take(8).joinToString(", ") { it.title }.let { if (titles.size > 8) w.andMore(it, titles.size - 8) else it }
             val about = if (titles.size == 1) Strings.Title.removeText else w.removeText(names)
-            if (ask(w.removeSome(named(titles)), about, Choice(Strings.Common.remove, true, Kind.DELETE)) == true) run(w::removed) { m -> client.delete("/media/${m.id}") }
+            if (ask(w.removeSome(named(titles)), removeAbout(about, titles.sumOf { it.downloading }), Choice(Strings.Common.remove, true, Kind.DELETE)) == true) run(w::removed) { m -> client.delete("/media/${m.id}") }
         }
     }
 }

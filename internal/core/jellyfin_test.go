@@ -275,3 +275,89 @@ func TestGone(t *testing.T) {
 		t.Error("deleted while the library is away")
 	}
 }
+
+func TestRemoveFromLibrary(t *testing.T) {
+	svc, ft := newService(t, []release.Release{rel("Heat.1995.1080p.BluRay.x264", 9, 80), rel("Show.S01.1080p.BluRay.x264", 9, 80)})
+	_, lib := withLibrary(t, svc)
+	ctx := context.Background()
+	p := svc.Settings().Paths
+	in := func(path string) string { return "/media" + path[len(lib):] }
+	film, episode := filepath.Join(p.MoviesLibrary, "Heat (1995)/Heat 1080p.mkv"), filepath.Join(p.TVLibrary, "Show/Season 1/Show.S01E01.mkv")
+	write(t, film, 500)
+	write(t, episode, 500)
+	tmdb := func(id string) map[string]string { return map[string]string{"Tmdb": id} }
+	withJellyfin(t, svc, lib, map[string][]map[string]any{
+		"Movie":   {{"Id": "heat", "ProviderIds": tmdb("949"), "Path": in(film)}},
+		"Series":  {{"Id": "show", "ProviderIds": tmdb("5"), "Path": in(filepath.Join(p.TVLibrary, "Show"))}},
+		"Episode": {{"Id": "ep", "SeriesId": "show", "ParentIndexNumber": 1, "IndexNumber": 1, "Path": in(episode)}},
+	})
+	st := svc.Settings()
+	st.TMDB.APIKey = "k"
+	if err := svc.SaveSettings(ctx, st); err != nil {
+		t.Fatal(err)
+	}
+	svc.TMDB().BaseURL = jsonServer(t, map[string]any{
+		"/movie/949":     obj{"id": 949, "title": "Heat", "release_date": "1995-12-15"},
+		"/tv/5":          obj{"id": 5, "name": "Show", "first_air_date": "2020-01-01", "seasons": list{obj{"season_number": 1}}},
+		"/tv/5/season/1": tmdbSeason(1, "2020-01-01"),
+	})
+	sync := func() {
+		t.Helper()
+		if _, err := svc.SyncJellyfin(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, x := range []struct {
+		typ  string
+		id   int64
+		path string
+	}{{"movie", 949, film}, {"tv", 5, episode}} {
+		sync()
+		m, err := svc.Store.MediaByTMDB(ctx, x.typ, x.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.Store.AddDownload(ctx, &store.Download{MediaID: m.ID, InfoHash: x.typ, Status: store.DownloadDownloading}); err != nil {
+			t.Fatal(err)
+		}
+		remove := func() {
+			t.Helper()
+			if err := svc.RemoveFromLibrary(ctx, m.ID, "harmen"); err != nil {
+				t.Fatal(err)
+			}
+			sync()
+			if _, err := svc.Store.MediaByTMDB(ctx, x.typ, x.id); err != store.ErrNotFound {
+				t.Fatalf("%s came back: %v", x.typ, err)
+			}
+			if !exists(x.path) {
+				t.Fatalf("%s is deleted", x.path)
+			}
+		}
+		linked := func(how string) {
+			t.Helper()
+			files, _ := svc.Store.Files(ctx, m.ID)
+			if len(files) != 1 || files[0].Path != x.path || m.JellyfinID == "" {
+				t.Errorf("%s: %+v has %+v", how, m, files)
+			}
+			if sum, _ := svc.Summarize(ctx, m); sum.Status != StatusAvailable {
+				t.Errorf("%s: %s", how, sum.Status)
+			}
+		}
+		remove()
+		if ft.deleted[len(ft.deleted)-1] != x.typ {
+			t.Errorf("the download goes on: %v", ft.deleted)
+		}
+		if m, err = svc.AddToLibrary(ctx, x.typ, x.id); err != nil {
+			t.Fatal(err)
+		}
+		linked("added")
+		remove()
+		if m, err = svc.Request(ctx, x.typ, x.id, nil, "", Requester{ID: "h", Name: "harmen", Approved: true}); err != nil {
+			t.Fatal(err)
+		}
+		linked("requested")
+		if err := svc.SearchMedia(ctx, m.ID); err != nil || len(ft.added) != 0 {
+			t.Errorf("downloads what is there: %v %v", ft.added, err)
+		}
+	}
+}

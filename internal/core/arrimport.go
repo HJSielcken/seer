@@ -697,7 +697,7 @@ func numberingProblem(files, wanted int) string {
 }
 
 func (s *Service) importMovie(ctx context.Context, it arrMovie, quality []string, who Requester) (int64, error) {
-	m, err := s.AddToLibrary(ctx, "movie", it.tmdbID)
+	m, err := s.addTitle(ctx, "movie", it.tmdbID)
 	if err != nil {
 		return 0, err
 	}

@@ -335,7 +335,7 @@ func (s *Service) DeleteFiles(ctx context.Context, mediaID int64, req DeleteFile
 	}
 	if req.RemoveTitle && len(res.Problems) == 0 {
 		if err := s.cancelDownloads(ctx, mediaID, by); err != nil {
-			res.Problems = append(res.Problems, m.Title+" stays in seer, because its download could not be cancelled: "+Sentence(err.Error()))
+			res.Problems = append(res.Problems, m.Title+" stays in the library, because its download could not be cancelled: "+Sentence(err.Error()))
 		} else {
 			if err := s.Store.DeleteMedia(ctx, mediaID, by); err != nil {
 				return res, err

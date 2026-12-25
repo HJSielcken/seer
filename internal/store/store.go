@@ -399,6 +399,13 @@ var migrations = []string{
 		hidden_at TIMESTAMP NOT NULL,
 		PRIMARY KEY (user_id, type, tmdb_id)
 	);`,
+	// Titles that somebody removed while Jellyfin may still have them. A sync
+	// leaves them out, until they are added again.
+	`CREATE TABLE removed_titles (
+		type TEXT NOT NULL,
+		tmdb_id INTEGER NOT NULL,
+		PRIMARY KEY (type, tmdb_id)
+	);`,
 }
 
 // perHour turns a size limit in the settings into one per hour.
@@ -539,10 +546,14 @@ func scanMedia(r scanner) (Media, error) {
 }
 
 // UpsertMedia inserts m or refreshes its metadata; it returns the row id.
-// Monitoring and file state of an existing row are left alone.
+// Monitoring and file state of an existing row are left alone. A title that was
+// removed is no longer kept out.
 func (s *Store) UpsertMedia(ctx context.Context, m *Media) error {
 	if m.AddedAt.IsZero() {
 		m.AddedAt = time.Now().UTC()
+	}
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM removed_titles WHERE type = ? AND tmdb_id = ?`, m.Type, m.TMDBID); err != nil {
+		return err
 	}
 	err := s.db.QueryRowContext(ctx, `INSERT INTO media (id, type, tmdb_id, imdb_id, tvdb_id, title, original_title,
 		year, overview, poster_path, backdrop_path, release_date, monitored, has_file, jellyfin_id, added_at, original_language, runtime)
@@ -637,6 +648,19 @@ func (s *Store) SetJellyfinID(ctx context.Context, id int64, jellyfinID string) 
 func (s *Store) TouchSearched(ctx context.Context, id int64) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE media SET last_search_at = ? WHERE id = ?`, time.Now().UTC(), id)
 	return err
+}
+
+// KeepOut has a Jellyfin sync leave a title out until it is added again.
+func (s *Store) KeepOut(ctx context.Context, typ string, tmdbID int64) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO removed_titles (type, tmdb_id) VALUES (?,?) ON CONFLICT DO NOTHING`, typ, tmdbID)
+	return err
+}
+
+// KeptOut tells whether a title was removed and not added since.
+func (s *Store) KeptOut(ctx context.Context, typ string, tmdbID int64) (bool, error) {
+	var out bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM removed_titles WHERE type = ? AND tmdb_id = ?)`, typ, tmdbID).Scan(&out)
+	return out, err
 }
 
 // DeleteMedia removes a title. Its requests stay, and the open ones are

@@ -143,7 +143,7 @@ and asks before it deletes anything, because it can't be undone.
   downloaded again.
 - A torrent that is still in qBittorrent holds the same data, so it is removed
   too, unless it also holds files you keep.
-- The title itself stays in seer. With everything selected, you can tick a box
+- The title itself stays in the library. With everything selected, you can tick a box
   to remove it as well.
 - Deleted files can't be played any more right away, also while Jellyfin still
   lists them.
@@ -152,7 +152,10 @@ The ⓘ button of a file shows what is in it: the video codec, picture size, HDR
 bit rate, and every sound and subtitle track. seer reads this from Jellyfin, so a
 new file has it once Jellyfin has scanned it.
 
-**Remove** only takes a title out of seer and leaves its files alone.
+**Remove from library** only takes a title out of seer's library, and leaves its
+files alone. Downloads of it that still run are cancelled. Jellyfin still has the
+files, but seer leaves the title out until you add or request it again. Then its
+files are back at once, and it isn't downloaded again.
 
 ## Clean up
 
