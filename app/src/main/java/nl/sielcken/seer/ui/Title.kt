@@ -275,11 +275,11 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
         MoreOn(tmdbUrl, imdb.orEmpty(), Modifier.padding(top = if (item?.rich?.providers?.flatrate.isNullOrEmpty()) 14.dp else 0.dp, bottom = 10.dp))
     }
 
+    val backdrop = m?.backdropPath?.ifEmpty { null } ?: item?.backdrop_path
     val tools: @Composable () -> Unit = {
         if (split) ViewSwitch(toWatch) { view = it }
-        if (watching) PlayerBtn(Modifier.background(c.ground, rounded))
+        if (watching) PlayerBtn(banner = !backdrop.isNullOrEmpty())
     }
-    val backdrop = m?.backdropPath?.ifEmpty { null } ?: item?.backdrop_path
     val bar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     PageList(top = 0.dp) {
         item {

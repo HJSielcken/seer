@@ -133,7 +133,7 @@ fun ContinueWatching(list: List<Continuing>) {
     val app = LocalApp.current
     fun mark(x: Continuing, watched: Boolean) = app.launch { if (x.type == MOVIE) app.markWatched(x.mediaId, watched) else app.markWatched(x.mediaId, watched, x.season, x.episode) }
     Column(Modifier.padding(bottom = 26.dp), Arrangement.spacedBy(14.dp)) {
-        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             SectionTitle(w.goOn, Modifier.weight(1f))
             PlayerBtn(big = true)
         }

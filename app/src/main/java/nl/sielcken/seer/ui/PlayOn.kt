@@ -1,5 +1,7 @@
 package nl.sielcken.seer.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -95,14 +97,17 @@ fun canCast(): Boolean {
     return app.can(Permission.CAST) && (tvs().devices.isNotEmpty() || app.player.tv != null)
 }
 
-/** At the top right of the pages you play from; [big] on Home, where it stands alone in the corner. Filled while Play goes to a TV. */
+/**
+ * At the top right of the pages you play from, filled while Play goes to a TV. It is [big] on Home, where it stands alone
+ * in the corner, and only has a border on a picture ([banner]). Without one the icon itself ends where the page does.
+ */
 @Composable
-fun PlayerBtn(modifier: Modifier = Modifier, big: Boolean = false) {
+fun PlayerBtn(big: Boolean = false, banner: Boolean = false) {
     val app = LocalApp.current
     if (!canCast()) return
     val tv = app.player.tv
-    val size = if (big) 50.dp else 44.dp
-    BtnBox(modifier.width(size), height = size, padding = 0.dp, label = if (tv != null) w.playsOnTV(tv.name) else w.choosePlayer, onTap = { app.choosePlayer() }) {
+    val place = if (banner) Modifier.background(colours.ground, rounded) else Modifier.offset(x = if (big) 10.dp else 12.dp)
+    BtnBox(place.width(44.dp), if (banner) Kind.EDGE else Kind.PLAIN, padding = 0.dp, label = if (tv != null) w.playsOnTV(tv.name) else w.choosePlayer, onTap = { app.choosePlayer() }) {
         Icon(if (tv != null) "casting" else "cast", if (big) 28.dp else 24.dp)
     }
 }

@@ -150,15 +150,16 @@ export function PlayersHost() {
   );
 }
 
-// PlayerButton is at the top right of the pages you play from; big on Home, where
-// it stands alone in the corner. It is filled while Play goes to a TV.
+// PlayerButton is at the top right of the pages you play from, filled while Play
+// goes to a TV. It is big on Home, where it stands alone in the corner, and only
+// has a border in the banner of a title (style.css).
 export function PlayerButton({ big }) {
   const shown = useCanCast();
   const chosen = usePlayer();
   if (!shown) return null;
   const label = chosen ? fill(w.playsOnTV, { tv: chosen.name }) : w.choosePlayer;
   return (
-    <button type="button" class={`icon player-button ${big ? 'big' : ''}`} aria-label={label} title={label} aria-haspopup="dialog" onClick={() => openPlayers()}>
+    <button type="button" class={`icon plain player-button ${big ? 'big' : ''}`} aria-label={label} title={label} aria-haspopup="dialog" onClick={() => openPlayers()}>
       <Icon name={chosen ? 'casting' : 'cast'} size={big ? 28 : 24} />
     </button>
   );
