@@ -116,6 +116,7 @@ func TestSubtitleJellyfinKnows(t *testing.T) {
 }
 
 func TestSubtitleAddedOnTV(t *testing.T) {
+	t.Parallel()
 	l, ctx := newLab(t, nil), context.Background()
 	files := &fakeFiles{text: "1\n00:00:01,000 --> 00:00:02,500\nHello\n"}
 	l.Files = files

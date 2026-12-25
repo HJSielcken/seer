@@ -4,8 +4,22 @@ name: Test and publish
 # ghcr.io. A release (release.yml) does the same here, with its version.
 on:
   pull_request:
+    # Only for what is in the server or the web app.
+    paths: &server
+      - '**'
+      - '!app/**'
+      - '!core/**'
+      - 'core/strings/**'
+      - '!gradle/**'
+      - '!*.gradle.kts'
+      - '!gradle.properties'
+      - '!docs/**'
+      - '!*.md'
+      - '!.github/**'
+      - '.github/workflows/docker.yml'
   push:
     branches: [main]
+    paths: *server
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -42,40 +56,59 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
 
+  # Side by side with the tests, so under the name of the commit only.
   image:
-    needs: test
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+    outputs:
+      name: ${{ steps.name.outputs.name }}
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
-      - uses: docker/metadata-action@v6
-        id: meta
-        with:
-          images: ghcr.io/${{ github.repository }}
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=sha
-            type=raw,value=${{ inputs.version || 'none' }},enable=${{ inputs.version != '' }},priority=1000
-      - id: short
-        run: echo "sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - id: name
+        run: |
+          echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "sha=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
       - uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # No cache: fetching and keeping one took longer than the steps it saved.
       - uses: docker/build-push-action@v7
+        id: build
         with:
           context: .
           push: true
-          build-args: VERSION=${{ steps.meta.outputs.version == 'latest' && format('sha-{0}', steps.short.outputs.sha) || steps.meta.outputs.version }}
+          build-args: VERSION=${{ inputs.version || steps.name.outputs.sha }}
           # Optional. With it the stack traces of the web app are readable in Sentry.
           secrets: |
             sentry_auth_token=${{ secrets.SENTRY_AUTH_TOKEN }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          tags: ${{ steps.name.outputs.name }}:${{ steps.name.outputs.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ inputs.version || steps.name.outputs.sha }}
+
+  # Only what passed the tests becomes the latest, and the version of a release.
+  publish:
+    needs: [test, image]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: docker buildx imagetools create -t "$NAME:latest" ${VERSION:+-t "$NAME:$VERSION"} "$NAME@$DIGEST"
+        env:
+          NAME: ${{ needs.image.outputs.name }}
+          DIGEST: ${{ needs.image.outputs.digest }}
+          VERSION: ${{ inputs.version }}

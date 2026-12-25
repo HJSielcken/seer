@@ -62,7 +62,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
   screenshots:
-    if: github.event_name != 'push'
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'screenshots')
     runs-on: ubuntu-latest
     permissions:
       contents: write # the screenshots, outside the branches

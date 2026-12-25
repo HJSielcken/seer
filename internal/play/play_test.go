@@ -402,6 +402,7 @@ func (l *lab) cast() Cast {
 
 // With an amplifier behind it a TV says yes and keeps its volume.
 func TestVolumeThatStays(t *testing.T) {
+	t.Parallel()
 	l, ctx := newLab(t, nil), context.Background()
 	tv, id := l.newTV(t)
 	if err := l.Cast(ctx, kid, id, Request{MediaID: l.film}); err != nil {
@@ -432,6 +433,7 @@ func TestVolumeThatStays(t *testing.T) {
 }
 
 func TestPlayOnTV(t *testing.T) {
+	t.Parallel()
 	l, ctx := newLab(t, nil), context.Background()
 	tv, id := l.newTV(t)
 	english := "eng"
@@ -497,6 +499,7 @@ func TestPlayOnTV(t *testing.T) {
 }
 
 func TestTVRefusesDolby(t *testing.T) {
+	t.Parallel()
 	l, ctx := newLab(t, nil), context.Background()
 	tv, id := l.newTV(t)
 	tv.Refuses = func(playlist string) bool { return strings.Contains(playlist, "ac3") }
@@ -510,6 +513,7 @@ func TestTVRefusesDolby(t *testing.T) {
 }
 
 func TestTVAfterRestart(t *testing.T) {
+	t.Parallel()
 	l, ctx := newLab(t, nil), context.Background()
 	tv, err := fakecast.Start("127.0.0.1:0")
 	if err != nil {
