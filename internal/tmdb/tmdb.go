@@ -241,12 +241,14 @@ type Genre struct {
 }
 
 type Cast struct {
+	ID          int64  `json:"id"`
 	Name        string `json:"name"`
 	Character   string `json:"character"`
 	ProfilePath string `json:"profile_path"`
 }
 
 type Crew struct {
+	ID   int64  `json:"id"`
 	Name string `json:"name"`
 	Job  string `json:"job"`
 }
@@ -290,7 +292,8 @@ type Extras struct {
 // Rich is the extra information shown on the detail page.
 type Rich struct {
 	Cast            []Cast           `json:"cast"`
-	Directors       []string         `json:"directors"`
+	Directors       []string         `json:"directors"` // for apps from before DirectedBy
+	DirectedBy      []PersonRef      `json:"directedBy"`
 	Trailer         string           `json:"trailer"` // YouTube key
 	Providers       *RegionProviders `json:"providers"`
 	Certification   string           `json:"certification"`
@@ -308,6 +311,7 @@ func (e Extras) rich(defType, region string) Rich {
 	for _, c := range e.Credits.Crew {
 		if c.Job == "Director" {
 			r.Directors = append(r.Directors, c.Name)
+			r.DirectedBy = append(r.DirectedBy, PersonRef{ID: c.ID, Name: c.Name})
 		}
 	}
 	best := -1

@@ -6,6 +6,7 @@ import { Home } from './home.jsx';
 import { TVHome } from './tv-home.jsx';
 import { Search } from './search.jsx';
 import { Title } from './title.jsx';
+import { Person } from './person.jsx';
 import { Library } from './library.jsx';
 import { Activity } from './activity.jsx';
 import { Blocked } from './blocked.jsx';
@@ -204,6 +205,7 @@ function App() {
   }
   if ((m = route.match(/^\/tmdb\/(movie|tv)\/(\d+)/))) page = <Title key={route} type={m[1]} tmdbId={Number(m[2])} from={from} />;
   else if ((m = route.match(/^\/media\/(\d+)/))) page = <Title key={route} mediaId={Number(m[1])} from={from} />;
+  else if ((m = route.match(/^\/person\/(\d+)/))) page = <Person key={m[1]} id={Number(m[1])} from={from} />;
   else if (route.startsWith('/search')) page = <Search route={route} initial={new URLSearchParams(route.split('?')[1]).get('q')} />;
   else if (route.startsWith('/library')) page = <Library key={onTV && new URLSearchParams(route.split('?')[1]).get('type')} />;
   else if (route.startsWith('/requests')) page = <Requests />;
@@ -219,7 +221,7 @@ function App() {
   else if (route.startsWith('/system') && can('manage_settings')) page = <System />;
   else if (route.startsWith('/settings') && can('manage_settings')) page = <Settings section={route.split('/')[2] || ''} />;
   else page = onTV ? <TVHome /> : <Home />;
-  // A title belongs to the page you found it on.
+  // A title or a person belongs to the page you found it on.
   const nav = isTitle(route) ? root || (route.startsWith('/media') ? '/library' : '/search') : route;
   return (
     <>

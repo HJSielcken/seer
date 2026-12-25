@@ -49,6 +49,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/discover/recommended", s.recommended)
 	mux.HandleFunc("GET /api/tmdb/movie/{id}", s.tmdbMovie)
 	mux.HandleFunc("GET /api/tmdb/tv/{id}", s.tmdbShow)
+	mux.HandleFunc("GET /api/tmdb/person/{id}", s.tmdbPerson)
 	mux.HandleFunc("POST /api/requests", s.createRequest)
 	mux.HandleFunc("GET /api/requests", s.listRequests)
 	mux.HandleFunc("GET /api/requests/{id}/withdraw", s.planWithdrawal)

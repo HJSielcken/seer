@@ -172,6 +172,7 @@ button.tag:hover { text-decoration: underline; }
 .card { color: var(--text); text-decoration: none; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 .card:hover .card-title { text-decoration: underline; }
 .card-title { font-weight: 600; margin-top: 9px; line-height: 1.25; max-width: 100%; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card-line { max-width: 100%; margin: -4px 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-meta { display: flex; justify-content: space-between; gap: 8px; width: 100%; margin: 2px 0 6px; }
 .scroller { display: grid; grid-auto-flow: column; grid-auto-columns: 150px; gap: 16px; overflow-x: auto; padding: 4px 4px 14px; margin: 0 -4px; scroll-snap-type: x proximity; scrollbar-width: thin; }
 .scroller > * { scroll-snap-align: start; scroll-margin: 4px; }
@@ -321,8 +322,20 @@ input::-webkit-search-cancel-button { display: none; }
 label.pick { cursor: pointer; }
 .ask .season-picks { margin: 6px 0 0 38px; }
 .people { grid-auto-columns: 112px; }
-.person { display: flex; flex-direction: column; gap: 2px; }
+.person { display: flex; flex-direction: column; gap: 2px; color: var(--text); text-decoration: none; }
+.person:hover strong { text-decoration: underline; }
 .person img, .person .initial { width: 100%; height: 140px; object-fit: cover; border-radius: 3px; background: var(--sunk); color: var(--muted); margin-bottom: 6px; }
+
+.person-page .hero { margin-top: 28px; }
+.person-page .hero-main { max-width: 72ch; }
+.person-page .dates dd { max-width: 40ch; }
+.biography { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.biography.short { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+/* A button that opens the text: in the colour of a link, as in the Android app. */
+.biography + .link { color: var(--link); }
+.person-page .ext-links { margin-bottom: 0; }
+@media (max-width: 760px) { .person-page .ext-links { margin: 0; } }
+.person-page .filters { margin: 40px 0 18px; }
 
 .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted); }
 .legend span { display: inline-flex; align-items: center; gap: 7px; }
@@ -753,7 +766,7 @@ html:has(dialog[open]) { overflow: hidden; }
   .grid .tag { font-size: 11px; padding: 2px 5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .card-title { font-size: var(--t3); }
   .scroller { grid-auto-columns: 118px; gap: 12px; }
-  .recommended .rating { display: none; }
+  .recommended .rating, .person-page .grid .rating { display: none; }
   .bigfield { gap: 10px; }
   .bigfield > .ic { width: 26px; height: 26px; }
   .bigfield input { height: var(--c3); }

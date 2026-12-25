@@ -915,6 +915,20 @@
     "answered": "Answer to your problem",
     "problemAnswered": "Problem answered"
   },
+  "person": {
+    "actor": "Actor",
+    "director": "Director",
+    "born": "Born",
+    "died": "Died",
+    "withAge": "{day} ({age})",
+    "birthplace": "Place of birth",
+    "readMore": "Read more",
+    "readLess": "Read less",
+    "roles": "Movies and series",
+    "actedIn": "Acted in",
+    "directed": "Directed",
+    "nothing": "TMDB has no movies or series for {name}."
+  },
   "collection": {
     "have": "You have {have} of {movies}.",
     "followedBy": " Followed by {name}.",

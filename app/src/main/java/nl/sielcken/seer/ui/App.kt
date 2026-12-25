@@ -43,7 +43,8 @@ enum class Stage { ADDRESS, LOADING, OFFLINE, SIGN_IN, IN }
 /** A page that is open: its address is the one of the web app, such as /media/12. */
 class Entry(val route: String) {
     val key = "page-${count++}"
-    val isTitle get() = route.startsWith("/media/") || route.startsWith("/tmdb/")
+    /** The page of a title or a person: it belongs to the page you found it on. */
+    val isTitle get() = listOf("/media/", "/tmdb/", "/person/").any { route.startsWith(it) }
 
     private companion object { var count = 0 }
 }
