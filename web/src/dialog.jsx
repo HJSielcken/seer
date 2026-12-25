@@ -8,8 +8,8 @@ let notify = () => {};
 
 // ask puts the first option at the far right, where the main button always is.
 // kind: primary, or delete for what can't be undone. It resolves to the value of the
-// chosen option, or null when dismissed.
-export const ask = ({ title, text, options }) => new Promise((resolve) => show({ title, text, options, resolve }));
+// chosen option, or null when dismissed. list is what is under the text, as points.
+export const ask = ({ title, text, list, options }) => new Promise((resolve) => show({ title, text, list, options, resolve }));
 export const toast = (text, bad = false) => notify({ text, bad, id: Math.random() });
 
 // Modal is every dialog. With a title it gets the same head everywhere: the
@@ -56,6 +56,7 @@ export function Overlays() {
       {q && (
         <Modal key={q.title} title={q.title} class="ask" onClose={() => done(null)}>
           {q.text && <p>{q.text}</p>}
+          {q.list && <ul>{q.list.map((x) => <li key={x}>{x}</li>)}</ul>}
           <div class="actions">
             <button class="plain" onClick={() => done(null)}>Cancel</button>
             {[...q.options].reverse().map((o) => <button key={o.label} class={o.kind || ''} onClick={() => done(o.value)}>{o.label}</button>)}

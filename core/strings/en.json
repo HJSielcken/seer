@@ -563,7 +563,9 @@
     "download": "Download",
     "notNow": "Not now",
     "web": "Update seer?",
+    "webTo": "Update seer to {version}?",
     "webText": "There is a new version. It takes a few seconds.",
+    "newIn": "New in {version}",
     "webNow": "Update"
   },
   "hidden": {
