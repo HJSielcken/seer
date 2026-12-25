@@ -20,6 +20,16 @@ class TitleStateTest {
         assertEquals(2, state.openSeason(play, false))
     }
 
+    @Test fun `an episode finds the files it is in`() {
+        val eps = listOf(episode(1, 1, true), episode(1, 2, true), episode(1, 3, false))
+        val double = MediaFile(id = 1, season = 1, episode = 1, episodes = listOf(EpisodeKey(1, 1), EpisodeKey(1, 2)))
+        val other = MediaFile(id = 2, season = 1, episode = 1, episodes = listOf(EpisodeKey(1, 1)))
+        val state = TitleState(MediaPage(Media(id = 1, type = SERIES), eps, files = listOf(double, other)), "2026-12-24")
+        assertEquals(listOf(listOf(double, other), listOf(double), emptyList()), eps.map(state::files))
+        assertEquals("Show S01E01 and S01E02", fileTitle("Show", double.episodes))
+        assertEquals("Movie", fileTitle("Movie", emptyList()))
+    }
+
     @Test fun `to manage, everything is`() {
         assertEquals(listOf(1, 2, 3, 4), state.shownSeasons(null))
         assertEquals(3, state.shown(2, null).size)

@@ -149,6 +149,25 @@ func fileEpisodes(f store.File, known map[EpisodeKey]bool) []EpisodeKey {
 	return out
 }
 
+// TitleFile is a file on the page of a title, with every episode in it.
+type TitleFile struct {
+	store.File
+	Episodes []EpisodeKey `json:"episodes"`
+}
+
+// TitleFiles tells which of a title's episodes are in its files.
+func TitleFiles(files []store.File, eps []store.Episode) []TitleFile {
+	known := map[EpisodeKey]bool{}
+	for _, e := range eps {
+		known[EpisodeKey{e.Season, e.Episode}] = true
+	}
+	out := make([]TitleFile, 0, len(files))
+	for _, f := range files {
+		out = append(out, TitleFile{f, fileEpisodes(f, known)})
+	}
+	return out
+}
+
 // ManagedFiles lists the files of a title and what hangs on them.
 func (s *Service) ManagedFiles(ctx context.Context, mediaID int64) (ManagedFiles, error) {
 	out := ManagedFiles{Files: []ManagedFile{}, Unknown: []EpisodeKey{}, Torrents: []ManagedTorrent{}}

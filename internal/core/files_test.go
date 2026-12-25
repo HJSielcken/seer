@@ -70,6 +70,27 @@ func newWire(t *testing.T) wire {
 	return w
 }
 
+func TestTitleFiles(t *testing.T) {
+	w, ctx := newWire(t), context.Background()
+	files, err := w.svc.Store.Files(ctx, w.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eps, err := w.svc.Store.Episodes(ctx, w.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[int64][]EpisodeKey{}
+	for _, f := range TitleFiles(files, eps) {
+		got[f.ID] = f.Episodes
+	}
+	for i, want := range [][]EpisodeKey{{{1, 1}, {1, 2}}, {{1, 3}}, {{2, 1}}} {
+		if !slices.Equal(got[w.ids[i]], want) {
+			t.Errorf("file %d has %v, want %v", i, got[w.ids[i]], want)
+		}
+	}
+}
+
 func (w wire) delete(t *testing.T, req DeleteFiles) DeletedFiles {
 	t.Helper()
 	res, err := w.svc.DeleteFiles(context.Background(), w.id, req, "harmen")
