@@ -95,7 +95,7 @@ private fun Pages(app: App) {
     }
     Column(Modifier.fillMaxSize().imePadding()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            saved.SaveableStateProvider(entry.key) { Screen(entry.route) }
+            saved.SaveableStateProvider(entry.key) { CompositionLocalProvider(LocalEntry provides entry) { Screen(entry.route) } }
             // The page scrolls under the clock and the battery, so those keep a ground of their own.
             Box(Modifier.fillMaxWidth().statusBarGround())
         }

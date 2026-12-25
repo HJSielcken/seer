@@ -370,11 +370,11 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
             if (item == null && tmdbError != null) Txt(w.unavailable(tmdbError), color = c.muted)
             if (movie) CollectionPart(tmdbId)
             val rich = item?.rich
-            if (!rich?.cast.isNullOrEmpty()) { SectionTitle(w.cast, Modifier.padding(top = 40.dp, bottom = 14.dp)); Scroller(rich.cast) { Person(it) } }
+            if (!rich?.cast.isNullOrEmpty()) { SectionTitle(w.cast, Modifier.padding(top = 40.dp, bottom = 14.dp)); Scroller("cast", rich.cast) { Person(it) } }
             listOf(w.recommended to rich?.recommendations.orEmpty(), w.similar to rich?.similar.orEmpty()).forEach { (name, list) ->
                 if (list.isNotEmpty()) {
                     SectionTitle(name, Modifier.padding(top = 40.dp, bottom = 14.dp))
-                    Scroller(list) { HitCard(if (it.type.isEmpty()) it.copy(type = type) else it) }
+                    Scroller(name, list) { HitCard(if (it.type.isEmpty()) it.copy(type = type) else it) }
                 }
             }
         }
