@@ -112,15 +112,15 @@ func (s Style) place(height float64, bars Bars) float64 {
 	return max(at, 0)
 }
 
-// A delay goes in steps of this, up to the most, in seconds. Below zero the
+// A delay goes in tenths of a second, up to the most, in seconds. Below zero the
 // text comes earlier.
 const (
-	stepDelay = .25
-	maxDelay  = 60
+	delaysASecond = 10
+	maxDelay      = 60
 )
 
 func cleanDelay(d float64) float64 {
-	return min(max(math.Round(d/stepDelay)*stepDelay, -maxDelay), maxDelay)
+	return min(max(math.Round(d*delaysASecond)/delaysASecond, -maxDelay), maxDelay)
 }
 
 type cue struct {
@@ -212,8 +212,9 @@ const (
 	maxPosition  = 50
 )
 
-// It also gets it this many steps earlier and later, at the height it has.
-const delaySteps = 16
+// It also gets it this many steps earlier and later, at the height it has. More
+// don't fit in the hundred numbers a subtitle has (see trackID).
+const delaySteps = 23
 
 // nearest picks from those heights the one that brings text of the size the TV
 // has now closest to where the style wants it. loaded is the style the TV got

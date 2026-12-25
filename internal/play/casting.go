@@ -399,8 +399,8 @@ func tvTracks(s *session, st Style) []cast.Track {
 				add(i*100+101+p, p, t.Delay)
 			}
 			for n := -delaySteps; n <= delaySteps; n++ {
-				if d := t.Delay + float64(n)*stepDelay; n != 0 && d == cleanDelay(d) {
-					add(i*100+152+delaySteps+n, st.Position, d)
+				if d := t.Delay + float64(n)/delaysASecond; n != 0 && math.Abs(d) < maxDelay+.5/delaysASecond {
+					add(i*100+152+delaySteps+n, st.Position, cleanDelay(d))
 				}
 			}
 		}
@@ -416,7 +416,7 @@ func trackID(s *session, index, heights int, want, loaded Style, delays map[int]
 		if t.Index != index || t.Image {
 			continue
 		}
-		later := int(math.Round((t.Delay - delays[index]) / stepDelay))
+		later := int(math.Round((t.Delay - delays[index]) * delaysASecond))
 		if later != 0 {
 			if want.sameFiles(loaded) && index == heights && max(later, -later) <= delaySteps {
 				return i*100 + 152 + delaySteps + later

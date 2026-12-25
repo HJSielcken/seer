@@ -23,11 +23,11 @@ class PlayingTest {
         assertEquals(0, generateSequence(SubtitleLook()) { it.lower() }.elementAt(50).position)
     }
 
-    @Test fun `a delay goes in quarters of a second`() {
+    @Test fun `a delay goes in tenths of a second`() {
         assertEquals("0 s", delayText(0.0))
-        assertEquals("+0.25 s", delayText(moreDelay(0.0)))
-        assertEquals("\u22121 s", delayText(lessDelay(-.75)))
-        assertEquals("0 s", delayText(lessDelay(.25)))
+        assertEquals("+0.3 s", delayText(moreDelay(moreDelay(moreDelay(0.0)))))
+        assertEquals("\u22121 s", delayText(lessDelay(-.9)))
+        assertEquals("0 s", delayText(lessDelay(.1)))
         assertEquals(60.0, moreDelay(60.0), 0.0)
         assertEquals(-60.0, lessDelay(-60.0), 0.0)
     }

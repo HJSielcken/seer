@@ -59,9 +59,9 @@ export const usualStyle = { size: 100, position: 6, ...usualLook };
 
 // A delay is in seconds and belongs to one subtitle of one file. Below zero the
 // text comes earlier. The server keeps to the same steps (internal/play).
-export const stepDelay = 0.25;
+export const stepDelay = 0.1;
 const maxDelay = 60;
-export const cleanDelay = (d) => Math.min(maxDelay, Math.max(-maxDelay, d));
+export const cleanDelay = (d) => Math.min(maxDelay, Math.max(-maxDelay, Math.round(d * 10) / 10)); // 0.1 + 0.2 is a bit more than 0.3
 export const delayText = (d) => fill(strings.play.seconds, { n: `${d > 0 ? '+' : d < 0 ? '\u2212' : ''}${Math.abs(d)}` });
 
 // canMove tells whether a subtitle is text, which seer puts where and when you

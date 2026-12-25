@@ -201,13 +201,14 @@ data class SubtitleLook(
  * A delay is in seconds and belongs to one subtitle of one file. Below zero the text comes earlier. The server keeps to
  * the same steps (`cleanDelay` in internal/play).
  */
-const val DELAY_STEP = .25
+const val DELAY_STEP = .1
 private const val DELAY_MOST = 60.0
 
-fun moreDelay(delay: Double) = minOf(DELAY_MOST, delay + DELAY_STEP)
-fun lessDelay(delay: Double) = maxOf(-DELAY_MOST, delay - DELAY_STEP)
+fun moreDelay(delay: Double) = cleanDelay(delay + DELAY_STEP)
+fun lessDelay(delay: Double) = cleanDelay(delay - DELAY_STEP)
+private fun cleanDelay(delay: Double) = ((delay * 10).roundToInt() / 10.0).coerceIn(-DELAY_MOST, DELAY_MOST) // .1 + .2 is a bit more than .3
 
-/** "+0.25 s", or "0 s" for none. */
+/** "+0.3 s", or "0 s" for none. */
 fun delayText(delay: Double): String {
     val sign = if (delay > 0) "+" else if (delay < 0) "\u2212" else ""
     return w.seconds(sign + abs(delay).toString().removeSuffix(".0"))
