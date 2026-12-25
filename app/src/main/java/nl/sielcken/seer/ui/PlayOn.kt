@@ -1,8 +1,6 @@
 package nl.sielcken.seer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,7 +21,7 @@ import nl.sielcken.seer.core.model.watchRoute
 
 private val w = Strings.Play
 
-/** Where Play plays: on this phone, or on the TV somebody chose with the button at the top right of a page. The same as `web/src/play-on.jsx`. */
+/** Where Play plays: on this phone, or on the TV somebody chose with the button at the top right of Home. The same as `web/src/play-on.jsx`. */
 class ChosenPlayer(private val app: App) {
     private var kept by mutableStateOf(read())
 
@@ -97,17 +95,11 @@ fun canCast(): Boolean {
     return app.can(Permission.CAST) && (tvs().devices.isNotEmpty() || app.player.tv != null)
 }
 
-/**
- * At the top right of the pages you play from, filled while Play goes to a TV. It is [big] on Home, where it stands alone
- * in the corner, and only has a border on a picture ([banner]). Without one the icon itself ends where the page does.
- */
+/** At the top right of Home, filled while Play goes to a TV. The icon itself ends where the page does. */
 @Composable
-fun PlayerBtn(big: Boolean = false, banner: Boolean = false) {
+fun PlayerBtn() {
     val app = LocalApp.current
     if (!canCast()) return
     val tv = app.player.tv
-    val place = if (banner) Modifier.background(colours.ground, rounded) else Modifier.offset(x = if (big) 10.dp else 12.dp)
-    BtnBox(place.width(44.dp), if (banner) Kind.EDGE else Kind.PLAIN, padding = 0.dp, label = if (tv != null) w.playsOnTV(tv.name) else w.choosePlayer, onTap = { app.choosePlayer() }) {
-        Icon(if (tv != null) "casting" else "cast", if (big) 28.dp else 24.dp)
-    }
+    IconBtn(if (tv != null) "casting" else "cast", if (tv != null) w.playsOnTV(tv.name) else w.choosePlayer, Modifier.offset(x = 10.dp), Kind.PLAIN, 28.dp) { app.choosePlayer() }
 }

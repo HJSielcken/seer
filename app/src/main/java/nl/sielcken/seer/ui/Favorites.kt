@@ -59,7 +59,7 @@ fun FavoritesPage() {
     val error = favorites.error ?: library.error
     val items = all.orEmpty().filter { type.isEmpty() || it.type == type }
     PageList {
-        item { PageHead(Page.FAVORITES.label, bottom = 14.dp, actions = if (canCast()) { { PlayerBtn() } } else null) }
+        item { PageTitle(Page.FAVORITES.label, Modifier.padding(bottom = 14.dp)) }
         if (!all.isNullOrEmpty()) item {
             Seg(listOf("" to Strings.Common.all, MOVIE to Strings.Types.movies, SERIES to Strings.Types.series), type, Modifier.fillMaxWidth().padding(bottom = 20.dp), fill = true) { type = it }
         }

@@ -4,7 +4,6 @@ import { Card, Error, Seg, Skeleton } from './components.jsx';
 import { useFetch, useParam } from './hooks.js';
 import { useChange } from './library-bulk.jsx';
 import { isPlayable, useLibraryMenu } from './library-menu.jsx';
-import { PlayerButton } from './play-on.jsx';
 import { pressable } from './press.js';
 import { strings } from './strings.js';
 
@@ -27,7 +26,6 @@ export function Favorites() {
         <h1>{strings.pages.favorites}</h1>
         {all.length > 0 && <Seg label={strings.types.label} value={type} onChange={setType}
           options={[['', strings.common.all, null, n('')], ['movie', strings.types.movies, null, n('movie')], ['tv', strings.types.series, null, n('tv')]]} />}
-        <PlayerButton />
       </div>
       <Error error={error} />
       {!ready && !error && <Skeleton kind="grid" n={12} />}

@@ -1,5 +1,5 @@
 // Where Play plays: on this device, or on the TV somebody chose with the button
-// at the top right of a page. The same as ui/PlayOn.kt in the app.
+// at the top right of Home. The same as ui/PlayOn.kt in the app.
 import { useEffect, useState } from 'preact/hooks';
 import { api, can } from './api.js';
 import { castHere, chrome, connectHere, letGo, load, needsHTTPS } from './chromecast.js';
@@ -150,17 +150,15 @@ export function PlayersHost() {
   );
 }
 
-// PlayerButton is at the top right of the pages you play from, filled while Play
-// goes to a TV. It is big on Home, where it stands alone in the corner, and only
-// has a border in the banner of a title (style.css).
-export function PlayerButton({ big }) {
+// PlayerButton is at the top right of Home, filled while Play goes to a TV.
+export function PlayerButton() {
   const shown = useCanCast();
   const chosen = usePlayer();
   if (!shown) return null;
   const label = chosen ? fill(w.playsOnTV, { tv: chosen.name }) : w.choosePlayer;
   return (
-    <button type="button" class={`icon plain player-button ${big ? 'big' : ''}`} aria-label={label} title={label} aria-haspopup="dialog" onClick={() => openPlayers()}>
-      <Icon name={chosen ? 'casting' : 'cast'} size={big ? 28 : 24} />
+    <button type="button" class="icon plain player-button" aria-label={label} title={label} aria-haspopup="dialog" onClick={() => openPlayers()}>
+      <Icon name={chosen ? 'casting' : 'cast'} size={28} />
     </button>
   );
 }

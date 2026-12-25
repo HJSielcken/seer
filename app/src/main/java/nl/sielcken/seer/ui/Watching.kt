@@ -135,7 +135,7 @@ fun ContinueWatching(list: List<Continuing>) {
     Column(Modifier.padding(bottom = 26.dp), Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             SectionTitle(w.goOn, Modifier.weight(1f))
-            PlayerBtn(big = true)
+            PlayerBtn()
         }
         Scroller("continue", list, 232.dp) { x ->
             Column {

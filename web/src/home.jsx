@@ -126,7 +126,7 @@ export function Home() {
   return (
     <section class="full home">
       <ContinueWatching {...going} />
-      <Week tools={!going.data?.length && !(going.loading && can('watch')) && <PlayerButton big />}>
+      <Week tools={!going.data?.length && !(going.loading && can('watch')) && <PlayerButton />}>
         <div class="page-head discover-head">
           <h1>{strings.home.discover}</h1>
           <Seg label="Type" value={type} onChange={pick} options={[['movie', 'Movies'], ['tv', 'Series']]} />

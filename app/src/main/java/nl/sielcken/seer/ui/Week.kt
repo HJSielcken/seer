@@ -83,7 +83,7 @@ fun WeekPage() {
         item("continue") { if (!going.data.isNullOrEmpty()) ContinueWatching(going.data.orEmpty()) }
         // The button is at the top of the page, so beside what you were watching when there is something.
         val alone = going.data.isNullOrEmpty() && !(going.waiting && app.can(Permission.WATCH))
-        item { PageHead(words.thisWeek, bottom = 2.dp, actions = if (alone) { { PlayerBtn(big = true) } } else null) }
+        item { PageHead(words.thisWeek, bottom = 2.dp, actions = if (alone) { { PlayerBtn() } } else null) }
         week.error?.let { item { ErrorBox(it) } }
         itemsIndexed(days, { _, day -> "$day" }) { i, day ->
             // Without a time to finish it belongs to today.

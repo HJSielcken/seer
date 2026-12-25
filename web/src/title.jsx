@@ -22,7 +22,7 @@ import { Collection } from './collection.jsx';
 import { Releases } from './releases.jsx';
 import { MissingSearch } from './missing-search.jsx';
 import { personHref } from './person.jsx';
-import { play, PlayerButton, useCanCast } from './play-on.jsx';
+import { play, useCanCast } from './play-on.jsx';
 import { clock } from './playing.js';
 import { isSeen, left, setWatched, WatchedPart, watchedOf } from './watching.jsx';
 import { requestPart, useMyRequests, withdraw } from './withdraw.jsx';
@@ -56,7 +56,7 @@ export function Back({ from, known }) {
 function TitlePage({ back, tools, poster, backdrop, title, year, head, side, children }) {
   return (
     <section class="full title-page">
-      {backdrop ? <div class="banner">{back}<div class="title-tools">{tools}</div><img class="backdrop" src={img(backdrop, 'w1280')} alt="" /></div> : <div class="title-head">{back}<div class="title-tools">{tools}</div></div>}
+      {backdrop ? <div class="banner">{back}{tools}<img class="backdrop" src={img(backdrop, 'w1280')} alt="" /></div> : tools ? <div class="title-tools">{back}{tools}</div> : back}
       <div class={side ? 'with-side' : ''}>
         <div class="main-col">
           <div class={`hero ${backdrop ? 'over' : ''}`}>
@@ -410,7 +410,7 @@ export function Title({ from, ...at }) {
   ];
 
   return (
-    <TitlePage back={back} tools={<>{split && <Seg label="View" value={toWatch ? 'watch' : 'manage'} onChange={setView} options={[['watch', 'Watch', 'play'], ['manage', 'Manage', 'settings']]} />}{watching && <PlayerButton />}</>} poster={m?.posterPath || item?.poster_path} backdrop={m?.backdropPath || item?.backdrop_path} title={title}
+    <TitlePage back={back} tools={split && <Seg label="View" value={toWatch ? 'watch' : 'manage'} onChange={setView} options={[['watch', 'Watch', 'play'], ['manage', 'Manage', 'settings']]} />} poster={m?.posterPath || item?.poster_path} backdrop={m?.backdropPath || item?.backdrop_path} title={title}
       year={m?.year || (item?.release_date || item?.first_air_date || '').slice(0, 4)}
       side={wide && (
         <>

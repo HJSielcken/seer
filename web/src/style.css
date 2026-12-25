@@ -962,7 +962,7 @@ textarea::placeholder { color: var(--muted); opacity: 1; }
 .library-head { display: grid; grid-template: "title title views views" "types search sort filter" / auto 1fr 160px 96px; gap: 18px 10px; align-items: center; margin-bottom: 10px; }
 .library-head > h1 { grid-area: title; }
 .library-head > .seg { grid-area: types; flex-wrap: nowrap; }
-.library-tools { grid-area: views; justify-self: end; display: flex; gap: 10px; }
+.library-head > .seg.icons { grid-area: views; justify-self: end; }
 .library-head > .search { grid-area: search; max-width: none; }
 .library-head > .filter { grid-area: filter; padding: 0; }
 .library-head > select { grid-area: sort; min-width: 0; width: 100%; }
@@ -981,7 +981,7 @@ textarea::placeholder { color: var(--muted); opacity: 1; }
 }
 @media (max-width: 560px) {
   .library-head .seg b, .favorites-head .seg b { display: none; }
-  .page-head.favorites-head > .seg:not(h1) { flex: 1 0 100%; order: 2; }
+  .favorites-head .seg { flex: 1 0 100%; }
   .favorites-head .seg button { flex: 1; }
 }
 .library-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
@@ -1293,15 +1293,10 @@ html:has(.playing) { overflow: hidden; scrollbar-gutter: auto; }
 .going-foot a { color: inherit; text-decoration: none; }
 .going-foot strong, .going-foot .small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 760px) { .scroller.going { grid-auto-columns: 232px; } .seen > span { display: none; } }
-.title-head { display: flex; justify-content: space-between; align-items: flex-start; }
-.title-tools { display: flex; gap: 10px; }
-.banner > .title-tools { position: absolute; top: 18px; right: 0; }
-.banner > .title-tools > * { background: var(--ground); }
-.banner > .title-tools > .player-button:hover { background: var(--sunk); }
-/* The icon itself ends where the page does. On a phone, that of Home is as far from the top as from the side. */
-.player-button { margin-right: -12px; }
-.player-button.big { margin-right: -10px; }
-.banner .player-button { margin-right: 0; border-color: var(--edge); }
+.banner > .seg { position: absolute; top: 18px; right: 0; background: var(--ground); }
+.title-tools { display: flex; justify-content: space-between; align-items: flex-start; }
+/* The icon itself ends where the page does, and on a phone it is as far from the top as from the side. */
+.player-button { margin-right: -10px; }
 @media (max-width: 760px) { .home { margin-top: -19px; } .home > .week-head:first-child { min-height: 44px; } }
 .going-head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-bottom: 14px; }
 .going-head h2 { margin: 0; }

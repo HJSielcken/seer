@@ -276,10 +276,6 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
     }
 
     val backdrop = m?.backdropPath?.ifEmpty { null } ?: item?.backdrop_path
-    val tools: @Composable () -> Unit = {
-        if (split) ViewSwitch(toWatch) { view = it }
-        if (watching) PlayerBtn(banner = !backdrop.isNullOrEmpty())
-    }
     val bar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     PageList(top = 0.dp) {
         item {
@@ -287,10 +283,10 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
                 if (!backdrop.isNullOrEmpty()) Box(Modifier.fillMaxWidth()) {
                     Picture(tmdbPicture(backdrop, "w780"), Modifier.bleed().fillMaxWidth().height(180.dp), align = BiasAlignment(0f, -.5f))
                     BackBtn(opened, Modifier.padding(top = 18.dp))
-                    Row(Modifier.align(Alignment.TopEnd).padding(top = 18.dp), Arrangement.spacedBy(10.dp)) { tools() }
+                    if (split) ViewSwitch(toWatch, Modifier.align(Alignment.TopEnd).padding(top = 18.dp)) { view = it }
                 } else Row(Modifier.fillMaxWidth().padding(top = 24.dp), Arrangement.SpaceBetween) {
                     BackBtn(opened)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { tools() }
+                    if (split) ViewSwitch(toWatch) { view = it }
                 }
                 Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(16.dp), Alignment.Bottom) {
                     val up = if (backdrop.isNullOrEmpty()) 0.dp else 60.dp

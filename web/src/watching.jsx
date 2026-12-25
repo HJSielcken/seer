@@ -32,7 +32,7 @@ export function ContinueWatching({ data, reload }) {
   };
   return (
     <div class="row-section">
-      <div class="going-head"><h2>Continue watching</h2><PlayerButton big /></div>
+      <div class="going-head"><h2>Continue watching</h2><PlayerButton /></div>
       <Scroller name="continue" class="going">
         {data.map((x) => (
           <div class="going-card" key={`${x.mediaId}/${x.season}/${x.episode}`}>

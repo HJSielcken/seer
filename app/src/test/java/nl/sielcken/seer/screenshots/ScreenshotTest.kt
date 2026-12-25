@@ -126,7 +126,7 @@ class ScreenshotTest(private val shot: Shot) {
             shot("31-series-episode-menu", "/media/2", Strings.Common.moreFor(Strings.Title.episode(2)), dark = true, tall = 2000),
             shot("31-series-episode-details", "/media/2", manage, Strings.Common.moreFor(Strings.Title.episode(2)), Strings.FileDetails.title, tall = 2000),
             shot("32-not-in-library", "/tmdb/movie/105", tall = 1300),
-            shot("33-play-on", "/media/1", Strings.Play.choosePlayer), Shot("33-play-on-tv", "/media/2", dark = true, onTV = true), Shot("33-home-on-tv", "/", onTV = true),
+            shot("33-play-on", "/", Strings.Play.choosePlayer), Shot("33-home-on-tv", "/", onTV = true), player("33-player-play-on", Strings.Play.playOn),
             shot("34-actor", "/person/301?show=acting", tall = 1300), shot("34-director", "/person/300?show=directing", dark = true, tall = 1300),
             shot("34-actor-from-title", "/media/1", "Mara Ellison", tall = 1800), shot("34-director-from-title", "/media/1", "Directed by Helena Voss, Ida Lund", tall = 1800),
             player("40-player"), player("41-player-filled", Strings.Play.fill), player("42-player-subtitles", Strings.Play.subtitles),
