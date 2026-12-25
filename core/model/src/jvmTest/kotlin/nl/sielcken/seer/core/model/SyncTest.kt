@@ -38,6 +38,16 @@ class SyncTest {
         (Page.entries.map { it.icon } + ThemeChoice.entries.map { it.icon }).forEach { assertTrue(it, it in SeerIcons.all) }
     }
 
+    @Test fun `the sections of settings are the same`() {
+        val theirs = Regex("""\{ key: '(\w+)', group: '(\w+)'""").findAll(web.resolve("settings-sections.js").readText()).map { it.groupValues[1] to it.groupValues[2] }.toList()
+        assertEquals(SettingsSection.entries.map { it.key to it.group.name.lowercase() }, theirs)
+    }
+
+    @Test fun `the size slider stops at the same sizes`() {
+        val theirs = web.resolve("size-range.js").readText().substringAfter("stops = [").substringBefore("]")
+        assertEquals(SizeRange.stops, Regex("""\d+""").findAll(theirs).map { it.value.toInt() }.toList())
+    }
+
     @Test fun `the same is taken out of error reports`() {
         val theirs = Regex("""^  \[/(.+)/gi, '(.+)'],$""", RegexOption.MULTILINE).findAll(web.resolve("scrub.js").readText())
             .map { it.groupValues[1] to it.groupValues[2] }.toList()

@@ -11,12 +11,16 @@ import { Icon } from './icons.jsx';
 import { ArrImport } from './arr.jsx';
 import { Backup } from './backup.jsx';
 import { Address, Connections } from './claude.jsx';
-import { SECTIONS } from './settings-sections.js';
+import { GROUPS, SECTIONS } from './settings-sections.js';
 import { allLanguages } from './subtitle.jsx';
 import { languageName } from './format.js';
 import { fill, strings } from './strings.js';
+import { last, limit, place, size, text as sizes } from './size-range.js';
 
+const w = strings.settings;
+const f = strings.form;
 const Draft = createContext(null); // {s, saved, set, save, dirty}
+const Found = createContext(false); // came here through Find a setting
 const at = (o, path) => path.split('.').reduce((v, k) => v?.[k], o);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -47,23 +51,63 @@ function Field({ path, label, type = 'text', hint, placeholder, unit }) {
   );
 }
 
-// SizeField is typed in GB per hour and kept in MB. about says what that comes
-// to for one title: [minutes, 'a movie of two hours'].
-function SizeField({ path, label, about: [minutes, what] }) {
-  const { value, onChange, changed } = useSetting(path);
-  const [text, setText] = useState(null); // what you are typing, else null
+// SizeRange is the smallest and biggest size of one kind of title: a line with
+// two handles. Each handle is a range input, for the keys and screen readers;
+// the pointer moves the one that is nearest.
+function SizeRange({ kind, label, names, minutes, what }) {
+  const least = useSetting(`profile.${kind}MinMBPerHour`);
+  const most = useSetting(`profile.${kind}MaxMBPerHour`);
+  const drag = useRef(null); // {i, x, moving} while a pointer is down
+  const inputs = [useRef(null), useRef(null)];
+  const at = [place(least.value, false), place(most.value, true)];
+  const per = minutes / 60;
+  const said = sizes(least.value, most.value, 2);
+  const move = (i, to) => {
+    const next = limit(to, at[1 - i], i === 1);
+    if (next !== at[i]) [least, most][i].onChange(size(next));
+    return next;
+  };
+  const under = (e) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    return (e.clientX - box.left - KNOB / 2) / (box.width - KNOB) * last;
+  };
+  const down = (e) => {
+    if (e.button !== 0) return;
+    const i = under(e) < (at[0] + at[1]) / 2 ? 0 : 1;
+    drag.current = { i, x: e.clientX, moving: e.pointerType === 'mouse' };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    if (drag.current.moving) move(i, Math.round(under(e)));
+  };
+  const go = (e) => {
+    const d = drag.current;
+    if (!d) return;
+    // A finger may be on its way to scroll the page, which cancels the pointer.
+    if (!d.moving && Math.abs(e.clientX - d.x) > 4) d.moving = true;
+    if (d.moving) move(d.i, Math.round(under(e)));
+  };
+  const up = (e) => {
+    const d = drag.current;
+    drag.current = null;
+    if (d) move(d.i, Math.round(under(e)));
+  };
   return (
-    <label class="field">
-      <Label changed={changed}>{label}</Label>
-      <span class="with-unit">
-        <input type="number" min={0} step="any" inputmode="decimal" autocomplete="off" value={text ?? (value || 0) / 1000}
-          onInput={(e) => { setText(e.currentTarget.value); onChange(Math.round(Number(e.currentTarget.value) * 1000)); }} onBlur={() => setText(null)} />
-        <span class="unit">GB per hour</span>
-      </span>
-      <small class="muted">{value ? `${gb(value * minutes / 60)} for ${what}` : 'No limit'}</small>
-    </label>
+    <div class="field" role="group" aria-label={label}>
+      <Label changed={least.changed || most.changed}>{label}</Label>
+      <span>{said ? fill(f.perHour, { size: said }) : w.sizeNoLimit}</span>
+      <div class="size-range" style={{ '--from': at[0] / last, '--to': at[1] / last }} onPointerDown={down} onPointerMove={go} onPointerUp={up} onPointerCancel={() => { drag.current = null; }}
+        onMouseDown={(e) => { e.preventDefault(); if (drag.current) inputs[drag.current.i].current.focus({ preventScroll: true }); }}>
+        {[least, most].map(({ value }, i) => (
+          <input key={i} ref={inputs[i]} type="range" min={0} max={last} step={1} value={at[i]} aria-label={names[i]}
+            aria-valuetext={value > 0 ? fill(f.perHour, { size: gb2(value) }) : [f.noMinimum, f.noMaximum][i]}
+            onInput={(e) => { e.currentTarget.value = move(i, Number(e.currentTarget.value)); }} />
+        ))}
+      </div>
+      <span class="ends muted small" aria-hidden="true"><span>{f.noMinimum}</span><span>{f.noMaximum}</span></span>
+      {said && <small class="muted">{fill(w.sizeFor, { size: sizes(least.value * per, most.value * per), what })}</small>}
+    </div>
   );
 }
+const KNOB = 26; // as wide as in style.css
 
 // What a resolution needs compared to 1080p, as goodRatio in internal/release.
 const goodRatio = { '2160p': 3, '1080p': 1, '720p': 0.5, '576p': 0.25, '480p': 0.25 };
@@ -74,22 +118,46 @@ function GoodSize() {
   const { value, onChange, changed } = useSetting('profile.goodMBPerHour');
   const mb = value || 0;
   const used = [...(s.profile.resolutions || []), ...(s.profile.tvResolutions || [])];
-  const text = mb ? `1080p from ${gb(mb)} per hour` : 'Off';
+  const text = mb ? fill(f.goodFrom, { size: gb(mb) }) : w.off;
   return (
     <div class="wide good-size">
       <label class="field">
-        <Label changed={changed}>How big a download should be</Label>
+        <Label changed={changed}>{f.goodSize}</Label>
+        <span>{text}</span>
         <input type="range" min={0} max={Math.max(10000, mb)} step={500} value={mb} aria-valuetext={text} onInput={(e) => onChange(Number(e.currentTarget.value))} />
-        <span class="ends muted small" aria-hidden="true"><span>Off</span><span>Bigger files</span></span>
+        <span class="ends muted small" aria-hidden="true"><span>{w.off}</span><span>{f.biggerFiles}</span></span>
+        {mb > 0 && <small class="muted">{f.smallerLower}</small>}
       </label>
-      {mb > 0 ? (
-        <dl class="info-list">
-          {RESOLUTIONS.filter((r) => used.includes(r)).map((r) => (
-            <div key={r}><dt>{r}</dt><dd>{gb2(mb * goodRatio[r])} per hour<span class="muted small block">{gb(mb * goodRatio[r] * 2)} for a movie of 2 hours</span></dd></div>
-          ))}
-        </dl>
-      ) : null}
-      {mb > 0 && <p class="muted small">Smaller downloads rank lower.</p>}
+      {mb > 0 && (
+        <Fold label={f.goodPer}>
+          <dl class="info-list wide">
+            {RESOLUTIONS.filter((r) => used.includes(r)).map((r) => (
+              <div key={r}><dt>{r}</dt><dd>{fill(f.perHour, { size: gb2(mb * goodRatio[r]) })}<span class="muted small block">{fill(w.sizeFor, { size: gb(mb * goodRatio[r] * 2), what: f.movieOf2 })}</span></dd></div>
+            ))}
+          </dl>
+        </Fold>
+      )}
+    </div>
+  );
+}
+
+// Fold is one line that opens to the settings inside, so a page starts short.
+// path is what it holds, or a list, to mark a change inside; on is the path of
+// its switch, if it has one.
+function Fold({ label, hint, path = [], on, start = false, children }) {
+  const { s, saved, set } = useContext(Draft);
+  const [open, setOpen] = useState(useContext(Found) || start);
+  const changed = [path].flat().some((p) => !same(at(s, p) ?? null, at(saved, p) ?? null));
+  return (
+    <div class="fold wide">
+      <div class="fold-head">
+        <button type="button" class="plain" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <span class="grow"><Label changed={changed}>{label}</Label>{hint && <small class="muted wrap">{hint}</small>}</span>
+          <Icon name={open ? 'open' : 'right'} />
+        </button>
+        {on && <input type="checkbox" role="switch" aria-label={label} checked={!!at(s, on)} onChange={() => set(on, !at(s, on))} />}
+      </div>
+      {open && <div class="fields">{children}</div>}
     </div>
   );
 }
@@ -260,12 +328,8 @@ function Quality() {
         <Ladder path="profile.tvResolutions" label="Series resolutions, best first" hint="Empty uses the movie list." />
       </Group>
       <Group title="Size">
-        <SizeField path="profile.movieMinMBPerHour" label="Movies, at least" about={[120, 'a movie of 2 hours']} />
-        <SizeField path="profile.movieMaxMBPerHour" label="Movies, at most" about={[120, 'a movie of 2 hours']} />
-        <SizeField path="profile.episodeMinMBPerHour" label="Series, at least" about={[45, 'an episode of 45 minutes']} />
-        <SizeField path="profile.episodeMaxMBPerHour" label="Series, at most" about={[45, 'an episode of 45 minutes']} />
-      </Group>
-      <Group title="Good size">
+        <SizeRange kind="movie" label={f.movies} names={[f.moviesMin, f.moviesMax]} minutes={120} what={f.movieOf2} />
+        <SizeRange kind="episode" label={f.series} names={[f.seriesMin, f.seriesMax]} minutes={45} what={f.episodeOf45} />
         <GoodSize />
       </Group>
       <Group title="Language">
@@ -276,17 +340,19 @@ function Quality() {
           hint={`For titles with auto-download on${s.profile?.upgrades ? ', until they reach this quality:' : ''}`} />
         {s.profile?.upgrades && <Select path="profile.upgradeUntil" label="Quality" options={[['webdl', 'Your first resolution, from WEB-DL or better'], ['any', 'Your first resolution, from any source'], ['bluray', 'Your first resolution, from Blu-ray'], ['remux', 'Your first resolution, as a remux']]} />}
       </Group>
-      <Group title="Taste">
-        <Field path="profile.minSeeders" label="Minimum seeders" type="number" />
-        <Toggle path="profile.preferX265" label="Prefer x265/HEVC" />
-        <Tags path="profile.preferredWords" label="Preferred words" />
-        <Tags path="profile.blockedWords" label="Blocked words" />
-      </Group>
-      <Group title="Timing">
-        <Toggle path="profile.waitForDigital" label="Search movies only after their digital release" />
-        <Field path="profile.digitalFallbackDays" label="If that date is unknown, search" type="number" unit="days after cinemas" />
-        <Field path="searchIntervalMinutes" label="Search for missing titles every" type="number" unit="minutes" />
-        <Field path="feedIntervalMinutes" label="Check for new downloads every" type="number" unit="minutes" hint="0 = off, otherwise at least 10." />
+      <Group title={f.more}>
+        <Fold label={f.taste} hint={f.tasteHint} path={['minSeeders', 'preferX265', 'preferredWords', 'blockedWords'].map((k) => `profile.${k}`)}>
+          <Field path="profile.minSeeders" label={f.minSeeders} type="number" />
+          <Toggle path="profile.preferX265" label={f.preferX265} />
+          <Tags path="profile.preferredWords" label={f.preferredWords} />
+          <Tags path="profile.blockedWords" label={f.blockedWords} />
+        </Fold>
+        <Fold label={f.timing} hint={f.timingHint} path={['profile.waitForDigital', 'profile.digitalFallbackDays', 'searchIntervalMinutes', 'feedIntervalMinutes']}>
+          <Toggle path="profile.waitForDigital" label={f.waitDigital} />
+          <Field path="profile.digitalFallbackDays" label={f.fallbackDays} type="number" unit={f.daysAfter} />
+          <Field path="searchIntervalMinutes" label={f.searchEvery} type="number" unit={f.minutes} />
+          <Field path="feedIntervalMinutes" label={f.feedEvery} type="number" unit={f.minutes} hint={f.feedEveryHint} />
+        </Fold>
       </Group>
     </>
   );
@@ -295,39 +361,44 @@ function Quality() {
 function Indexers() {
   const { s, set } = useContext(Draft);
   const torznab = s.indexers.torznab || [];
+  const site = (key, name, hint, more) => (
+    <Fold key={key} label={name} hint={hint} path={`indexers.${key}`} on={`indexers.${key}.enabled`}>
+      <Field path={`indexers.${key}.baseUrl`} label={f.baseUrl} />
+      {more}
+    </Fold>
+  );
   return (
     <>
-      {[['yts', 'YTS', 'Movies'], ['eztv', 'EZTV', 'Series'], ['tpb', 'The Pirate Bay', ''], ['limetorrents', 'LimeTorrents', ''], ['1337x', '1337x', 'Needs FlareSolverr']].map(([k, l, h]) => (
-        <Group key={k}>
-          <Toggle path={`indexers.${k}.enabled`} label={l} hint={h} />
-          <Field path={`indexers.${k}.baseUrl`} label="Base URL" />
-        </Group>
-      ))}
-      <Group>
-        <Toggle path="indexers.rutracker.enabled" label="RuTracker" hint="Needs FlareSolverr and a free account there" />
-        <Field path="indexers.rutracker.baseUrl" label="Base URL" />
-        <Field path="indexers.rutracker.username" label="Username" />
-        <Field path="indexers.rutracker.password" label="Password" type="password" />
+      <Group title={f.sites}>
+        {site('yts', 'YTS', f.movies)}
+        {site('eztv', 'EZTV', f.series)}
+        {site('tpb', 'The Pirate Bay', strings.types.both)}
+        {site('limetorrents', 'LimeTorrents', strings.types.both)}
+        {site('1337x', '1337x', f.needsSolver)}
+        {site('rutracker', 'RuTracker', f.needsSolverAccount, <>
+          <Field path="indexers.rutracker.username" label={f.username} />
+          <Field path="indexers.rutracker.password" label={f.password} type="password" />
+        </>)}
+        <Fold label={f.solver} hint={s.indexers.flareSolverrUrl || f.notSet} path="indexers.flareSolverrUrl">
+          <Field path="indexers.flareSolverrUrl" label={f.url} placeholder="http://flaresolverr:8191" hint={f.solverHint} />
+        </Fold>
       </Group>
-      <h3>FlareSolverr</h3>
-      <Group>
-        <Field path="indexers.flareSolverrUrl" label="URL" placeholder="http://flaresolverr:8191" hint="Gets past Cloudflare for LimeTorrents, 1337x and RuTracker. Byparr works too." />
+      <Group title={f.feeds}>
+        <p class="muted wide">{f.torznab}</p>
+        {torznab.map((t, i) => (
+          <Fold key={i} label={t.name || f.newFeed} hint={t.url} path={`indexers.torznab.${i}`} on={`indexers.torznab.${i}.enabled`} start={!t.url}>
+            <Field path={`indexers.torznab.${i}.name`} label={f.name} />
+            <Field path={`indexers.torznab.${i}.url`} label={f.torznabUrl} />
+            <Field path={`indexers.torznab.${i}.apiKey`} label={f.apiKey} type="password" />
+            <div class="wide"><button type="button" class="danger" onClick={() => set('indexers.torznab', torznab.filter((_, j) => j !== i))}><Icon name="trash" size={16} />{f.removeFeed}</button></div>
+          </Fold>
+        ))}
+        <div class="wide"><button type="button" onClick={() => set('indexers.torznab', [...torznab, { name: '', url: '', apiKey: '', enabled: true }])}><Icon name="plus" size={16} />{f.addFeed}</button></div>
       </Group>
-      <h3>Torznab (Jackett / Prowlarr)</h3>
-      {torznab.map((t, i) => (
-        <Group key={i}>
-          <Toggle path={`indexers.torznab.${i}.enabled`} label={t.name || 'New feed'} />
-          <Field path={`indexers.torznab.${i}.name`} label="Name" />
-          <Field path={`indexers.torznab.${i}.url`} label="Torznab URL" />
-          <Field path={`indexers.torznab.${i}.apiKey`} label="API key" type="password" />
-          <div class="wide"><button type="button" class="danger" onClick={() => set('indexers.torznab', torznab.filter((_, j) => j !== i))}><Icon name="trash" size={16} />Remove feed</button></div>
-        </Group>
-      ))}
-      <div class="actions">
-        <button type="button" onClick={() => set('indexers.torznab', [...torznab, { name: '', url: '', apiKey: '', enabled: true }])}><Icon name="plus" size={16} />Add Torznab feed</button>
-        <a class="button" href="#/system">Indexer health</a>
-      </div>
-      <Test service="indexers" label="Test indexers" />
+      <Group title={f.tryIt}>
+        <Test service="indexers" label={f.testIndexers} />
+        <div class="wide"><a href="#/system">{f.health}</a></div>
+      </Group>
     </>
   );
 }
@@ -342,11 +413,13 @@ function QBittorrent() {
         <Field path="qbittorrent.password" label="Password" type="password" />
         <Test service="qbittorrent" />
       </Group>
-      <Group title="Categories and folders">
-        <Field path="qbittorrent.movieCategory" label="Movie category" />
-        <Field path="qbittorrent.tvCategory" label="Series category" />
-        <Field path="paths.moviesSavePath" label="Movies download folder" placeholder={folders?.movies || ''} />
-        <Field path="paths.tvSavePath" label="Series download folder" placeholder={folders?.tv || ''} />
+      <Group title={f.more}>
+        <Fold label={f.categories} hint={f.categoriesHint} path={['qbittorrent.movieCategory', 'qbittorrent.tvCategory', 'paths.moviesSavePath', 'paths.tvSavePath']}>
+          <Field path="qbittorrent.movieCategory" label={f.movieCategory} />
+          <Field path="qbittorrent.tvCategory" label={f.seriesCategory} />
+          <Field path="paths.moviesSavePath" label={f.moviesFolder} placeholder={folders?.movies || ''} />
+          <Field path="paths.tvSavePath" label={f.seriesFolder} placeholder={folders?.tv || ''} />
+        </Fold>
       </Group>
     </>
   );
@@ -355,25 +428,28 @@ function QBittorrent() {
 function Import() {
   return (
     <>
-      <Group title="Library folders">
-        <Field path="paths.moviesLibrary" label="Movies library" placeholder="/data/Movies" />
-        <Field path="paths.tvLibrary" label="Series library" placeholder="/data/Series" />
+      <Group title={f.libraryFolders}>
+        <Field path="paths.moviesLibrary" label={f.moviesLibrary} placeholder="/data/Movies" />
+        <Field path="paths.tvLibrary" label={f.seriesLibrary} placeholder="/data/Series" />
+        <Test service="library" label={f.testFolders} />
       </Group>
-      <Group title="Different paths per app">
-        <Field path="paths.downloadMap.from" label="Downloads folder in qBittorrent" />
-        <Field path="paths.downloadMap.to" label="Same folder in seer" />
-        <Field path="paths.jellyfinMap.from" label="Library folder in seer" placeholder="/data" />
-        <Field path="paths.jellyfinMap.to" label="Same folder in Jellyfin" placeholder="/media" />
-        <small class="muted wide">Only if the paths differ.</small>
+      <Group title={f.afterDownload}>
+        <Toggle path="import.renameFiles" label={f.rename} />
+        <Toggle path="import.removeAfterImport" label={f.removeAfter} />
       </Group>
-      <Group title="After a download">
-        <Toggle path="import.renameFiles" label="Rename files" />
-        <Toggle path="import.removeAfterImport" label="Delete the download from qBittorrent after import" />
-        <Field path="import.strikeLimit" label="Replace a stuck download after" type="number" unit="checks" hint="One check every 5 minutes, 0 = never." />
-        <Field path="import.minFreeGB" label="Keep free on the disk" type="number" unit="GB" hint="0 = off." />
-        <Tags path="import.blockedExtensions" label="Blocked file extensions" placeholder=".exe" />
+      <Group title={f.more}>
+        <Fold label={f.limits} hint={f.safetyHint} path={['import.strikeLimit', 'import.minFreeGB', 'import.blockedExtensions']}>
+          <Field path="import.strikeLimit" label={f.strikes} type="number" unit={f.checks} hint={f.strikesHint} />
+          <Field path="import.minFreeGB" label={f.keepFree} type="number" unit="GB" hint={f.keepFreeHint} />
+          <Tags path="import.blockedExtensions" label={f.blockedExtensions} placeholder=".exe" />
+        </Fold>
+        <Fold label={f.differentPaths} hint={f.onlyIfDiffer} path={['paths.downloadMap', 'paths.jellyfinMap']}>
+          <Field path="paths.downloadMap.from" label={f.downloadsQbit} />
+          <Field path="paths.downloadMap.to" label={f.sameSeer} />
+          <Field path="paths.jellyfinMap.from" label={f.librarySeer} placeholder="/data" />
+          <Field path="paths.jellyfinMap.to" label={f.sameJellyfin} placeholder="/media" />
+        </Fold>
       </Group>
-      <Test service="library" label="Test folders" />
     </>
   );
 }
@@ -393,13 +469,19 @@ function Jellyfin() {
   const { s } = useContext(Draft);
   const sync = () => api.post('/jellyfin/sync').then(() => toast('Jellyfin import started.'), (e) => toast(e.message, true));
   return (
-    <Group title="Connection">
-      <Field path="jellyfin.url" label="URL" placeholder="http://jellyfin:8096" />
-      <Field path="jellyfin.apiKey" label="API key" type="password" hint="Dashboard → API Keys" />
-      <Field path="jellyfin.publicUrl" label="Public URL for links" placeholder={s.jellyfin.url || 'https://jellyfin.example.com'} />
-      <Test service="jellyfin" />
-      <div class="wide"><button type="button" onClick={sync}><Icon name="refresh" size={16} />Import library now</button></div>
-    </Group>
+    <>
+      <Group title={f.connection}>
+        <Field path="jellyfin.url" label={f.url} placeholder="http://jellyfin:8096" />
+        <Field path="jellyfin.apiKey" label={f.apiKey} type="password" hint={f.apiKeyJellyfin} />
+        <Test service="jellyfin" />
+      </Group>
+      <Group title={f.more}>
+        <Fold label={f.otherAddress} hint={s.jellyfin.publicUrl || f.otherAddressHint} path="jellyfin.publicUrl">
+          <Field path="jellyfin.publicUrl" label={f.publicLinks} placeholder={s.jellyfin.url || 'https://jellyfin.example.com'} />
+        </Fold>
+        <div class="wide"><button type="button" onClick={sync}><Icon name="refresh" size={16} />{f.importNow}</button></div>
+      </Group>
+    </>
   );
 }
 
@@ -409,25 +491,32 @@ function Playing() {
   return (
     <>
       <Group>
-        <Toggle path="play.enabled" label="Play in seer" hint="Movies and series in the browser, for everyone with the permission Watch. Jellyfin converts what a browser can't play." />
+        <Toggle path="play.enabled" label={f.playOn} hint={f.playHint} />
       </Group>
-      <Group title="TVs">
-        <Toggle path="play.cast" label="Play on a TV" hint="On a Chromecast or a TV with Google Cast, from the app and every browser. The app and Chrome also find TVs that seer can't reach. For everyone with the permission Cast." />
-        <Tags path="play.chromecasts" label="Addresses of TVs" placeholder="192.168.1.20" hint="Only for TVs that seer doesn't find by itself. In a container it finds none, unless it has network_mode: host." />
-        <Field path="play.castApp" label={strings.form.castApp} placeholder={data?.app || '1A2B3C4D'} hint={fill(strings.form.castAppHint, { address: `${(s.notify.seerUrl || location.origin).replace(/\/+$/, '')}/play/tv/` })} />
+      <Group title={f.tvs}>
+        <Toggle path="play.cast" label={f.castOn} hint={f.castHint} />
         {s.play.enabled && s.play.cast && data && (
           <div class="wide">
-            <strong>{data.devices.length ? 'Found' : 'No TV found'}</strong>
+            <strong>{data.devices.length ? f.found : f.noTV}</strong>
             {data.devices.map((d) => <p key={d.id} class="inline found-tv"><Icon name="cast" />{d.name}{d.model && d.model !== d.name && <span class="muted small">{d.model}</span>}</p>)}
-            <p class="muted small">{dirty ? 'Save to look again.' : 'seer looks every half a minute.'}</p>
+            <p class="muted small">{dirty ? f.saveToLook : f.looks}</p>
           </div>
         )}
+        {s.play.cast && <>
+          <Fold label={f.tvMissing} hint={f.tvMissingHint} path="play.chromecasts">
+            <Tags path="play.chromecasts" label={f.tvAddresses} placeholder="192.168.1.20" hint={f.tvAddressesHint} />
+          </Fold>
+          <Fold label={f.castApp} hint={f.castAppShort} path="play.castApp">
+            <Field path="play.castApp" label={f.castApp} placeholder={data?.app || '1A2B3C4D'} hint={fill(f.castAppHint, { address: `${(s.notify.seerUrl || location.origin).replace(/\/+$/, '')}/play/tv/` })} />
+          </Fold>
+        </>}
       </Group>
     </>
   );
 }
 
 function Subtitles() {
+  const { s } = useContext(Draft);
   return (
     <>
       <Group title="What you want">
@@ -436,16 +525,16 @@ function Subtitles() {
         <Toggle path="subtitles.upgrade" label="Replace subtitles when a better match appears" />
         <Languages path="subtitles.languages" label="Languages" />
       </Group>
-      <Group title="Sites without an account">
-        <Toggle path="subtitles.subVault" label="SubVault" hint="Series" />
-        <Toggle path="subtitles.yify" label="YIFY Subtitles" hint="Movies" />
+      <Group title={f.subtitleSites}>
+        <Toggle path="subtitles.subVault" label="SubVault" hint={f.series} />
+        <Toggle path="subtitles.yify" label="YIFY Subtitles" hint={f.movies} />
+        <Fold label={f.openSubtitles} hint={s.subtitles.openSubtitlesApiKey ? strings.types.both : f.notSet} path={['ApiKey', 'Username', 'Password'].map((k) => `subtitles.openSubtitles${k}`)}>
+          <Field path="subtitles.openSubtitlesApiKey" label={f.apiKey} type="password" hint={f.openSubtitlesHint} />
+          <Field path="subtitles.openSubtitlesUsername" label={f.usernameOptional} hint={f.usernameOptionalHint} />
+          <Field path="subtitles.openSubtitlesPassword" label={f.passwordOptional} type="password" />
+        </Fold>
+        <Test service="subtitles" label={f.testSubtitles} />
       </Group>
-      <Group title="OpenSubtitles.com">
-        <Field path="subtitles.openSubtitlesApiKey" label="API key" type="password" hint="Movies and series. Create one at opensubtitles.com → Profile → API consumers." />
-        <Field path="subtitles.openSubtitlesUsername" label="Username (optional)" hint="Without an account you get about 5 a day." />
-        <Field path="subtitles.openSubtitlesPassword" label="Password (optional)" type="password" />
-      </Group>
-      <Test service="subtitles" label="Test subtitles" />
     </>
   );
 }
@@ -486,38 +575,43 @@ function UsersSection() {
 }
 
 function Email() {
+  const { s } = useContext(Draft);
   const [testTo, setTestTo] = useState('');
   return (
     <>
       <Toggle path="notify.email.enabled" label="Enable email notifications" />
-      <Group title="Mail server">
-        <Field path="notify.email.host" label="Host" placeholder="smtp.example.com" />
-        <Field path="notify.email.port" label="Port" type="number" hint="25, 465 or 587" />
-        <Field path="notify.email.username" label="Username" />
-        <Field path="notify.email.password" label="Password" type="password" />
-        <Toggle path="notify.email.smtps" label="SMTPS" hint="On for port 465, off for 587" />
-        <Toggle path="notify.email.insecureSkipVerify" label="Ignore certificate errors" hint="Not recommended" />
-        <Field path="notify.email.from" label="From address" placeholder="seer <noreply@example.com>" />
-      </Group>
-      {can('manage_users') && <p>Choose who gets which emails under <a href="#/users">Users</a>.</p>}
-      <Group title="Try it">
-        <label class="field"><Label>Send the test email to</Label><input type="email" value={testTo} placeholder="you@example.com" onInput={(e) => setTestTo(e.currentTarget.value)} /></label>
-        <NotifyTest label="Send test email" body={{ kind: 'email', to: testTo }} />
-      </Group>
+      {s.notify?.email?.enabled && <>
+        <Group title="Mail server">
+          <Field path="notify.email.host" label="Host" placeholder="smtp.example.com" />
+          <Field path="notify.email.port" label="Port" type="number" hint="25, 465 or 587" />
+          <Field path="notify.email.username" label="Username" />
+          <Field path="notify.email.password" label="Password" type="password" />
+          <Toggle path="notify.email.smtps" label="SMTPS" hint="On for port 465, off for 587" />
+          <Toggle path="notify.email.insecureSkipVerify" label="Ignore certificate errors" hint="Not recommended" />
+          <Field path="notify.email.from" label="From address" placeholder="seer <noreply@example.com>" />
+        </Group>
+        {can('manage_users') && <p>Choose who gets which emails under <a href="#/users">Users</a>.</p>}
+        <Group title="Try it">
+          <label class="field"><Label>Send the test email to</Label><input type="email" value={testTo} placeholder="you@example.com" onInput={(e) => setTestTo(e.currentTarget.value)} /></label>
+          <NotifyTest label="Send test email" body={{ kind: 'email', to: testTo }} />
+        </Group>
+      </>}
     </>
   );
 }
+
+const formats = [['json', 'JSON'], ['discord', 'Discord'], ['ntfy', 'ntfy'], ['gotify', 'Gotify']];
 
 function Webhooks() {
   const { s, set } = useContext(Draft);
   const hooks = s.notify?.webhooks || [];
   const urls = { discord: 'https://discord.com/api/webhooks/…', ntfy: 'https://ntfy.sh/your-topic', gotify: 'https://gotify.example.com/message' };
   return (
-    <>
+    <Group>
       {hooks.map((h, i) => (
-        <Group key={i} title={h.name || 'New webhook'}>
+        <Fold key={i} label={h.name || f.newWebhook} hint={formats.find(([k]) => k === h.format)?.[1]} path={`notify.webhooks.${i}`} start={!h.url}>
           <Field path={`notify.webhooks.${i}.name`} label="Name" />
-          <Select path={`notify.webhooks.${i}.format`} label="Format" options={[['json', 'JSON'], ['discord', 'Discord'], ['ntfy', 'ntfy'], ['gotify', 'Gotify']]} />
+          <Select path={`notify.webhooks.${i}.format`} label="Format" options={formats} />
           <Field path={`notify.webhooks.${i}.url`} label="URL" placeholder={urls[h.format] || 'https://…'} />
           {(h.format === 'ntfy' || h.format === 'gotify') && (
             <Field path={`notify.webhooks.${i}.token`} label={h.format === 'gotify' ? 'App token' : 'Access token (optional)'} type="password" />
@@ -525,10 +619,10 @@ function Webhooks() {
           <Events path={`notify.webhooks.${i}.events`} />
           <NotifyTest label="Send test" body={{ kind: 'webhook', index: i }} />
           <div class="wide"><button type="button" class="danger" onClick={() => set('notify.webhooks', hooks.filter((_, j) => j !== i))}><Icon name="trash" size={16} />Remove webhook</button></div>
-        </Group>
+        </Fold>
       ))}
-      <button type="button" onClick={() => set('notify.webhooks', [...hooks, { name: '', url: '', format: 'discord', events: [] }])}><Icon name="plus" size={16} />Add webhook</button>
-    </>
+      <div class="wide"><button type="button" onClick={() => set('notify.webhooks', [...hooks, { name: '', url: '', format: 'discord', events: [] }])}><Icon name="plus" size={16} />Add webhook</button></div>
+    </Group>
   );
 }
 
@@ -628,15 +722,20 @@ function Overview({ system }) {
   const { s } = useContext(Draft);
   return (
     <div class="connections">
-      {SECTIONS.map(({ key, label }) => {
-        const [state, text] = stateOf(key, s, system);
-        return (
-          <a key={key} class={`connection ${state === 'bad' ? 'bad' : ''}`} href={`#/settings/${key}`}>
-            {state === 'ok' || state === 'bad' ? <Icon name={state === 'ok' ? 'check' : 'warn'} size={22} /> : <i class={`light ${state}`} />}
-            <span class="grow"><strong>{label}<span class="sr">, {stateNames[state]}</span></strong><span class="small wrap">{text}</span></span><Icon name="right" />
-          </a>
-        );
-      })}
+      {Object.entries(GROUPS).map(([group, name]) => (
+        <section key={group} aria-label={name}>
+          <h3>{name}</h3>
+          {SECTIONS.filter((x) => x.group === group).map(({ key, label }) => {
+            const [state, text] = stateOf(key, s, system);
+            return (
+              <a key={key} class={`connection ${state === 'bad' ? 'bad' : ''}`} href={`#/settings/${key}`}>
+                {state === 'ok' || state === 'bad' ? <Icon name={state === 'ok' ? 'check' : 'warn'} size={22} /> : <i class={`light ${state}`} />}
+                <span class="grow"><strong>{label}<span class="sr">, {stateNames[state]}</span></strong><span class="small wrap">{text}</span></span><Icon name="right" />
+              </a>
+            );
+          })}
+        </section>
+      ))}
     </div>
   );
 }
@@ -645,6 +744,7 @@ function Overview({ system }) {
 
 function Sections({ section, system }) {
   const [find, setFind] = useState('');
+  const [found, setFound] = useState(false); // opens what is folded, as what you looked for may be in there
   const { s } = useContext(Draft);
   const q = find.trim().toLowerCase();
   const cur = section && (SECTIONS.find((x) => x.key === section) || SECTIONS[0]);
@@ -652,7 +752,7 @@ function Sections({ section, system }) {
   const hits = SECTIONS.map((x) => ({ ...x, found: q ? x.terms.filter((t) => t.toLowerCase().includes(q)) : [], named: x.label.toLowerCase().includes(q) }))
     .filter((x) => !q || x.named || x.found.length);
   const link = (key, label, found, problem) => (
-    <a key={key} href={`#/settings${key && `/${key}`}`} class={key === (cur?.key || '') ? 'on' : ''} aria-current={key === (cur?.key || '') ? 'true' : undefined}>
+    <a key={key} href={`#/settings${key && `/${key}`}`} class={key === (cur?.key || '') ? 'on' : ''} aria-current={key === (cur?.key || '') ? 'true' : undefined} onClick={() => setFound(!!q)}>
       <span class="grow"><strong>{label}</strong>{found && <span class="small">{found}</span>}</span>
       {problem && <Icon name="warn" />}
     </a>
@@ -663,20 +763,23 @@ function Sections({ section, system }) {
       <div class="every">
         <div class="every-nav">
           <input class="search" type="search" aria-label="Find a setting" placeholder="Find a setting" value={find} onInput={(e) => setFind(e.currentTarget.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && hits.length) { setFind(''); location.hash = `#/settings/${hits[0].key}`; } }} />
-          <select class="every-select" aria-label="Section" value={cur?.key || ''} onChange={(e) => { location.hash = `#/settings${e.currentTarget.value && `/${e.currentTarget.value}`}`; }}>
+            onKeyDown={(e) => { if (e.key === 'Enter' && hits.length) { setFind(''); setFound(true); location.hash = `#/settings/${hits[0].key}`; } }} />
+          <select class="every-select" aria-label="Section" value={cur?.key || ''} onChange={(e) => { setFound(false); location.hash = `#/settings${e.currentTarget.value && `/${e.currentTarget.value}`}`; }}>
             <option value="">Overview</option>
             {SECTIONS.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
           </select>
           <nav aria-label="Sections" class={q ? 'finding' : ''}>
             {!q && link('', 'Overview')}
-            {hits.map((x) => link(x.key, x.label, x.found.slice(0, 3).join(', '), stateOf(x.key, s, system)[0] === 'bad'))}
+            {hits.map((x, i) => [
+              !q && x.group !== hits[i - 1]?.group && <h3 key={x.group}>{GROUPS[x.group]}</h3>,
+              link(x.key, x.label, x.found.slice(0, 3).join(', '), stateOf(x.key, s, system)[0] === 'bad'),
+            ])}
             {!hits.length && <p class="muted">No setting is called that.</p>}
           </nav>
         </div>
-        <div class="every-body" key={cur?.key || ''}>
+        <div class="every-body" key={`${cur?.key || ''}${found}`}>
           <h2>{cur ? cur.label : 'Overview'}</h2>
-          {cur ? <><Warnings section={cur.key} system={system} /><Body /></> : <Overview system={system} />}
+          {cur ? <><Warnings section={cur.key} system={system} /><Found.Provider value={found}><Body /></Found.Provider></> : <Overview system={system} />}
         </div>
       </div>
     </>

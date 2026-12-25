@@ -4,6 +4,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,9 +30,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -42,6 +47,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -286,6 +292,56 @@ fun Slide(value: Float, label: String, modifier: Modifier = Modifier, ready: Flo
         line(x, size.width * ready.coerceIn(0f, 1f) - thick / 2, readyColour)
         line(thick / 2, x, done)
         drawCircle(knobColour, edge, Offset(x, y))
+    }
+}
+
+/** What a handle of [RangeSlide] is called, and what it says where it stands. */
+class Handle(val label: String, val says: String)
+
+/**
+ * A line with two handles, on places of 0 to [last]. The handle nearest to the finger moves, once it goes sideways or is
+ * lifted, so scrolling the page past it changes nothing. [onMove] gets the place and whether it is the right handle.
+ */
+@Composable
+fun RangeSlide(from: Int, to: Int, last: Int, least: Handle, most: Handle, onMove: (Int, Boolean) -> Unit) {
+    val c = colours
+    val knob = 26.dp
+    val move by rememberUpdatedState(onMove)
+    val middle by rememberUpdatedState((from + to) / 2f)
+    Box(
+        Modifier.fillMaxWidth().height(Size.c2).pointerInput(last) {
+            awaitEachGesture {
+                val edge = knob.toPx() / 2
+                fun at(x: Float) = (x - edge) / (size.width - 2 * edge) * last
+                val first = awaitFirstDown()
+                val right = at(first.position.x) >= middle
+                val drag = awaitHorizontalTouchSlopOrCancellation(first.id) { change, _ -> change.consume() }
+                if (drag != null) {
+                    move(at(drag.position.x).roundToInt(), right)
+                    horizontalDrag(drag.id) { it.consume(); move(at(it.position.x).roundToInt(), right) }
+                } else {
+                    val end = currentEvent.changes.firstOrNull { it.id == first.id }
+                    if (end != null && !end.pressed && !end.isConsumed) move(at(end.position.x).roundToInt(), right)
+                }
+            }
+        }.drawBehind {
+            val edge = knob.toPx() / 2
+            val thick = 6.dp.toPx()
+            fun x(place: Int) = edge + (size.width - 2 * edge) * place / last
+            drawLine(c.track, Offset(thick / 2, size.height / 2), Offset(size.width - thick / 2, size.height / 2), thick, StrokeCap.Round)
+            drawLine(c.blue, Offset(x(from), size.height / 2), Offset(x(to), size.height / 2), thick)
+        },
+    ) {
+        listOf(least to from, most to to).forEachIndexed { i, (handle, place) ->
+            Box(
+                Modifier.align(BiasAlignment(2f * place / last - 1, 0f)).size(knob).background(c.ground, CircleShape).padding(2.dp).background(c.blue, CircleShape).semantics {
+                    contentDescription = handle.label
+                    stateDescription = handle.says
+                    progressBarRangeInfo = ProgressBarRangeInfo(place.toFloat(), 0f..last.toFloat(), last - 1)
+                    setProgress { move(it.roundToInt(), i == 1); true }
+                },
+            )
+        }
     }
 }
 

@@ -38,8 +38,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
@@ -66,14 +68,15 @@ import nl.sielcken.seer.core.model.PermissionInfo
 import nl.sielcken.seer.core.model.Quality
 import nl.sielcken.seer.core.model.RESOLUTIONS
 import nl.sielcken.seer.core.model.SectionState
+import nl.sielcken.seer.core.model.SettingsGroup
 import nl.sielcken.seer.core.model.SettingsSection
+import nl.sielcken.seer.core.model.SizeRange
 import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.SystemStatus
 import nl.sielcken.seer.core.model.allLanguages
 import nl.sielcken.seer.core.model.at
 import nl.sielcken.seer.core.model.by
 import nl.sielcken.seer.core.model.failing
-import nl.sielcken.seer.core.model.fixed
 import nl.sielcken.seer.core.model.gigabytes
 import nl.sielcken.seer.core.model.heading
 import nl.sielcken.seer.core.model.icon
@@ -127,6 +130,7 @@ fun SettingsPage(route: String) {
     var busy by remember { mutableStateOf(false) }
     var key by rememberSaveable { mutableStateOf(route.substringBefore('?').removePrefix("/settings").trim('/')) }
     var words by rememberSaveable { mutableStateOf("") }
+    var found by rememberSaveable { mutableStateOf(false) }
     val section = SettingsSection.of(key)
     val visible by app.platform.visible
     // Saving sends every setting, so don't start from what they were before the app was left. Never touches what is being changed.
@@ -138,7 +142,7 @@ fun SettingsPage(route: String) {
             if (old == null) draft = Draft(settings) else if (!old.dirty) old.load(settings)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { if (draft == null) error = problem(e) }
     }
-    app.platform.Back(section != null) { key = "" }
+    app.platform.Back(section != null) { key = ""; found = false }
     val d = draft
     val scroll = key(key) { rememberLazyListState() }
     Box(Modifier.fillMaxSize()) {
@@ -148,21 +152,21 @@ fun SettingsPage(route: String) {
                 error?.let { ErrorBox(it) }
                 if (d == null) { if (error == null) SkeletonRows(6); return@item }
                 val hits = SettingsSection.find(words)
-                SearchField(words, w.find, onAction = { hits.firstOrNull()?.let { key = it.first.key; words = "" } }) { words = it }
+                SearchField(words, w.find, onAction = { hits.firstOrNull()?.let { key = it.first.key; words = ""; found = true } }) { words = it }
                 if (words.isNotBlank()) Column(Modifier.padding(top = 12.dp, bottom = 28.dp)) {
-                    hits.forEach { (s, found) ->
-                        Row(Modifier.fillMaxWidth().lineTop(colours.line).tap { key = s.key; words = "" }.padding(horizontal = 12.dp, vertical = 9.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) { Strong(s.label); if (found.isNotEmpty()) Small(found.take(3).joinToString(", ")) }
+                    hits.forEach { (s, terms) ->
+                        Row(Modifier.fillMaxWidth().lineTop(colours.line).tap { key = s.key; words = ""; found = true }.padding(horizontal = 12.dp, vertical = 9.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) { Strong(s.label); if (terms.isNotEmpty()) Small(terms.take(3).joinToString(", ")) }
                             if (s.state(d.now, system.data).first == SectionState.BAD) Icon("warn")
                         }
                     }
                     if (hits.isEmpty()) Txt(w.notFound, color = colours.muted)
                 }
-                Select(w.section, listOf("" to w.overview) + SettingsSection.entries.map { it.key to it.label }, key, Modifier.padding(top = 12.dp, bottom = 22.dp), strong = true) { key = it }
+                Select(w.section, listOf("" to w.overview) + SettingsSection.entries.map { it.key to it.label }, key, Modifier.padding(top = 12.dp, bottom = 22.dp), strong = true) { key = it; found = false }
                 Head(section?.label ?: w.overview, Modifier.padding(bottom = 14.dp).semantics { heading() }, Size.h2, FontWeight.ExtraBold)
-                CompositionLocalProvider(LocalDraft provides d) {
-                    if (section == null) Overview(system.data) { key = it.key }
-                    else key(section) { Warnings(section, system.data); Body(section) }
+                CompositionLocalProvider(LocalDraft provides d, LocalFound provides found) {
+                    if (section == null) Overview(system.data) { key = it.key; found = false }
+                    else key(section, found) { Warnings(section, system.data); Body(section) }
                 }
                 Spacer(Modifier.height(if (d.dirty) 80.dp else 0.dp))
             }
@@ -177,25 +181,31 @@ fun SettingsPage(route: String) {
 
 private val LocalDraft = staticCompositionLocalOf<Draft> { error("No settings") }
 
+/** Came here through Find a setting. That opens what is folded, as what was looked for may be in there. */
+private val LocalFound = staticCompositionLocalOf { false }
+
 @Composable
 private fun Overview(system: SystemStatus?, onOpen: (SettingsSection) -> Unit) {
     val d = LocalDraft.current
     val c = colours
-    SettingsSection.entries.forEach { s ->
-        val (state, text) = s.state(d.now, system)
-        val bad = state == SectionState.BAD
-        Ink(if (bad) c.bad else c.text) {
-            Row(Modifier.fillMaxWidth().lineTop(c.line).tap { onOpen(s) }.padding(vertical = 11.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-                Box(Modifier.width(22.dp), Alignment.Center) {
-                    when (state) {
-                        SectionState.OK -> Icon("check", 22.dp)
-                        SectionState.BAD -> Icon("warn", 22.dp)
-                        SectionState.ON -> Box(Modifier.size(10.dp).clip(CircleShape).background(c.muted))
-                        SectionState.OFF -> Box(Modifier.size(12.dp, 3.dp).clip(rounded).background(c.muted))
+    SettingsGroup.entries.forEachIndexed { i, group ->
+        Head(group.label, Modifier.padding(top = if (i == 0) 0.dp else 28.dp, bottom = 10.dp).semantics { heading() })
+        SettingsSection.entries.filter { it.group == group }.forEach { s ->
+            val (state, text) = s.state(d.now, system)
+            val bad = state == SectionState.BAD
+            Ink(if (bad) c.bad else c.text) {
+                Row(Modifier.fillMaxWidth().lineTop(c.line).tap { onOpen(s) }.padding(vertical = 11.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+                    Box(Modifier.width(22.dp), Alignment.Center) {
+                        when (state) {
+                            SectionState.OK -> Icon("check", 22.dp)
+                            SectionState.BAD -> Icon("warn", 22.dp)
+                            SectionState.ON -> Box(Modifier.size(10.dp).clip(CircleShape).background(c.muted))
+                            SectionState.OFF -> Box(Modifier.size(12.dp, 3.dp).clip(rounded).background(c.muted))
+                        }
                     }
+                    Column(Modifier.weight(1f)) { Strong(s.label); if (text.isNotEmpty()) Small(text, color = if (bad) c.bad else c.muted) }
+                    Icon("right")
                 }
-                Column(Modifier.weight(1f)) { Strong(s.label); if (text.isNotEmpty()) Small(text, color = if (bad) c.bad else c.muted) }
-                Icon("right")
             }
         }
     }
@@ -243,31 +253,79 @@ private fun TextSetting(path: String, label: String, placeholder: String = "", h
     Labelled(label, hint = hint, changed = d.changed(path)) { Field(d.now.text(path), { d[path] = it }, placeholder = placeholder, secret = secret, keyboard = keyboard, label = label) }
 }
 
-/** A number, kept as [scale] times what is typed. */
 @Composable
-private fun NumberSetting(path: String, label: String, hint: String? = null, unit: String? = null, scale: Int = 1) {
+private fun NumberSetting(path: String, label: String, hint: String? = null, unit: String? = null) {
     val d = LocalDraft.current
-    val value = d.now.number(path) / scale
-    // What is being typed, as long as it says the same as the value: "1." is on its way to 1.5.
-    var typed by remember { mutableStateOf<String?>(null) }
-    val shown = typed?.takeIf { (it.replace(',', '.').toDoubleOrNull() ?: 0.0) == value } ?: if (value % 1 == 0.0) "${value.toLong()}" else fixed(value, 2).trimEnd('0')
     Labelled(label, hint = hint, changed = d.changed(path)) {
         Field(
-            shown, { text ->
-                val number = text.replace(',', '.').toDoubleOrNull() ?: if (text.isBlank()) 0.0 else return@Field
-                if (number < 0) return@Field
-                typed = text
-                d[path] = JsonPrimitive((number * scale).roundToLong())
-            }, number = true, keyboard = if (scale > 1) KeyboardType.Decimal else KeyboardType.Number, unit = unit, label = label,
+            "${d.now.number(path).toLong()}", { text ->
+                val number = text.toDoubleOrNull() ?: if (text.isBlank()) 0.0 else return@Field
+                if (number >= 0) d[path] = JsonPrimitive(number.roundToLong())
+            }, number = true, keyboard = KeyboardType.Number, unit = unit, label = label,
         )
     }
 }
 
-/** Typed in GB per hour and kept in MB, with what that comes to for one title of [minutes]. */
+/** Lines of [Fold] right under each other, inside a [Group] that keeps its parts apart. */
 @Composable
-private fun SizeSetting(path: String, label: String, minutes: Int, what: String) {
-    val mb = LocalDraft.current.now.number(path)
-    NumberSetting(path, label, if (mb > 0) w.sizeFor(gigabytes(mb * minutes / 60), what) else w.sizeNoLimit, w.perHourUnit, 1000)
+private fun Folds(content: @Composable ColumnScope.() -> Unit) = Column(content = content)
+
+/**
+ * One line that opens to the settings inside, so a page starts short. [paths] are what it holds, to mark a change
+ * inside; [on] is the path of its switch, if it has one.
+ */
+@Composable
+private fun Fold(label: String, hint: String? = null, paths: List<String> = emptyList(), on: String? = null, start: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    val d = LocalDraft.current
+    val found = LocalFound.current
+    var open by rememberSaveable { mutableStateOf(found || start) }
+    Column(Modifier.fillMaxWidth().lineTop(colours.line)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).tap { open = !open }.semantics { stateDescription = if (open) f.opened else f.closed }.heightIn(min = 60.dp).padding(vertical = 8.dp),
+                Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Strong(label, Modifier.weight(1f, false))
+                        if (paths.any(d::changed)) ChangedMark()
+                    }
+                    if (!hint.isNullOrEmpty()) Small(hint)
+                }
+                Icon(if (open) "open" else "right")
+            }
+            if (on != null) {
+                val isOn = d.now.on(on)
+                Box(Modifier.tap(role = Role.Switch) { d[on] = !isOn }.semantics { contentDescription = label; toggleableState = ToggleableState(isOn) }.heightIn(min = Size.c2), Alignment.Center) { SwitchMark(isOn, enabled = true) }
+            }
+        }
+        if (open) Column(Modifier.padding(top = 8.dp, bottom = 22.dp), Arrangement.spacedBy(20.dp), content = content)
+    }
+}
+
+/** The smallest and biggest size of one [kind] of title, as a line with two handles, with what that comes to for one of [minutes]. */
+@Composable
+private fun SizeSetting(kind: String, label: String, least: String, most: String, minutes: Int, what: String) {
+    val d = LocalDraft.current
+    val paths = listOf("profile.${kind}MinMBPerHour", "profile.${kind}MaxMBPerHour")
+    val (min, max) = paths.map { d.now.number(it) }
+    val from = SizeRange.place(min, false)
+    val to = SizeRange.place(max, true)
+    val per = minutes / 60.0
+    fun move(place: Int, isMost: Boolean) {
+        val next = SizeRange.limit(place, if (isMost) from else to, isMost)
+        if (next != if (isMost) to else from) d[paths[if (isMost) 1 else 0]] = JsonPrimitive(SizeRange.size(next))
+    }
+    Labelled(label, hint = SizeRange.text(min * per, max * per)?.let { w.sizeFor(it, what) }, changed = paths.any(d::changed)) {
+        Column {
+            Txt(SizeRange.text(min, max, 2)?.let(f::perHour) ?: w.sizeNoLimit)
+            RangeSlide(
+                from, to, SizeRange.last,
+                Handle(least, if (min > 0) f.perHour(gigabytes(min, 2)) else f.noMinimum), Handle(most, if (max > 0) f.perHour(gigabytes(max, 2)) else f.noMaximum), ::move,
+            )
+            Row { Small(f.noMinimum, Modifier.weight(1f)); Small(f.noMaximum) }
+        }
+    }
 }
 
 @Composable
@@ -377,22 +435,24 @@ private fun GoodSize() {
     val d = LocalDraft.current
     val mb = d.now.number(path)
     val max = maxOf(10_000.0, mb)
-    Labelled(f.howBig, changed = d.changed(path)) {
+    Labelled(f.goodSize, hint = if (mb > 0) f.smallerLower else null, changed = d.changed(path)) {
         val set = { part: Float -> d[path] = JsonPrimitive((part * max / 500).roundToLong() * 500) }
-        Slide((mb / max).toFloat(), f.howBig, Modifier.fillMaxWidth(), rest = colours.track, done = colours.track, knob = 13.dp, knobColour = colours.blue, onHold = set, onDone = set)
-        Row { Small(w.off, Modifier.weight(1f)); Small(f.biggerFiles) }
+        Column {
+            Txt(if (mb > 0) f.goodFrom(gigabytes(mb)) else w.off)
+            Slide((mb / max).toFloat(), f.goodSize, Modifier.fillMaxWidth(), rest = colours.track, done = colours.track, knob = 13.dp, knobColour = colours.blue, onHold = set, onDone = set)
+            Row { Small(w.off, Modifier.weight(1f)); Small(f.biggerFiles) }
+        }
     }
     if (mb <= 0) return
     val used = (d.now.texts("profile.resolutions") + d.now.texts("profile.tvResolutions")).toSet()
-    Column(Modifier.lineTop(colours.edge, 2.dp)) {
+    Fold(f.goodPer) { Column(Modifier.lineTop(colours.edge, 2.dp)) {
         RESOLUTIONS.filter { it.key in used }.forEach { (name, ratio) ->
             Row(Modifier.fillMaxWidth().lineBottom(colours.line).padding(vertical = 9.dp)) {
                 Txt(name, Modifier.weight(1f))
                 Column(horizontalAlignment = Alignment.End) { Txt(f.perHour(gigabytes(mb * ratio, 2))); Small(w.sizeFor(gigabytes(mb * ratio * 2), f.movieOf2)) }
             }
         }
-    }
-    Small(f.smallerLower)
+    } }
 }
 
 /** Ticks in a list of keys. */
@@ -511,65 +571,75 @@ private fun QualitySection() {
         Ladder("profile.tvResolutions", f.seriesResolutions, f.seriesResolutionsHint)
     }
     Group(f.size) {
-        SizeSetting("profile.movieMinMBPerHour", f.moviesMin, 120, f.movieOf2)
-        SizeSetting("profile.movieMaxMBPerHour", f.moviesMax, 120, f.movieOf2)
-        SizeSetting("profile.episodeMinMBPerHour", f.seriesMin, 45, f.episodeOf45)
-        SizeSetting("profile.episodeMaxMBPerHour", f.seriesMax, 45, f.episodeOf45)
+        SizeSetting("movie", f.movies, f.moviesMin, f.moviesMax, 120, f.movieOf2)
+        SizeSetting("episode", f.series, f.seriesMin, f.seriesMax, 45, f.episodeOf45)
+        GoodSize()
     }
-    Group(f.goodSize) { GoodSize() }
     Group(f.language) { Languages("profile.languages", f.languages, f.languagesHint, linkedMapOf("original" to f.original, "multi" to f.multi)) }
     Group(f.better) {
         Toggle("profile.upgrades", f.upgrades, if (upgrades) f.upgradesOn else f.upgradesOff)
         if (upgrades) Pick("profile.upgradeUntil", Strings.Quality.title, listOf("webdl" to f.upgradeWebdl, "any" to f.upgradeAny, "bluray" to f.upgradeBluray, "remux" to f.upgradeRemux))
     }
-    Group(f.taste) {
-        NumberSetting("profile.minSeeders", f.minSeeders)
-        Toggle("profile.preferX265", f.preferX265)
-        Tags("profile.preferredWords", f.preferredWords)
-        Tags("profile.blockedWords", f.blockedWords)
-    }
-    Group(f.timing) {
-        Toggle("profile.waitForDigital", f.waitDigital)
-        NumberSetting("profile.digitalFallbackDays", f.fallbackDays, unit = f.daysAfter)
-        NumberSetting("searchIntervalMinutes", f.searchEvery, unit = f.minutes)
-        NumberSetting("feedIntervalMinutes", f.feedEvery, f.feedEveryHint, f.minutes)
-    }
+    Group(f.more) { Folds {
+        Fold(f.taste, f.tasteHint, listOf("minSeeders", "preferX265", "preferredWords", "blockedWords").map { "profile.$it" }) {
+            NumberSetting("profile.minSeeders", f.minSeeders)
+            Toggle("profile.preferX265", f.preferX265)
+            Tags("profile.preferredWords", f.preferredWords)
+            Tags("profile.blockedWords", f.blockedWords)
+        }
+        Fold(f.timing, f.timingHint, listOf("profile.waitForDigital", "profile.digitalFallbackDays", "searchIntervalMinutes", "feedIntervalMinutes")) {
+            Toggle("profile.waitForDigital", f.waitDigital)
+            NumberSetting("profile.digitalFallbackDays", f.fallbackDays, unit = f.daysAfter)
+            NumberSetting("searchIntervalMinutes", f.searchEvery, unit = f.minutes)
+            NumberSetting("feedIntervalMinutes", f.feedEvery, f.feedEveryHint, f.minutes)
+        }
+    } }
+}
+
+@Composable
+private fun Site(key: String, name: String, hint: String, more: @Composable ColumnScope.() -> Unit = {}) = Fold(name, hint, listOf("indexers.$key"), "indexers.$key.enabled") {
+    TextSetting("indexers.$key.baseUrl", f.baseUrl, keyboard = KeyboardType.Uri)
+    more()
 }
 
 @Composable
 private fun Indexers() {
     val app = LocalApp.current
     val d = LocalDraft.current
-    val sites = listOf(
-        Triple("yts", "YTS", Strings.Types.movies), Triple("eztv", "EZTV", Strings.Types.series), Triple("tpb", "The Pirate Bay", null), Triple("limetorrents", "LimeTorrents", null), Triple("1337x", "1337x", f.needsSolver),
-    )
-    sites.forEach { (key, name, hint) ->
-        Group { Toggle("indexers.$key.enabled", name, hint); TextSetting("indexers.$key.baseUrl", f.baseUrl, keyboard = KeyboardType.Uri) }
-    }
-    Group {
-        Toggle("indexers.rutracker.enabled", "RuTracker", f.needsSolverAccount)
-        TextSetting("indexers.rutracker.baseUrl", f.baseUrl, keyboard = KeyboardType.Uri)
-        TextSetting("indexers.rutracker.username", f.username)
-        TextSetting("indexers.rutracker.password", f.password, secret = true)
-    }
-    Head(f.solver, Modifier.padding(bottom = 14.dp).semantics { heading() })
-    Group { TextSetting("indexers.flareSolverrUrl", f.url, "http://flaresolverr:8191", f.solverHint, keyboard = KeyboardType.Uri) }
-    Head(f.torznab, Modifier.padding(bottom = 14.dp).semantics { heading() })
-    val feeds = d.now.items("indexers.torznab")
-    feeds.forEachIndexed { i, feed ->
-        Group {
-            Toggle("indexers.torznab.$i.enabled", feed.text("name").ifEmpty { f.newFeed })
-            TextSetting("indexers.torznab.$i.name", f.name)
-            TextSetting("indexers.torznab.$i.url", f.torznabUrl, keyboard = KeyboardType.Uri)
-            TextSetting("indexers.torznab.$i.apiKey", f.apiKey, secret = true)
-            Btn(f.removeFeed, kind = Kind.DANGER, icon = "trash") { d["indexers.torznab"] = JsonArray(feeds.filterIndexed { j, _ -> j != i }) }
+    Group(f.sites) { Folds {
+        Site("yts", "YTS", f.movies)
+        Site("eztv", "EZTV", f.series)
+        Site("tpb", "The Pirate Bay", Strings.Types.both)
+        Site("limetorrents", "LimeTorrents", Strings.Types.both)
+        Site("1337x", "1337x", f.needsSolver)
+        Site("rutracker", "RuTracker", f.needsSolverAccount) {
+            TextSetting("indexers.rutracker.username", f.username)
+            TextSetting("indexers.rutracker.password", f.password, secret = true)
         }
-    }
-    Flow(Modifier.padding(bottom = 14.dp)) {
+        Fold(f.solver, d.now.text("indexers.flareSolverrUrl").ifEmpty { f.notSet }, listOf("indexers.flareSolverrUrl")) {
+            TextSetting("indexers.flareSolverrUrl", f.url, "http://flaresolverr:8191", f.solverHint, keyboard = KeyboardType.Uri)
+        }
+    } }
+    Group(f.feeds) {
+        val feeds = d.now.items("indexers.torznab")
+        Txt(f.torznab, color = colours.muted)
+        if (feeds.isNotEmpty()) Folds {
+            feeds.forEachIndexed { i, feed ->
+                val path = "indexers.torznab.$i"
+                Fold(feed.text("name").ifEmpty { f.newFeed }, feed.text("url"), listOf(path), "$path.enabled", start = feed.text("url").isEmpty()) {
+                    TextSetting("$path.name", f.name)
+                    TextSetting("$path.url", f.torznabUrl, keyboard = KeyboardType.Uri)
+                    TextSetting("$path.apiKey", f.apiKey, secret = true)
+                    Btn(f.removeFeed, kind = Kind.DANGER, icon = "trash") { d["indexers.torznab"] = JsonArray(feeds.filterIndexed { j, _ -> j != i }) }
+                }
+            }
+        }
         Btn(f.addFeed, icon = "plus") { d["indexers.torznab"] = JsonArray(feeds + buildJsonObject { put("name", ""); put("url", ""); put("apiKey", ""); put("enabled", true) }) }
-        Btn(f.health) { app.go(Page.SYSTEM.path) }
     }
-    ServiceTest("indexers", f.testIndexers)
+    Group(f.tryIt) {
+        ServiceTest("indexers", f.testIndexers)
+        LinkBtn(f.health) { app.go(Page.SYSTEM.path) }
+    }
 }
 
 @Composable
@@ -581,11 +651,13 @@ private fun QBittorrent() {
         TextSetting("qbittorrent.password", f.password, secret = true)
         ServiceTest("qbittorrent")
     }
-    Group(f.categories) {
-        TextSetting("qbittorrent.movieCategory", f.movieCategory)
-        TextSetting("qbittorrent.tvCategory", f.seriesCategory)
-        TextSetting("paths.moviesSavePath", f.moviesFolder, folders.text("movies"))
-        TextSetting("paths.tvSavePath", f.seriesFolder, folders.text("tv"))
+    Group(f.more) {
+        Fold(f.categories, f.categoriesHint, listOf("qbittorrent.movieCategory", "qbittorrent.tvCategory", "paths.moviesSavePath", "paths.tvSavePath")) {
+            TextSetting("qbittorrent.movieCategory", f.movieCategory)
+            TextSetting("qbittorrent.tvCategory", f.seriesCategory)
+            TextSetting("paths.moviesSavePath", f.moviesFolder, folders.text("movies"))
+            TextSetting("paths.tvSavePath", f.seriesFolder, folders.text("tv"))
+        }
     }
 }
 
@@ -594,22 +666,25 @@ private fun Importing() {
     Group(f.libraryFolders) {
         TextSetting("paths.moviesLibrary", f.moviesLibrary, "/data/Movies")
         TextSetting("paths.tvLibrary", f.seriesLibrary, "/data/Series")
-    }
-    Group(f.differentPaths) {
-        TextSetting("paths.downloadMap.from", f.downloadsQbit)
-        TextSetting("paths.downloadMap.to", f.sameSeer)
-        TextSetting("paths.jellyfinMap.from", f.librarySeer, "/data")
-        TextSetting("paths.jellyfinMap.to", f.sameJellyfin, "/media")
-        Small(f.onlyIfDiffer)
+        ServiceTest("library", f.testFolders)
     }
     Group(f.afterDownload) {
         Toggle("import.renameFiles", f.rename)
         Toggle("import.removeAfterImport", f.removeAfter)
-        NumberSetting("import.strikeLimit", f.strikes, f.strikesHint, f.checks)
-        NumberSetting("import.minFreeGB", f.keepFree, f.keepFreeHint, "GB")
-        Tags("import.blockedExtensions", f.blockedExtensions, placeholder = ".exe")
     }
-    ServiceTest("library", f.testFolders)
+    Group(f.more) { Folds {
+        Fold(f.limits, f.safetyHint, listOf("import.strikeLimit", "import.minFreeGB", "import.blockedExtensions")) {
+            NumberSetting("import.strikeLimit", f.strikes, f.strikesHint, f.checks)
+            NumberSetting("import.minFreeGB", f.keepFree, f.keepFreeHint, "GB")
+            Tags("import.blockedExtensions", f.blockedExtensions, placeholder = ".exe")
+        }
+        Fold(f.differentPaths, f.onlyIfDiffer, listOf("paths.downloadMap", "paths.jellyfinMap")) {
+            TextSetting("paths.downloadMap.from", f.downloadsQbit)
+            TextSetting("paths.downloadMap.to", f.sameSeer)
+            TextSetting("paths.jellyfinMap.from", f.librarySeer, "/data")
+            TextSetting("paths.jellyfinMap.to", f.sameJellyfin, "/media")
+        }
+    } }
 }
 
 @Composable
@@ -619,8 +694,12 @@ private fun Jellyfin() {
     Group(f.connection) {
         TextSetting("jellyfin.url", f.url, "http://jellyfin:8096", keyboard = KeyboardType.Uri)
         TextSetting("jellyfin.apiKey", f.apiKey, hint = f.apiKeyJellyfin, secret = true)
-        TextSetting("jellyfin.publicUrl", f.publicLinks, url.ifEmpty { "https://jellyfin.example.com" }, keyboard = KeyboardType.Uri)
         ServiceTest("jellyfin")
+    }
+    Group(f.more) {
+        Fold(f.otherAddress, LocalDraft.current.now.text("jellyfin.publicUrl").ifEmpty { f.otherAddressHint }, listOf("jellyfin.publicUrl")) {
+            TextSetting("jellyfin.publicUrl", f.publicLinks, url.ifEmpty { "https://jellyfin.example.com" }, keyboard = KeyboardType.Uri)
+        }
         Btn(f.importNow, icon = "refresh") { app.launch { app.importLibrary() } }
     }
 }
@@ -632,8 +711,6 @@ private fun Playing() {
     Group { Toggle("play.enabled", f.playOn, f.playHint) }
     Group(f.tvs) {
         Toggle("play.cast", f.castOn, f.castHint)
-        Tags("play.chromecasts", f.tvAddresses, f.tvAddressesHint, "192.168.1.20")
-        TextSetting("play.castApp", f.castApp, cast?.app.orEmpty().ifEmpty { "1A2B3C4D" }, f.castAppHint(d.now.text("notify.seerUrl").ifEmpty { LocalApp.current.client.base }.trimEnd('/') + "/play/tv/"))
         if (d.now.on("play.enabled") && d.now.on("play.cast") && cast != null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Strong(if (cast.devices.isEmpty()) f.noTV else f.found)
             cast.devices.forEach { tv ->
@@ -642,6 +719,12 @@ private fun Playing() {
                 }
             }
             Small(if (d.dirty) f.saveToLook else f.looks)
+        }
+        if (d.now.on("play.cast")) Folds {
+            Fold(f.tvMissing, f.tvMissingHint, listOf("play.chromecasts")) { Tags("play.chromecasts", f.tvAddresses, f.tvAddressesHint, "192.168.1.20") }
+            Fold(f.castApp, f.castAppShort, listOf("play.castApp")) {
+                TextSetting("play.castApp", f.castApp, cast?.app.orEmpty().ifEmpty { "1A2B3C4D" }, f.castAppHint(d.now.text("notify.seerUrl").ifEmpty { LocalApp.current.client.base }.trimEnd('/') + "/play/tv/"))
+            }
         }
     }
 }
@@ -654,16 +737,19 @@ private fun SubtitlesSection() {
         Toggle("subtitles.upgrade", f.betterSubtitles)
         Languages("subtitles.languages", f.subtitleLanguages)
     }
-    Group(f.noAccount) {
-        Toggle("subtitles.subVault", "SubVault", Strings.Types.series)
-        Toggle("subtitles.yify", "YIFY Subtitles", Strings.Types.movies)
+    Group(f.subtitleSites) {
+        Toggle("subtitles.subVault", "SubVault", f.series)
+        Toggle("subtitles.yify", "YIFY Subtitles", f.movies)
+        Fold(
+            f.openSubtitles, if (LocalDraft.current.now.text("subtitles.openSubtitlesApiKey").isEmpty()) f.notSet else Strings.Types.both,
+            listOf("ApiKey", "Username", "Password").map { "subtitles.openSubtitles$it" },
+        ) {
+            TextSetting("subtitles.openSubtitlesApiKey", f.apiKey, hint = f.openSubtitlesHint, secret = true)
+            TextSetting("subtitles.openSubtitlesUsername", f.usernameOptional, hint = f.usernameOptionalHint)
+            TextSetting("subtitles.openSubtitlesPassword", f.passwordOptional, secret = true)
+        }
+        ServiceTest("subtitles", f.testSubtitles)
     }
-    Group(f.openSubtitles) {
-        TextSetting("subtitles.openSubtitlesApiKey", f.apiKey, hint = f.openSubtitlesHint, secret = true)
-        TextSetting("subtitles.openSubtitlesUsername", f.usernameOptional, hint = f.usernameOptionalHint)
-        TextSetting("subtitles.openSubtitlesPassword", f.passwordOptional, secret = true)
-    }
-    ServiceTest("subtitles", f.testSubtitles)
 }
 
 @Composable
@@ -691,6 +777,7 @@ private fun Email() {
     val app = LocalApp.current
     var to by rememberSaveable { mutableStateOf("") }
     Box(Modifier.padding(bottom = 28.dp)) { Toggle("notify.email.enabled", f.emailOn) }
+    if (!LocalDraft.current.now.on("notify.email.enabled")) return
     Group(f.mailServer) {
         TextSetting("notify.email.host", f.host, "smtp.example.com", keyboard = KeyboardType.Uri)
         NumberSetting("notify.email.port", f.port, f.portHint)
@@ -713,19 +800,24 @@ private fun Webhooks() {
     val path = "notify.webhooks"
     val hooks = d.now.items(path)
     val urls = mapOf("discord" to "https://discord.com/api/webhooks/…", "ntfy" to "https://ntfy.sh/your-topic", "gotify" to "https://gotify.example.com/message")
-    hooks.forEachIndexed { i, hook ->
-        val format = hook.text("format")
-        Group(hook.text("name").ifEmpty { f.newWebhook }) {
-            TextSetting("$path.$i.name", f.name)
-            Pick("$path.$i.format", f.format, listOf("json" to "JSON", "discord" to "Discord", "ntfy" to "ntfy", "gotify" to "Gotify"))
-            TextSetting("$path.$i.url", f.url, urls[format] ?: "https://…", keyboard = KeyboardType.Uri)
-            if (format == "ntfy" || format == "gotify") TextSetting("$path.$i.token", if (format == "gotify") f.appToken else f.accessToken, secret = true)
-            Ticks("$path.$i.events", f.sendFor, NotifyInfo.forWebhooks, f.sendForHint)
-            NotifyTest(f.sendTest, buildJsonObject { put("kind", "webhook"); put("index", i) })
-            Btn(f.removeWebhook, kind = Kind.DANGER, icon = "trash") { d[path] = JsonArray(hooks.filterIndexed { j, _ -> j != i }) }
+    val formats = listOf("json" to "JSON", "discord" to "Discord", "ntfy" to "ntfy", "gotify" to "Gotify")
+    Group {
+        if (hooks.isNotEmpty()) Folds {
+            hooks.forEachIndexed { i, hook ->
+                val format = hook.text("format")
+                Fold(hook.text("name").ifEmpty { f.newWebhook }, formats.find { it.first == format }?.second, listOf("$path.$i"), start = hook.text("url").isEmpty()) {
+                    TextSetting("$path.$i.name", f.name)
+                    Pick("$path.$i.format", f.format, formats)
+                    TextSetting("$path.$i.url", f.url, urls[format] ?: "https://…", keyboard = KeyboardType.Uri)
+                    if (format == "ntfy" || format == "gotify") TextSetting("$path.$i.token", if (format == "gotify") f.appToken else f.accessToken, secret = true)
+                    Ticks("$path.$i.events", f.sendFor, NotifyInfo.forWebhooks, f.sendForHint)
+                    NotifyTest(f.sendTest, buildJsonObject { put("kind", "webhook"); put("index", i) })
+                    Btn(f.removeWebhook, kind = Kind.DANGER, icon = "trash") { d[path] = JsonArray(hooks.filterIndexed { j, _ -> j != i }) }
+                }
+            }
         }
+        Btn(f.addWebhook, icon = "plus") { d[path] = JsonArray(hooks + buildJsonObject { put("name", ""); put("url", ""); put("format", "discord"); put("events", textList(emptyList())) }) }
     }
-    Btn(f.addWebhook, icon = "plus") { d[path] = JsonArray(hooks + buildJsonObject { put("name", ""); put("url", ""); put("format", "discord"); put("events", textList(emptyList())) }) }
 }
 
 @Composable
