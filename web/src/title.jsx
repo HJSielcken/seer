@@ -10,6 +10,7 @@ import { DownloadList } from './activity.jsx';
 import { History } from './history.jsx';
 import { setHidden, useHidden } from './hidden.jsx';
 import { Icon } from './icons.jsx';
+import { FileDetails } from './file-details.jsx';
 import { JellyfinFile, ManageFiles, MoveHere } from './files.jsx';
 import { Menu } from './menu.jsx';
 import { Subtitles } from './subtitle.jsx';
@@ -23,7 +24,7 @@ import { PickTV } from './remote.jsx';
 import { choices, clock, useTVs } from './playing.js';
 import { isSeen, left, setWatched, WatchedPart, watchedOf, watchHref } from './watching.jsx';
 import { requestPart, useMyRequests, withdraw } from './withdraw.jsx';
-import { ago, comingEpisodes, day, epCode, finish, finishAt, isLive, languageName, plural, today } from './format.js';
+import { ago, comingEpisodes, day, epCode, fileTitle, finish, finishAt, isLive, languageName, plural, today } from './format.js';
 import { strings } from './strings.js';
 
 // Action is a button on a title, or a link that looks like one.
@@ -185,6 +186,7 @@ export function Title({ from, ...at }) {
   const [manual, setManual] = useState(null); // {season, episode}
   const [showFiles, setShowFiles] = useState(null); // null until it is opened or closed
   const [managing, setManaging] = useState(false);
+  const [looking, setLooking] = useState(null); // the file whose details are open
   const [bringing, setBringing] = useState(false); // the file here from another title
   const [choosing, setChoosing] = useState(false); // what to monitor of a series
   const [requesting, setRequesting] = useState(false); // what to request of a series
@@ -384,16 +386,21 @@ export function Title({ from, ...at }) {
     const part = on > 0 && eps.some((e) => !e.hasFile && !isOn(e));
     return `, auto-download ${part ? `on for ${on}` : on ? 'on' : 'off'}`;
   };
+  // Usually one file. With more versions of an episode, the size tells them apart.
+  const fileActions = (e) => (!manage ? [] : files.filter((f) => f.episodes.some((x) => x.season === e.season && x.episode === e.episode))
+    .map((f, _, all) => ({ label: strings.fileDetails.title, icon: 'info', hint: all.length > 1 ? bytes(f.size) : undefined, run: () => setLooking(f) })));
   const episodeActions = (e) => (toManage ? monitorActions(e) : [
     progress(e) && can('watch') && { label: 'Play', icon: 'play', hint: progress(e).position ? `From ${clock(progress(e).position)}` : undefined, run: watch(e) },
     progress(e)?.position > 0 && can('watch') && { label: 'Play from the start', icon: 'play', run: watch(e, 0) },
     progress(e) && castable && { label: 'Play on TV', icon: 'cast', run: onTV(e) },
     progress(e) && playable.own && can('watch') && { label: progress(e).played ? 'Mark as not watched' : 'Mark as watched', icon: progress(e).played ? 'x' : 'check', run: mark(!progress(e).played, { season: e.season, episode: e.episode }) },
+    ...fileActions(e),
   ]);
   const monitorActions = (e) => [
     e.season > 0 && !e.hasFile && !isOn(e) && { label: 'Turn on auto-download', icon: 'activity', run: () => monitorEpisode(e, true) },
     { label: 'Pick download', icon: 'list', run: () => pick(e.season, e.episode) },
     isOn(e) && { label: 'Turn off auto-download', icon: 'x', run: () => monitorEpisode(e, false) },
+    ...fileActions(e),
   ];
 
   return (
@@ -524,10 +531,11 @@ export function Title({ from, ...at }) {
         <div class="files-section">
           {canManageFiles && <button onClick={() => setManaging(true)}><Icon name="trash" size={16} />Manage files</button>}
           <Drawer title={`Files (${files.length || (theirs ? 1 : 0)})`} open={filesOpen} onToggle={() => setShowFiles(!filesOpen)}>
-            <div class="files">{theirs && <JellyfinFile f={theirs} onMove={() => setBringing(true)} />}{files.map((f) => <FileRow key={f.id} f={f} wanted={subtitleLanguages} canFind={canFindSubtitles} reload={reload} />)}</div>
+            <div class="files">{theirs && <JellyfinFile f={theirs} onMove={() => setBringing(true)} />}{files.map((f) => <FileRow key={f.id} f={f} wanted={subtitleLanguages} canFind={canFindSubtitles} onDetails={() => setLooking(f)} reload={reload} />)}</div>
           </Drawer>
         </div>
       )}
+      {looking && <FileDetails file={looking} title={fileTitle(title, looking)} onClose={() => setLooking(null)} />}
       {m && toManage && <Drawer title="History" open={showHistory} onToggle={() => setShowHistory(!showHistory)}><History mediaId={id} /></Drawer>}
 
       {m && !wide && <div class="about"><h2>About</h2>{about}</div>}
@@ -543,7 +551,7 @@ export function Title({ from, ...at }) {
 
 // FileRow shows a file and which of your languages it has subtitles in. All
 // its subtitles are in the dialog behind it.
-function FileRow({ f, wanted, canFind, reload }) {
+function FileRow({ f, wanted, canFind, onDetails, reload }) {
   const [open, setOpen] = useState(null); // {find: language to search in}
   const manage = can('manage_library');
   const checked = wanted.some((l) => f.subtitles?.[l]);
@@ -561,6 +569,7 @@ function FileRow({ f, wanted, canFind, reload }) {
             : <span key={l} class={cls}>{text}</span>;
         })}
         {manage && <button class="tag" onClick={() => setOpen({})}><Icon name="subtitle" size={14} />Subtitles</button>}
+        {manage && <button class="tag" onClick={onDetails}><Icon name="info" size={14} />{strings.common.details}</button>}
         {!checked && wanted.length > 0 && <span class="muted small">Subtitles not checked yet</span>}
       </div>
       {open && <Subtitles f={f} find={open.find} wanted={wanted} canFind={canFind} onClose={() => setOpen(null)} reload={reload} />}

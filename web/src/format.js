@@ -28,6 +28,9 @@ export const dateTime = (t) => (t ? `${day(iso(new Date(t)))}, ${clock(new Date(
 
 export const epCode = (season, episode) => `S${pad(season)}${episode ? `E${pad(episode)}` : ''}`;
 
+// fileTitle names what is in a file: "The Wire S01E01 and S01E02", or the title of a movie.
+export const fileTitle = (title, f) => (f.episodes.length ? `${title} ${f.episodes.map((e) => epCode(e.season, e.episode)).join(' and ')}` : title);
+
 // dlEpisodes names what a download contains: " S01E08" or " S01 (10 ep)".
 export const dlEpisodes = (d) => d.season == null ? '' :
   d.episodes?.length === 1 ? epCode(d.season, d.episodes[0]) : `${epCode(d.season)} (${d.episodes?.length || 0} ep)`;
