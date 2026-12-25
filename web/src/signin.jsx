@@ -5,7 +5,6 @@ import { Error, Spinner } from './components.jsx';
 import { Icon } from './icons.jsx';
 import { QrCode } from './qr.jsx';
 import { fill, strings } from './strings.js';
-import { onTV, otherAddress } from './webos.js';
 
 const words = strings.signIn;
 
@@ -13,7 +12,8 @@ const words = strings.signIn;
 // open.html hands it on to the app.
 const pairLink = (kind, value) => `${new URL('./open.html', location.href.split('#')[0]).href}?${kind}=${value}`;
 
-export function Login({ onDone, jellyfin }) {
+// PasswordForm is the ordinary way in.
+export function PasswordForm({ onDone, start = true, children }) {
   const [user, setUser] = useState('');
   const [pass, setPass] = useState('');
   const [err, setErr] = useState(null);
@@ -26,40 +26,48 @@ export function Login({ onDone, jellyfin }) {
     setBusy(false);
   };
   return (
+    <form onSubmit={submit}>
+      <label class="field"><span class="field-label">{words.user}</span><input value={user} autocomplete="username" autofocus={start} onInput={(e) => setUser(e.currentTarget.value)} /></label>
+      <label class="field"><span class="field-label">{words.password}</span><input type="password" value={pass} autocomplete="current-password" onInput={(e) => setPass(e.currentTarget.value)} /></label>
+      <Error error={err} />
+      <button class="primary" disabled={busy || !user}>{busy ? words.busy : words.submit}</button>
+      {children}
+    </form>
+  );
+}
+
+export function Login({ onDone, jellyfin }) {
+  return (
     <div class="login">
-      <form onSubmit={submit}>
+      <div class="login-box">
         <h1 class="logo">seer</h1>
         <p>{jellyfin ? words.withJellyfin : words.title}</p>
-        <label class="field"><span class="field-label">{words.user}</span><input value={user} autocomplete="username" autofocus={!onTV} onInput={(e) => setUser(e.currentTarget.value)} /></label>
-        <label class="field"><span class="field-label">{words.password}</span><input type="password" value={pass} autocomplete="current-password" onInput={(e) => setPass(e.currentTarget.value)} /></label>
-        <Error error={err} />
-        <button class="primary" disabled={busy || !user}>{busy ? words.busy : words.submit}</button>
-        <OtherWays jellyfin={jellyfin} onDone={onDone} />
-        {onTV && <button type="button" class="plain" onClick={otherAddress}>{words.otherAddress}</button>}
-      </form>
+        <PasswordForm onDone={onDone}><OtherWays jellyfin={jellyfin} onDone={onDone} /></PasswordForm>
+      </div>
     </div>
   );
 }
 
-// OtherWays shows a QR code for the app on a phone, or a code to enter in
-// Jellyfin, and waits until one of them is used.
-function OtherWays({ jellyfin, onDone }) {
-  const [quick, setQuick] = useState(false); // whether Quick Connect is on in Jellyfin
-  const [way, setWay] = useState('');
+// useQuickConnect tells whether Quick Connect is on in Jellyfin; null while asking.
+export function useQuickConnect(jellyfin) {
+  const [on, setOn] = useState(jellyfin ? null : false);
+  useEffect(() => { if (jellyfin) api.get('/auth/quickconnect').then((a) => setOn(a.enabled), () => setOn(false)); }, [jellyfin]);
+  return on;
+}
+
+// SignInCode shows a QR code for the app on a phone (way is phone), or a code to
+// enter in Jellyfin (way is code), and waits until it is used.
+export function SignInCode({ way, onDone, size }) {
   const [shown, setShown] = useState(null);
   const [gone, setGone] = useState(false);
   const [err, setErr] = useState(null);
-  useEffect(() => { if (jellyfin) api.get('/auth/quickconnect').then((a) => setQuick(a.enabled), () => {}); }, [jellyfin]);
-
-  const start = async (w) => {
-    setWay(w);
+  const start = async () => {
     setShown(null);
     setGone(false);
     setErr(null);
-    try { setShown(await api.post(w === 'phone' ? '/auth/offer' : '/auth/quickconnect')); } catch (e) { setErr(e); }
+    try { setShown(await api.post(way === 'phone' ? '/auth/offer' : '/auth/quickconnect')); } catch (e) { setErr(e); }
   };
-  // Nobody likes to type a password with a remote.
-  useEffect(() => { if (onTV) start('phone'); }, []);
+  useEffect(() => { start(); }, []);
   useEffect(() => {
     if (!shown) return;
     let timer, stopped = false;
@@ -81,7 +89,20 @@ function OtherWays({ jellyfin, onDone }) {
     again(2000);
     return () => { stopped = true; clearTimeout(timer); };
   }, [shown]);
+  const renew = <button type="button" class="link" onClick={start}>{words.newCode}</button>;
+  if (err) return <><Error error={err} /><p>{renew}</p></>;
+  if (gone) return <p>{words.codeGone} {renew}</p>;
+  if (!shown) return <Spinner />;
+  return way === 'phone' ? <><QrCode text={pairLink('approve', shown.id)} label={words.withPhone} size={size} /><p class="small">{words.withPhoneHint}</p></>
+    : <><strong class="sign-in-code">{shown.code}</strong><p class="small">{words.codeHint}</p></>;
+}
 
+// OtherWays are the ways in without a password.
+function OtherWays({ jellyfin, onDone }) {
+  const quick = useQuickConnect(jellyfin);
+  const [way, setWay] = useState('');
+  const [turn, setTurn] = useState(0); // the same button again gives a new code
+  const start = (w) => { setWay(w); setTurn((n) => n + 1); };
   return (
     <div class="other-ways">
       <span class="muted small">{words.orWithout}</span>
@@ -89,12 +110,7 @@ function OtherWays({ jellyfin, onDone }) {
         <button type="button" class="small" aria-pressed={way === 'phone'} onClick={() => start('phone')}>{words.withPhone}</button>
         {quick && <button type="button" class="small" aria-pressed={way === 'code'} onClick={() => start('code')}>{words.withCode}</button>}
       </div>
-      <Error error={err} />
-      {way && !err && (gone
-        ? <p>{words.codeGone} <button type="button" class="link" onClick={() => start(way)}>{words.newCode}</button></p>
-        : !shown ? <Spinner />
-        : way === 'phone' ? <><QrCode text={pairLink('approve', shown.id)} label={words.withPhone} /><p class="small">{words.withPhoneHint}</p></>
-        : <><strong class="sign-in-code">{shown.code}</strong><p class="small">{words.codeHint}</p></>)}
+      {way && <SignInCode key={turn} way={way} onDone={onDone} />}
     </div>
   );
 }

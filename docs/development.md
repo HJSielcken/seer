@@ -35,6 +35,11 @@ workflow does the same on a pull request that changes `webos/`. To look at it wi
 Chrome in a window of 1920 by 1080, with a user agent that contains `Web0S`: the arrow
 keys and Enter are the remote then.
 
+LG's [simulator](https://webostv.developer.lge.com/develop/tools/simulator-installation) runs the
+app itself, with a remote and the TV's keyboard: `ares-launch -s 26 <folder>`, with the folder that
+is in the `.ipk` under `usr/palm/applications`. Press the keys of its keyboard with the arrows of its
+remote: after a click on one the page has lost the focus. It can't show how a real TV plays MKV, HDR or Dolby.
+
 ## Releasing
 
 Run the **Release** workflow by hand on `main` with a version, such as `0.2.0`. It

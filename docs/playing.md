@@ -73,7 +73,7 @@ LG's store doesn't have it, so you put it on the TV yourself, once:
 
    The `.ipk` is with every [release](https://github.com/HJSielcken/seer/releases).
 4. Open seer on the TV, fill in its address, and scan the QR code with a phone that is
-   signed in.
+   signed in, or enter the code it shows in Jellyfin (Quick Connect).
 
 LG lets Developer Mode run for a limited time. Extend it in the Developer Mode app before
 it runs out, or the TV removes seer.

@@ -6,12 +6,17 @@
   --c1: 52px; --c2: 60px; --c3: 68px;
   scrollbar-gutter: auto; scrollbar-width: none;
 }
-.on-tv * { scrollbar-width: none; }
+.on-tv.on-tv * { scrollbar-width: none; }
+.on-tv ::-webkit-scrollbar { display: none; } /* before Chrome 121 */
 .on-tv :focus, .on-tv :focus-visible { outline: 4px solid var(--text); outline-offset: 4px; }
 .on-tv :is(.side, .seg, .login) :focus { outline-offset: -4px; }
 .on-tv :is(.side, .player) :focus { outline-color: #fff; }
 .on-tv :is(dialog, main):focus { outline: 0; }
-.on-tv .bigfield input:focus { outline: 0; }
+/* The focus is around a field until OK opens it (stand in arrows.js). */
+.on-tv .here { outline: 4px solid var(--text); outline-offset: 4px; }
+.on-tv .login .here { outline-offset: -4px; }
+.on-tv :focus:has(> .here) { outline: 0; }
+.on-tv .bigfield input:is(:focus, .here) { outline: 0; }
 .on-tv .bigfield:focus-within { border-color: var(--text); }
 .on-tv button.icon, .on-tv .button.icon { width: 60px; }
 .on-tv .ic { zoom: 1.25; }
@@ -66,7 +71,14 @@
 .on-tv .picker { width: 1180px; }
 .on-tv .item-menu, .on-tv .menu > .menu-items { min-width: 460px; }
 .on-tv .toasts { right: 48px; bottom: 48px; font-size: var(--t3); }
-.on-tv .login form { width: 620px; padding: 44px; }
+.on-tv .login-box.wide { width: 1360px; padding: 56px 64px 48px; gap: 44px; }
+.on-tv .login-ways { min-height: 500px; }
+.on-tv .login-ways section { gap: 24px; }
+.on-tv .login-ways section + section { padding-left: 64px; }
+.on-tv .login-ways section:first-child { padding-right: 64px; }
+.on-tv .login-ways form { gap: 22px; }
+.on-tv .login-ways .sign-in-code { font-size: 140px; }
+.on-tv .login footer { padding-top: 32px; }
 
 /* The player */
 .on-tv .player-top { padding: 40px 64px 80px; }

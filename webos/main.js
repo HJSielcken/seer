@@ -59,12 +59,21 @@
     if (field.value.trim()) open(field.value, 0); else field.focus();
   });
   other.addEventListener('click', function () { ask(false); });
+  // Enter on the TV's keyboard sends no form by itself. On an empty field, OK opens
+  // the keyboard again after Back closed it.
+  field.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    if (field.value.trim()) open(field.value, 0); else { field.blur(); setTimeout(function () { field.focus(); }, 200); }
+  });
   addEventListener('keydown', function (e) {
     if (e.keyCode === 461) { // Back
       e.preventDefault();
       var system = window.webOSSystem || window.PalmSystem;
       if (system && system.platformBack) system.platformBack(); else window.close();
     }
+    // Pressing beside everything with the pointer loses the focus.
+    if (/^(Arrow|Enter)/.test(e.key) && document.activeElement === document.body) { e.preventDefault(); (form.hidden ? other : $('connect')).focus(); return; }
     if (e.key === 'ArrowDown' && document.activeElement === field) $('connect').focus();
     if (e.key === 'ArrowUp' && document.activeElement === $('connect')) field.focus();
   });
