@@ -101,6 +101,7 @@ import nl.sielcken.seer.core.model.label
 import nl.sielcken.seer.core.model.line
 import nl.sielcken.seer.core.model.listed
 import nl.sielcken.seer.core.model.missing
+import nl.sielcken.seer.core.model.nextToCome
 import nl.sielcken.seer.core.model.number
 import nl.sielcken.seer.core.model.on
 import nl.sielcken.seer.core.model.part
@@ -261,7 +262,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
 
     val besides = toWatch || !split
     val about: @Composable () -> Unit = {
-        if (item != null) TitleFacts(item, movie, data?.releases) else data?.releases?.let { Dates(it.cinema, it.digital, it.physical) }
+        if (item != null) TitleFacts(item, movie, data?.releases, data?.episodes.orEmpty()) else data?.releases?.let { Dates(it.cinema, it.digital, it.physical) }
         Streaming(item?.rich?.providers)
         val tmdbUrl = m?.links?.tmdb?.ifEmpty { null } ?: "https://www.themoviedb.org/$type/$tmdbId"
         val imdb = m?.links?.imdb?.ifEmpty { null } ?: (item?.imdb_id?.ifEmpty { null } ?: item?.external_ids?.imdb_id?.ifEmpty { null })?.let { "https://www.imdb.com/title/$it/" }
@@ -585,7 +586,7 @@ private fun FileTag(text: String, tone: Tone, icon: String?, first: Boolean, onT
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TitleFacts(t: TmdbTitle, movie: Boolean, dates: ReleaseDates?) {
+private fun TitleFacts(t: TmdbTitle, movie: Boolean, dates: ReleaseDates?, episodes: List<Episode>) {
     val format = LocalApp.current.format
     val r = t.rich
     val time = Strings.Time
@@ -604,7 +605,11 @@ private fun TitleFacts(t: TmdbTitle, movie: Boolean, dates: ReleaseDates?) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { facts.forEach { Strong(it) } }
         if (t.genres.isNotEmpty()) Txt(t.genres.joinToString(", ") { it.name })
         if (movie) if (dates != null) Dates(dates.cinema, dates.digital, dates.physical) else Dates(t.release_date.orEmpty(), t.digitalRelease, t.physicalRelease)
-        t.next_episode_to_air?.let { Txt(w.nextEpisode(episodeCode(it.season_number, it.episode_number), format.day(it.air_date))) }
+        val today = format.today().toString()
+        t.nextToCome(episodes, today)?.let {
+            val code = episodeCode(it.season_number, it.episode_number)
+            Txt(if (it.air_date == today) w.nextEpisodeToday(code) else w.nextEpisode(code, format.day(it.air_date)))
+        }
     }
 }
 

@@ -121,6 +121,15 @@ class TitleState(private val page: MediaPage, private val today: String) {
     }
 }
 
+/** The next episode to come out, of a series with these [episodes] in the library. TMDB goes on naming one on the day it comes out, also when it is already here. */
+fun TmdbTitle.nextToCome(episodes: List<Episode>, today: String): NextEpisode? {
+    val here = episodes.filter { it.hasFile }.map { it.season to it.episode }.toSet()
+    val theirs = next_episode_to_air?.takeIf { it.air_date.orEmpty() >= today && (it.season_number to it.episode_number) !in here }
+    return theirs ?: episodes.filter { it.season > 0 && !it.hasFile && it.airDate >= today }
+        .minWithOrNull(compareBy({ it.airDate }, { it.season }, { it.episode }))
+        ?.let { NextEpisode(it.airDate, it.season, it.episode, it.title) }
+}
+
 /** What can be done with a title, in the order both apps offer it. The [lead] ones are buttons, the first the big one; the rest is in the menu. */
 enum class TitleAction(val icon: String, val lead: Boolean = false, val calm: Boolean = false, val danger: Boolean = false) {
     PLAY("play", lead = true),

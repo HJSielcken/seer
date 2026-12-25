@@ -68,6 +68,17 @@ export const finishAt = (t, at = 'at') => {
 export const isLive = (d) => d.status === 'downloading' || d.status === 'queued' || d.status === 'completed';
 // comingEpisodes are the episodes that are on their way, as 'season/number'.
 export const comingEpisodes = (downloads) => new Set(downloads.filter(isLive).flatMap((d) => (d.episodes || []).map((e) => `${d.season}/${e}`)));
+// nextToCome is the next episode of a series to come out. TMDB (item) goes on
+// naming one on the day it comes out, also when it is already in the library.
+export const nextToCome = (item, episodes) => {
+  const now = today();
+  const theirs = item.next_episode_to_air;
+  if (theirs?.air_date >= now && !episodes.some((e) => e.hasFile && e.season === theirs.season_number && e.episode === theirs.episode_number)) {
+    return { season: theirs.season_number, episode: theirs.episode_number, airDate: theirs.air_date };
+  }
+  return episodes.filter((e) => e.season > 0 && !e.hasFile && e.airDate >= now)
+    .sort((a, b) => a.airDate.localeCompare(b.airDate) || a.season - b.season || a.episode - b.episode)[0];
+};
 // Where a download stands, the same on every page.
 export const isPaused = (d) => /^(paused|stopped)DL/.test(d.live?.state || '');
 export const inTrouble = (d) => isLive(d) && !!(d.strikes > 0 || d.error || ['error', 'missingFiles', 'stalledDL'].includes(d.live?.state));
