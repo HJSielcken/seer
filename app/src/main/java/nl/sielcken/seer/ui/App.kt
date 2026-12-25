@@ -1,5 +1,6 @@
 package nl.sielcken.seer.ui
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -43,6 +44,9 @@ enum class Stage { ADDRESS, LOADING, OFFLINE, SIGN_IN, IN }
 /** A page that is open: its address is the one of the web app, such as /media/12. */
 class Entry(val route: String) {
     val key = "page-${count++}"
+
+    /** Where the rows of this page that scroll sideways are, by name, for as long as you can come back to it. */
+    internal val rows = mutableMapOf<String, LazyListState>()
     val isTitle get() = route.startsWith("/media/") || route.startsWith("/tmdb/")
 
     private companion object { var count = 0 }
@@ -62,6 +66,9 @@ class Sheet internal constructor(internal val app: App, internal val dark: Boole
 class Toast(val text: String, val bad: Boolean) { internal val key = Any() }
 
 class Choice<T>(val label: String, val value: T, val kind: Kind = Kind.EDGE)
+
+/** The page something is on. A sheet is on none. */
+val LocalEntry = staticCompositionLocalOf<Entry?> { null }
 
 val LocalApp = staticCompositionLocalOf<App> { error("No app") }
 

@@ -69,7 +69,7 @@ fun CollectionPart(movieId: Long) {
             if (app.can(Permission.LIBRARY)) Btn(if (followed) w.stop else w.follow) { follow() }
         }
     }
-    Scroller(c.parts) { p -> HitCard(if (p.requested && p.status == "unmonitored") p.copy(status = "wanted") else p) }
+    Scroller("collection", c.parts) { p -> HitCard(if (p.requested && p.status == "unmonitored") p.copy(status = "wanted") else p) }
 }
 
 private fun App.requestParts(name: String, parts: List<Found>) = show { sheet ->

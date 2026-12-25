@@ -1,6 +1,7 @@
 import { img } from './api.js';
 import { useEffect, useState } from 'preact/hooks';
 import { Modal } from './dialog.jsx';
+import { useRow } from './hooks.js';
 import { Icon } from './icons.jsx';
 
 const labels = {
@@ -49,6 +50,12 @@ export function Card({ href, poster, title, year, type, status, rating, hideType
 export function HitCard({ r, showType }) {
   return <Card href={`#/tmdb/${r.type}/${r.tmdbId}`} poster={r.posterPath} title={r.title} year={r.year} type={r.type}
     status={r.status} rating={r.voteAverage} hideType={!showType} />;
+}
+
+// Scroller is a row of cards that scrolls sideways. Its name is its own on the
+// page: with it, Back returns to where the row was.
+export function Scroller({ name, class: more, children }) {
+  return <div class={`scroller ${more || ''}`} ref={useRow(name)}>{children}</div>;
 }
 
 // recommendedTitle heads what search shows before anything is typed.
@@ -116,6 +123,7 @@ export function Seg({ value, options, onChange, label, icons }) {
 // where there is no room. More than that is a menu. bare leaves out the heading.
 // options: [value, label, n?][]
 export function Filters({ value, options, onChange, label, bare }) {
+  const row = useRow(label); // on a phone
   return (
     <div class={`filters ${bare ? 'bare' : ''}`}>
       <h3 aria-hidden="true">{label}</h3>
@@ -124,7 +132,7 @@ export function Filters({ value, options, onChange, label, bare }) {
           {options.map(([v, l, n]) => <option key={v} value={v}>{l}{n != null ? ` (${n})` : ''}</option>)}
         </select>
       ) : (
-        <div role="group" aria-label={label}>
+        <div role="group" aria-label={label} ref={row}>
           {options.map(([v, l, n]) => (
             <button key={v} aria-pressed={value === v} onClick={() => onChange(v)}><span>{l}</span>{n != null && <b>{n}</b>}</button>
           ))}

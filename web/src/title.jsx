@@ -2,8 +2,8 @@
 // TMDB knows about it.
 import { useEffect, useState } from 'preact/hooks';
 import { api, img, bytes, can } from './api.js';
-import { clearCache, isTitle, useFetch, useWide, useParam } from './hooks.js';
-import { asInSettings, BackButton, Badge, Drawer, Error, ExtLinks, HitCard, isLeftAlone, Poster, QualityDialog, qualityName, Skeleton, Seg } from './components.jsx';
+import { cached, clearCache, isTitle, useFetch, useWide, useParam } from './hooks.js';
+import { asInSettings, BackButton, Badge, Drawer, Error, ExtLinks, HitCard, isLeftAlone, Poster, QualityDialog, qualityName, Scroller, Skeleton, Seg } from './components.jsx';
 import { pages, useCommands } from './commands.js';
 import { ask, toast } from './dialog.jsx';
 import { DownloadList } from './activity.jsx';
@@ -80,7 +80,7 @@ function People({ cast }) {
   return (
     <>
       <h2>Cast</h2>
-      <div class="scroller people">
+      <Scroller name="cast" class="people">
         {cast.map((c) => (
           <div class="person" key={c.name + c.character}>
             {c.profile_path ? <img src={img(c.profile_path, 'w185')} alt="" loading="lazy" /> : <div class="initial" aria-hidden="true">{c.name[0]}</div>}
@@ -88,7 +88,7 @@ function People({ cast }) {
             <span class="muted small">{c.character}</span>
           </div>
         ))}
-      </div>
+      </Scroller>
     </>
   );
 }
@@ -162,7 +162,8 @@ function summary(m, active, releases) {
 // when it isn't in the library), tmdb everything else. One doesn't wait for
 // the other, and the library half works without TMDB.
 function useTitle({ mediaId, type, tmdbId }) {
-  const [known, setKnown] = useState(mediaId || null);
+  // The last answer may tell already, so a page you come back to is complete at once and keeps its place.
+  const [known, setKnown] = useState(mediaId || cached(`/tmdb/${type}/${tmdbId}`)?.library?.media.id || null);
   const media = useFetch(known ? `/media/${known}` : null, 5000);
   const m = media.data?.media;
   const kind = type || m?.type;
@@ -548,7 +549,7 @@ export function Title({ from, ...at }) {
       {type === 'movie' && <Collection movieId={tmdbId} />}
       <People cast={rich.cast} />
       {[['Recommended', rich.recommendations], ['Similar', rich.similar]].map(([h, list]) => list?.length > 0 && (
-        <div key={h}><h2>{h}</h2><div class="scroller">{list.map((x) => <HitCard key={x.tmdbId} r={{ ...x, type: x.type || type }} />)}</div></div>
+        <div key={h}><h2>{h}</h2><Scroller name={h}>{list.map((x) => <HitCard key={x.tmdbId} r={{ ...x, type: x.type || type }} />)}</Scroller></div>
       ))}
     </TitlePage>
   );

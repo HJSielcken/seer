@@ -99,7 +99,7 @@ fun WeekPage() {
         popular.data?.forEachIndexed { i, row ->
             item(row.key) {
                 Head(row.title, Modifier.padding(top = if (i == 0) 0.dp else 24.dp, bottom = 12.dp).semantics { heading() })
-                if (i == 0) Ranked(row) else Scroller(row.results) { r -> HitCard(r) }
+                if (i == 0) Ranked(row) else Scroller(row.key, row.results) { r -> HitCard(r) }
             }
         }
     }

@@ -1,7 +1,7 @@
 // Home on a TV: what you were watching, then the newest series and movies.
 // Requesting and planning are for a phone; here they are under Search and More.
 import { useFetch } from './hooks.js';
-import { Card, Error, Skeleton } from './components.jsx';
+import { Card, Error, Scroller, Skeleton } from './components.jsx';
 import { isPlayable } from './library-menu.jsx';
 import { ContinueWatching } from './watching.jsx';
 import { strings } from './strings.js';
@@ -13,10 +13,10 @@ function Newest({ title, all, href, items }) {
   return (
     <div class="row-section">
       <h2>{title}</h2>
-      <div class="scroller">
+      <Scroller name={href}>
         {items.slice(0, 12).map((m) => <Card key={m.id} href={`#/media/${m.id}`} poster={m.posterPath} title={m.title} year={m.year} type={m.type} hideType />)}
         <a class="card see-all" href={href}><span class="poster empty"><span>{all}</span></span></a>
-      </div>
+      </Scroller>
     </div>
   );
 }

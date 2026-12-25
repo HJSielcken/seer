@@ -260,7 +260,7 @@ fun <T> IconSeg(options: List<Triple<T, String, String>>, value: T, modifier: Mo
 fun <T> Chips(options: List<Pair<T, String>>, value: T, modifier: Modifier = Modifier, counts: Map<T, Int> = emptyMap(), onPick: (T) -> Unit) {
     val c = colours
     androidx.compose.foundation.lazy.LazyRow(
-        modifier.bleed(), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Size.page),
+        modifier.bleed(), rowState(options.joinToString { it.second }), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = Size.page),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         items(options.size) { i ->
