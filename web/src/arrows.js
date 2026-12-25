@@ -251,7 +251,7 @@ function ok(e) {
 }
 
 function onKey(e) {
-  if (remoteKey(e) === 'Back') { e.preventDefault(); back(); return; }
+  if (remoteKey(e) === 'Back') { e.preventDefault(); if (!e.repeat) back(); return; }
   if (e.defaultPrevented || e.isComposing) return;
   const el = here();
   if (e.key === 'Enter') { ok(e); return; }
