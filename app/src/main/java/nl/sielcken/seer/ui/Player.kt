@@ -126,6 +126,11 @@ private val panelLine = Color.White.copy(alpha = .28f)
 
 private enum class PanelKind(val label: String) { SUBTITLES(w.subtitles), OPTIONS(w.options), DETAILS(w.details), TV(w.onATV) }
 
+/** How long the button to skip something stays by itself, in milliseconds. After that it shows along with the controls. */
+private const val SKIP_SHOWS = 5000L
+
+private enum class Past { TIME, BACK }
+
 /** The brightness you chose, on its way to the next episode. */
 private var kept: Float? = null
 
@@ -344,6 +349,7 @@ private fun PlayerScreen(watch: Watch) {
     var swiping by remember { mutableStateOf(false) }
     var dimmed by remember { mutableStateOf(kept != null) }
     var declined by remember { mutableStateOf(false) } // the next episode, during these credits
+    var past by remember { mutableStateOf<Past?>(null) } // why the button to skip this part went
     LaunchedEffect(swiping) { if (!swiping) { delay(700); swiped = null } }
     val devices = tvs().devices
     val shown = active || !state.playing || held || (panel != null && panel != PanelKind.DETAILS) // details can stay while you watch
@@ -360,9 +366,18 @@ private fun PlayerScreen(watch: Watch) {
     val failed by watch.video.error
     LaunchedEffect(failed) { failed?.let(watch::again) }
     // The intro to skip, or the next episode as soon as the credits begin.
-    fun skippable() = watch.p?.skipAt(state.position)?.takeIf { watch.error == null && !watch.ended && (panel == null || panel == PanelKind.DETAILS) }
-    // Back says Not now to the next episode first.
-    app.platform.Back(app.sheets.isEmpty()) { if (skippable()?.last == true && !declined) declined = true else if (panel != null) panel = null else back() }
+    fun part() = watch.p?.skipAt(state.position)?.takeIf { watch.error == null && !watch.ended }
+    fun skippable() = part()?.takeIf { panel == null || panel == PanelKind.DETAILS }
+    // Back first puts away the next episode, or what can be skipped.
+    app.platform.Back(app.sheets.isEmpty()) {
+        val skip = skippable()
+        when {
+            skip?.last == true && !declined -> declined = true
+            skip?.last == false && past == null -> past = Past.BACK
+            panel != null -> panel = null
+            else -> back()
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         val width = maxWidth
@@ -510,12 +525,14 @@ private fun PlayerScreen(watch: Watch) {
             }
         }
         val skip = skippable()
-        LaunchedEffect(skip?.last) { if (skip?.last != true && !watch.ended) declined = false }
+        val part = part()
+        LaunchedEffect(part?.last, part?.start) { if (part?.last != true && !watch.ended) declined = false; past = null }
+        LaunchedEffect(part?.start, state.playing, past) { if (part != null && state.playing && past == null) { delay(SKIP_SHOWS); past = Past.TIME } }
         val corner = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(end = 24.dp, bottom = if (shown && !watch.ended || height > 480.dp) 130.dp else 24.dp)
         val next = p?.next
         if (next != null && (watch.ended || skip?.last == true && !declined)) {
             UpNext(next, watch.ended || state.playing, if (watch.ended) w.stop else w.notNow, corner.widthIn(max = if (height <= 480.dp) 250.dp else 340.dp), { go(next) }) { if (watch.ended) back() else declined = true }
-        } else if (skip != null && !skip.last) Btn(skip.label, corner.clip(rounded).background(panelColour), icon = "skip") { watch.seek(skip.end) }
+        } else if (skip != null && !skip.last && (past == null || past == Past.TIME && shown)) Btn(skip.label, corner.clip(rounded).background(panelColour), icon = "skip") { watch.seek(skip.end) }
     }
 }
 

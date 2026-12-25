@@ -16,6 +16,10 @@ export const skipLabel = (s) => skipLabels[s.type];
 // episode. The Android app does the same (Playback.skipAt).
 export const skipAt = (p, time) => p?.skips?.find((s) => time >= s.start && time < s.end - 1 && (!s.last || p.next));
 
+// skipShows is how long the button to skip something stays by itself. After that
+// it shows along with the controls.
+export const skipShows = 5000;
+
 const seconds = (t) => t.split(':').reduce((n, x) => n * 60 + Number(x), 0);
 
 export function parseVTT(text) {
