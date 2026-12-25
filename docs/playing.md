@@ -23,7 +23,7 @@ Everybody else only sees what there is to watch or request.
   same for every movie, and the text never stands in a bar. Google's player on a
   Chromecast has its own fonts and shows an outline or a shadow, not both.
 - A subtitle that comes too early or too late gets a **Delay** under **Adjust**, in steps
-  of a quarter of a second. It counts for that subtitle of that file alone, and seer
+  of a tenth of a second. It counts for that subtitle of that file alone, and seer
   remembers it for the next time, on any screen. Subtitles made of pictures can't have one.
 - **Download** in the same panel finds another subtitle for what is playing, and
   **Remove HI tags** takes out what is for the hearing-impaired

@@ -348,7 +348,7 @@ func TestSubtitleDelay(t *testing.T) {
 		return p
 	}
 	p := start(kid, 2)
-	if err := l.SetDelay(ctx, kid, p.ID, Delay{3, -1.3}); err != nil {
+	if err := l.SetDelay(ctx, kid, p.ID, Delay{3, -1.32}); err != nil {
 		t.Fatal(err)
 	}
 	if err := l.SetDelay(ctx, kid, p.ID, Delay{p.Subtitles[1].Index, 1}); err == nil {
@@ -358,7 +358,7 @@ func TestSubtitleDelay(t *testing.T) {
 		t.Errorf("somebody else's = %v", err)
 	}
 	// The next time this file has it still, another file doesn't.
-	if d := start(kid, 2).Subtitles[0].Delay; d != -1.25 {
+	if d := start(kid, 2).Subtitles[0].Delay; d != -1.3 {
 		t.Errorf("kept %v", d)
 	}
 	if d := start(kid, 3).Subtitles[0].Delay; d != 0 {
@@ -369,6 +369,31 @@ func TestSubtitleDelay(t *testing.T) {
 	}
 	if d := start(kid, 2).Subtitles[0].Delay; d != 0 {
 		t.Errorf("back to normal is %v", d)
+	}
+}
+
+// A TV gets every tenth of a second around the delay there is, and nothing past the most.
+func TestDelaysForTheTV(t *testing.T) {
+	for delay, want := range map[float64]int{0: 2 * delaySteps, 59.9: delaySteps + 1} {
+		s := &session{Playback: Playback{Subtitle: 3, Subtitles: []Track{{Index: 3, Delay: delay}}}}
+		got, seen := 0, map[int]bool{}
+		for _, track := range tvTracks(s, usualStyle) {
+			if seen[track.ID] || track.ID < 100 || track.ID > 199 {
+				t.Errorf("track %d is there twice, or is of another subtitle", track.ID)
+			}
+			seen[track.ID] = true
+			if track.ID < 152 {
+				continue
+			}
+			got++
+			d := cleanDelay(delay + float64(track.ID-152-delaySteps)/delaysASecond)
+			if !strings.HasSuffix(track.URL, fmt.Sprintf("&delay=%g", d)) || len(fmt.Sprintf("%g", d)) > 5 {
+				t.Errorf("track %d is %s, not %v later", track.ID, track.URL, d)
+			}
+		}
+		if got != want {
+			t.Errorf("%d delays around %v, not %d", got, delay, want)
+		}
 	}
 }
 
@@ -499,15 +524,15 @@ func TestPlayOnTV(t *testing.T) {
 
 	// Nor does a delay, within what the TV has: it goes on with another file.
 	do("style", Control{Style: &usualStyle})
-	three, later := 3, .75
+	three, later := 3, .8
 	edits = len(tv.Edits())
 	do("delay", Control{Subtitle: &three, Delay: &later})
 	until(t, "subtitles later", func() bool { return len(tv.Edits()) > edits })
 	list := tv.Edits()
-	if ids, _ := list[len(list)-1]["activeTrackIds"].([]any); len(ids) != 1 || ids[0] != 171.0 || len(tv.Loads()) != 1 {
+	if ids, _ := list[len(list)-1]["activeTrackIds"].([]any); len(ids) != 1 || ids[0] != 183.0 || len(tv.Loads()) != 1 {
 		t.Errorf("a delay turns on %v, %d loads", ids, len(tv.Loads()))
 	}
-	if d := l.cast().Playback.Subtitles[0].Delay; d != .75 {
+	if d := l.cast().Playback.Subtitles[0].Delay; d != .8 {
 		t.Errorf("delay on the TV = %v", d)
 	}
 	much := 20.0
