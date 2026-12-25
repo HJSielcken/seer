@@ -293,6 +293,8 @@ export function Player({ mediaId, season, episode, at }) {
   const [panel, setPanel] = useState(''); // subtitles, options, details or tv
   const [tab, setTab] = useState('choose'); // of the subtitles
   const [active, setActive] = useState(true); // the controls show
+  const [away, setAway] = useState(false); // Back on a remote put them away, also while the video is paused
+  const awayAt = useRef(0); // pressing Back moves the pointer of an LG remote, which shouldn't bring them back at once
   const [box, setBox] = useState({ width: innerWidth, height: innerHeight });
   const [style, setStyle] = useState(usualStyle);
   const [bars, setBars] = useState({ top: 0, bottom: 0 });
@@ -412,6 +414,7 @@ export function Player({ mediaId, season, episode, at }) {
   const hiding = useRef();
   const wake = (ms = onTV ? 5000 : 3000) => {
     setActive(true);
+    setAway(false);
     clearTimeout(hiding.current);
     hiding.current = setTimeout(() => { if (video.current && !video.current.paused) setActive(false); }, ms);
   };
@@ -556,14 +559,18 @@ export function Player({ mediaId, season, episode, at }) {
   };
   // The remote of a TV. While the controls are away, left and right go through the
   // video and up and down bring them back; then the arrows go from button to
-  // button (arrows.js).
+  // button (arrows.js). Back puts the controls away first, and then leaves.
+  const putAway = () => { clearTimeout(hiding.current); awayAt.current = Date.now(); setActive(false); setAway(true); };
   const remote = (e) => {
     if (document.querySelector('dialog[open]')) return;
     const on = document.activeElement, name = remoteKey(e), line = !!on?.closest?.('.timeline');
     const way = { ArrowLeft: -1, ArrowRight: 1, Rewind: -1, Forward: 1 }[name || e.key];
     const does = () => { e.preventDefault(); wake(); };
     if (name === 'Back') return;
-    if (e.key === 'Escape') { key(e); return; }
+    if (e.key === 'Escape') {
+      if (!panel && shown && p && !error && !ended) { e.preventDefault(); putAway(); } else key(e);
+      return;
+    }
     if (name && p && !error) {
       const v = video.current;
       if (way) steer(way, e.repeat); else if (name === 'PlayPause') toggle(); else if (name === 'Play') v.play().catch(() => {}); else if (name === 'Pause') v.pause(); else if (name === 'Stop') { e.preventDefault(); back(); return; }
@@ -597,7 +604,7 @@ export function Player({ mediaId, season, episode, at }) {
   useEffect(() => { if (!skippable?.last && !ended) setDeclined(false); }, [skippable?.last]);
 
   const covers = !onTV && fill && box.width > box.height;
-  const shown = active || state.paused || (!!panel && panel !== 'details'); // details can stay while you watch
+  const shown = active || (state.paused && !away) || (!!panel && panel !== 'details'); // details can stay while you watch
   const pauses = state.paused ? strings.play.play : strings.play.pause;
   const press = (does) => (e) => { e.stopPropagation(); wake(); does(); };
   const frames = panel === 'details' && video.current?.getVideoPlaybackQuality?.();
@@ -615,7 +622,7 @@ export function Player({ mediaId, season, episode, at }) {
   return (
     <>
     {tools.dialog}
-    <div class={`player ${shown ? '' : 'idle'}`} ref={screen} onPointerDown={swipe} onPointerMove={(e) => { if (e.pointerType !== 'touch') wake(); }} onClick={tap}>
+    <div class={`player ${shown ? '' : 'idle'}`} ref={screen} onPointerDown={swipe} onPointerMove={(e) => { if (e.pointerType !== 'touch' && Date.now() - awayAt.current > 1500) wake(); }} onClick={tap}>
       <video ref={video} class={covers ? 'fill' : ''} playsInline crossOrigin={onTV ? undefined : 'use-credentials'} onPlay={read} onPause={() => { read(); tell(); }} onTimeUpdate={read} onWaiting={read} onPlaying={read} onCanPlay={read} onProgress={read} onVolumeChange={read} onEnded={onEnded} />
       {!error && <Subtitle text={text} style={style} bars={screenBars(box, video.current, bars, covers)} box={box} onMove={move}
         lift={shown && panel !== 'subtitles' ? Math.min(40, ((onTV ? 240 : 108) / box.height) * 100) : 0} />}

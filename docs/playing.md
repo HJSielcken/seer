@@ -84,7 +84,7 @@ it runs out, or the TV removes seer.
 | OK | Opens it. In a video: play and pause |
 | Left and right on Delay, Size or Height | Changes it while you watch. **Subtitle delay** is a button of its own under the video |
 | Hold OK | The menu of a title |
-| Back | Closes what is open, or goes to the page before |
+| Back | Closes what is open, or goes to the page before. In a video: hides the buttons first |
 | Play, pause, stop, rewind, forward | The same as on any player |
 
 Home has what you were watching and the newest series and movies. **Series** and **Movies**
