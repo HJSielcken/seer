@@ -28,6 +28,15 @@ Each code works once, for five minutes.
   new ones as they are announced, are then added by themselves (checked every 12
   hours).
 
+## Favorites
+
+**Add to favorites**, in the menu of a title in the library or on its page, puts a
+movie or series on your **Favorites** page: under **More** on a phone, and in the
+menu on the left on a computer and an LG TV. In the library that menu opens with
+a long press or a right click. They are the favorites of your Jellyfin account,
+so Jellyfin's own apps show the same ones. The title has to be in Jellyfin, and
+you have to sign in with your Jellyfin account.
+
 ## Hiding titles
 
 **Hide for me**, in the menu of a title in the library or on its page, keeps a

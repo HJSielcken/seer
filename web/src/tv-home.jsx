@@ -2,7 +2,7 @@
 // Requesting and planning are for a phone; here they are under Search and More.
 import { useFetch } from './hooks.js';
 import { Card, Error, Scroller, Skeleton } from './components.jsx';
-import { isPlayable } from './library.jsx';
+import { isPlayable } from './library-menu.jsx';
 import { ContinueWatching } from './watching.jsx';
 import { strings } from './strings.js';
 

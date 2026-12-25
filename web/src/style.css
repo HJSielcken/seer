@@ -947,7 +947,11 @@ textarea::placeholder { color: var(--muted); opacity: 1; }
   .library-head > h1 { white-space: nowrap; }
   .library-head > select { padding-right: 4px; }
 }
-@media (max-width: 560px) { .library-head .seg b { display: none; } }
+@media (max-width: 560px) {
+  .library-head .seg b, .favorites-head .seg b { display: none; }
+  .favorites-head .seg { flex: 1 0 100%; }
+  .favorites-head .seg button { flex: 1; }
+}
 .library-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
 .library-line .switch { font-weight: 600; gap: 10px; }
 .grid.one-line .card-title { display: block; white-space: nowrap; text-overflow: ellipsis; }

@@ -4,6 +4,7 @@ package nl.sielcken.seer.core.model
 enum class Page(val path: String, val label: String, val icon: String, val words: String, val permission: String? = null, val manage: Boolean = false) {
     WEEK("/", Strings.Pages.week, "home", "continue watching this week discover popular"),
     LIBRARY("/library", Strings.Pages.library, "library", "movies series missing searching"),
+    FAVORITES("/favorites", Strings.Pages.favorites, "heart", "favourites liked loved starred"),
     SEARCH("/search", Strings.Pages.search, "search", "find request"),
     CALENDAR("/calendar", Strings.Pages.calendar, "calendar", "upcoming episodes releases"),
 

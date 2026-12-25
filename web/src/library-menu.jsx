@@ -4,24 +4,32 @@ import { can } from './api.js';
 import { chrome } from './chromecast.js';
 import { qualityName, Thumb, typeName } from './components.jsx';
 import { toast } from './dialog.jsx';
+import { useFavoriteItem } from './favorite.js';
 import { epCode } from './format.js';
 import { setHidden } from './hidden.jsx';
 import { useFetch } from './hooks.js';
 import { ItemMenu } from './menu.jsx';
 import { choices, useTVs } from './playing.js';
+import { Releases } from './releases.jsx';
+import { PickTV } from './remote.jsx';
 import { fill, strings } from './strings.js';
 import { isSeen, setWatched, watchHref } from './watching.jsx';
 
 const p = strings.play;
 const w = strings.title;
 
-// playable is whether it has files. onAct gets what to change (see useChange),
-// or 'pick' or 'tv' with what to play there; onSelect starts a selection.
-export function LibraryMenu({ m, at, playable, onAct, onSelect, onClose }) {
+// A series counts as soon as one of its episodes is there.
+export const isPlayable = (m) => m.hasFile || m.episodeFiles > 0;
+
+// onAct gets what to change (see useChange), or 'pick' or 'tv' with what to
+// play there; onSelect starts a selection, where there is one.
+function LibraryMenu({ m, at, onAct, onSelect, onClose }) {
   const manage = can('manage_library');
+  const playable = isPlayable(m);
   const watchable = playable && (can('watch') || can('cast'));
   const { data, error } = useFetch(watchable ? `/play/info/${m.id}` : null);
   const { devices } = useTVs();
+  const favorite = useFavoriteItem(m, playable);
   // Chrome's script is asked for once the menu is there.
   const [chromeTVs, setChromeTVs] = useState(false);
   useEffect(() => setChromeTVs(!!chrome()), []);
@@ -37,7 +45,7 @@ export function LibraryMenu({ m, at, playable, onAct, onSelect, onClose }) {
   return (
     <ItemMenu label={fill(strings.common.moreFor, { name: m.title })} at={at} onClose={onClose}
       head={<a class="grow" href={`#/media/${m.id}`} onClick={onClose}><Thumb path={m.posterPath} /><span class="grow"><strong>{m.title}</strong><span class="muted small">{[m.year, typeName(m.type)].filter(Boolean).join(' · ')}</span></span></a>}
-      tools={[manage && { label: strings.library.select, icon: 'select', run: onSelect }]}
+      tools={[manage && onSelect && { label: strings.library.select, icon: 'select', run: onSelect }]}
       items={[
         can('watch') && canPlay && { label: next?.position ? p.resume : p.play, hint: m.type === 'tv' ? (next ? epCode(next.season, next.episode) : '…') : undefined, icon: 'play', disabled: wait, run: () => { location.hash = watchHref(m.id, next); } },
         can('cast') && canPlay && (devices.length > 0 || chromeTVs) && { label: p.onTV, icon: 'cast', disabled: wait, run: () => onAct('tv', forTV) },
@@ -46,8 +54,26 @@ export function LibraryMenu({ m, at, playable, onAct, onSelect, onClose }) {
         manage && { label: m.monitored ? w.turnOff : w.turnOn, icon: 'activity', run: () => onAct(m.monitored ? 'off' : 'on') },
         manage && m.type === 'movie' && { label: w.pick, icon: 'list', run: () => onAct('pick') },
         manage && { label: strings.quality.title, icon: 'settings', hint: m.resolutions?.length ? qualityName(m.resolutions) : strings.quality.asInSettings, run: () => onAct('quality') },
+        favorite,
         { label: strings.hidden.hide, icon: 'hide', run: () => setHidden(m, true) },
         manage && { label: w.remove, icon: 'trash', danger: true, run: () => onAct('remove') },
       ]} />
   );
+}
+
+// useLibraryMenu is that menu on a page: openMenu(m, at) opens it, and menus is
+// it with what it opens. act(m, what) changes a title (see useChange).
+export function useLibraryMenu(act, onSelect) {
+  const [menu, setMenu] = useState(null); // {m, at}: the title whose menu is open, and where
+  const [open, setOpen] = useState(null); // {m, what, request}: pick a download, or a TV
+  const close = () => setOpen(null);
+  return {
+    openMenu: (m, at) => setMenu({ m, at }),
+    menus: <>
+      {menu && <LibraryMenu key={menu.m.id} m={menu.m} at={menu.at} onClose={() => setMenu(null)} onSelect={onSelect && (() => onSelect(menu.m))}
+        onAct={(what, request) => (what === 'pick' || what === 'tv' ? setOpen({ m: menu.m, what, request }) : act(menu.m, what))} />}
+      {open?.what === 'pick' && <Releases mediaId={open.m.id} title={open.m.title} season={0} episode={0} onClose={close} onGrab={close} />}
+      {open?.what === 'tv' && <PickTV title={open.m.title} request={open.request} onClose={close} />}
+    </>,
+  };
 }

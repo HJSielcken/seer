@@ -124,6 +124,7 @@ private fun Screen(route: String) {
         path == "/downloads/blocked" && app.can(Permission.DOWNLOADS) -> BlockedPage()
         path == Page.PROBLEMS.path -> ProblemsPage()
         path == Page.LIBRARY.path -> LibraryPage(route)
+        path == Page.FAVORITES.path -> FavoritesPage()
         path == Page.CALENDAR.path -> CalendarPage(route)
         path == Page.REQUESTS.path -> RequestsPage(route)
         path == Page.CLEANUP.path && app.can(Permission.LIBRARY) -> CleanupPage(route)
