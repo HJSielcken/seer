@@ -3,7 +3,7 @@
 import { useFetch } from './hooks.js';
 import { Card, Error, Scroller, Skeleton } from './components.jsx';
 import { isPlayable } from './library-menu.jsx';
-import { ContinueWatching } from './watching.jsx';
+import { ContinueWatching, useContinue } from './watching.jsx';
 import { strings } from './strings.js';
 
 const w = strings.tv;
@@ -22,12 +22,13 @@ function Newest({ title, all, href, items }) {
 }
 
 export function TVHome() {
+  const going = useContinue();
   const { data, error } = useFetch('/library', 60000);
   const items = (data || []).filter(isPlayable); // the newest comes first
   return (
     <section class="full tv-home">
       <h1 class="sr">Home</h1>
-      <ContinueWatching />
+      <ContinueWatching {...going} />
       <Error error={error} />
       {!data && !error && <Skeleton kind="grid" n={6} />}
       <Newest title={w.newSeries} all={w.allSeries} href="#/library?type=tv" items={items.filter((m) => m.type === 'tv')} />

@@ -73,7 +73,6 @@ import nl.sielcken.seer.core.model.SeerJson
 import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.SubtitleLook
 import nl.sielcken.seer.core.model.SubtitleOption
-import nl.sielcken.seer.core.model.TV
 import nl.sielcken.seer.core.model.about
 import nl.sielcken.seer.core.model.at
 import nl.sielcken.seer.core.model.by
@@ -122,27 +121,6 @@ suspend fun App.markWatched(mediaId: Long, watched: Boolean, season: Int? = null
     client.put("/play/watched", buildJsonObject { put("mediaId", mediaId); put("watched", watched); if (season != null) put("season", season); if (episode != null) put("episode", episode) })
 }
 
-/** Asks which TV, also when there is only one, so nothing starts there by accident. */
-fun App.playOnTV(mediaId: Long, title: String, season: Int, episode: Int) = show { sheet ->
-    val devices = tvs().devices
-    fun start(tv: TV) {
-        sheet.close()
-        launch {
-            casting.start(tv.id, buildJsonObject {
-                put("mediaId", mediaId); put("season", season); put("episode", episode)
-                remembered(Remembered.SOUND)?.let { put("audioLang", it) }
-                remembered(Remembered.SUBTITLES)?.let { put("subtitleLang", it) }
-                remembered(Remembered.QUALITY)?.let { put("quality", it) }
-            })
-            toast(w.playingOn(tv.name))
-        }
-    }
-    SheetFrame(sheet, w.onATV, title) {
-        Choices(devices.map { Triple(it.id, it.name, it.model) }, null) { id -> devices.find { it.id == id }?.let(::start) }
-        if (devices.isEmpty()) Txt(w.noTV, color = colours.muted)
-    }
-}
-
 /** How far you are, as a thin line. */
 @Composable
 fun WatchedPart(part: Double, modifier: Modifier = Modifier, height: Dp = 4.dp) = Box(modifier.fillMaxWidth().height(height).clip(rounded).background(colours.track)) {
@@ -151,18 +129,19 @@ fun WatchedPart(part: Double, modifier: Modifier = Modifier, height: Dp = 4.dp) 
 
 /** What you were watching, to go on with. */
 @Composable
-fun ContinueWatching() {
+fun ContinueWatching(list: List<Continuing>) {
     val app = LocalApp.current
-    val list = fetchList<Continuing>(if (app.can(Permission.WATCH)) "/play/continue" else null, 60_000, keep = true).data
-    if (list.isNullOrEmpty()) return
     fun mark(x: Continuing, watched: Boolean) = app.launch { if (x.type == MOVIE) app.markWatched(x.mediaId, watched) else app.markWatched(x.mediaId, watched, x.season, x.episode) }
     Column(Modifier.padding(bottom = 26.dp), Arrangement.spacedBy(14.dp)) {
-        SectionTitle(w.goOn)
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            SectionTitle(w.goOn, Modifier.weight(1f))
+            PlayerBtn(big = true)
+        }
         Scroller("continue", list, 232.dp) { x ->
             Column {
                 Box(
                     Modifier.fillMaxWidth().aspectRatio(16 / 9f).clip(rounded).background(colours.sunk)
-                        .tap(label = "${if (x.position > 0) w.resume else w.play} ${x.title} ${x.line}") { app.go(watchRoute(x.mediaId, x.season, x.episode)) },
+                        .tap(label = "${if (x.position > 0) w.resume else w.play} ${x.title} ${x.line}") { app.play(x.mediaId, x.season, x.episode) },
                     Alignment.Center,
                 ) {
                     Picture(tmdbPicture(x.backdrop.ifEmpty { x.poster }, "w500"), Modifier.fillMaxSize())
@@ -177,7 +156,7 @@ fun ContinueWatching() {
                         Small(x.about, lines = 1)
                     }
                     MenuBtn(Strings.Common.moreFor(x.title), listOf(
-                        if (x.position > 0) MenuItem(w.fromStart, "play") { app.go(watchRoute(x.mediaId, x.season, x.episode, 0.0)) } else null,
+                        if (x.position > 0) MenuItem(w.fromStart, "play") { app.play(x.mediaId, x.season, x.episode, 0.0) } else null,
                         MenuItem(w.markSeen, "check") { mark(x, true) },
                         if (x.type == MOVIE) MenuItem(w.forget, "x") { mark(x, false) } else null,
                     ), small = true)
@@ -397,6 +376,7 @@ private class Control(val app: App, val cast: Cast, val now: Double) {
     fun here() = app.launch {
         val p = cast.play ?: return@launch
         app.client.post("/cast/$tv/stop")
+        app.player.choose(null)
         app.go(watchRoute(p.mediaId, p.season, p.episode, now))
     }
 }

@@ -46,6 +46,7 @@ const paths = {
   info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.01" /></>,
   link: <path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" />,
   cast: <><path d="M3 9V5h18v14h-7M3 13a6 6 0 0 1 6 6M3 17a2 2 0 0 1 2 2" /><path d="M3 19h.01" stroke-width="3" /></>,
+  casting: <><path d="M3 9V5h18v14h-7M3 13a6 6 0 0 1 6 6M3 17a2 2 0 0 1 2 2" /><path d="M3 19h.01" stroke-width="3" /><path d="M6.5 8h11.5v8h-4.3a10.3 10.3 0 0 0-7.2-6.8z" fill="currentColor" stroke="none" /></>,
   volume: <path d="M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" />,
   mute: <path d="M4 9v6h4l5 4V5L8 9zM17 9.5l5 5M22 9.5l-5 5" />,
   full: <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />,

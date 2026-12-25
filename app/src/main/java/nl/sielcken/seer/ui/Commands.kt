@@ -53,8 +53,9 @@ private fun App.commands(): List<Command> = buildList {
     Page.of(user).forEach { open(it.label, it.icon, it.words, it.path) }
     if (session.loginRequired) open(Strings.Pages.profile, "user", "profile email notifications ${user.name}", "/profile")
     open(Strings.Hidden.title, "hide", "blocklist hide unhide show again", "/profile/hidden")
+    if (can(Permission.DOWNLOADS)) open(Strings.Pages.blocked, "x", "blocklist unblock", "/downloads/blocked")
+    if (can(Permission.CAST)) act(Strings.Play.choosePlayer, "cast", "cast chromecast tv connect player") { choosePlayer() }
     if (can(Permission.DOWNLOADS)) {
-        open(Strings.Pages.blocked, "x", "blocklist unblock", "/downloads/blocked")
         act(w.pauseAll, "pause") { all("pause", d::pausedN, d::notPaused) }
         act(w.resumeAll, "play") { all("resume", d::resumedN, d::notResumed) }
     }

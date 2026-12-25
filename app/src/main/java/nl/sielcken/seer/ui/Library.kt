@@ -99,6 +99,7 @@ fun LibraryPage(route: String) {
                     HeadRow {
                         PageTitle(Page.LIBRARY.label, Modifier.weight(1f))
                         IconSeg(listOf(Triple(false, "grid", w.posters), Triple(true, "list", w.list)), list) { list = it; app.platform.write(VIEW, if (it) "list" else null) }
+                        PlayerBtn()
                     }
                 }
                 item {

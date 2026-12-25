@@ -79,6 +79,7 @@ val LocalApp = staticCompositionLocalOf<App> { error("No app") }
 class App(val platform: Platform, val scope: CoroutineScope, val format: Format = Format()) {
     val casting = OwnCasting(this)
     val playing = PlayingNews(this)
+    val player = ChosenPlayer(this)
 
     var stage by mutableStateOf(Stage.LOADING)
         private set
@@ -127,6 +128,7 @@ class App(val platform: Platform, val scope: CoroutineScope, val format: Format 
     fun otherAddress() {
         platform.write(SERVER, null)
         platform.reportTo(null)
+        player.choose(null)
         stage = Stage.ADDRESS
     }
 

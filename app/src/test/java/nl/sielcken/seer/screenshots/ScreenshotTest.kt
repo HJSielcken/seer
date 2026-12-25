@@ -19,6 +19,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.datetime.TimeZone
 import nl.sielcken.seer.core.model.Format
+import nl.sielcken.seer.core.model.ChosenTV
+import nl.sielcken.seer.core.model.SeerJson
 import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.ThemeChoice
 import nl.sielcken.seer.seerFonts
@@ -40,7 +42,7 @@ private const val HOLD = "hold: "
 /** What to draw: the page at [route], after tapping what is called [taps], one after the other. */
 data class Shot(
     val name: String, val route: String, val taps: List<String> = emptyList(), val dark: Boolean = false, val tall: Int = 0,
-    val signedIn: Boolean = true, val casting: Boolean = false, val wide: Boolean = false, val update: String? = null,
+    val signedIn: Boolean = true, val casting: Boolean = false, val wide: Boolean = false, val update: String? = null, val onTV: Boolean = false,
 ) {
     override fun toString() = name
 }
@@ -69,6 +71,7 @@ class ScreenshotTest(private val shot: Shot) {
         val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
         val clock = object : Clock { override fun now() = Instant.parse("2026-12-24T09:12:00Z") }
         val platform = FakePlatform(FakeServer(shot.signedIn, shot.casting, shot.update), mutableMapOf("server" to "https://seer.example.com"))
+        if (shot.onTV) platform.write("player", SeerJson.encodeToString(ChosenTV("tv1", "Living room", clock.now().toEpochMilliseconds())))
         val app = App(platform, scope, Format(TimeZone.of("Europe/Amsterdam"), clock))
         app.use(if (shot.dark) ThemeChoice.DARK else ThemeChoice.LIGHT)
         app.start()
@@ -123,9 +126,9 @@ class ScreenshotTest(private val shot: Shot) {
             shot("31-series-episode-menu", "/media/2", Strings.Common.moreFor(Strings.Title.episode(2)), dark = true, tall = 2000),
             shot("31-series-episode-details", "/media/2", manage, Strings.Common.moreFor(Strings.Title.episode(2)), Strings.FileDetails.title, tall = 2000),
             shot("32-not-in-library", "/tmdb/movie/105", tall = 1300),
+            shot("33-play-on", "/media/1", Strings.Play.choosePlayer), Shot("33-play-on-tv", "/media/2", dark = true, onTV = true), Shot("33-home-on-tv", "/", onTV = true),
             shot("34-actor", "/person/301?show=acting", tall = 1300), shot("34-director", "/person/300?show=directing", dark = true, tall = 1300),
             shot("34-actor-from-title", "/media/1", "Mara Ellison", tall = 1800), shot("34-director-from-title", "/media/1", "Directed by Helena Voss, Ida Lund", tall = 1800),
-            shot("33-pick-tv", "/media/1", Strings.Play.onTV),
             player("40-player"), player("41-player-filled", Strings.Play.fill), player("42-player-subtitles", Strings.Play.subtitles),
             player("42-player-subtitles-off", Strings.Play.subtitles, Strings.Play.off, Strings.Play.adjust), player("42-player-subtitles-size", Strings.Play.subtitles, Strings.Play.adjust),
             player("42-player-subtitles-look", Strings.Play.subtitles, Strings.Play.looks, *listOf(Strings.Play.font, Strings.Play.font, Strings.Play.font, Strings.Play.colour, Strings.Play.colour).map(Strings.Play::optionAfter).toTypedArray()),

@@ -86,6 +86,7 @@ private fun Pages(app: App) {
     // TVs the phone finds itself are asked for while the app is on the screen.
     val visible by app.platform.visible
     val casts = app.can(Permission.CAST)
+    LaunchedEffect(visible) { if (visible) app.player.refresh() }
     LaunchedEffect(visible, casts) { app.platform.tvs.look(visible && casts) }
     LaunchedEffect(casts) { if (casts) app.platform.tvs.link.collect { if (it != null) app.casting.resume(it) } }
     val watching = entry.route.substringBefore('?').split('/').filter { it.isNotEmpty() }.takeIf { it.size == 4 && it[0] == "watch" }?.drop(1)?.map { it.toLongOrNull() ?: 0 }

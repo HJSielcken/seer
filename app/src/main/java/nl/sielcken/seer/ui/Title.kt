@@ -81,13 +81,11 @@ import nl.sielcken.seer.core.model.ReleaseDates
 import nl.sielcken.seer.core.model.SeerRequest
 import nl.sielcken.seer.core.model.Status
 import nl.sielcken.seer.core.model.Strings
-import nl.sielcken.seer.core.model.TV
 import nl.sielcken.seer.core.model.TitleAction
 import nl.sielcken.seer.core.model.TitleState
 import nl.sielcken.seer.core.model.TmdbPage
 import nl.sielcken.seer.core.model.TmdbTitle
 import nl.sielcken.seer.core.model.Tone
-import nl.sielcken.seer.core.model.WatchProgress
 import nl.sielcken.seer.core.model.Withdrawal
 import nl.sielcken.seer.core.model.about
 import nl.sielcken.seer.core.model.at
@@ -120,7 +118,6 @@ import nl.sielcken.seer.core.model.stars
 import nl.sielcken.seer.core.model.state
 import nl.sielcken.seer.core.model.summary
 import nl.sielcken.seer.core.model.text
-import nl.sielcken.seer.core.model.watchRoute
 import nl.sielcken.seer.core.model.with
 import nl.sielcken.seer.core.model.withdrawQuestion
 
@@ -179,7 +176,7 @@ fun TitleSkeleton() = PageList {
 }
 
 /** A button or a row of the menu. */
-private class TitleButton(val what: TitleAction, val label: String, val hint: String? = null, val lead: Boolean = what.lead, val calm: Boolean = what.calm, val run: () -> Unit)
+private class TitleButton(val what: TitleAction, val label: String, val hint: String? = null, val lead: Boolean = what.lead, val run: () -> Unit)
 
 @Composable
 private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbId: Long, tmdbError: String?, opened: Boolean) {
@@ -209,17 +206,15 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
     // What can be played, and where you are in it.
     val canWatch = app.can(Permission.WATCH)
     val play = fetch<PlayInfo>(if (m != null && (canWatch || app.can(Permission.CAST))) "/play/info/$id" else null, 30_000).data
-    val tvs = tvs().devices
-    val castable = tvs.isNotEmpty()
     val next = play?.next
-    val watching = next != null && (canWatch || castable)
+    val watching = next != null && (canWatch || canCast())
     // Who manages the library has two views of it: to watch, and to manage.
     var view by rememberSaveable { mutableStateOf("watch") }
     val split = watching && manage
     val toWatch = watching && (!split || view != "manage")
     val toManage = !toWatch
     val manages = manage && toManage
-    val viewer = Viewer(id, title, play.takeIf { toWatch }, canWatch, tvs, toManage)
+    val viewer = Viewer(id, play.takeIf { toWatch }, canWatch, toManage)
 
     val pending = waiting.filter { m != null && it.mediaId == id }
     // Jellyfin has this movie, but seer lists no file: ask where it is.
@@ -244,9 +239,8 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
             val p = Strings.Play
             val part = if (movie) "" else episodeCode(next.season, next.episode)
             val from = if (next.position > 0) p.from(clock(next.position)) else null
-            if (canWatch) add(TitleButton(TitleAction.PLAY, if (next.position > 0) (if (movie) p.resume else p.resumePart(part)) else if (movie) p.play else p.playPart(part), from) { app.go(watchRoute(id, next.season, next.episode)) })
-            if (castable) add(TitleButton(TitleAction.TV, p.onTV, calm = canWatch) { viewer.cast(app, next) })
-            if (canWatch && next.position > 0) add(TitleButton(TitleAction.RESTART, p.fromStart) { app.go(watchRoute(id, next.season, next.episode, 0.0)) })
+            add(TitleButton(TitleAction.PLAY, if (next.position > 0) (if (movie) p.resume else p.resumePart(part)) else if (movie) p.play else p.playPart(part), from) { app.play(id, next.season, next.episode) })
+            if (next.position > 0) add(TitleButton(TitleAction.RESTART, p.fromStart) { app.play(id, next.season, next.episode, 0.0) })
             if (canWatch && play.own) add(
                 if (play.allSeen) TitleButton(TitleAction.UNSEEN, p.markUnseen) { viewer.mark(app, false) }
                 else TitleButton(TitleAction.SEEN, if (movie) p.markSeen else p.markAllSeen) { viewer.mark(app, true) },
@@ -281,6 +275,10 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
         MoreOn(tmdbUrl, imdb.orEmpty(), Modifier.padding(top = if (item?.rich?.providers?.flatrate.isNullOrEmpty()) 14.dp else 0.dp, bottom = 10.dp))
     }
 
+    val tools: @Composable () -> Unit = {
+        if (split) ViewSwitch(toWatch) { view = it }
+        if (watching) PlayerBtn(Modifier.background(c.ground, rounded))
+    }
     val backdrop = m?.backdropPath?.ifEmpty { null } ?: item?.backdrop_path
     val bar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     PageList(top = 0.dp) {
@@ -289,10 +287,10 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
                 if (!backdrop.isNullOrEmpty()) Box(Modifier.fillMaxWidth()) {
                     Picture(tmdbPicture(backdrop, "w780"), Modifier.bleed().fillMaxWidth().height(180.dp), align = BiasAlignment(0f, -.5f))
                     BackBtn(opened, Modifier.padding(top = 18.dp))
-                    if (split) ViewSwitch(toWatch, Modifier.align(Alignment.TopEnd).padding(top = 18.dp)) { view = it }
+                    Row(Modifier.align(Alignment.TopEnd).padding(top = 18.dp), Arrangement.spacedBy(10.dp)) { tools() }
                 } else Row(Modifier.fillMaxWidth().padding(top = 24.dp), Arrangement.SpaceBetween) {
                     BackBtn(opened)
-                    if (split) ViewSwitch(toWatch) { view = it }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { tools() }
                 }
                 Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(16.dp), Alignment.Bottom) {
                     val up = if (backdrop.isNullOrEmpty()) 0.dp else 60.dp
@@ -396,7 +394,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
 private fun TitleButtons(actions: List<TitleButton>, title: String, movie: Boolean, monitored: Boolean, busy: Boolean) {
     val lead = actions.filter { it.lead }
     val menu = actions.filter { !it.lead }.map { MenuItem(it.label, it.what.icon, it.hint, it.what.danger, run = it.run) }
-    val big = lead.firstOrNull()?.takeIf { !it.calm && it.what != TitleAction.AUTO }
+    val big = lead.firstOrNull()?.takeIf { !it.what.calm && it.what != TitleAction.AUTO }
     val rest = lead - listOfNotNull(big).toSet()
     val children = lead.size + if (menu.isEmpty()) 0 else 1
     // Auto-download and Pick download share a row when there is more than fits in one.
@@ -465,9 +463,8 @@ private fun ViewSwitch(watch: Boolean, modifier: Modifier = Modifier, onPick: (S
     Seg(listOf("watch" to Strings.Pages.watch, "manage" to Strings.Pages.manage), if (watch) "watch" else "manage", modifier.background(colours.ground, rounded), icons = listOf("play", "settings"), onPick = onPick)
 
 /** What somebody can do with the episodes: watch them ([play]), or manage them. */
-private class Viewer(val id: Long, val title: String, val play: PlayInfo?, val canWatch: Boolean, val tvs: List<TV>, val manages: Boolean) {
+private class Viewer(val id: Long, val play: PlayInfo?, val canWatch: Boolean, val manages: Boolean) {
     fun mark(app: App, seen: Boolean, season: Int? = null, episode: Int? = null) = app.launch { app.markWatched(id, seen, season, episode) }
-    fun cast(app: App, at: WatchProgress) = app.playOnTV(id, title, at.season, at.episode)
 }
 
 /** [asked] is whether it waits for approval; null when the whole series does, which the top of the page says. */
@@ -517,11 +514,11 @@ private fun EpisodeLine(m: Media, state: TitleState, e: Episode, viewer: Viewer)
     val on = state.isOn(e)
     val at = viewer.play?.of(e)
     val name = e.title.ifEmpty { w.episode(e.episode) }
-    val playable = at != null && viewer.canWatch
+    val playable = at != null
     val ink = if (quiet) colours.muted else LocalInk.current
     val p = Strings.Play
     fun monitor(yes: Boolean) = app.launch { app.client.patch("/media/${m.id}/episodes/${e.id}", buildJsonObject { put("monitored", yes) }) }
-    fun watch(from: Double? = null) = app.go(watchRoute(m.id, e.season, e.episode, from))
+    fun watch(from: Double? = null) = app.play(m.id, e.season, e.episode, from)
     Row(Modifier.fillMaxWidth().lineTop(colours.line).heightIn(min = 62.dp).padding(vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         if (playable) Box(Modifier.size(34.dp, Size.c2).tap(label = p.playPart("${episodeCode(e.season, e.episode)} $name")) { watch() }, Alignment.CenterStart) { Icon("play", 20.dp, color = colours.link) }
         else Head("${e.episode}", Modifier.widthIn(min = 34.dp), weight = FontWeight.ExtraBold, color = ink)
@@ -542,9 +539,8 @@ private fun EpisodeLine(m: Media, state: TitleState, e: Episode, viewer: Viewer)
                 MenuItem(w.pick, "list") { app.pickDownload(m.id, m.title, e.season, e.episode) },
             )
         } else if (at == null) emptyList() else listOf(
-            if (viewer.canWatch) MenuItem(p.play, "play", if (at.position > 0) p.from(clock(at.position)) else null) { watch() } else null,
-            if (viewer.tvs.isNotEmpty()) MenuItem(p.onTV, "cast") { viewer.cast(app, at) } else null,
-            if (viewer.canWatch && at.position > 0) MenuItem(p.fromStart, "play") { watch(0.0) } else null,
+            MenuItem(p.play, "play", if (at.position > 0) p.from(clock(at.position)) else null) { watch() },
+            if (at.position > 0) MenuItem(p.fromStart, "play") { watch(0.0) } else null,
             if (viewer.canWatch && viewer.play.own) MenuItem(if (at.played) p.markUnseen else p.markSeen, if (at.played) "x" else "check") { viewer.mark(app, !at.played, e.season, e.episode) } else null,
         )
         MenuBtn(Strings.Common.moreFor(w.episode(e.episode)), items + details, small = true)

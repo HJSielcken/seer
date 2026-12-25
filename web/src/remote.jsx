@@ -7,7 +7,8 @@ import { useCommands } from './commands.js';
 import { Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { Choice } from './choice.jsx';
-import { Details, Slider, Subtitles, TVChoice } from './player.jsx';
+import { choosePlayer, watchHref } from './play-on.jsx';
+import { Details, Slider, Subtitles } from './player.jsx';
 import { strings } from './strings.js';
 import { useSubtitleTools } from './subtitle-tools.jsx';
 import { clock, control, qualityNames, remember, skipAt, skipLabel, trackName, useNow, useTVs } from './playing.js';
@@ -26,7 +27,8 @@ function useRemote(cast, reload) {
     here: async () => {
       const p = cast.play;
       await press('stop');
-      location.hash = `#/watch/${p.mediaId}/${p.season}/${p.episode}?at=${Math.floor(now)}`;
+      choosePlayer(null);
+      location.hash = watchHref(p.mediaId, p, Math.floor(now));
     },
   };
 }
@@ -138,10 +140,3 @@ function Remote({ cast, r, onClose }) {
     </>
   );
 }
-
-// PickTV asks which TV, for the button on a title.
-export const PickTV = ({ title, request, onClose }) => (
-  <Modal title="Play on a TV" about={title} class="ask" onClose={onClose}>
-    <TVChoice request={request} onPick={onClose} />
-  </Modal>
-);

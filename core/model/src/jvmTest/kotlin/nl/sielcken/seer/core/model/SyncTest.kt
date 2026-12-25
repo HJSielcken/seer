@@ -71,6 +71,11 @@ class SyncTest {
         assertEquals(SizeRange.stops, Regex("""\d+""").findAll(theirs).map { it.value.toInt() }.toList())
     }
 
+    @Test fun `a chosen TV is forgotten after as long`() {
+        val theirs = Regex("""playerHours = (\d+);""").find(web.resolve("play-on.jsx").readText())
+        assertEquals(ChosenTV.HOURS, theirs?.groupValues?.get(1)?.toInt())
+    }
+
     @Test fun `subtitles look the same`() {
         val js = web.resolve("subtitle-look.js").readText()
         fun theirs(name: String) = Regex("""^  (\w+): \{ label: words\.\w+, (.+) },$""", RegexOption.MULTILINE).findAll(js.substringAfter("const $name = {").substringBefore("\n};"))

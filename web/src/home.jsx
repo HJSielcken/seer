@@ -5,7 +5,8 @@ import { useFetch, useList, useParam, usePatience } from './hooks.js';
 import { Badge, Error, HitCard, Scroller, Seg, Skeleton, Thumb } from './components.jsx';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
-import { ContinueWatching } from './watching.jsx';
+import { PlayerButton } from './play-on.jsx';
+import { ContinueWatching, useContinue } from './watching.jsx';
 import { requested, RequestSeries } from './monitor.jsx';
 import { addDays, dlEpisodes, epCode, finish, finishText, inTrouble, iso, isPaused } from './format.js';
 
@@ -29,7 +30,7 @@ function Slot({ href, poster, time, title, sub, live, held, state }) {
 
 // Week draws the seven days. What follows it (children) waits until they are
 // filled in, so it isn't pushed down.
-function Week({ children }) {
+function Week({ tools, children }) {
   const start = new Date();
   const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   const first = iso(days[0]);
@@ -43,7 +44,7 @@ function Week({ children }) {
   const list = useList();
   return (
     <>
-      <div class="page-head"><h1>This week</h1></div>
+      <div class="page-head"><h1>This week</h1>{tools}</div>
       <Error error={error} />
       <div class="week">
         {days.map((d, i) => {
@@ -119,11 +120,12 @@ export function Home() {
     setType(t);
     localStorage.setItem('discoverType', t);
   };
+  const going = useContinue();
   const { data, error, reload } = useFetch(`/discover/home?type=${type}`, 300000, { keep: true });
   return (
-    <section class="full">
-      <ContinueWatching />
-      <Week>
+    <section class="full home">
+      <ContinueWatching {...going} />
+      <Week tools={!going.data?.length && !(going.loading && can('watch')) && <PlayerButton big />}>
         <div class="section-head">
           <h2>Popular to request</h2>
           <Seg label="Type" value={type} onChange={pick} options={[['movie', 'Movies'], ['tv', 'Series']]} />

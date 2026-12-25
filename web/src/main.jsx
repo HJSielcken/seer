@@ -30,6 +30,7 @@ import { managers, visiblePages } from './commands.js';
 import { finish, finishLabel, isLive } from './format.js';
 import { reportTo } from './reporting.js';
 import { startArrows } from './arrows.js';
+import { PlayersHost } from './play-on.jsx';
 import { SelectPicker } from './pick.jsx';
 import { onTV } from './webos.js';
 import { strings } from './strings.js';
@@ -229,6 +230,7 @@ function App() {
     <>
       <Shell route={nav} auth={auth} logout={logout}>{page}</Shell>
       <PaletteHost me={me} loginRequired={auth.loginRequired} logout={logout} />
+      {can('cast') && !onTV && <PlayersHost />}
       <Overlays />
       {onTV && <SelectPicker />}
     </>

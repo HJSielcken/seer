@@ -35,20 +35,18 @@ export function load() {
   return loading;
 }
 
-// castHere has Chrome ask for a TV and plays something there. It gives the
-// name of the TV, or nothing when somebody changes their mind.
-export async function castHere(request) {
+// connectHere has Chrome ask for a TV and connects with it. It gives the name of
+// the TV, or nothing when somebody changes their mind.
+export async function connectHere() {
   const context = await load();
   // What this browser has on a TV already is in seer's list, so this is for
   // another one.
-  if (context.getCurrentSession() && get()) context.getCurrentSession().endSession(true);
-  if (!context.getCurrentSession() || get()) {
-    try {
-      await context.requestSession();
-    } catch (e) {
-      if (e === 'cancel' || e?.code === 'cancel') return '';
-      throw new Error('Chrome could not reach the TV.');
-    }
+  context.getCurrentSession()?.endSession(true);
+  try {
+    await context.requestSession();
+  } catch (e) {
+    if (e === 'cancel' || e?.code === 'cancel') return '';
+    throw new Error('Chrome could not reach the TV.');
   }
   const session = context.getCurrentSession();
   const { friendlyName: name, capabilities } = session.getCastDevice();
@@ -57,6 +55,22 @@ export async function castHere(request) {
     session.endSession(true);
     throw new Error(fill(strings.play.noScreen, { tv: name }));
   }
+  return name;
+}
+
+// letGo disconnects from the TV: always, or only from one with nothing to do.
+export async function letGo(always) {
+  if (always || !get()) (await load()).getCurrentSession()?.endSession(true);
+}
+
+// castHere plays something on the TV this browser is connected with, and asks for
+// one when it isn't: a TV that has nothing to do lets go after a while. It gives
+// the name of the TV, or nothing when somebody changes their mind.
+export async function castHere(request) {
+  const context = await load();
+  if (!context.getCurrentSession() && !await connectHere()) return '';
+  const session = context.getCurrentSession();
+  const name = session.getCastDevice().friendlyName;
   const { key } = await api.post('/cast/links', { ...request, name, address: location.origin, app: session.getSessionObj().appId });
   keep(key);
   serve();

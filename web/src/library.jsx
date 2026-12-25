@@ -8,6 +8,7 @@ import { isPlayable, useLibraryMenu } from './library-menu.jsx';
 import { pressable } from './press.js';
 import { day, plural } from './format.js';
 import { strings } from './strings.js';
+import { PlayerButton } from './play-on.jsx';
 import { onTV } from './webos.js';
 
 const w = strings.library;
@@ -162,7 +163,7 @@ export function Library() {
     <section class="full">
       <div class="library-head">
         <h1>{simple ? strings.tv[filter.type === 'tv' ? 'series' : 'movies'] : 'Library'}</h1>
-        {!onTV && <Seg icons label="View" value={view} onChange={pickView} options={[['grid', 'Posters', 'grid'], ['list', 'List', 'list']]} />}
+        {!onTV && <div class="library-tools"><Seg icons label="View" value={view} onChange={pickView} options={[['grid', 'Posters', 'grid'], ['list', 'List', 'list']]} /><PlayerButton /></div>}
         <SearchField label="Search the library" placeholder="Search by title" value={q} onChange={setQ} />
         <button class="filter" disabled={!data} onClick={() => setFiltering(true)}>Filter{more > 0 && <span class="count">{more}</span>}</button>
         {!simple && <Seg label="Type" value={filter.type} onChange={(type) => change({ type })} options={[['', 'All', null, n('')], ['movie', 'Movies', null, n('movie')], ['tv', 'Series', null, n('tv')]]} />}
