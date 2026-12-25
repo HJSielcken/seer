@@ -725,7 +725,7 @@ export function Player({ mediaId, season, episode, at }) {
       )}
       {p?.next && (ended || offered)
         ? <UpNext next={p.next} counts={ended || !state.paused} stay={ended ? strings.play.stop : strings.play.notNow} onGo={() => go(p.next)} onStay={ended ? back : () => setDeclined(true)} />
-        : skippable && !skippable.last && (!past || (past === 'time' && shown)) && <button type="button" class="player-skip" onClick={press(() => seek(skippable.end))}><Icon name="skip" size={18} />{skipLabel(skippable)}</button>}
+        : skippable && !skippable.last && (!past || (past === 'time' && shown)) && <button type="button" class="player-skip" onClick={press(() => seek(skippable.end))}><Icon name="skip" size={16} />{skipLabel(skippable)}</button>}
     </div>
     </>
   );

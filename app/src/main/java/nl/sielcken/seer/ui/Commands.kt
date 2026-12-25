@@ -79,7 +79,7 @@ fun App.showCommands() = show { sheet ->
     val q = words.trim()
     val list = if (q.isEmpty()) all else all.map { match(q, it.label, it.words) to it }.filter { it.first > 0 }.sortedByDescending { it.first }.map { it.second }
     fun run(c: Command) { sheet.close(); launch { c.run() } }
-    SheetFrame(sheet, Strings.Pages.commands, bar = { SearchField(words, w.find, onAction = { list.firstOrNull()?.let(::run) }) { words = it } }, fill = true, scroll = false) {
+    SheetFrame(sheet, Strings.Pages.commands, bar = { SearchField(words, w.find, icon = "terminal", onAction = { list.firstOrNull()?.let(::run) }) { words = it } }, fill = true, scroll = false) {
         LazyColumn(Modifier.fillMaxSize()) {
             if (list.isEmpty()) item { Txt(w.nothing, Modifier.padding(vertical = 12.dp), color = colours.muted) }
             itemsIndexed(list) { i, c ->

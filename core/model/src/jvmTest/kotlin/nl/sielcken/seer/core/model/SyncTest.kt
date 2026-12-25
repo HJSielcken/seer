@@ -38,6 +38,29 @@ class SyncTest {
         (Page.entries.map { it.icon } + ThemeChoice.entries.map { it.icon }).forEach { assertTrue(it, it in SeerIcons.all) }
     }
 
+    /** The icons as the web app draws them. A circle is an arc in [SeerIcons]. */
+    private fun webIcons(): Map<String, List<IconPart>> = Regex("""^  (\w+): (<.+>),$""", RegexOption.MULTILINE).findAll(web.resolve("icons.jsx").readText()).associate { icon ->
+        icon.groupValues[1] to Regex("""<(\w+) ([^>]*?)/>""").findAll(icon.groupValues[2]).map { shape ->
+            val has = Regex("""([\w-]+)="([^"]*)"""").findAll(shape.groupValues[2]).associate { it.groupValues[1] to it.groupValues[2] }
+            fun n(name: String) = has.getValue(name).toBigDecimal()
+            fun circle(r: java.math.BigDecimal, across: java.math.BigDecimal = r + r) = "M${n("cx") - r} ${n("cy")}a$r $r 0 1 0 ${across.stripTrailingZeros().toPlainString()} 0a$r $r 0 1 0 -${across.stripTrailingZeros().toPlainString()} 0z"
+            IconPart(if (shape.groupValues[1] == "circle") circle(n("r")) else has.getValue("d"), has["fill"] == "currentColor", has["stroke-width"]?.toFloat() ?: 2f)
+        }.toList()
+    }
+
+    @Test fun `the icons are drawn the same`() {
+        assertEquals(SeerIcons.all.toSortedMap(), webIcons().toSortedMap())
+        val css = web.resolve("style.css").readText()
+        listOf("open", "check", "x").forEach { name -> assertTrue(name, "--$name: url(" in css && "d='${SeerIcons[name].single().path}'" in css) }
+    }
+
+    @Test fun `pages and history have the same icons`() {
+        val pages = Regex("""\{ path: '([^']+)', .*?icon: '(\w+)'""").findAll(web.resolve("commands.js").readText()).associate { it.groupValues[1] to it.groupValues[2] }
+        assertEquals(Page.entries.associate { it.path to it.icon }, pages)
+        val kinds = Regex("""(\w+): \['[^']+', '(\w+)']""").findAll(web.resolve("history.jsx").readText().substringAfter("const kinds = {").substringBefore("\n};")).associate { it.groupValues[1] to it.groupValues[2] }
+        assertEquals(HistoryKind.entries.associate { it.key to it.icon }, kinds)
+    }
+
     @Test fun `the sections of settings are the same`() {
         val theirs = Regex("""\{ key: '(\w+)', group: '(\w+)'""").findAll(web.resolve("settings-sections.js").readText()).map { it.groupValues[1] to it.groupValues[2] }.toList()
         assertEquals(SettingsSection.entries.map { it.key to it.group.name.lowercase() }, theirs)

@@ -158,7 +158,7 @@ fun Btn(
     size: TextUnit = Size.t3,
     onTap: () -> Unit,
 ) = BtnBox(modifier, kind, enabled, if (small) Size.c1 else Size.c2, padding, onTap = onTap) {
-    if (icon != null) Icon(icon)
+    if (icon != null) Icon(icon, 16.dp)
     if (text.isNotEmpty()) Txt(text, Modifier.weight(1f, false), size, FontWeight.SemiBold, leading = 1.2f, align = TextAlign.Center, lines = lines)
 }
 
@@ -249,7 +249,7 @@ fun <T> IconSeg(options: List<Triple<T, String, String>>, value: T, modifier: Mo
                     Modifier.size(38.dp, 40.dp).background(if (on) c.solid else Color.Transparent)
                         .tap(role = Role.RadioButton, label = label) { onPick(key) }.semantics { selected = on; contentDescription = label },
                     Alignment.Center,
-                ) { Icon(icon) }
+                ) { Icon(icon, 20.dp) }
             }
         }
     }
@@ -595,7 +595,7 @@ fun Flow(modifier: Modifier = Modifier, gap: Dp = 8.dp, down: Dp = gap, content:
 
 /** A field to search in what is on the page, with a cross to empty it. */
 @Composable
-fun SearchField(value: String, placeholder: String, modifier: Modifier = Modifier, onPanel: Boolean = false, onAction: (() -> Unit)? = null, onValue: (String) -> Unit) = Box(modifier.fillMaxWidth(), Alignment.CenterStart) {
+fun SearchField(value: String, placeholder: String, modifier: Modifier = Modifier, onPanel: Boolean = false, icon: String? = null, onAction: (() -> Unit)? = null, onValue: (String) -> Unit) = Box(modifier.fillMaxWidth(), Alignment.CenterStart) {
     val c = colours
     BasicTextField(
         value, onValue, Modifier.fillMaxWidth().semantics { contentDescription = placeholder },
@@ -605,8 +605,9 @@ fun SearchField(value: String, placeholder: String, modifier: Modifier = Modifie
             Row(
                 Modifier.clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)).background(if (onPanel) c.ground else c.card).lineBottom(c.edge, 2.dp)
                     .heightIn(min = 42.dp).padding(start = 12.dp, end = 46.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
+                if (icon != null) Icon(icon, stroke = 2.4f)
                 Box(Modifier.weight(1f)) {
                     if (value.isEmpty()) Txt(placeholder, color = c.muted, lines = 1, leading = 1.2f)
                     inner()

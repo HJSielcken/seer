@@ -191,6 +191,6 @@ fun SiteLink(name: String, url: String) {
     val app = LocalApp.current
     if (url.isEmpty()) Small(name) else Row(Modifier.heightIn(min = 32.dp).tap { app.platform.open(url) }, Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
         Txt(AnnotatedString(name, SpanStyle(textDecoration = TextDecoration.Underline)), weight = FontWeight.SemiBold, color = colours.link, lines = 1)
-        Icon("link", 15.dp, color = colours.link)
+        Icon("link", 14.dp, color = colours.link)
     }
 }

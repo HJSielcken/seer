@@ -16,7 +16,7 @@ Put what both need in one place instead of writing it twice:
 | Sections of Settings and their groups, the stops of the size slider | `core/model`: `SettingsSection.kt`, `SizeRange.kt`. The web app's copies are `web/src/settings-sections.js` and `web/src/size-range.js` |
 | Colours of both themes | `core/model`: `Colours.kt`, the same as the variables at the top of `web/src/style.css` |
 | What subtitles can look like | `core/model`: `SubtitleLook.kt`. The web app's copy, also for the player in `web/tv`, is `web/src/subtitle-look.js`, and the server knows the names (`Look` in `internal/play`) |
-| Icons | `core/model`: `SeerIcons.kt`, the same as `web/src/icons.jsx` |
+| Icons | `core/model`: `SeerIcons.kt`, the same as `web/src/icons.jsx` (`SyncTest` compares every shape). What CSS draws itself, such as the arrow of a select, uses `--open`, `--check` and `--x` in `style.css` |
 | Answers of the server | `core/model`: `Media.kt`, `Downloads.kt`, `People.kt`, `Files.kt`; the calls are in `core/client` |
 
 Not all of the web app reads `en.json` yet. Move a text there when you touch it.

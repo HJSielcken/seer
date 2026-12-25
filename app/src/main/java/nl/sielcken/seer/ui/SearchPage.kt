@@ -148,7 +148,7 @@ private fun BigField(value: TextFieldValue, onValue: (TextFieldValue) -> Unit, f
     val focused by touches.collectIsFocusedAsState()
     val style = TextStyle(c.text, Size.h1, FontWeight.ExtraBold, fontFamily = LocalFonts.current.head)
     Row(Modifier.fillMaxWidth().lineBottom(if (focused) c.link else c.edge, 5.dp).padding(bottom = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        Icon("search", 26.dp)
+        Icon("search", 26.dp, stroke = 2.4f)
         BasicTextField(
             value, onValue, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = words.label },
             textStyle = style, singleLine = true, cursorBrush = SolidColor(c.link), interactionSource = touches,
