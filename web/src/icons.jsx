@@ -1,3 +1,4 @@
+// The icons of seer, the same as core/model's SeerIcons.kt. SyncTest compares every path and circle.
 const paths = {
   home: <path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />,
   week: <path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" />,
@@ -50,8 +51,8 @@ const paths = {
   full: <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />,
   small: <path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" />,
   skip: <><path d="M5 5l10 7-10 7z" fill="currentColor" /><path d="M19 5v14" /></>,
-  back10: <><path d="M4 12a8 8 0 1 0 3-6.2L4 8M4 3v5h5" /><text x="12" y="15" font-size="8" font-weight="700" font-family="Inter, sans-serif" text-anchor="middle" fill="currentColor" stroke="none">10</text></>,
-  on30: <><path d="M20 12a8 8 0 1 1-3-6.2L20 8M20 3v5h-5" /><text x="12" y="15" font-size="8" font-weight="700" font-family="Inter, sans-serif" text-anchor="middle" fill="currentColor" stroke="none">30</text></>,
+  back10: <><path d="M4 12a8 8 0 1 0 3-6.2L4 8M4 3v5h5" /><path d="M9 10.7l1.4-.9v5.4" stroke-width="1.4" /><path d="M14.3 9.8a1.4 1.4 0 0 1 1.4 1.4v2.6a1.4 1.4 0 0 1-2.8 0v-2.6a1.4 1.4 0 0 1 1.4-1.4z" stroke-width="1.4" /></>,
+  on30: <><path d="M20 12a8 8 0 1 1-3-6.2L20 8M20 3v5h-5" /><path d="M8.3 10.3c.4-.4.9-.5 1.3-.5a1.25 1.25 0 0 1 0 2.5a1.4 1.4 0 0 1 0 2.9c-.5 0-1-.1-1.4-.5" stroke-width="1.4" /><path d="M14.3 9.8a1.4 1.4 0 0 1 1.4 1.4v2.6a1.4 1.4 0 0 1-2.8 0v-2.6a1.4 1.4 0 0 1 1.4-1.4z" stroke-width="1.4" /></>,
   stop: <path d="M6 6h12v12H6z" fill="currentColor" />,
   fill: <path d="M3 5v14M21 5v14M7 12h10M9.5 9.5 7 12l2.5 2.5M14.5 9.5 17 12l-2.5 2.5" />,
   fit: <path d="M3 5v14M21 5v14M6 12h4M14 12h4M8 9.5l2.5 2.5L8 14.5M16 9.5 13.5 12l2.5 2.5" />,

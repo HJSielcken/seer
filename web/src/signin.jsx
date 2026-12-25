@@ -141,7 +141,7 @@ export function ConnectPhone() {
       ) : (
         <>
           {code && <p>{words.codeGone}</p>}
-          <button onClick={make}><Icon name="screen" />{code ? words.newCode : words.showQr}</button>
+          <button onClick={make}><Icon name="screen" size={16} />{code ? words.newCode : words.showQr}</button>
         </>
       )}
     </section>
