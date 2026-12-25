@@ -582,7 +582,7 @@ export function Player({ mediaId, season, episode, at }) {
       {error && (
         <div class="player-error" role="alert" onClick={(e) => e.stopPropagation()}>
           <Icon name="warn" size={32} /><p>{error}</p>
-          <div class="actions"><button type="button" class="primary" onClick={() => { retried.current = 0; start(); }}>Try again</button><button type="button" onClick={back}>Back</button></div>
+          <div class="actions"><button type="button" class="solid" onClick={() => { retried.current = 0; start(); }}>Try again</button><button type="button" onClick={back}>Back</button></div>
         </div>
       )}
       <div class="player-top" onClick={(e) => e.stopPropagation()} inert={!shown}>
@@ -645,7 +645,7 @@ export function Player({ mediaId, season, episode, at }) {
       )}
       {p?.next && (ended || (skippable?.last && !declined))
         ? <UpNext next={p.next} counts={ended || !state.paused} stay={ended ? strings.play.stop : strings.play.notNow} onGo={() => go(p.next)} onStay={ended ? back : () => setDeclined(true)} />
-        : skippable && !skippable.last && <button type="button" class="primary player-skip" onClick={press(() => seek(skippable.end))}><Icon name="skip" size={18} />{skipLabel(skippable)}</button>}
+        : skippable && !skippable.last && <button type="button" class="player-skip" onClick={press(() => seek(skippable.end))}><Icon name="skip" size={18} />{skipLabel(skippable)}</button>}
     </div>
     </>
   );
@@ -664,7 +664,7 @@ function UpNext({ next, counts, stay, onGo, onStay }) {
     <div class="up-next" onClick={(e) => e.stopPropagation()}>
       <span class="small">{words(strings.play.nextIn, { n: left })}</span>
       <strong>{next.title}</strong>
-      <div class="actions"><button type="button" class="primary" onClick={onGo}>{strings.play.playNow}</button><button type="button" onClick={onStay}>{stay}</button></div>
+      <div class="actions"><button type="button" class="solid" onClick={onGo}>{strings.play.playNow}</button><button type="button" onClick={onStay}>{stay}</button></div>
     </div>
   );
 }
