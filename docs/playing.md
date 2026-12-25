@@ -116,8 +116,8 @@ port 8009, and the TV has to reach seer. There are two ways to run it in a conta
   Settings → Playing → A TV is missing, or as `SEER_CHROMECASTS`. Let your router always give a TV the
   same address. The TVs get the video from the public URL (Settings → General).
 
-The cast button at the top right of Home chooses where to play: on this device or on a
-TV. Play, Resume and Play from the start then go there, everywhere in seer. The button is
+The cast button at the top right of Home, or Connect to TV in the menu, chooses where to
+play: on this device or on a TV. Play, Resume and Play from the start then go there, everywhere in seer. The button is
 filled while a TV is chosen. Each browser and phone has its own choice, and forgets a TV
 six hours after you last chose it or started something on it. The player has a cast button
 too, which moves what you are watching to a TV. Devices without a screen, such as a

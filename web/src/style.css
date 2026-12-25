@@ -84,11 +84,11 @@ img { display: block; }
 .side a, .side button, .sheet a, .sheet nav button, .tabbar a, .tabbar button { text-decoration: none; color: inherit; background: none; border: 0; }
 .side nav, .sheet nav { display: flex; flex-direction: column; gap: 2px; }
 .side nav a, .sheet nav a, .sheet nav button, .account > a { display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-height: var(--c2); padding: 0 12px; border-radius: 3px; font-weight: 600; }
-.side nav a:hover, .account > a:hover, .theme button:hover, .account button:hover, .sheet nav a:hover { background: var(--side-hover); }
+.side nav a:hover, .account > a:hover, .side .connect:hover, .theme button:hover, .account button:hover, .sheet nav a:hover { background: var(--side-hover); }
 .side nav a.on, .account > a.on, .sheet nav a.on { background: var(--side-hover); box-shadow: inset 4px 0 0 var(--side-text); }
 .count { margin-left: auto; min-width: 22px; text-align: center; background: var(--blue); color: var(--on-blue); border-radius: 3px; padding: 1px 6px; font-size: var(--t2); font-weight: 700; }
 .count.quiet { background: var(--side-line); color: inherit; }
-.side-end { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
+.side-end { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
 .nextup { display: block; border-top: 1px solid var(--side-line); padding-top: 14px; font-size: var(--t2); }
 .nextup b { display: block; font: 700 var(--h3)/1 var(--head); margin-top: 4px; }
 .nextup span { color: var(--side-muted); }
@@ -96,9 +96,11 @@ img { display: block; }
 .theme button { flex: 1; min-height: var(--c1); padding: 0; border-radius: 0; display: grid; place-items: center; color: var(--side-muted); }
 .theme button[aria-pressed=true] { background: var(--side-text); color: var(--side); }
 .theme button:focus-visible, .side :focus-visible, .tabbar :focus-visible { outline-color: var(--side-text); outline-offset: -3px; }
+.side .connect, .sheet .connect { border: 1px solid var(--side-line); }
+.side .connect { width: 100%; padding: 0 12px; }
 .account { display: flex; gap: 4px; }
 .account > a { flex: 1; min-width: 0; }
-.account .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account .label, .connect .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 main { flex: 1; min-width: 0; padding: 36px clamp(18px, 2.8vw, 44px) 64px; outline: 0; position: relative; }
 /* Two widths, from the same left edge: one for lists, one for reading. */
 main > section { max-width: 1860px; }
@@ -722,8 +724,9 @@ html:has(dialog[open]) { overflow: hidden; }
 .sheet button { color: inherit; }
 .sheet button:hover { background: var(--side-hover); }
 .sheet nav a, .sheet nav button { min-height: var(--c3); font-size: var(--t3); }
-.sheet .theme button, .sheet .account > a, .sheet .account button { min-height: var(--c3); }
-.sheet .account button { border: 0; }
+.sheet .theme button, .sheet .account > a, .sheet .account button, .sheet .connect { min-height: var(--c3); }
+.sheet .theme ~ * { margin-top: -8px; }
+.sheet .account button, .sheet .theme button { border: 0; }
 .sheet :focus-visible { outline-color: var(--side-text); outline-offset: -3px; }
 .toasts { position: fixed; z-index: 40; right: 18px; bottom: 18px; display: flex; flex-direction: column; gap: 8px; max-width: min(420px, calc(100vw - 36px)); }
 .toast { display: flex; gap: 12px; align-items: flex-start; background: var(--solid); color: var(--on-solid); padding: 14px 16px; border-radius: 3px; font-weight: 600; overflow-wrap: anywhere; }

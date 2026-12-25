@@ -1,11 +1,19 @@
 package nl.sielcken.seer.ui
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -77,7 +85,7 @@ fun App.choosePlayer(then: (() -> Unit)? = null) = show { sheet ->
         if (chosen != null && there == null) add(Triple(chosen.id, chosen.name, null))
         devices.forEach { add(Triple(it.id, it.name, it.model)) }
     }
-    SheetFrame(sheet, w.playOn) {
+    SheetFrame(sheet, w.choosePlayer) {
         Choices(options, (there?.id ?: chosen?.id).orEmpty()) { id ->
             val to = devices.find { it.id == id } ?: chosen?.takeIf { it.id == id }?.let { TV(it.id, it.name) }
             sheet.close()
@@ -95,11 +103,28 @@ fun canCast(): Boolean {
     return app.can(Permission.CAST) && (tvs().devices.isNotEmpty() || app.player.tv != null)
 }
 
+/** The button of the menu that asks where to play. [open] comes before the question. */
+@Composable
+fun PlayerRow(modifier: Modifier = Modifier, open: () -> Unit) {
+    val app = LocalApp.current
+    if (!canCast()) return
+    val tv = app.player.tv
+    Row(
+        modifier.fillMaxWidth().heightIn(min = Size.c3).clip(rounded).border(1.dp, colours.sideLine, rounded).tap { open(); app.choosePlayer() }.padding(horizontal = 12.dp),
+        Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
+    ) {
+        Icon(if (tv != null) "casting" else "cast", 20.dp)
+        Strong(label(tv), Modifier.weight(1f, false), lines = 1)
+    }
+}
+
+private fun label(tv: ChosenTV?) = if (tv != null) w.connectedTo(tv.name) else w.choosePlayer
+
 /** At the top right of Home, filled while Play goes to a TV. The icon itself ends where the page does. */
 @Composable
 fun PlayerBtn() {
     val app = LocalApp.current
     if (!canCast()) return
     val tv = app.player.tv
-    IconBtn(if (tv != null) "casting" else "cast", if (tv != null) w.playsOnTV(tv.name) else w.choosePlayer, Modifier.offset(x = 10.dp), Kind.PLAIN, 28.dp) { app.choosePlayer() }
+    IconBtn(if (tv != null) "casting" else "cast", label(tv), Modifier.offset(x = 10.dp), Kind.PLAIN, 28.dp) { app.choosePlayer() }
 }

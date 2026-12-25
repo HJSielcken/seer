@@ -144,9 +144,23 @@ export function PlayersHost() {
     else toast(to ? fill(w.playsOnTV, { tv: to.name }) : w.playsHere);
   };
   return (
-    <Modal title={w.playOn} class="ask" onClose={close}>
+    <Modal title={w.choosePlayer} class="ask" onClose={close}>
       <Players tvsOnly={!can('watch')} value={chosen} onPick={pick} />
     </Modal>
+  );
+}
+
+const playerLabel = (chosen) => (chosen ? fill(w.connectedTo, { tv: chosen.name }) : w.choosePlayer);
+
+// PlayerItem is the same in the menu. onOpen comes before the question.
+export function PlayerItem({ onOpen }) {
+  const shown = useCanCast();
+  const chosen = usePlayer();
+  if (!shown) return null;
+  return (
+    <button type="button" class="connect" aria-haspopup="dialog" onClick={() => { onOpen?.(); openPlayers(); }}>
+      <Icon name={chosen ? 'casting' : 'cast'} size={20} /><span class="label">{playerLabel(chosen)}</span>
+    </button>
   );
 }
 
@@ -155,7 +169,7 @@ export function PlayerButton() {
   const shown = useCanCast();
   const chosen = usePlayer();
   if (!shown) return null;
-  const label = chosen ? fill(w.playsOnTV, { tv: chosen.name }) : w.choosePlayer;
+  const label = playerLabel(chosen);
   return (
     <button type="button" class="icon plain player-button" aria-label={label} title={label} aria-haspopup="dialog" onClick={() => openPlayers()}>
       <Icon name={chosen ? 'casting' : 'cast'} size={28} />
