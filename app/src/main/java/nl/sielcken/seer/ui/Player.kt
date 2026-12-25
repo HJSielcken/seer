@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -100,12 +101,17 @@ import nl.sielcken.seer.core.model.SubtitleLook
 import nl.sielcken.seer.core.model.TV
 import nl.sielcken.seer.core.model.VideoCue
 import nl.sielcken.seer.core.model.at
+import nl.sielcken.seer.core.model.behind
 import nl.sielcken.seer.core.model.by
 import nl.sielcken.seer.core.model.cueParts
+import nl.sielcken.seer.core.model.edge
+import nl.sielcken.seer.core.model.falls
 import nl.sielcken.seer.core.model.heading
 import nl.sielcken.seer.core.model.icon
+import nl.sielcken.seer.core.model.ink
 import nl.sielcken.seer.core.model.kind
 import nl.sielcken.seer.core.model.label
+import nl.sielcken.seer.core.model.letters
 import nl.sielcken.seer.core.model.line
 import nl.sielcken.seer.core.model.part
 import nl.sielcken.seer.core.model.quality
@@ -397,7 +403,7 @@ private fun PlayerScreen(watch: Watch) {
                 .ifEmpty { if (panel == PanelKind.SUBTITLES && p != null && (p.isText(watch.subtitle) || watch.subtitle < 0 && looks)) w.example else "" }
             val bars = screenBars(width.value.toDouble(), height.value.toDouble(), state.width, state.height, watch.bars, fill)
             val lift = if (shown && panel != PanelKind.SUBTITLES) minOf(40.0, 108 / height.value * 100.0) else 0.0
-            if (text.isNotEmpty()) SubtitleText(text, watch.look, bars, width, height, lift) { position, done -> watch.restyle(watch.look.copy(position = position), done) }
+            if (text.isNotEmpty()) SubtitleText(text, watch.look, bars, width, height, lift) { place, done -> watch.restyle(watch.look.at(place, bars), done) }
         }
         swiped?.let { (what, level) -> SwipeLevel(what, level, Modifier.align(Alignment.TopCenter).padding(top = height * .2f)) }
         val error = watch.error
@@ -549,10 +555,11 @@ private fun UpNext(next: PlayNext, counting: Boolean, stay: String, modifier: Mo
 
 /** A text over the video. It can be dragged up and down. */
 @Composable
-private fun SubtitleText(text: String, look: SubtitleLook, bars: Bars, width: Dp, height: Dp, lift: Double, onMove: (Int, Boolean) -> Unit) {
+private fun SubtitleText(text: String, look: SubtitleLook, bars: Bars, width: Dp, height: Dp, lift: Double, onMove: (Double, Boolean) -> Unit) {
     val density = LocalDensity.current
     // On a phone that stands up the picture is small, and so is its text.
     val size = maxOf(11f, minOf(height.value, width.value * .5625f) * .048f * look.size / 100)
+    val font = look.letters
     val full = with(density) { height.toPx() }
     var tall by remember { mutableStateOf(0) }
     val part = tall / full * 100.0
@@ -567,19 +574,23 @@ private fun SubtitleText(text: String, look: SubtitleLook, bars: Bars, width: Dp
     val from by rememberUpdatedState(at)
     val move by rememberUpdatedState(onMove)
     Box(Modifier.fillMaxSize().padding(horizontal = width * .04f), Alignment.BottomCenter) {
-        val sp = with(density) { size.dp.toSp() }
-        val style = TextStyle(Color.White, sp, FontWeight.SemiBold, fontFamily = LocalFonts.current.body, lineHeight = 1.25.em, textAlign = TextAlign.Center)
+        val px = with(density) { (size * font.scale).dp.toPx() }
+        val style = TextStyle(Color(look.ink.colour), with(density) { px.toSp() }, FontWeight.SemiBold, fontFamily = LocalFonts.current.of(font), lineHeight = 1.25.em, textAlign = TextAlign.Center)
+        val edge = look.edge.width
+        val falls = look.falls.takeIf { it.dark > 0 }
+        // The blur of the web app is a bit wider than Android's for the same number.
+        val shadow = falls?.let { Shadow(Color.Black.copy(alpha = it.dark), Offset(it.x * px, it.y * px), it.blur * px * .87f) }
         Box(
             Modifier.offset(y = -(height * (maxOf(at, lift) / 100).toFloat())).onSizeChanged { tall = it.height }.pointerInput(Unit) {
                 var y = 0f
                 var start = 0.0
-                fun to() = (start - y / full * 100).roundToInt().coerceIn(0, 90)
+                fun to() = start - y / full * 100
                 detectVerticalDragGestures({ y = 0f; start = from }, { move(to(), true) }, { move(to(), true) }) { change, by -> change.consume(); y += by; move(to(), false) }
-            },
+            }.then(if (look.behind.dark > 0) with(density) { Modifier.background(Color.Black.copy(alpha = look.behind.dark), RoundedCornerShape((px * .12f).toDp())).padding((px * .45f).toDp(), (px * .12f).toDp(), (px * .45f).toDp(), (px * .16f).toDp()) } else Modifier),
         ) {
-            // The black edge under the letters.
-            BasicText(drawn, style = style.copy(color = Color.Black, drawStyle = Stroke(with(density) { size.dp.toPx() } * .14f, join = StrokeJoin.Round), shadow = Shadow(Color.Black.copy(alpha = .8f), Offset(0f, 2f), 8f)))
-            BasicText(drawn, style = style)
+            // The black edge under the letters, which has the shadow.
+            if (edge > 0) BasicText(drawn, style = style.copy(color = Color.Black, drawStyle = Stroke(px * edge * 2, join = StrokeJoin.Round), shadow = shadow))
+            BasicText(drawn, style = if (edge > 0) style else style.copy(shadow = shadow))
         }
     }
 }

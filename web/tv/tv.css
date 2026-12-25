@@ -11,8 +11,8 @@ video { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
 .idle img { width: 9rem; margin-bottom: 1rem; }
 .idle strong { font-size: 3rem; }
 
-.sub-text { position: absolute; z-index: 1; left: 4%; right: 4%; text-align: center; font-weight: 600; line-height: 1.25; white-space: pre-line;
-  text-shadow: 0 0 .12em #000, .05em .05em .05em #000, -.05em .05em .05em #000, .05em -.05em .05em #000, -.05em -.05em .05em #000; }
+.sub-text { position: absolute; z-index: 1; left: 4%; right: 4%; text-align: center; font-weight: 600; line-height: 1.25; white-space: pre-line; font-variant-ligatures: none; }
+.sub-text span { display: inline-block; }
 
 .wait { position: absolute; top: 50%; left: 50%; width: 4rem; height: 4rem; margin: -2rem; border: .35rem solid rgba(255, 255, 255, .25); border-top-color: #fff; border-radius: 50%; animation: spin .9s linear infinite; }
 @keyframes spin { to { transform: rotate(1turn); } }

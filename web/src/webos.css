@@ -96,7 +96,7 @@
 .on-tv .player-panel { width: 640px; right: 64px; top: 150px; max-height: calc(100% - 230px); padding: 24px 28px; }
 .on-tv .player-panel :focus { outline-offset: -4px; }
 .on-tv .stepper { min-height: 76px; gap: 14px; }
-.on-tv .stepper output { min-width: 110px; }
+.on-tv .stepper output { min-width: 130px; }
 .on-tv .play-details dt { width: 130px; }
 .on-tv .up-next { width: 560px; right: 64px; bottom: 240px; padding: 28px; }
 .on-tv .player-skip { right: 64px; bottom: 240px; }

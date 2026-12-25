@@ -72,6 +72,7 @@ import nl.sielcken.seer.core.model.Playback
 import nl.sielcken.seer.core.model.SeerJson
 import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.SubtitleLook
+import nl.sielcken.seer.core.model.SubtitleOption
 import nl.sielcken.seer.core.model.TV
 import nl.sielcken.seer.core.model.about
 import nl.sielcken.seer.core.model.at
@@ -218,7 +219,7 @@ fun Subtitles(p: Playback, value: Int, looks: Boolean, onLooks: (Boolean) -> Uni
     else SubtitleStyle(look, if (value < 0) null else delay, onDelay, onLook)
 }
 
-/** The size and the place of subtitles, and the delay of the one that is on. */
+/** The size, the place and the look of subtitles, and the delay of the one that is on. */
 @Composable
 private fun SubtitleStyle(look: SubtitleLook, delay: Double?, onDelay: (Double) -> Unit, onChange: (SubtitleLook) -> Unit) = Column(Modifier.fillMaxWidth()) {
     Stepper(w.size, "${look.size}%", "minus" to w.smaller, "plus" to w.bigger, { onChange(look.smaller()) }) { onChange(look.bigger()) }
@@ -227,6 +228,9 @@ private fun SubtitleStyle(look: SubtitleLook, delay: Double?, onDelay: (Double) 
         Strong(w.delay, Modifier.weight(1f))
         Small(w.delayOff)
     } else Stepper(w.delay, delayText(delay), "minus" to w.earlier, "plus" to w.later, { onDelay(lessDelay(delay)) }) { onDelay(moreDelay(delay)) }
+    SubtitleOption.entries.forEach { o ->
+        Stepper(o.label, o.of(look).label, "left" to w.optionBefore(o.label), "right" to w.optionAfter(o.label), { onChange(o.step(look, -1)) }) { onChange(o.step(look, 1)) }
+    }
     SwitchRow(w.avoidBars, look.avoidBars, hint = w.avoidBarsHint) { onChange(look.copy(avoidBars = it)) }
     LinkBtn(w.usual, color = LocalInk.current, size = Size.t2) { onChange(SubtitleLook()); if (delay != null && delay != 0.0) onDelay(0.0) }
 }
@@ -236,7 +240,7 @@ private fun Stepper(label: String, value: String, less: Pair<String, String>, mo
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Strong(label, Modifier.weight(1f))
         IconBtn(less.first, less.second, onTap = onLess)
-        Txt(value, Modifier.widthIn(min = 64.dp), weight = FontWeight.SemiBold, align = TextAlign.Center)
+        Txt(value, Modifier.widthIn(min = 84.dp), weight = FontWeight.SemiBold, align = TextAlign.Center)
         IconBtn(more.first, more.second, onTap = onMore)
     }
 

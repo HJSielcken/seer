@@ -422,12 +422,12 @@ func trackID(s *session, index, heights int, want, loaded Style, delays map[int]
 		}
 		later := int(math.Round((t.Delay - delays[index]) / stepDelay))
 		if later != 0 {
-			if want == loaded && index == heights && max(later, -later) <= delaySteps {
+			if want.sameFiles(loaded) && index == heights && max(later, -later) <= delaySteps {
 				return i*100 + 152 + delaySteps + later
 			}
 			return -1
 		}
-		if want == loaded {
+		if want.sameFiles(loaded) {
 			return i*100 + 100
 		}
 		if p, ok := nearest(want, loaded, s.Bars.onScreen(s.Width, s.Height)); ok && t.Index == heights {
@@ -763,13 +763,16 @@ func value(s *string) string {
 	return *s
 }
 
-// restyle changes the size and place of the subtitles, for whoever started the
+// restyle changes the size, place and look of the subtitles, for whoever started the
 // video.
 func (c *casting) restyle(ctx context.Context, want Style) error {
 	c.mu.Lock()
 	u := c.user
 	s := c.s
 	c.mu.Unlock()
+	s.mu.Lock()
+	want.Look = want.Look.or(s.Style.Look)
+	s.mu.Unlock()
 	want, err := c.p.SetStyle(ctx, u, want)
 	if err != nil {
 		return err

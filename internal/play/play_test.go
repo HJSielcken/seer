@@ -483,9 +483,24 @@ func TestPlayOnTV(t *testing.T) {
 		t.Errorf("style not kept: %+v", s)
 	}
 
+	// Nor does another look. An older app only sends the size and place, which leaves it.
+	edits := len(tv.Edits())
+	do("style", Control{Style: &Style{Size: 150, Position: 20, AvoidBars: true, Look: Look{Font: "serif", Colour: "yellow", Outline: "none", Background: "half"}}})
+	until(t, "another look", func() bool { return len(tv.Edits()) > edits })
+	do("style", Control{Style: &Style{Size: 150, Position: 22, AvoidBars: true}})
+	until(t, "subtitles moved again", func() bool { return len(tv.Edits()) > edits+1 })
+	look := tv.Edits()[edits+1]["textTrackStyle"].(map[string]any)
+	if look["fontGenericFamily"] != "SERIF" || look["foregroundColor"] != "#FFE24AFF" || look["edgeType"] != "DROP_SHADOW" || look["backgroundColor"] != "#00000099" || len(tv.Loads()) != 1 {
+		t.Errorf("the TV draws %v, %d loads", look, len(tv.Loads()))
+	}
+	if s := l.Style(ctx, "kid"); s.Look != (Look{"serif", "yellow", "none", "soft", "half"}) {
+		t.Errorf("look not kept: %+v", s)
+	}
+
 	// Nor does a delay, within what the TV has: it goes on with another file.
 	do("style", Control{Style: &usualStyle})
-	three, later, edits := 3, .75, len(tv.Edits())
+	three, later := 3, .75
+	edits = len(tv.Edits())
 	do("delay", Control{Subtitle: &three, Delay: &later})
 	until(t, "subtitles later", func() bool { return len(tv.Edits()) > edits })
 	list := tv.Edits()
@@ -568,6 +583,9 @@ func TestSubtitlesNeverHalfwayInABar(t *testing.T) {
 	}
 	if b := (Style{Position: 20}).place(6, Bars{}); b != 20 {
 		t.Errorf("without bars at %v", b)
+	}
+	if b := (Style{Position: 20, AvoidBars: true}).place(6, bars); b < 27.19 || b > 27.21 {
+		t.Errorf("20%% of the picture between bars is at %v", b)
 	}
 	if b := (Bars{}).onScreen(2400, 1000); b.Bottom < 12.9 || b.Bottom > 13 {
 		t.Errorf("bars around a wide picture = %+v", b)

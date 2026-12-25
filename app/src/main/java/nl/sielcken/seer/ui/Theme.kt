@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import nl.sielcken.seer.core.model.Colours
+import nl.sielcken.seer.core.model.SubtitleFont
 
 /** The colours of the theme in use. */
 class Palette(c: Colours) {
@@ -53,8 +54,16 @@ class Palette(c: Colours) {
     }
 }
 
-/** The two typefaces: a narrow one for headings and big numbers, and one for text. */
-class Fonts(val head: FontFamily, val body: FontFamily)
+/** The two typefaces: a narrow one for headings and big numbers, and one for text. The others are for subtitles. */
+class Fonts(val head: FontFamily, val body: FontFamily, val rounded: FontFamily = body, val serif: FontFamily = FontFamily.Serif, val typewriter: FontFamily = FontFamily.Monospace) {
+    fun of(font: SubtitleFont) = when (font) {
+        SubtitleFont.STANDARD -> body
+        SubtitleFont.NARROW -> head
+        SubtitleFont.ROUNDED -> rounded
+        SubtitleFont.SERIF -> serif
+        SubtitleFont.TYPEWRITER -> typewriter
+    }
+}
 
 val LocalPalette = staticCompositionLocalOf { Palette.Light }
 val LocalFonts = staticCompositionLocalOf { Fonts(FontFamily.SansSerif, FontFamily.SansSerif) }

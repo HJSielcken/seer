@@ -48,6 +48,29 @@ class SyncTest {
         assertEquals(SizeRange.stops, Regex("""\d+""").findAll(theirs).map { it.value.toInt() }.toList())
     }
 
+    @Test fun `subtitles look the same`() {
+        val js = web.resolve("subtitle-look.js").readText()
+        fun theirs(name: String) = Regex("""^  (\w+): \{ label: words\.\w+, (.+) },$""", RegexOption.MULTILINE).findAll(js.substringAfter("const $name = {").substringBefore("\n};"))
+            .map { m -> m.groupValues[1] to Regex("""(\w+): (?:'#(\w+)'|([\d.]+))""").findAll(m.groupValues[2]).map { it.groupValues[2].ifEmpty { it.groupValues[3].toFloat().toString() } }.toList() }.toList()
+        assertEquals(SubtitleFont.entries.map { it.key to listOf(it.scale.toString()) }, theirs("fonts"))
+        assertEquals(SubtitleInk.entries.map { it.key to listOf(it.colour.toString(16).drop(2)) }, theirs("inks"))
+        assertEquals(SubtitleOutline.entries.map { it.key to listOf(it.width.toString()) }, theirs("outlines"))
+        assertEquals(SubtitleShadow.entries.map { it.key to listOf(it.x, it.y, it.blur, it.dark).map(Float::toString) }, theirs("shadows"))
+        assertEquals(SubtitleBackground.entries.map { it.key to listOf(it.dark.toString()) }, theirs("backgrounds"))
+        val usual = Regex("""(\w+): '(\w+)'""").findAll(js.substringAfter("usualLook = {").substringBefore("}")).map { it.groupValues[2] }.toList()
+        assertEquals(SubtitleOption.entries.map { it.of(SubtitleLook()).key }, usual)
+    }
+
+    @Test fun `the choices of a look go around`() {
+        SubtitleOption.entries.forEach { o ->
+            val round = generateSequence(SubtitleLook()) { o.step(it, 1) }.take(o.choices.size + 1).toList()
+            assertEquals(round.first(), round.last())
+            assertEquals(o.choices.size, round.toSet().size)
+            assertEquals(round[o.choices.size - 1], o.step(SubtitleLook(), -1))
+        }
+        assertEquals(SubtitleFont.STANDARD, SubtitleLook(font = "of a newer server").letters)
+    }
+
     @Test fun `the same is taken out of error reports`() {
         val theirs = Regex("""^  \[/(.+)/gi, '(.+)'],$""", RegexOption.MULTILINE).findAll(web.resolve("scrub.js").readText())
             .map { it.groupValues[1] to it.groupValues[2] }.toList()

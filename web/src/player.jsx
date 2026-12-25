@@ -7,12 +7,13 @@ import { castHere, chrome, load, needsHTTPS } from './chromecast.js';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { canMove, choices, cleanDelay, clock, delayText, filled, howSent, placeSubtitle, qualityNames, remember, showPlaying, skipAt, skipLabel, spoken, stepDelay, trackName, useTVs, usualStyle } from './playing.js';
-import { parseVTT, screenBars, styled } from './screen.jsx';
+import { parseVTT, positionAt, screenBars, styled } from './screen.jsx';
 import { Seg, Spinner } from './components.jsx';
+import { chosen, lookOf, lookOptions, other } from './subtitle-look.js';
 import { useSubtitleTools } from './subtitle-tools.jsx';
 import { bitRate } from './format.js';
 import { deviceName } from './device.js';
-import { fill as words, strings } from './strings.js';
+import { fill as fillIn, strings } from './strings.js';
 import { onTV, remoteKey, tvPlayer } from './webos.js';
 
 // ---------------------------------------------------------------- what this browser plays
@@ -110,12 +111,13 @@ function Subtitle({ text, style, bars, box, lift, onMove }) {
   const [height, setHeight] = useState(0);
   // On a phone that stands up the picture is small, and so is its text.
   const size = Math.max(11, Math.min(box.height, box.width * 0.5625) * 0.048 * (style.size / 100));
-  useLayoutEffect(() => { setHeight(ref.current ? (ref.current.offsetHeight / box.height) * 100 : 0); }, [text, size, box.height, box.width]);
+  useLayoutEffect(() => { setHeight(ref.current ? (ref.current.offsetHeight / box.height) * 100 : 0); }, [text, size, style.font, style.background, box.height, box.width]);
   if (!text) return null;
+  const look = lookOf(style, size);
   const drag = (e) => {
     e.stopPropagation();
     const from = e.clientY, was = placeSubtitle(style, height, bars);
-    const move = (m) => onMove(Math.round(Math.min(90, Math.max(0, was + ((from - m.clientY) / box.height) * 100))), false);
+    const move = (m) => onMove(positionAt(style, was + ((from - m.clientY) / box.height) * 100, bars), false);
     const up = (m) => {
       removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
       if (Math.abs(m.clientY - from) > 3) onMove(null, true);
@@ -123,8 +125,8 @@ function Subtitle({ text, style, bars, box, lift, onMove }) {
     addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   };
   return (
-    <div class="sub-text" ref={ref} style={{ fontSize: `${size}px`, bottom: `${Math.max(placeSubtitle(style, height, bars), lift)}%` }}
-      onPointerDown={drag} onClick={(e) => e.stopPropagation()}><span>{styled(text)}</span></div>
+    <div class="sub-text" ref={ref} style={{ ...look.text, bottom: `${Math.max(placeSubtitle(style, height, bars), lift)}%` }}
+      onPointerDown={drag} onClick={(e) => e.stopPropagation()}><span style={look.box}>{styled(text)}</span></div>
   );
 }
 
@@ -149,8 +151,8 @@ function Stepper({ label, value, less, more, onLess, onMore, icons = ['minus', '
   );
 }
 
-// SubtitleStyle is the size and the place of subtitles and the delay of the one
-// that is on, for the player and for a TV.
+// SubtitleStyle is the size, the place and the look of subtitles and the delay of
+// the one that is on, for the player and for a TV.
 export function SubtitleStyle({ style, delay, onChange, onDelay }) {
   const words = strings.play;
   const set = (more) => onChange({ ...style, ...more });
@@ -166,6 +168,11 @@ export function SubtitleStyle({ style, delay, onChange, onDelay }) {
       <Stepper label={words.height} value={`${style.position}%`} less={words.lower} more={words.higher} icons={['down', 'up']}
         onLess={() => set({ position: Math.max(0, style.position - 2) })} onMore={() => set({ position: Math.min(90, style.position + 2) })} />
       {!onTV && timing}
+      {lookOptions.map(([key, label, all]) => (
+        <Stepper key={key} label={label} value={all[chosen(style, key, all)].label} icons={['left', 'right']}
+          less={fillIn(words.optionBefore, { what: label })} more={fillIn(words.optionAfter, { what: label })}
+          onLess={() => set({ [key]: other(style, key, all, -1) })} onMore={() => set({ [key]: other(style, key, all, 1) })} />
+      ))}
       <label class="switch">
         <span>{words.avoidBars}<small class="muted">{words.avoidBarsHint}</small></span>
         <input type="checkbox" role="switch" checked={style.avoidBars} onChange={() => set({ avoidBars: !style.avoidBars })} />
@@ -624,7 +631,7 @@ export function Player({ mediaId, season, episode, at }) {
     {tools.dialog}
     <div class={`player ${shown ? '' : 'idle'}`} ref={screen} onPointerDown={swipe} onPointerMove={(e) => { if (e.pointerType !== 'touch' && Date.now() - awayAt.current > 1500) wake(); }} onClick={tap}>
       <video ref={video} class={covers ? 'fill' : ''} playsInline crossOrigin={onTV ? undefined : 'use-credentials'} onPlay={read} onPause={() => { read(); tell(); }} onTimeUpdate={read} onWaiting={read} onPlaying={read} onCanPlay={read} onProgress={read} onVolumeChange={read} onEnded={onEnded} />
-      {!error && <Subtitle text={text} style={style} bars={screenBars(box, video.current, bars, covers)} box={box} onMove={move}
+      {!error && <Subtitle text={text} style={style} bars={screenBars(box, video.current, bars, covers, p)} box={box} onMove={move}
         lift={shown && panel !== 'subtitles' ? Math.min(40, ((onTV ? 240 : 108) / box.height) * 100) : 0} />}
       {bright < 1 && <div class="player-dark" style={{ opacity: (1 - bright) * 0.9 }} />}
       {level && (
@@ -719,7 +726,7 @@ function UpNext({ next, counts, stay, onGo, onStay }) {
   }, [left, counts]);
   return (
     <div class="up-next" onClick={(e) => e.stopPropagation()}>
-      <span class="small">{words(strings.play.nextIn, { n: left })}</span>
+      <span class="small">{fillIn(strings.play.nextIn, { n: left })}</span>
       <strong>{next.title}</strong>
       <div class="actions"><button type="button" class="solid" onClick={onGo}>{strings.play.playNow}</button><button type="button" onClick={onStay}>{stay}</button></div>
     </div>
