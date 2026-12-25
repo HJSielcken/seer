@@ -22,7 +22,7 @@ export function startApp() {
     // Never from the browser's cache, or a fix in the worker itself could wait a day.
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {});
   }
-  if (/Web0S|webOS/i.test(navigator.userAgent)) { askForUpdates(); return; }
+  if (onTV) { askForUpdates(); return; }
   let left = 0;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) left = Date.now();
