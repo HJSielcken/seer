@@ -2,7 +2,7 @@
 import { useState } from 'preact/hooks';
 import { api, can, img } from './api.js';
 import { useFetch, useList, useParam, usePatience } from './hooks.js';
-import { Badge, Error, HitCard, Seg, Skeleton, Thumb } from './components.jsx';
+import { Badge, Error, HitCard, Scroller, Seg, Skeleton, Thumb } from './components.jsx';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { ContinueWatching } from './watching.jsx';
@@ -133,7 +133,7 @@ export function Home() {
         {data?.map((row, i) => (
           <div class="row-section" key={row.key}>
             <h3>{row.title}</h3>
-            {i === 0 ? <Ranked row={row} reload={reload} /> : <div class="scroller">{row.results.map((r) => <HitCard key={r.type + r.tmdbId} r={r} />)}</div>}
+            {i === 0 ? <Ranked row={row} reload={reload} /> : <Scroller name={row.key}>{row.results.map((r) => <HitCard key={r.type + r.tmdbId} r={r} />)}</Scroller>}
           </div>
         ))}
       </Week>

@@ -1,6 +1,7 @@
 // What you were watching: the row to go on from, and marking what you saw.
 import { api, can, img } from './api.js';
 import { useFetch } from './hooks.js';
+import { Scroller } from './components.jsx';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { Menu } from './menu.jsx';
@@ -31,7 +32,7 @@ export function ContinueWatching() {
   return (
     <div class="row-section">
       <h2>Continue watching</h2>
-      <div class="scroller going">
+      <Scroller name="continue" class="going">
         {data.map((x) => (
           <div class="going-card" key={`${x.mediaId}/${x.season}/${x.episode}`}>
             <a class="going-play" href={watchHref(x.mediaId, x)} aria-label={`${x.position ? 'Resume' : 'Play'} ${x.title} ${x.line}`}>
@@ -51,7 +52,7 @@ export function ContinueWatching() {
             </div>
           </div>
         ))}
-      </div>
+      </Scroller>
     </div>
   );
 }

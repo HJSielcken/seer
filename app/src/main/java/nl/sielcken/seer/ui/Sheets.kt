@@ -173,12 +173,12 @@ fun ItemMenu(sheet: Sheet, items: List<MenuItem>, tools: List<MenuItem> = emptyL
     Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(start = 18.dp, top = 6.dp, end = 18.dp, bottom = 18.dp)) { MenuRows(sheet, items) }
 }
 
-/** The ⋯ button with what you don't need all the time. Without items there is no button. */
+/** The ⋯ button with what you don't need all the time, or another [icon]. Without items there is no button. */
 @Composable
-fun MenuBtn(title: String, items: List<MenuItem?>, modifier: Modifier = Modifier, small: Boolean = false, enabled: Boolean = true) {
+fun MenuBtn(title: String, items: List<MenuItem?>, modifier: Modifier = Modifier, small: Boolean = false, enabled: Boolean = true, icon: String = "more") {
     val app = LocalApp.current
     val list = items.filterNotNull()
-    if (list.isNotEmpty()) IconBtn("more", title, modifier, if (small) Kind.PLAIN else Kind.EDGE, 20.dp, enabled) { app.menu(title, list) }
+    if (list.isNotEmpty()) IconBtn(icon, title, modifier, if (small) Kind.PLAIN else Kind.EDGE, 20.dp, enabled) { app.menu(title, list) }
 }
 
 /** Picks one of [options]; the one in use has a tick. */

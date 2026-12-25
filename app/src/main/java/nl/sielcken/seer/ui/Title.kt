@@ -205,6 +205,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
         .filter { it.media?.type == type && it.media?.tmdbId == tmdbId && it.canWithdraw(app.user) }
     // Null until it is known.
     val hidden = fetchList<HiddenTitle>("/hidden").data?.any { it.type == type && it.tmdbId == tmdbId }
+    val favorite = favoriteOf(m, state?.hasFiles == true)
     // What can be played, and where you are in it.
     val canWatch = app.can(Permission.WATCH)
     val play = fetch<PlayInfo>(if (m != null && (canWatch || app.can(Permission.CAST))) "/play/info/$id" else null, 30_000).data
@@ -265,6 +266,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
         // Usually one file. With more versions of the movie, the size tells them apart.
         if (m != null && manage && movie) data.files.forEach { f -> add(TitleButton(TitleAction.DETAILS, Strings.FileDetails.title, if (data.files.size > 1) bytes(f.size) else null) { app.fileDetails(f.id, title) }) }
         if (m != null && state?.hasFiles == true) add(TitleButton(TitleAction.REPORT, w.report) { app.reportProblem(m, data.episodes) })
+        if (favorite?.known == true && m != null) add(TitleButton(if (favorite.on) TitleAction.UNFAVORITE else TitleAction.FAVORITE, favorite.label) { app.setFavorite(m, !favorite.on) })
         if (hidden != null) add(TitleButton(if (hidden) TitleAction.UNHIDE else TitleAction.HIDE, if (hidden) Strings.Hidden.unhide else Strings.Hidden.hide) { app.setHidden(type, tmdbId, title, !hidden) })
         if (m == null || !manage) own.forEach { r -> add(TitleButton(TitleAction.WITHDRAW, if (own.size > 1 && r.part.isNotEmpty()) w.withdrawPart(r.part) else w.withdraw) { app.withdraw(r) }) }
         if (m != null && manages) add(TitleButton(TitleAction.REMOVE, w.remove) { app.removeTitle(m, state?.active?.size ?: 0) })
@@ -380,11 +382,11 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
             if (item == null && tmdbError != null) Txt(w.unavailable(tmdbError), color = c.muted)
             if (movie) CollectionPart(tmdbId)
             val rich = item?.rich
-            if (!rich?.cast.isNullOrEmpty()) { SectionTitle(w.cast, Modifier.padding(top = 40.dp, bottom = 14.dp)); Scroller(rich.cast) { Person(it) } }
+            if (!rich?.cast.isNullOrEmpty()) { SectionTitle(w.cast, Modifier.padding(top = 40.dp, bottom = 14.dp)); Scroller("cast", rich.cast) { Person(it) } }
             listOf(w.recommended to rich?.recommendations.orEmpty(), w.similar to rich?.similar.orEmpty()).forEach { (name, list) ->
                 if (list.isNotEmpty()) {
                     SectionTitle(name, Modifier.padding(top = 40.dp, bottom = 14.dp))
-                    Scroller(list) { HitCard(if (it.type.isEmpty()) it.copy(type = type) else it) }
+                    Scroller(name, list) { HitCard(if (it.type.isEmpty()) it.copy(type = type) else it) }
                 }
             }
         }
@@ -497,8 +499,8 @@ private fun SeasonHead(m: Media, state: TitleState, season: Int, open: Boolean, 
             if (!manage) emptyList() else listOf(
                 // seer doesn't look for specials.
                 if (season > 0 && (!on || gettable)) MenuItem(if (on) w.autoAll else w.turnOn, "activity") { monitor(true) } else null,
+                if (on) MenuItem(w.turnOff, "activity") { monitor(false) } else null,
                 MenuItem(w.pick, "list") { app.pickDownload(m.id, m.title, season) },
-                if (on) MenuItem(w.turnOff, "x") { monitor(false) } else null,
             )
         } else {
             val mine = eps.mapNotNull { play?.of(it) }
@@ -539,13 +541,13 @@ private fun EpisodeLine(m: Media, state: TitleState, e: Episode, viewer: Viewer)
         val items = if (viewer.manages) {
             if (!app.can(Permission.LIBRARY)) emptyList() else listOf(
                 if (e.season > 0 && !e.hasFile && !on) MenuItem(w.turnOn, "activity") { monitor(true) } else null,
+                if (on) MenuItem(w.turnOff, "activity") { monitor(false) } else null,
                 MenuItem(w.pick, "list") { app.pickDownload(m.id, m.title, e.season, e.episode) },
-                if (on) MenuItem(w.turnOff, "x") { monitor(false) } else null,
             )
         } else if (at == null) emptyList() else listOf(
             if (viewer.canWatch) MenuItem(p.play, "play", if (at.position > 0) p.from(clock(at.position)) else null) { watch() } else null,
-            if (viewer.canWatch && at.position > 0) MenuItem(p.fromStart, "play") { watch(0.0) } else null,
             if (viewer.tvs.isNotEmpty()) MenuItem(p.onTV, "cast") { viewer.cast(app, at) } else null,
+            if (viewer.canWatch && at.position > 0) MenuItem(p.fromStart, "play") { watch(0.0) } else null,
             if (viewer.canWatch && viewer.play.own) MenuItem(if (at.played) p.markUnseen else p.markSeen, if (at.played) "x" else "check") { viewer.mark(app, !at.played, e.season, e.episode) } else null,
         )
         MenuBtn(Strings.Common.moreFor(w.episode(e.episode)), items + details, small = true)

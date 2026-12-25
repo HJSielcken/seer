@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,10 +51,17 @@ fun MediaCard(m: Media, showType: Boolean = false) {
     Card(m.posterPath, m.title, m.year, m.type.takeIf { showType }, m.status, m.rating, small = true) { app.go("/media/${m.id}") }
 }
 
-/** Cards in a row that scrolls sideways, past the margins of the page. */
+/**
+ * Where the row called [name] is, kept with its page. What a list saves by itself is lost when the row is off the screen,
+ * or in another place in the page by the time you come back.
+ */
 @Composable
-fun <T> Scroller(items: List<T>, width: Dp = 118.dp, content: @Composable (T) -> Unit) =
-    LazyRow(Modifier.bleed(), contentPadding = PaddingValues(horizontal = Size.page), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+fun rowState(name: String): LazyListState = LocalEntry.current?.rows?.getOrPut(name) { LazyListState() } ?: rememberLazyListState()
+
+/** Cards in a row that scrolls sideways, past the margins of the page. Its [name] is its own on the page. */
+@Composable
+fun <T> Scroller(name: String, items: List<T>, width: Dp = 118.dp, content: @Composable (T) -> Unit) =
+    LazyRow(Modifier.bleed(), rowState(name), contentPadding = PaddingValues(horizontal = Size.page), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         items(items) { Column(Modifier.width(width)) { content(it) } }
     }
 

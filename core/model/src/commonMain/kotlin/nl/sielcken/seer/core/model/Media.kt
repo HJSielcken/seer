@@ -85,6 +85,10 @@ data class Found(
 @Serializable
 data class FoundPage(val results: List<Found> = emptyList(), val totalPages: Int = 0, val personal: Boolean = false)
 
+/** What somebody marked as a favorite, which Jellyfin keeps. Without [own] they have no account there. */
+@Serializable
+data class Favorites(val own: Boolean = false, val mediaIds: List<Long> = emptyList())
+
 /** A title somebody hid for themselves. It may not be in the library. */
 @Serializable
 data class HiddenTitle(

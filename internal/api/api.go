@@ -245,7 +245,7 @@ func fail(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusNotFound, err)
 	case errors.Is(err, play.ErrStopped):
 		writeErr(w, http.StatusGone, err)
-	case errors.Is(err, play.ErrOff), errors.Is(err, play.ErrCastOff), errors.Is(err, play.ErrNotOwn), errors.Is(err, jellyfin.ErrNotVisible):
+	case errors.Is(err, play.ErrOff), errors.Is(err, play.ErrCastOff), errors.Is(err, play.ErrNotOwn), errors.Is(err, play.ErrNoFavorites), errors.Is(err, jellyfin.ErrNotVisible):
 		writeErr(w, http.StatusForbidden, err)
 	case errors.Is(err, tmdb.ErrNoKey):
 		writeErr(w, http.StatusPreconditionFailed, errors.New("add a TMDB API key in Settings first"))

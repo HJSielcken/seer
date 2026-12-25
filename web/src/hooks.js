@@ -4,6 +4,7 @@ import { api, changes } from './api.js';
 // The last answer per path. A page you return to starts with it and refreshes
 // behind it, so it doesn't build up from nothing each time.
 const cache = new Map();
+export const cached = (path) => cache.get(path);
 export const clearCache = () => { changes.count++; cache.clear(); };
 
 // Everything on screen is loaded again after you change something, wherever
@@ -135,8 +136,24 @@ export function useParam(name, fallback = '', { replace = false } = {}) {
 // (from) and, on the page of a title or a person, the last page that was not
 // one (root).
 export const isTitle = (route) => /^\/(media|tmdb|person)\//.test(route);
-const scrolls = new Map();
+const scrolls = new Map(); // of each step: how far down its page was, and how far each of its rows sideways
+let landed = {}; // the rows of the page you came back to
 let entries = 0;
+
+// useRow keeps how far a row that scrolls sideways was, for when you come back
+// to its page. The name says which row of the page it is. A row can appear
+// later than its page, so it looks for its place by itself.
+export function useRow(name) {
+  const row = useRef();
+  useLayoutEffect(() => {
+    if (!row.current) return;
+    row.current.dataset.row = name;
+    if (landed[name]) row.current.scrollLeft = landed[name];
+  }, []);
+  return row;
+}
+
+const rowsNow = () => Object.fromEntries([...document.querySelectorAll('[data-row]')].map((el) => [el.dataset.row, el.scrollLeft]));
 
 export function useRoute() {
   const get = () => {
@@ -152,13 +169,14 @@ export function useRoute() {
     let key = history.state?.key || mark();
     let last = { route: get(), root: history.state?.root };
     const on = () => {
-      scrolls.set(key, scrollY);
+      scrolls.set(key, { top: scrollY, rows: rowsNow() }); // the page you leave is still there
       const back = history.state?.key;
       const route = get();
       key = back || mark(last.route, isTitle(last.route) ? last.root : last.route);
       last = { route, root: history.state?.root };
+      landed = scrolls.get(back)?.rows || {};
       // Another filter of the same page leaves you where you are.
-      setAt((old) => ({ route, top: back ? scrolls.get(back) || 0 : pathOf(route) === pathOf(old.route) ? null : 0 }));
+      setAt((old) => ({ route, top: back ? scrolls.get(back)?.top || 0 : pathOf(route) === pathOf(old.route) ? null : 0 }));
     };
     addEventListener('hashchange', on);
     return () => removeEventListener('hashchange', on);

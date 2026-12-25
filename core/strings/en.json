@@ -118,6 +118,7 @@
     "week": "Home",
     "search": "Search",
     "library": "Library",
+    "favorites": "Favorites",
     "requests": "Requests",
     "problems": "Problems",
     "calendar": "Calendar",
@@ -574,6 +575,15 @@
     "webText": "There is a new version. It takes a few seconds.",
     "newIn": "New in {version}",
     "webNow": "Update"
+  },
+  "favorites": {
+    "add": "Add to favorites",
+    "remove": "Remove from favorites",
+    "added": "{title} is in your favorites.",
+    "removed": "{title} is no longer in your favorites.",
+    "nothing": "You have no favorites yet. Choose “Add to favorites” in the menu of a movie or series.",
+    "noneOfType": "None of your favorites are of this type.",
+    "noAccount": "Jellyfin keeps your favorites. Sign in with your Jellyfin account to have them here."
   },
   "hidden": {
     "title": "Hidden titles",

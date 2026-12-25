@@ -148,6 +148,8 @@ enum class TitleAction(val icon: String, val lead: Boolean = false, val calm: Bo
     QUALITY("settings"),
     DETAILS("info"),
     REPORT("warn"),
+    FAVORITE("heart"),
+    UNFAVORITE("unheart"),
     HIDE("hide"),
     UNHIDE("eye"),
     WITHDRAW("x", danger = true),

@@ -15,6 +15,7 @@ import { Login } from './signin.jsx';
 import { WideLogin, isWide } from './wide-signin.jsx';
 import { Profile, Users, UserEdit } from './users.jsx';
 import { Settings } from './settings.jsx';
+import { Favorites } from './favorites.jsx';
 import { Hidden } from './hidden.jsx';
 import { Problems } from './problems.jsx';
 import { Cleanup } from './cleanup.jsx';
@@ -119,7 +120,7 @@ function Shell({ route, auth, logout, children }) {
   const pages = visiblePages();
   // Five fit on a phone, with More. How many requests wait for you
   // shows at More when Requests isn't one of them.
-  const tabs = onTV ? [pages[0], ...tvPages, pages.find((p) => p.path === '/search')] : ['/', '/search', '/library', can('manage_downloads') ? '/downloads' : '/requests'].map((p) => pages.find((x) => x.path === p));
+  const tabs = onTV ? [pages[0], ...tvPages, ...['/favorites', '/search'].map((p) => pages.find((x) => x.path === p))] : ['/', '/library', '/search', can('manage_downloads') ? '/downloads' : '/requests'].map((p) => pages.find((x) => x.path === p));
   const rest = pages.filter((p) => !tabs.includes(p));
   const inMore = rest.reduce((n, p) => n + (count(p)?.[0] || 0), 0);
   const account = auth.loginRequired && (
@@ -208,6 +209,7 @@ function App() {
   else if ((m = route.match(/^\/person\/(\d+)/))) page = <Person key={m[1]} id={Number(m[1])} from={from} />;
   else if (route.startsWith('/search')) page = <Search route={route} initial={new URLSearchParams(route.split('?')[1]).get('q')} />;
   else if (route.startsWith('/library')) page = <Library key={onTV && new URLSearchParams(route.split('?')[1]).get('type')} />;
+  else if (route.startsWith('/favorites')) page = <Favorites />;
   else if (route.startsWith('/requests')) page = <Requests />;
   else if (route.startsWith('/problems')) page = <Problems />;
   else if (route.startsWith('/cleanup') && can('manage_library')) page = <Cleanup />;

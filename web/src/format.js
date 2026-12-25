@@ -68,6 +68,14 @@ export const finishAt = (t, at = 'at') => {
 export const isLive = (d) => d.status === 'downloading' || d.status === 'queued' || d.status === 'completed';
 // comingEpisodes are the episodes that are on their way, as 'season/number'.
 export const comingEpisodes = (downloads) => new Set(downloads.filter(isLive).flatMap((d) => (d.episodes || []).map((e) => `${d.season}/${e}`)));
+
+// canSearch tells whether something of a title of the library is missing that
+// seer can look for now. It gets the answer of /media/{id}.
+export const canSearch = ({ media: m, episodes, downloads, releases }) => {
+  if (m.type === 'movie') return m.monitored && m.status !== 'available' && !downloads.some(isLive) && !releases?.searchFrom;
+  const coming = comingEpisodes(downloads);
+  return m.monitored && episodes.some((e) => e.season > 0 && !e.hasFile && e.monitored && e.airDate && e.airDate <= today() && !coming.has(`${e.season}/${e.episode}`));
+};
 // nextToCome is the next episode of a series to come out. TMDB (item) goes on
 // naming one on the day it comes out, also when it is already in the library.
 export const nextToCome = (item, episodes) => {

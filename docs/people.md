@@ -35,6 +35,15 @@ page about them: who they are, and the movies and series they **acted in** or
 **directed**, the newest first, with what of it is in the library. Talk shows and news
 are left out, and so is what you hid.
 
+## Favorites
+
+**Add to favorites**, in the menu of a title in the library or on its page, puts a
+movie or series on your **Favorites** page: under **More** on a phone, and in the
+menu on the left on a computer and an LG TV. In the library that menu opens with
+a long press or a right click. They are the favorites of your Jellyfin account,
+so Jellyfin's own apps show the same ones. The title has to be in Jellyfin, and
+you have to sign in with your Jellyfin account.
+
 ## Hiding titles
 
 **Hide for me**, in the menu of a title in the library or on its page, keeps a
