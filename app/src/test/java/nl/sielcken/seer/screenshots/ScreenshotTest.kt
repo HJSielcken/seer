@@ -40,7 +40,7 @@ private const val HOLD = "hold: "
 /** What to draw: the page at [route], after tapping what is called [taps], one after the other. */
 data class Shot(
     val name: String, val route: String, val taps: List<String> = emptyList(), val dark: Boolean = false, val tall: Int = 0,
-    val signedIn: Boolean = true, val casting: Boolean = false, val wide: Boolean = false,
+    val signedIn: Boolean = true, val casting: Boolean = false, val wide: Boolean = false, val update: String? = null,
 ) {
     override fun toString() = name
 }
@@ -68,7 +68,7 @@ class ScreenshotTest(private val shot: Shot) {
         if (shot.wide) RuntimeEnvironment.setQualifiers("+w891dp-h411dp-land")
         val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
         val clock = object : Clock { override fun now() = Instant.parse("2026-12-24T09:12:00Z") }
-        val platform = FakePlatform(FakeServer(shot.signedIn, shot.casting), mutableMapOf("server" to "https://seer.example.com"))
+        val platform = FakePlatform(FakeServer(shot.signedIn, shot.casting, shot.update), mutableMapOf("server" to "https://seer.example.com"))
         val app = App(platform, scope, Format(TimeZone.of("Europe/Amsterdam"), clock))
         app.use(if (shot.dark) ThemeChoice.DARK else ThemeChoice.LIGHT)
         app.start()
@@ -96,6 +96,8 @@ class ScreenshotTest(private val shot: Shot) {
         private val shots = listOf(
             Shot("01-sign-in", "/", signedIn = false),
             shot("02-home", "/"), shot("02-home-dark", "/", dark = true),
+            Shot("02-home-update-server", "/", update = """{"version":"0.2.0","url":"https://example.com","apk":"https://example.com/apk","current":"0.1.0","server":true}"""),
+            Shot("02-home-update-app", "/", update = """{"version":"0.2.0","url":"https://example.com","apk":"https://example.com/apk","current":"0.2.0"}"""),
             Shot("03-home-casting", "/", casting = true),
             Shot("04-tv-remote", "/", listOf(Strings.Play.on("Living room")), casting = true),
             shot("05-search", "/search"),

@@ -76,6 +76,7 @@ fun WeekPage() {
     val running = downloads.data.orEmpty().map { it to format.finish(it) }
 
     PageList {
+        item("update") { UpdateNotice() }
         item("continue") { ContinueWatching() }
         item { PageHead(words.thisWeek) }
         week.error?.let { item { ErrorBox(it) } }

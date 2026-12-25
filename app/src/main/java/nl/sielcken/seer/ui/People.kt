@@ -136,6 +136,7 @@ fun ProfilePage() {
                 Btn(Strings.SignIn.scan, icon = "screen") { app.scan() }
             }
             Small(Strings.System.appVersion(app.platform.version))
+            UpdateLine()
         }
     }
 }

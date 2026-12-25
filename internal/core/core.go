@@ -63,6 +63,7 @@ type Service struct {
 	// Logs holds recent log lines for the system page (may be nil).
 	Logs *LogBuffer
 
+	update    updateCheck
 	skips     skipBook
 	outcomes  outcomeBook
 	searchMu  sync.Mutex // one automatic search at a time keeps grabs consistent
@@ -1746,6 +1747,7 @@ func (s *Service) Run(ctx context.Context) {
 	nextCollections := s.Now().Add(7 * time.Minute)
 	nextFeed := s.Now().Add(3 * time.Minute)
 	go s.watchOutages(ctx)
+	go s.watchUpdates(ctx)
 	pollFails := false
 	tick := time.NewTicker(30 * time.Second)
 	defer tick.Stop()

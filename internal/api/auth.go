@@ -44,7 +44,7 @@ func (s *Server) loginRequired() bool {
 func permFor(method, path string) string {
 	get := method == http.MethodGet
 	switch {
-	case strings.HasPrefix(path, "/api/auth/"), path == "/api/me",
+	case strings.HasPrefix(path, "/api/auth/"), path == "/api/me", path == "/api/update",
 		get && (strings.HasPrefix(path, "/api/discover/") || strings.HasPrefix(path, "/api/tmdb/")),
 		get && (path == "/api/library" || path == "/api/calendar" || path == "/api/history" || path == "/api/requests"),
 		get && strings.HasPrefix(path, "/api/media/") && !strings.HasSuffix(path, "/releases") && !strings.HasSuffix(path, "/files"):
