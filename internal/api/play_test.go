@@ -19,6 +19,8 @@ func TestPlayPermissions(t *testing.T) {
 		{"POST", "/api/play/x/subtitles", true, false, false},
 		{"GET", "/api/play/continue", true, false, false},
 		{"PUT", "/api/play/watched", true, false, false},
+		{"GET", "/api/favorites", true, true, true},
+		{"PUT", "/api/favorites/1", true, true, true},
 		{"GET", "/api/play/x/video.mp4", true, false, false},
 		{"GET", "/api/cast", false, true, false},
 		{"POST", "/api/cast/tv/stop", false, true, false},

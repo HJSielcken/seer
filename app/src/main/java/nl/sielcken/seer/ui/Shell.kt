@@ -95,7 +95,7 @@ private fun Pages(app: App) {
     }
     Column(Modifier.fillMaxSize().imePadding()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            saved.SaveableStateProvider(entry.key) { Screen(entry.route) }
+            saved.SaveableStateProvider(entry.key) { CompositionLocalProvider(LocalEntry provides entry) { Screen(entry.route) } }
             // The page scrolls under the clock and the battery, so those keep a ground of their own.
             Box(Modifier.fillMaxWidth().statusBarGround())
         }
@@ -124,6 +124,7 @@ private fun Screen(route: String) {
         path == "/downloads/blocked" && app.can(Permission.DOWNLOADS) -> BlockedPage()
         path == Page.PROBLEMS.path -> ProblemsPage()
         path == Page.LIBRARY.path -> LibraryPage(route)
+        path == Page.FAVORITES.path -> FavoritesPage()
         path == Page.CALENDAR.path -> CalendarPage(route)
         path == Page.REQUESTS.path -> RequestsPage(route)
         path == Page.CLEANUP.path && app.can(Permission.LIBRARY) -> CleanupPage(route)

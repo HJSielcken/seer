@@ -158,7 +158,7 @@ fun ContinueWatching() {
     fun mark(x: Continuing, watched: Boolean) = app.launch { if (x.type == MOVIE) app.markWatched(x.mediaId, watched) else app.markWatched(x.mediaId, watched, x.season, x.episode) }
     Column(Modifier.padding(bottom = 26.dp), Arrangement.spacedBy(14.dp)) {
         SectionTitle(w.goOn)
-        Scroller(list, 232.dp) { x ->
+        Scroller("continue", list, 232.dp) { x ->
             Column {
                 Box(
                     Modifier.fillMaxWidth().aspectRatio(16 / 9f).clip(rounded).background(colours.sunk)

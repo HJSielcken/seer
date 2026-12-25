@@ -2,12 +2,13 @@
 // TMDB knows about it.
 import { useEffect, useState } from 'preact/hooks';
 import { api, img, bytes, can } from './api.js';
-import { clearCache, isTitle, useFetch, useWide, useParam } from './hooks.js';
-import { asInSettings, BackButton, Badge, Drawer, Error, ExtLinks, HitCard, isLeftAlone, Poster, QualityDialog, qualityName, Skeleton, Seg } from './components.jsx';
+import { cached, clearCache, isTitle, useFetch, useWide, useParam } from './hooks.js';
+import { asInSettings, BackButton, Badge, Drawer, Error, ExtLinks, HitCard, isLeftAlone, Poster, QualityDialog, qualityName, Scroller, Skeleton, Seg } from './components.jsx';
 import { pages, useCommands } from './commands.js';
 import { ask, toast } from './dialog.jsx';
 import { DownloadList } from './activity.jsx';
 import { History } from './history.jsx';
+import { useFavoriteItem } from './favorite.js';
 import { setHidden, useHidden } from './hidden.jsx';
 import { Icon } from './icons.jsx';
 import { FileDetails } from './file-details.jsx';
@@ -24,7 +25,7 @@ import { PickTV } from './remote.jsx';
 import { choices, clock, useTVs } from './playing.js';
 import { isSeen, left, setWatched, WatchedPart, watchedOf, watchHref } from './watching.jsx';
 import { requestPart, useMyRequests, withdraw } from './withdraw.jsx';
-import { ago, comingEpisodes, day, epCode, fileTitle, finish, finishAt, isLive, languageName, nextToCome, plural, today } from './format.js';
+import { ago, canSearch, comingEpisodes, day, epCode, fileTitle, finish, finishAt, isLive, languageName, nextToCome, plural, today } from './format.js';
 import { fill, strings } from './strings.js';
 
 // Action is a button on a title, or a link that looks like one.
@@ -79,7 +80,7 @@ function People({ cast }) {
   return (
     <>
       <h2>Cast</h2>
-      <div class="scroller people">
+      <Scroller name="cast" class="people">
         {cast.map((c) => (
           <div class="person" key={c.name + c.character}>
             {c.profile_path ? <img src={img(c.profile_path, 'w185')} alt="" loading="lazy" /> : <div class="initial" aria-hidden="true">{c.name[0]}</div>}
@@ -87,7 +88,7 @@ function People({ cast }) {
             <span class="muted small">{c.character}</span>
           </div>
         ))}
-      </div>
+      </Scroller>
     </>
   );
 }
@@ -161,7 +162,8 @@ function summary(m, active, releases) {
 // when it isn't in the library), tmdb everything else. One doesn't wait for
 // the other, and the library half works without TMDB.
 function useTitle({ mediaId, type, tmdbId }) {
-  const [known, setKnown] = useState(mediaId || null);
+  // The last answer may tell already, so a page you come back to is complete at once and keeps its place.
+  const [known, setKnown] = useState(mediaId || cached(`/tmdb/${type}/${tmdbId}`)?.library?.media.id || null);
   const media = useFetch(known ? `/media/${known}` : null, 5000);
   const m = media.data?.media;
   const kind = type || m?.type;
@@ -199,6 +201,7 @@ export function Title({ from, ...at }) {
   const [busy, setBusy] = useState(false);
   const wide = useWide();
   const hidden = useHidden(type, tmdbId);
+  const favorite = useFavoriteItem(m, m && (m.hasFile || m.episodeFiles > 0));
   const manage = can('manage_library');
 
   const { data: waiting, reload: reloadWaiting } = useFetch(can('request') ? '/requests?status=pending' : null, 15000);
@@ -275,8 +278,7 @@ export function Title({ from, ...at }) {
   const seasonMissing = (sn) => sn > 0 && episodes.some((e) => e.season === sn && epState(e) === 'searching');
   const moviePick = type === 'movie' && missing && !isBusy && !state?.space && outcome(0)?.found > 0;
   // Search now only looks for what is missing, so it hides when nothing is.
-  const searchable = m && manage && (type === 'movie' ? m.monitored && m.status !== 'available' && !active.length && !releases?.searchFrom
-    : episodes.some((e) => e.season > 0 && epState(e) === 'searching'));
+  const searchable = m && manage && canSearch(data);
   const canManageFiles = manage && (files.length > 0 || m?.hasFile || episodes.some((e) => e.hasFile));
   // Jellyfin has this movie, but seer lists no file: ask where it is.
   const lost = manage && type === 'movie' && m?.hasFile && data && !files.length;
@@ -336,6 +338,7 @@ export function Title({ from, ...at }) {
     m && manage && toManage && { label: 'Quality', icon: 'settings', hint: m.resolutions?.length ? qualityName(m.resolutions) : asInSettings(data.defaultResolutions), words: 'resolution', run: () => setSettingQuality(true) },
     ...(type === 'movie' ? fileDetails(files) : []),
     m && canReport(m, episodes) && { label: 'Report a problem', icon: 'warn', words: 'audio subtitles video broken', run: () => setReporting(true) },
+    favorite,
     hidden !== undefined && { label: hidden ? strings.hidden.unhide : strings.hidden.hide, icon: hidden ? 'eye' : 'hide', words: 'blocklist hidden', run: () => setHidden({ type, tmdbId, title }, !hidden) },
     ...(m && manage ? [] : own.map((r) => ({ label: `Withdraw request${own.length > 1 && requestPart(r) ? ` for ${requestPart(r)}` : ''}`, icon: 'x', danger: true, run: async () => { await withdraw(r); reloadAll(); } }))),
     m && manage && toManage && { label: strings.title.remove, icon: 'trash', danger: true, words: 'delete', run: remove },
@@ -379,8 +382,8 @@ export function Title({ from, ...at }) {
       ...(manage && toManage ? [
       // seer doesn't look for specials.
       sn > 0 && (!monitored || gettable) && { label: monitored ? 'Auto-download all episodes' : 'Turn on auto-download', icon: 'activity', run: () => monitorSeason(sn, true) },
+      monitored && { label: 'Turn off auto-download', icon: 'activity', run: () => monitorSeason(sn, false) },
       { label: 'Pick download', icon: 'list', run: () => pick(sn, 0) },
-      monitored && { label: 'Turn off auto-download', icon: 'x', run: () => monitorSeason(sn, false) },
       ] : []),
     ];
   };
@@ -394,15 +397,15 @@ export function Title({ from, ...at }) {
   const fileActions = (e) => fileDetails(files.filter((f) => f.episodes.some((x) => x.season === e.season && x.episode === e.episode)));
   const episodeActions = (e) => (toManage ? monitorActions(e) : [
     progress(e) && can('watch') && { label: 'Play', icon: 'play', hint: progress(e).position ? `From ${clock(progress(e).position)}` : undefined, run: watch(e) },
-    progress(e)?.position > 0 && can('watch') && { label: 'Play from the start', icon: 'play', run: watch(e, 0) },
     progress(e) && castable && { label: 'Play on TV', icon: 'cast', run: onTV(e) },
+    progress(e)?.position > 0 && can('watch') && { label: 'Play from the start', icon: 'play', run: watch(e, 0) },
     progress(e) && playable.own && can('watch') && { label: progress(e).played ? 'Mark as not watched' : 'Mark as watched', icon: progress(e).played ? 'x' : 'check', run: mark(!progress(e).played, { season: e.season, episode: e.episode }) },
     ...fileActions(e),
   ]);
   const monitorActions = (e) => [
     e.season > 0 && !e.hasFile && !isOn(e) && { label: 'Turn on auto-download', icon: 'activity', run: () => monitorEpisode(e, true) },
+    isOn(e) && { label: 'Turn off auto-download', icon: 'activity', run: () => monitorEpisode(e, false) },
     { label: 'Pick download', icon: 'list', run: () => pick(e.season, e.episode) },
-    isOn(e) && { label: 'Turn off auto-download', icon: 'x', run: () => monitorEpisode(e, false) },
     ...fileActions(e),
   ];
 
@@ -546,7 +549,7 @@ export function Title({ from, ...at }) {
       {type === 'movie' && <Collection movieId={tmdbId} />}
       <People cast={rich.cast} />
       {[['Recommended', rich.recommendations], ['Similar', rich.similar]].map(([h, list]) => list?.length > 0 && (
-        <div key={h}><h2>{h}</h2><div class="scroller">{list.map((x) => <HitCard key={x.tmdbId} r={{ ...x, type: x.type || type }} />)}</div></div>
+        <div key={h}><h2>{h}</h2><Scroller name={h}>{list.map((x) => <HitCard key={x.tmdbId} r={{ ...x, type: x.type || type }} />)}</Scroller></div>
       ))}
     </TitlePage>
   );

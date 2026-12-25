@@ -3,7 +3,7 @@
 import { useState } from 'preact/hooks';
 import { api, can } from './api.js';
 import { useFetch } from './hooks.js';
-import { Error, HitCard, Thumb } from './components.jsx';
+import { Error, HitCard, Scroller, Thumb } from './components.jsx';
 import { ask, Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { requested } from './monitor.jsx';
@@ -86,7 +86,7 @@ export function Collection({ movieId }) {
           {can('manage_library') && <button aria-pressed={!!c.followedBy} onClick={follow}>{c.followedBy ? 'Stop following' : 'Follow'}</button>}
         </div>
       </div>
-      <div class="scroller">{c.parts.map((p) => <HitCard key={p.tmdbId} r={p.requested && p.status === 'unmonitored' ? { ...p, status: 'wanted' } : p} />)}</div>
+      <Scroller name="collection">{c.parts.map((p) => <HitCard key={p.tmdbId} r={p.requested && p.status === 'unmonitored' ? { ...p, status: 'wanted' } : p} />)}</Scroller>
       {requesting && <RequestMissing parts={missing} name={c.name} onClose={() => setRequesting(false)} reload={reload} />}
     </div>
   );

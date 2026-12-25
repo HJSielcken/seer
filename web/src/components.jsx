@@ -1,7 +1,9 @@
 import { img } from './api.js';
 import { useEffect, useState } from 'preact/hooks';
 import { Modal } from './dialog.jsx';
+import { useRow } from './hooks.js';
 import { Icon } from './icons.jsx';
+import { strings } from './strings.js';
 
 const labels = {
   available: 'Ready', partial: 'Not complete', downloading: 'Downloading',
@@ -51,16 +53,27 @@ export function HitCard({ r, showType }) {
     status={r.status} rating={r.voteAverage} hideType={!showType} />;
 }
 
+// Scroller is a row of cards that scrolls sideways. Its name is its own on the
+// page: with it, Back returns to where the row was.
+export function Scroller({ name, class: more, children }) {
+  return <div class={`scroller ${more || ''}`} ref={useRow(name)}>{children}</div>;
+}
+
 // recommendedTitle heads what search shows before anything is typed.
 export const recommendedTitle = (d) => (d.personal ? 'Recommended for you' : 'Popular this week');
 
 // ExtLinks are the pages of a title on other sites.
 export function ExtLinks({ links }) {
+  if (!links) return null;
   return (
-    <p class="ext-links">
-      {links?.tmdb && <a href={links.tmdb} target="_blank" rel="noreferrer">TMDB<Icon name="link" size={14} /></a>}
-      {links?.imdb && <a href={links.imdb} target="_blank" rel="noreferrer">IMDb<Icon name="link" size={14} /></a>}
-    </p>
+    <dl class="dates ext-links">
+      <div>
+        <dt>{strings.title.moreOn}</dt>
+        <dd>
+          {[['TMDB', links.tmdb], ['IMDb', links.imdb]].map(([name, url]) => url && <a key={name} href={url} target="_blank" rel="noreferrer">{name}<Icon name="link" size={14} /></a>)}
+        </dd>
+      </div>
+    </dl>
   );
 }
 
@@ -116,6 +129,7 @@ export function Seg({ value, options, onChange, label, icons }) {
 // where there is no room. More than that is a menu. bare leaves out the heading.
 // options: [value, label, n?][]
 export function Filters({ value, options, onChange, label, bare }) {
+  const row = useRow(label); // on a phone
   return (
     <div class={`filters ${bare ? 'bare' : ''}`}>
       <h3 aria-hidden="true">{label}</h3>
@@ -124,7 +138,7 @@ export function Filters({ value, options, onChange, label, bare }) {
           {options.map(([v, l, n]) => <option key={v} value={v}>{l}{n != null ? ` (${n})` : ''}</option>)}
         </select>
       ) : (
-        <div role="group" aria-label={label}>
+        <div role="group" aria-label={label} ref={row}>
           {options.map(([v, l, n]) => (
             <button key={v} aria-pressed={value === v} onClick={() => onChange(v)}><span>{l}</span>{n != null && <b>{n}</b>}</button>
           ))}
