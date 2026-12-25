@@ -407,7 +407,7 @@ private fun PlayerScreen(watch: Watch) {
             Icon("warn", 32.dp)
             Txt(error, size = Size.t4, align = TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Btn(Strings.App.tryAgain, kind = Kind.PRIMARY) { watch.retry() }
+                Btn(Strings.App.tryAgain, kind = Kind.SOLID) { watch.retry() }
                 Btn(Strings.Common.back) { back() }
             }
         }
@@ -513,7 +513,7 @@ private fun PlayerScreen(watch: Watch) {
         val next = p?.next
         if (next != null && (watch.ended || skip?.last == true && !declined)) {
             UpNext(next, watch.ended || state.playing, if (watch.ended) w.stop else w.notNow, corner.widthIn(max = if (height <= 480.dp) 250.dp else 340.dp), { go(next) }) { if (watch.ended) back() else declined = true }
-        } else if (skip != null && !skip.last) Btn(skip.label, corner, Kind.PRIMARY, "skip") { watch.seek(skip.end) }
+        } else if (skip != null && !skip.last) Btn(skip.label, corner.clip(rounded).background(panelColour), icon = "skip") { watch.seek(skip.end) }
     }
 }
 
@@ -541,7 +541,7 @@ private fun UpNext(next: PlayNext, counting: Boolean, stay: String, modifier: Mo
         Small(w.nextIn(left), color = Color.White)
         Head(next.title, Modifier.padding(top = 4.dp, bottom = 14.dp), Size.h4)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Btn(w.playNow, kind = Kind.PRIMARY, onTap = onGo)
+            Btn(w.playNow, kind = Kind.SOLID, onTap = onGo)
             Btn(stay, onTap = onStay)
         }
     }
