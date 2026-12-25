@@ -24,7 +24,7 @@ import { PickTV } from './remote.jsx';
 import { choices, clock, useTVs } from './playing.js';
 import { isSeen, left, setWatched, WatchedPart, watchedOf, watchHref } from './watching.jsx';
 import { requestPart, useMyRequests, withdraw } from './withdraw.jsx';
-import { ago, day, epCode, fileTitle, finish, finishAt, isLive, languageName, plural, today } from './format.js';
+import { ago, comingEpisodes, day, epCode, fileTitle, finish, finishAt, isLive, languageName, plural, today } from './format.js';
 import { fill, strings } from './strings.js';
 
 // Action is a button on a title, or a link that looks like one.
@@ -250,7 +250,7 @@ export function Title({ from, ...at }) {
   const seasons = [...new Set(episodes.map((e) => e.season))].sort((a, b) => (a === 0) - (b === 0) || a - b);
   const now = today();
   const active = downloads.filter(isLive);
-  const downloading = new Set(active.flatMap((d) => (d.episodes || []).map((e) => `${d.season}/${e}`)));
+  const downloading = comingEpisodes(downloads);
   const epState = (e) => {
     if (e.hasFile) return 'have';
     if (downloading.has(`${e.season}/${e.episode}`)) return 'downloading';
@@ -454,7 +454,7 @@ export function Title({ from, ...at }) {
         <QualityDialog about={title} value={m.resolutions} inSettings={data.defaultResolutions?.length ? `Now ${qualityName(data.defaultResolutions)}.` : ''}
           onSave={async (v) => { await setQuality(v); setSettingQuality(false); }} onClose={() => setSettingQuality(false)} />
       )}
-      {choosing && <MonitorSeries media={m} episodes={episodes} onChoose={monitorSeries} onClose={() => setChoosing(false)} />}
+      {choosing && <MonitorSeries media={m} episodes={episodes} downloads={downloads} onChoose={monitorSeries} onClose={() => setChoosing(false)} />}
       {requesting && <RequestSeries tmdbId={tmdbId} title={title} onClose={() => setRequesting(false)} onDone={async (msg) => { await reloadAll(); setRequesting(false); toast(msg); }} />}
       {bringing && theirs && <MoveHere media={m} f={theirs} onClose={() => setBringing(false)} onDone={() => { setBringing(false); reload(); }} />}
       {managing && <ManageFiles media={m} episodes={episodes} downloads={active.length} onClose={() => setManaging(false)} reload={reload} />}

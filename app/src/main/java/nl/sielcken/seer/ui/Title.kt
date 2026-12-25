@@ -55,6 +55,7 @@ import kotlinx.serialization.json.put
 import nl.sielcken.seer.core.client.escaped
 import nl.sielcken.seer.core.model.CastMember
 import nl.sielcken.seer.core.model.Count
+import nl.sielcken.seer.core.model.Download
 import nl.sielcken.seer.core.model.Episode
 import nl.sielcken.seer.core.model.EpisodeState
 import nl.sielcken.seer.core.model.HiddenTitle
@@ -218,7 +219,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
     fun act(work: suspend () -> String?) = app.launch { busy = true; try { work()?.let { app.toast(it) } } finally { busy = false } }
     fun monitor() {
         if (m == null) return
-        if (!movie && !m.monitored) app.monitorSeries(m, data.episodes)
+        if (!movie && !m.monitored) app.monitorSeries(m, data.episodes, data.downloads)
         else act { client.patch("/media/$id", buildJsonObject { put("monitored", !m.monitored) }); null }
     }
     fun requestSeason(season: Int) = act {
@@ -418,7 +419,7 @@ private fun App.pickQuality(m: Media, defaults: List<String>) = pick(
     }
 }
 
-private fun App.monitorSeries(m: Media, episodes: List<Episode>) = monitorSeries(m.title, episodes) { choice, seasons ->
+private fun App.monitorSeries(m: Media, episodes: List<Episode>, downloads: List<Download>) = monitorSeries(m.title, episodes, downloads) { choice, seasons ->
     client.patch("/media/${m.id}", buildJsonObject {
         put("monitored", true)
         if (choice == Monitor.SEASONS) put("seasons", numberList(seasons)) else if (choice != Monitor.BEFORE) put("monitor", choice.key)

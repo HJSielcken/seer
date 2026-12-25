@@ -153,6 +153,9 @@ fun numbers(episodes: List<Int>): String {
 }
 
 val Download.isLive get() = status == "downloading" || status == "queued" || status == "completed"
+
+/** The episodes that are on their way, as season and number. */
+val List<Download>.coming: Set<Pair<Int, Int>> get() = filter { it.isLive }.flatMap { d -> d.episodes.map { (d.season ?: 0) to it } }.toSet()
 val Download.isPaused get() = live?.state?.let { it == "pausedDL" || it == "stoppedDL" } ?: false
 val Download.inTrouble
     get() = isLive && (strikes > 0 || error.isNotEmpty() || live?.state in setOf("error", "missingFiles", "stalledDL"))

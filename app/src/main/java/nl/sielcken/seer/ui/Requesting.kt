@@ -14,6 +14,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.sielcken.seer.core.model.Count
+import nl.sielcken.seer.core.model.Download
 import nl.sielcken.seer.core.model.Episode
 import nl.sielcken.seer.core.model.MOVIE
 import nl.sielcken.seer.core.model.Monitor
@@ -75,13 +76,13 @@ fun App.requestSeries(tmdbId: Long, title: String) = show { sheet ->
 }
 
 /** Asks what to download of a series when its auto-download is switched on. [onChoose] gets a choice, or the seasons. */
-fun App.monitorSeries(title: String, episodes: List<Episode>, onChoose: suspend (Monitor, List<Int>) -> Unit) = show { sheet ->
+fun App.monitorSeries(title: String, episodes: List<Episode>, downloads: List<Download>, onChoose: suspend (Monitor, List<Int>) -> Unit) = show { sheet ->
     var choice by remember { mutableStateOf(Monitor.FUTURE) }
     var picked by remember { mutableStateOf(emptyList<Int>()) }
     val today = format.today().toString()
     val before = episodes.filter { it.monitored && it.season > 0 }.map { it.season }.distinct()
     val options = Monitor.forSeries(before.isNotEmpty()).map { m ->
-        val n = if (m == Monitor.SEASONS) 0 else episodes.toSearch(m, emptyList(), today)
+        val n = if (m == Monitor.SEASONS) 0 else episodes.toSearch(m, emptyList(), today, downloads)
         m to dotted(if (m == Monitor.BEFORE) Monitor.seasons(before) else m.hint, if (n > 0) words.toSearch(n) else "")
     }
     SheetFrame(

@@ -42,13 +42,14 @@ enum class Monitor(val key: String, val label: String, val hint: String = "") {
     }
 }
 
-/** How many episodes seer starts looking for right away with this choice. [today] is an ISO date. */
-fun List<Episode>.toSearch(choice: Monitor, picked: List<Int>, today: String): Int {
+/** How many episodes seer starts looking for right away with this choice, without those that [downloads] already get. [today] is an ISO date. */
+fun List<Episode>.toSearch(choice: Monitor, picked: List<Int>, today: String, downloads: List<Download>): Int {
+    val coming = downloads.coming
     val aired = filter { it.season > 0 && it.airDate.isNotEmpty() && it.airDate <= today }
     val first = filter { it.season > 0 }.minOfOrNull { it.season }
     val latest = aired.maxOfOrNull { it.season }
     return aired.count { e ->
-        !e.hasFile && when (choice) {
+        !e.hasFile && (e.season to e.episode) !in coming && when (choice) {
             Monitor.BEFORE -> e.monitored
             Monitor.FUTURE -> e.airDate == today
             Monitor.FIRST -> e.season == first
