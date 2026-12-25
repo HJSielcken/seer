@@ -34,7 +34,7 @@ Everybody else only sees what there is to watch or request.
   the screen or change the volume.
 - **Skip intro**, **Skip recap** and **Skip credits** show while there is something to
   skip. When the credits of an episode begin, the next one starts after 10 seconds, unless
-  you press **Not now**. A TV gets these buttons in its remote. With
+  you press **Not now** or Back (Escape on a keyboard). A TV gets these buttons in its remote. With
   [seer's own player](#seers-own-player-on-the-tv) they are on the TV itself too, and
   the next episode starts there after 10 seconds as well; Google's player plays the
   credits to the end. Jellyfin (10.10 or newer) has to know where these parts are, which
@@ -87,7 +87,7 @@ it runs out, or the TV removes seer.
 | OK | Opens it. In a video: play and pause |
 | Left and right on Delay, Size or Height | Changes it while you watch. **Subtitle delay** is a button of its own under the video |
 | Hold OK | The menu of a title |
-| Back | Closes what is open, or goes to the page before. In a video: hides the buttons first |
+| Back | Closes what is open, or goes to the page before. In a video: first says **Not now** to the next episode, then hides the buttons |
 | Play, pause, stop, rewind, forward | The same as on any player |
 
 Home has what you were watching and the newest series and movies. **Series** and **Movies**

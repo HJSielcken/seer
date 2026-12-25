@@ -359,7 +359,10 @@ private fun PlayerScreen(watch: Watch) {
     LaunchedEffect(state.ended) { if (state.ended) { watch.tell(); active = true; if (watch.p?.next != null) watch.ended = true else back() } }
     val failed by watch.video.error
     LaunchedEffect(failed) { failed?.let(watch::again) }
-    app.platform.Back(app.sheets.isEmpty()) { if (panel != null) panel = null else back() }
+    // The intro to skip, or the next episode as soon as the credits begin.
+    fun skippable() = watch.p?.skipAt(state.position)?.takeIf { watch.error == null && !watch.ended && (panel == null || panel == PanelKind.DETAILS) }
+    // Back says Not now to the next episode first.
+    app.platform.Back(app.sheets.isEmpty()) { if (skippable()?.last == true && !declined) declined = true else if (panel != null) panel = null else back() }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         val width = maxWidth
@@ -506,8 +509,7 @@ private fun PlayerScreen(watch: Watch) {
                 }
             }
         }
-        // The intro to skip, or the next episode as soon as the credits begin.
-        val skip = p?.skipAt(state.position)?.takeIf { watch.error == null && !watch.ended && (panel == null || panel == PanelKind.DETAILS) }
+        val skip = skippable()
         LaunchedEffect(skip?.last) { if (skip?.last != true && !watch.ended) declined = false }
         val corner = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(end = 24.dp, bottom = if (shown && !watch.ended || height > 480.dp) 130.dp else 24.dp)
         val next = p?.next
