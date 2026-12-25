@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Modal } from './dialog.jsx';
 import { usePhone } from './hooks.js';
 import { Icon } from './icons.jsx';
+import { onTV } from './webos.js';
 
 // onKeys moves between the rows of a menu with the arrow keys, Home and End.
 function onKeys(e) {
@@ -14,6 +15,9 @@ function onKeys(e) {
   e.preventDefault();
   all[to]?.focus();
 }
+
+// A TV has nowhere to open another site.
+const usable = (items) => items.filter((it) => it && !(onTV && it.href && !it.href.startsWith('#')));
 
 const Rows = ({ items, onPick }) => items.map((it) => {
   const inside = <>{it.icon && <Icon name={it.icon} />}<span class="grow">{it.label}{it.hint && <span class="muted small">{it.hint}</span>}</span></>;
@@ -26,7 +30,7 @@ const Rows = ({ items, onPick }) => items.map((it) => {
 // Falsy items are left out; without any there is no button. icon is what the
 // button shows, with its label as name.
 export function Menu({ label, items, small, icon = 'more', disabled }) {
-  const list = items.filter(Boolean);
+  const list = usable(items);
   const phone = usePhone();
   const [open, setOpen] = useState(false);
   const [up, setUp] = useState(false);
@@ -83,7 +87,7 @@ export function Menu({ label, items, small, icon = 'more', disabled }) {
 // press opens (see press.js): at the pointer, or a sheet on a phone. head is
 // above the rows, with tools ({label, icon, run}) beside it.
 export function ItemMenu({ label, at, head, tools = [], items, onClose }) {
-  const list = items.filter(Boolean);
+  const list = usable(items);
   const phone = usePhone();
   const popup = useRef();
   const [place, setPlace] = useState({ left: at.x, top: at.y });
@@ -103,7 +107,9 @@ export function ItemMenu({ label, at, head, tools = [], items, onClose }) {
     const { offsetWidth: w, offsetHeight: h } = popup.current;
     setPlace({ left: Math.max(8, Math.min(at.x, innerWidth - w - 8)), top: Math.max(8, Math.min(at.y, innerHeight - h - 8)) });
   }, [phone, list.length, at.x, at.y]);
-  useEffect(() => { if (!phone) popup.current.querySelector('[role=menuitem]:not(:disabled)')?.focus({ preventScroll: true }); }, [phone]);
+  // At the first row, also when that comes a moment later than the others.
+  const moved = useRef(false);
+  useEffect(() => { if (!phone && !moved.current) popup.current.querySelector('[role=menuitem]:not(:disabled)')?.focus({ preventScroll: true }); }, [phone, list.length]);
   const top = (
     <div class="menu-head">
       {head}
@@ -114,5 +120,5 @@ export function ItemMenu({ label, at, head, tools = [], items, onClose }) {
   const body = <div class="menu-items" role="menu" aria-label={label} onKeyDown={onKeys}><Rows items={list} onPick={pick} /></div>;
   return phone
     ? <Modal label={label} class="menu-sheet" onClose={onClose}>{top}{body}</Modal>
-    : <div ref={popup} class="item-menu" style={{ left: `${place.left}px`, top: `${place.top}px` }}>{top}{body}</div>;
+    : <div ref={popup} class="item-menu" onKeyDown={() => { moved.current = true; }} style={{ left: `${place.left}px`, top: `${place.top}px` }}>{top}{body}</div>;
 }

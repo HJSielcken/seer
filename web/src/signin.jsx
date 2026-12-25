@@ -5,6 +5,7 @@ import { Error, Spinner } from './components.jsx';
 import { Icon } from './icons.jsx';
 import { QrCode } from './qr.jsx';
 import { fill, strings } from './strings.js';
+import { onTV, otherAddress } from './webos.js';
 
 const words = strings.signIn;
 
@@ -29,11 +30,12 @@ export function Login({ onDone, jellyfin }) {
       <form onSubmit={submit}>
         <h1 class="logo">seer</h1>
         <p>{jellyfin ? words.withJellyfin : words.title}</p>
-        <label class="field"><span class="field-label">{words.user}</span><input value={user} autocomplete="username" autofocus onInput={(e) => setUser(e.currentTarget.value)} /></label>
+        <label class="field"><span class="field-label">{words.user}</span><input value={user} autocomplete="username" autofocus={!onTV} onInput={(e) => setUser(e.currentTarget.value)} /></label>
         <label class="field"><span class="field-label">{words.password}</span><input type="password" value={pass} autocomplete="current-password" onInput={(e) => setPass(e.currentTarget.value)} /></label>
         <Error error={err} />
         <button class="primary" disabled={busy || !user}>{busy ? words.busy : words.submit}</button>
         <OtherWays jellyfin={jellyfin} onDone={onDone} />
+        {onTV && <button type="button" class="plain" onClick={otherAddress}>{words.otherAddress}</button>}
       </form>
     </div>
   );
@@ -56,6 +58,8 @@ function OtherWays({ jellyfin, onDone }) {
     setErr(null);
     try { setShown(await api.post(w === 'phone' ? '/auth/offer' : '/auth/quickconnect')); } catch (e) { setErr(e); }
   };
+  // Nobody likes to type a password with a remote.
+  useEffect(() => { if (onTV) start('phone'); }, []);
   useEffect(() => {
     if (!shown) return;
     let timer, stopped = false;

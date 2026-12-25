@@ -22,6 +22,18 @@ and menus, how things are written, and the client of the API.
 request gets a debug APK in a comment, and the screenshots with the label
 `screenshots`. A merge to `main` updates the `debug-latest` release. `CLAUDE.md` says how the web app and the app stay in sync.
 
+## The app for an LG TV
+
+`webos/` is a small app that asks where seer is and opens the web app there. So nearly
+everything about the TV is in the web app, and only runs on a TV: `web/src/webos.js`
+(the TV and its player), `arrows.js` (the remote), `webos.css` (sizes) and `pick.jsx`
+(choosing from a list).
+
+`cd web && npm ci && cd .. && node webos/build.mjs 0.2.0` makes
+`out/nl.sielcken.seer_0.2.0_all.ipk`. To look at it without a TV, open the web app in
+Chrome in a window of 1920 by 1080, with a user agent that contains `Web0S`: the arrow
+keys and Enter are the remote then.
+
 ## Releasing
 
 Run the **Release** workflow by hand on `main` with a version, such as `0.2.0`. It

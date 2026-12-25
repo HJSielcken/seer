@@ -404,7 +404,7 @@ export function Activity() {
     const params = new URLSearchParams(query);
     if (kind) params.delete('history');
     else params.set('history', 'all');
-    history.replaceState(history.state, '', `${path}${params.size ? `?${params}` : ''}`);
+    history.replaceState(history.state, '', `${path}${params.toString() && `?${params}`}`);
     redraw((n) => n + 1);
   };
   const setHistoryKind = (k) => setKind(k || 'all');

@@ -35,7 +35,8 @@ func (p *Player) Serve(w http.ResponseWriter, r *http.Request, u store.User, id,
 }
 
 // ServeTV sends a part to a TV, which can't sign in. The address holds a key
-// that is made for one title and works as long as that is on the TV.
+// that is made for one title and works as long as that is on the TV. The player of
+// seer's own app on a TV gets one too, see Device.OpenLink.
 func (p *Player) ServeTV(w http.ResponseWriter, r *http.Request, id, part string) {
 	h := w.Header()
 	// Google's player is a web page of its own.
@@ -47,12 +48,15 @@ func (p *Player) ServeTV(w http.ResponseWriter, r *http.Request, id, part string
 	s := p.sessions[id]
 	p.mu.Unlock()
 	switch {
-	case s == nil || s.TV == "":
+	case s == nil || s.TV == "" && !s.Screen.OpenLink:
 		http.Error(w, "not found", http.StatusNotFound)
 	case r.Method == http.MethodOptions:
 		h.Set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
 		w.WriteHeader(http.StatusNoContent)
 	default:
+		s.mu.Lock()
+		s.seen = time.Now()
+		s.mu.Unlock()
 		p.serve(&fetching{w, s}, r, s, part)
 	}
 }

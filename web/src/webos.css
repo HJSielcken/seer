@@ -1,0 +1,86 @@
+/* seer on an LG TV (webos.js), seen from the couch: 1920 by 1080 with bigger text
+   and a focus you can't miss. The rest is style.css. */
+.on-tv {
+  --t1: 18px; --t2: 20px; --t3: 23px; --t4: 26px;
+  --h1: 84px; --h2: 46px; --h3: 37px; --h4: 31px;
+  --c1: 52px; --c2: 60px; --c3: 68px;
+  scrollbar-gutter: auto; scrollbar-width: none;
+}
+.on-tv * { scrollbar-width: none; }
+.on-tv :focus, .on-tv :focus-visible { outline: 4px solid var(--text); outline-offset: 4px; }
+.on-tv :is(.side, .seg, .login) :focus { outline-offset: -4px; }
+.on-tv :is(.side, .player) :focus { outline-color: #fff; }
+.on-tv :is(dialog, main):focus { outline: 0; }
+.on-tv .bigfield input:focus { outline: 0; }
+.on-tv .bigfield:focus-within { border-color: var(--text); }
+.on-tv button.icon, .on-tv .button.icon { width: 60px; }
+.on-tv .ic { zoom: 1.25; }
+.on-tv kbd, .on-tv .skip, .on-tv a[target=_blank] { display: none; }
+
+.on-tv main { padding: 48px 56px 80px; }
+.on-tv .side { width: 310px; padding: 40px 20px 28px; }
+.on-tv .side nav a { padding: 0 16px; gap: 16px; }
+.on-tv .nav-group { padding: 18px 16px 6px; }
+
+/* Rows need room for the line around what has the focus. */
+.on-tv .scroller { padding: 10px 10px 18px; margin: 0 -10px; gap: 24px; grid-auto-columns: 210px; scroll-snap-type: none; }
+.on-tv .scroller.going { grid-auto-columns: 390px; }
+.on-tv .scroller.people { grid-auto-columns: 160px; }
+.on-tv .person img, .on-tv .person .initial { height: 200px; }
+.on-tv .grid { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 34px 24px; }
+.on-tv .card:focus { outline-offset: 6px; }
+.on-tv .thumb { width: 60px; }
+.on-tv :not(.person) > .initial { width: 60px; height: 60px; }
+.on-tv .rank { width: 60px; }
+.on-tv .ranked { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* Seven days don't fit in this size of text. */
+.on-tv .week { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 290px; gap: 18px; overflow-x: auto; padding: 10px; margin: 0 -10px; }
+.on-tv .slot > img { height: 130px; }
+
+.on-tv input[type=checkbox], .on-tv input[type=radio] { width: 34px; height: 34px; }
+.on-tv input[role=switch] { width: 72px; height: 40px; }
+.on-tv input[role=switch]::before, .on-tv input[role=switch]:checked::before { width: 28px; height: 28px; }
+.on-tv .library-head { grid-template-columns: auto minmax(0, 1fr) 260px 150px; }
+.on-tv .library-head .seg button { min-height: var(--c2); }
+.on-tv .page-head input.search { max-width: 620px; }
+.on-tv .bigfield input { height: 110px; }
+
+/* A title: the facts go under the buttons' column only on a wider screen. */
+.on-tv .with-side { grid-template-columns: minmax(0, 1fr) 400px; gap: 0 48px; }
+.on-tv .hero { grid-template-columns: 280px minmax(0, 1fr); }
+.on-tv .info-list > div, .on-tv .info .dates > div { flex-wrap: wrap; }
+.on-tv .ep { min-height: 80px; }
+.on-tv .ep-play { width: 60px; min-width: 60px; justify-content: center; }
+.on-tv .ep-play b { display: none; }
+.on-tv .ep-play .ic { opacity: 1; position: static; }
+.on-tv .ep-no { display: inline; }
+
+.on-tv dialog { font-size: var(--t3); }
+.on-tv .ask { width: 760px; max-width: 760px; }
+.on-tv .picker { width: 1180px; }
+.on-tv .item-menu, .on-tv .menu > .menu-items { min-width: 460px; }
+.on-tv .toasts { right: 48px; bottom: 48px; font-size: var(--t3); }
+.on-tv .login form { width: 620px; padding: 44px; }
+
+/* The player */
+.on-tv .player-top { padding: 40px 64px 80px; }
+.on-tv .player-top strong { font-size: var(--h2); }
+.on-tv .player-foot { padding: 90px 64px 44px; gap: 14px; }
+.on-tv .player-middle { display: none; }
+.on-tv .player-buttons { gap: 14px; }
+.on-tv .player-buttons .big { width: 80px; min-height: 80px; }
+.on-tv .timeline { gap: 22px; font-size: var(--t4); }
+.on-tv .timeline input::-webkit-slider-runnable-track { height: 8px; }
+.on-tv .timeline input::-webkit-slider-thumb { width: 26px; height: 26px; margin-top: -9px; }
+.on-tv .player .timeline input:focus { outline: 0; }
+.on-tv .player .timeline input:focus::-webkit-slider-runnable-track { height: 12px; }
+.on-tv .player .timeline input:focus::-webkit-slider-thumb { width: 38px; height: 38px; margin-top: -13px; }
+.on-tv .player-panel { width: 640px; right: 64px; top: 150px; max-height: calc(100% - 230px); padding: 24px 28px; }
+.on-tv .player-panel :focus { outline-offset: -4px; }
+.on-tv .stepper { min-height: 76px; gap: 14px; }
+.on-tv .stepper output { min-width: 110px; }
+.on-tv .play-details dt { width: 130px; }
+.on-tv .up-next { width: 560px; right: 64px; bottom: 240px; padding: 28px; }
+.on-tv .player-skip { right: 64px; bottom: 240px; }
+.on-tv .player.idle :is(.player-skip, .up-next) { bottom: 80px; }

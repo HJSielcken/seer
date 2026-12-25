@@ -24,12 +24,17 @@ import { PaletteHost, openPalette } from './palette.jsx';
 import { managers, visiblePages } from './commands.js';
 import { finish, finishLabel, isLive } from './format.js';
 import { reportTo } from './reporting.js';
+import { startArrows } from './arrows.js';
+import { SelectPicker } from './pick.jsx';
+import { onTV } from './webos.js';
 import { initTheme, setTheme, useTheme } from './theme.js';
 import './fonts.css';
 import './style.css';
+import './webos.css';
 
 initTheme();
 startApp();
+startArrows();
 
 function ThemeSwitch() {
   const { choice } = useTheme();
@@ -182,7 +187,7 @@ function App() {
   let page, m;
   if ((m = route.match(/^\/watch\/(\d+)\/(\d+)\/(\d+)/)) && can('watch')) {
     const at = new URLSearchParams(route.split('?')[1]).get('at');
-    return <><Player key={route} mediaId={Number(m[1])} season={Number(m[2])} episode={Number(m[3])} at={at ? Number(at) : undefined} /><Overlays /></>;
+    return <><Player key={route} mediaId={Number(m[1])} season={Number(m[2])} episode={Number(m[3])} at={at ? Number(at) : undefined} /><Overlays />{onTV && <SelectPicker />}</>;
   }
   if ((m = route.match(/^\/tmdb\/(movie|tv)\/(\d+)/))) page = <Title key={route} type={m[1]} tmdbId={Number(m[2])} from={from} />;
   else if ((m = route.match(/^\/media\/(\d+)/))) page = <Title key={route} mediaId={Number(m[1])} from={from} />;
@@ -207,6 +212,7 @@ function App() {
       <Shell route={nav} auth={auth} logout={logout}>{page}</Shell>
       <PaletteHost me={me} loginRequired={auth.loginRequired} logout={logout} />
       <Overlays />
+      {onTV && <SelectPicker />}
     </>
   );
 }

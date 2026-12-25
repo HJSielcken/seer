@@ -126,7 +126,7 @@ export function Library() {
   const { change: act, step, dialog } = useChange((failed) => setPicked(picked && failed.length ? failed : null));
   useEffect(() => {
     if (!picked) return;
-    const key = (e) => { if (e.key === 'Escape' && !step && !document.querySelector('dialog[open]')) setPicked(null); };
+    const key = (e) => { if (e.key === 'Escape' && !step && !document.querySelector('dialog[open]')) { e.preventDefault(); setPicked(null); } };
     document.addEventListener('keydown', key);
     return () => document.removeEventListener('keydown', key);
   }, [!picked, step]);

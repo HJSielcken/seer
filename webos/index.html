@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- The app on an LG TV: it asks where seer is, once, and opens the web app there.
+     {{…}} are texts of core/strings/en.json, see build.mjs. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>seer</title>
+    <style>
+      @font-face { font-family: 'Barlow Condensed'; font-weight: 800; src: url(barlow.woff2) format('woff2'); }
+      body { margin: 0; height: 100vh; display: grid; place-items: center; background: #14171f; color: #eef0f5; font: 26px/1.4 'LG Smart UI', system-ui, sans-serif; }
+      main { width: 760px; }
+      h1 { font: 800 110px/1 'Barlow Condensed', sans-serif; margin: 0 0 40px; }
+      label { display: block; font-weight: 600; margin-bottom: 10px; }
+      input { box-sizing: border-box; width: 100%; height: 80px; padding: 0 20px; font: inherit; color: inherit; background: #1f2430; border: 0; border-bottom: 3px solid #8b94a8; border-radius: 3px 3px 0 0; }
+      input::placeholder { color: #a9b1c2; }
+      button { font: 600 26px/1 'LG Smart UI', system-ui, sans-serif; height: 72px; padding: 0 32px; margin: 28px 12px 0 0; color: #fff; background: #4152ff; border: 0; border-radius: 3px; }
+      button.plain { background: none; border: 2px solid #8b94a8; }
+      :focus { outline: 4px solid #eef0f5; outline-offset: 5px; }
+      #wrong { color: #ff9187; font-weight: 600; margin: 24px 0 0; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>seer</h1>
+      <form id="form" hidden>
+        <label for="address">{{signIn.address}}</label>
+        <input id="address" type="url" placeholder="{{signIn.addressHint}}" autocomplete="off" spellcheck="false" />
+        <p id="wrong" role="alert" hidden>{{signIn.notSeer}}</p>
+        <button id="connect">{{signIn.connect}}</button>
+      </form>
+      <div id="busy">
+        <p role="status">{{signIn.connecting}}</p>
+        <button id="other" type="button" class="plain" hidden>{{signIn.otherAddress}}</button>
+      </div>
+    </main>
+    <script src="main.js"></script>
+  </body>
+</html>
