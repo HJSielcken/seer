@@ -301,7 +301,7 @@ private fun SearchTab(sheet: Sheet, f: MediaFile, found: Searched<SubtitleSearch
     }
     found.error?.let { ErrorBox(it) }
     if (found.waiting) Waiting(if (words.isEmpty()) Strings.Common.searching else Strings.Releases.searchingFor(words))
-    if (done) WentWrong(data?.errors.orEmpty())
+    if (done) WentWrong(data.errors)
     if (best != null) BestBox {
         var all by remember(best.key) { mutableStateOf(false) }
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -378,14 +378,14 @@ fun App.viewSubtitle(f: MediaFile, key: String, lang: String, onClosed: () -> Un
             sheet.close()
         } finally { sheet.busy = false }
     }
-    val cues = if (!ready) emptyList() else data!!.cues.withIndex().filter { !changes || data.tagged == 0 || it.value.parts.isNotEmpty() }
+    val cues = if (!ready) emptyList() else data.cues.withIndex().filter { !changes || data.tagged == 0 || it.value.parts.isNotEmpty() }
     SheetFrame(
         sheet, if (lang.isEmpty()) w.title else w.of(languageName(lang)), data?.name?.ifEmpty { null } ?: f.path.substringAfterLast('/'), fill = true, scroll = false,
         bar = if (!ready) null else ({
-            Txt(data!!.line + if (data.tagged == 0 || data.cleaned) "" else " " + if (keep.isEmpty()) w.untick else w.keeping(keep.size))
+            Txt(data.line + if (data.tagged == 0 || data.cleaned) "" else " " + if (keep.isEmpty()) w.untick else w.keeping(keep.size))
             if (data.tagged > 0) SwitchRow(w.onlyChanges, changes) { changes = it }
         }),
-        foot = if (!ready || data!!.tagged == 0) null else ({
+        foot = if (!ready || data.tagged == 0) null else ({
             if (data.cleaned) Btn(w.restore, Modifier.fillMaxWidth(), enabled = !sheet.busy) { change("restore", w.restored) }
             else Btn(w.removeTags, Modifier.fillMaxWidth(), Kind.PRIMARY, enabled = !sheet.busy && keep.size < data.tagged) { change("clean", w.tagsRemoved) }
         }),

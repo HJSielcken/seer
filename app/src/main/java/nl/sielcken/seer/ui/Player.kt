@@ -421,7 +421,7 @@ private fun PlayerScreen(watch: Watch) {
                 IconBtn("left", Strings.Common.back, kind = Kind.PLAIN, size = 26.dp) { back() }
                 Column(Modifier.weight(1f)) {
                     Head(p?.title.orEmpty(), size = Size.h4, lines = 2)
-                    if (!p?.line.isNullOrEmpty()) Small(p?.line.orEmpty(), color = Color.White, lines = 1)
+                    if (!p?.line.isNullOrEmpty()) Small(p.line, color = Color.White, lines = 1)
                 }
                 fun open(to: PanelKind) { panel = if (panel == to) null else to; wake() }
                 if (p != null) IconBtn("info", w.details, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.DETAILS) }

@@ -408,7 +408,7 @@ private fun CastBar(cast: Cast) {
                     Modifier.weight(1f).tap(label = w.remoteOf(cast.device.name)) { app.remote(cast.device.id) }.padding(horizontal = 6.dp, vertical = 4.dp),
                     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
                 ) {
-                    if (!p?.poster.isNullOrEmpty()) Thumb(p?.poster, width = 34.dp) else Icon("cast", 24.dp)
+                    if (!p?.poster.isNullOrEmpty()) Thumb(p.poster, width = 34.dp) else Icon("cast", 24.dp)
                     Column(Modifier.weight(1f)) {
                         Strong(p?.name ?: cast.device.name, lines = 1, leading = 1.35f)
                         Small(cast.stateText, color = if (cast.error.isEmpty()) c.sideMuted else c.yellow, lines = if (cast.error.isEmpty()) 1 else 3)

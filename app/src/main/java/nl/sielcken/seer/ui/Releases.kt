@@ -150,7 +150,7 @@ private fun PickDownload(sheet: Sheet, mediaId: Long, title: String, season: Int
     ) {
         found.error?.let { ErrorBox(it) }
         if (found.waiting) Waiting(if (asked.isEmpty()) Strings.Common.searching else w.searchingFor(asked))
-        if (done) WentWrong(data?.errors.orEmpty())
+        if (done) WentWrong(data.errors)
         if (best != null) BestBox {
             Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 Head(best.quality, Modifier.weight(1f))

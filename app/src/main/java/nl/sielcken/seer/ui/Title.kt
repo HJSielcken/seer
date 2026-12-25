@@ -211,13 +211,13 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
 
     val pending = waiting.filter { m != null && it.mediaId == id }
     // Jellyfin has this movie, but seer lists no file: ask where it is.
-    val lost = manage && movie && m?.hasFile == true && data?.files.orEmpty().isEmpty()
+    val lost = manage && movie && m?.hasFile == true && data.files.isEmpty()
     val theirs = fetch<ManagedFiles>(if (lost) "/media/$id/files" else null).data?.jellyfin.takeIf { lost }
 
     fun act(work: suspend () -> String?) = app.launch { busy = true; try { work()?.let { app.toast(it) } } finally { busy = false } }
     fun monitor() {
         if (m == null) return
-        if (!movie && !m.monitored) app.monitorSeries(m, data?.episodes.orEmpty())
+        if (!movie && !m.monitored) app.monitorSeries(m, data.episodes)
         else act { client.patch("/media/$id", buildJsonObject { put("monitored", !m.monitored) }); null }
     }
     fun requestSeason(season: Int) = act {
@@ -228,7 +228,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
     val moviePick = movie && state != null && state.isMissing && data?.search?.busy != true && data?.search?.space != true && (state.outcome(0)?.found ?: 0) > 0
 
     val actions = buildList {
-        if (toWatch && next != null) {
+        if (toWatch) {
             val p = Strings.Play
             val part = if (movie) "" else episodeCode(next.season, next.episode)
             val from = if (next.position > 0) p.from(clock(next.position)) else null
@@ -250,8 +250,8 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
         if (m == null && manage) add(TitleButton(TitleAction.ADD, w.addToLibrary) { act { client.post("/library", buildJsonObject { put("type", type); put("tmdbId", tmdbId) }); w.added(title) } })
         if (toWatch || !split) item?.rich?.trailer?.takeIf { it.isNotEmpty() }?.let { key -> add(TitleButton(TitleAction.TRAILER, w.trailer) { app.platform.open("https://www.youtube.com/watch?v=$key") }) }
         if (m != null && manages && state?.canSearch == true) add(TitleButton(TitleAction.SEARCH, w.downloadNow) { act { client.post("/media/$id/search"); w.searchingFor(title) } })
-        if (m != null && manages) add(TitleButton(TitleAction.QUALITY, Strings.Quality.title, if (m.resolutions.isEmpty()) Quality.asInSettings(data!!.defaultResolutions) else Quality.name(m.resolutions)) { app.pickQuality(m, data!!.defaultResolutions) })
-        if (m != null && state?.hasFiles == true) add(TitleButton(TitleAction.REPORT, w.report) { app.reportProblem(m, data!!.episodes) })
+        if (m != null && manages) add(TitleButton(TitleAction.QUALITY, Strings.Quality.title, if (m.resolutions.isEmpty()) Quality.asInSettings(data.defaultResolutions) else Quality.name(m.resolutions)) { app.pickQuality(m, data.defaultResolutions) })
+        if (m != null && state?.hasFiles == true) add(TitleButton(TitleAction.REPORT, w.report) { app.reportProblem(m, data.episodes) })
         if (hidden != null) add(TitleButton(if (hidden) TitleAction.UNHIDE else TitleAction.HIDE, if (hidden) Strings.Hidden.unhide else Strings.Hidden.hide) { app.setHidden(type, tmdbId, title, !hidden) })
         if (m == null || !manage) own.forEach { r -> add(TitleButton(TitleAction.WITHDRAW, if (own.size > 1 && r.part.isNotEmpty()) w.withdrawPart(r.part) else w.withdraw) { app.withdraw(r) }) }
         if (m != null && manages) add(TitleButton(TitleAction.REMOVE, w.remove) { app.removeTitle(m) })
@@ -303,7 +303,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
                     if (state != null) state.summary(format).takeIf { news }.orEmpty().takeIf { it.isNotEmpty() }?.let { Txt(it) }
                     else item?.tagline?.takeIf { it.isNotEmpty() }?.let { Txt(it, size = Size.t4, color = c.muted) }
                     if (movie && state?.isMissing == true) MissingBox(data?.search, state.outcome(0), if (manage) pickMovie else null)
-                    if (toWatch && next != null && (next.position > 0 || play.allSeen)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (toWatch && (next.position > 0 || play.allSeen)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (next.position > 0) WatchedPart(next.part, Modifier.weight(1f, false).widthIn(max = 200.dp), 6.dp)
                         val name = if (movie) "" else listOf(episodeCode(next.season, next.episode), data?.episodes?.find { it.season == next.season && it.episode == next.episode }?.title.orEmpty()).filter { it.isNotEmpty() }.joinToString(" ")
                         Strong(if (next.position > 0) listOf(name, next.left).filter { it.isNotEmpty() }.joinToString(", ") else Strings.Play.youWatched, Modifier.weight(1f, false))
@@ -350,7 +350,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
             }
         }
         if (m != null) item {
-            val files = data!!.files
+            val files = data.files
             val canManage = manage && state?.hasFiles == true || manage && files.isNotEmpty()
             if (toManage && (files.isNotEmpty() || canManage)) {
                 val open = showFiles ?: (theirs != null)
@@ -367,7 +367,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
             if (item == null && tmdbError != null) Txt(w.unavailable(tmdbError), color = c.muted)
             if (movie) CollectionPart(tmdbId)
             val rich = item?.rich
-            if (!rich?.cast.isNullOrEmpty()) { SectionTitle(w.cast, Modifier.padding(top = 40.dp, bottom = 14.dp)); Scroller(rich!!.cast) { Person(it) } }
+            if (!rich?.cast.isNullOrEmpty()) { SectionTitle(w.cast, Modifier.padding(top = 40.dp, bottom = 14.dp)); Scroller(rich.cast) { Person(it) } }
             listOf(w.recommended to rich?.recommendations.orEmpty(), w.similar to rich?.similar.orEmpty()).forEach { (name, list) ->
                 if (list.isNotEmpty()) {
                     SectionTitle(name, Modifier.padding(top = 40.dp, bottom = 14.dp))

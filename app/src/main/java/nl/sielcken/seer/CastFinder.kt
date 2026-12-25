@@ -139,7 +139,10 @@ class CastFinder(private val context: Context) : TVFinder {
     private fun use(session: CastSession) {
         val device = session.castDevice ?: return
         drop()
-        link.value = CastLink(session, tvOf(device), device.inetAddress?.hostAddress.orEmpty())
+        // Google says a TV always has an address, but it is null when that could not be read.
+        @Suppress("UNNECESSARY_SAFE_CALL")
+        val host = device.inetAddress?.hostAddress.orEmpty()
+        link.value = CastLink(session, tvOf(device), host)
         connecting?.complete(session)
     }
 
