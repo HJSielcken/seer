@@ -5,6 +5,7 @@
 // light is what you want. With the choice on 'system', a page that Dark Reader
 // is darkening switches to our dark theme.
 import { useEffect, useState } from 'preact/hooks';
+import { onTV } from './webos.js';
 
 const KEY = 'theme';
 const root = document.documentElement;
@@ -22,6 +23,7 @@ export const themeChoice = () => {
 const effective = () => {
   const c = themeChoice();
   if (c !== 'system') return c;
+  if (onTV) return 'dark'; // a TV doesn't say, and a white one lights up the room
   return mq.matches || darkReader === 'dark' ? 'dark' : 'light';
 };
 

@@ -50,6 +50,49 @@ Keys: space or `k` play and pause, arrows and `j` `l` go back and on, `f` full s
 `m` sound, `c` subtitles, `+` `-` their size, Page Up and Page Down their height,
 `g` `h` earlier and later, `n` next episode, `s` skip, `i` details.
 
+## The app for an LG TV
+
+seer has an app for LG TVs with webOS 24 and newer. It opens the web app of your own seer, made
+for a TV and a remote, and plays with LG's own player: the original file, with HDR,
+Dolby Vision and Dolby sound where the TV has them. New versions of seer reach it by
+themselves.
+
+LG's store doesn't have it, so you put it on the TV yourself, once:
+
+1. Make a free account on LG's [developer site](https://webostv.developer.lge.com).
+2. On the TV, install **Developer Mode** from LG's store, sign in with that account and
+   turn on **Dev Mode Status**. The TV restarts. Then turn on **Key Server** there.
+3. On a computer in the same network, with [Node.js](https://nodejs.org):
+
+   ```sh
+   npm install -g @webos-tools/cli
+   ares-setup-device                  # add: a name such as tv, the address of the TV, port 9922, user prisoner
+   ares-novacom --device tv --getkey  # asks for the passphrase the Developer Mode app shows
+   ares-install --device tv nl.sielcken.seer_0.2.0_all.ipk
+   ```
+
+   The `.ipk` is with every [release](https://github.com/HJSielcken/seer/releases).
+4. Open seer on the TV, fill in its address, and scan the QR code with a phone that is
+   signed in.
+
+LG lets Developer Mode run for a limited time. Extend it in the Developer Mode app before
+it runs out, or the TV removes seer.
+
+| Remote | |
+|---|---|
+| Arrows | To the next button. In a video: back and on, and up or down for the buttons |
+| OK | Opens it. In a video: play and pause |
+| Left and right on Delay, Size or Height | Changes it while you watch. **Subtitle delay** is a button of its own under the video |
+| Hold OK | The menu of a title |
+| Back | Closes what is open, or goes to the page before |
+| Play, pause, stop, rewind, forward | The same as on any player |
+
+Home has what you were watching and the newest series and movies. **Series** and **Movies**
+are in the menu on the left (Left from the first column), and everything for managing seer
+is under **More**.
+
+DTS sound is converted, as most LG TVs can't play it.
+
 ## On a TV
 
 This works with a Chromecast and with TVs that have Google Cast, from every browser,

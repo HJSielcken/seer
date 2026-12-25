@@ -1,8 +1,11 @@
+import { onTV } from './webos.js';
+
 // session.user is the signed-in user ({name, admin, ...}); set by main.jsx.
 export const session = { user: null, onUnauthorized: null };
 export const isAdmin = () => !!session.user?.admin;
 // can(p) mirrors the server's permission check.
-export const can = (p) => !!session.user && (session.user.admin || (session.user.permissions || []).includes(p) || (session.user.permissions || []).includes('admin'));
+// A TV doesn't play on another TV.
+export const can = (p) => !!session.user && !(onTV && p === 'cast') && (session.user.admin || (session.user.permissions || []).includes(p) || (session.user.permissions || []).includes('admin'));
 
 // ApiError is the server saying what is wrong: not a mistake in the web app.
 export class ApiError extends Error {}

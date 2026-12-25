@@ -10,6 +10,7 @@ import { Releases } from './releases.jsx';
 import { PickTV } from './remote.jsx';
 import { day, plural } from './format.js';
 import { strings } from './strings.js';
+import { onTV } from './webos.js';
 
 const w = strings.library;
 
@@ -32,7 +33,7 @@ const sorts = {
 };
 
 // A series counts as soon as one of its episodes is there.
-const isPlayable = (m) => m.hasFile || m.episodeFiles > 0;
+export const isPlayable = (m) => m.hasFile || m.episodeFiles > 0;
 
 // Only titles with something to play are shown, unless ?show=all or a status
 // is asked for: a status is about what isn't there yet.
@@ -99,7 +100,7 @@ function FilterDialog({ items, value, onApply, onClose }) {
 export function Library() {
   const { data, error } = useFetch('/library', 15000);
   const [param, change] = useParams();
-  const [view, setView] = useState(localStorage.getItem('libraryView') || 'grid');
+  const [view, setView] = useState((!onTV && localStorage.getItem('libraryView')) || 'grid');
   const [q, setQ] = useParam('q', '', { replace: true });
   const [filtering, setFiltering] = useState(false);
   const [picked, setPicked] = useState(null); // ids while selecting titles, else null
@@ -120,13 +121,16 @@ export function Library() {
   // How many titles each type has within the other filters.
   const n = (type) => data?.filter(matches({ ...filter, type }, words)).length;
 
+  // The menu of a TV has a page for series and one for movies.
+  const simple = onTV && !!filter.type;
+
   const manage = can('manage_library');
   const toggle = (id) => setPicked(picked?.includes(id) ? picked.filter((x) => x !== id) : [...(picked || []), id]);
   // What a change failed for stays selected.
   const { change: act, step, dialog } = useChange((failed) => setPicked(picked && failed.length ? failed : null));
   useEffect(() => {
     if (!picked) return;
-    const key = (e) => { if (e.key === 'Escape' && !step && !document.querySelector('dialog[open]')) setPicked(null); };
+    const key = (e) => { if (e.key === 'Escape' && !step && !document.querySelector('dialog[open]')) { e.preventDefault(); setPicked(null); } };
     document.addEventListener('keydown', key);
     return () => document.removeEventListener('keydown', key);
   }, [!picked, step]);
@@ -146,18 +150,18 @@ export function Library() {
   return (
     <section class="full">
       <div class="library-head">
-        <h1>Library</h1>
-        <Seg icons label="View" value={view} onChange={pickView} options={[['grid', 'Posters', 'grid'], ['list', 'List', 'list']]} />
+        <h1>{simple ? strings.tv[filter.type === 'tv' ? 'series' : 'movies'] : 'Library'}</h1>
+        {!onTV && <Seg icons label="View" value={view} onChange={pickView} options={[['grid', 'Posters', 'grid'], ['list', 'List', 'list']]} />}
         <SearchField label="Search the library" placeholder="Search by title" value={q} onChange={setQ} />
         <button class="filter" disabled={!data} onClick={() => setFiltering(true)}>Filter{more > 0 && <span class="count">{more}</span>}</button>
-        <Seg label="Type" value={filter.type} onChange={(type) => change({ type })} options={[['', 'All', null, n('')], ['movie', 'Movies', null, n('movie')], ['tv', 'Series', null, n('tv')]]} />
+        {!simple && <Seg label="Type" value={filter.type} onChange={(type) => change({ type })} options={[['', 'All', null, n('')], ['movie', 'Movies', null, n('movie')], ['tv', 'Series', null, n('tv')]]} />}
         <select aria-label="Sort by" value={sort} onChange={(e) => change({ sort: e.currentTarget.value === 'added' ? '' : e.currentTarget.value })}>
           {Object.entries(sorts).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}
         </select>
       </div>
       <div class="library-line">
         <span class="muted">{data && plural(items.length, 'title')}</span>
-        <Switch label={w.onlyPlayable} checked={playable} onChange={(on) => change(on ? { show: '', status: '' } : { show: 'all' })} />
+        {!simple && <Switch label={w.onlyPlayable} checked={playable} onChange={(on) => change(on ? { show: '', status: '' } : { show: 'all' })} />}
       </div>
       {more > 0 && <p class="inline library-chosen"><span>{chosen.join(' · ')}</span><button class="link" onClick={() => change(none)}>{w.clearFilters}</button></p>}
       <Error error={error} />
@@ -165,7 +169,7 @@ export function Library() {
       {view === 'grid' ? (
         <div class="grid one-line">
           {items.map((m) => {
-            const card = <Card href={`#/media/${m.id}`} poster={m.posterPath} title={m.title} type={m.type} status={playable ? '' : m.status} hideType={sort === 'rating'}
+            const card = <Card href={`#/media/${m.id}`} poster={m.posterPath} title={m.title} type={m.type} status={playable ? '' : m.status} hideType={simple || sort === 'rating'}
               year={sort === 'size' && m.size ? bytes(m.size) : m.year} rating={sort === 'rating' ? m.rating : 0} />;
             return <div key={m.id} class={`pickable pressable ${picked?.includes(m.id) ? 'on' : ''}`} {...pickable(m)}>{card}{picked && box(m)}</div>;
           })}
