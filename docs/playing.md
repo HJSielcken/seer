@@ -36,13 +36,17 @@ Everybody else only sees what there is to watch or request.
   page can only darken the picture, not the screen, and an iPhone doesn't let a page turn
   the screen or change the volume.
 - **Skip intro**, **Skip recap** and **Skip credits** show while there is something to
-  skip. When the credits of an episode begin, the next one starts after 10 seconds, unless
-  you press **Not now**. A TV gets these buttons in its remote. With
+  skip. The button goes after 5 seconds, or with Back (Escape on a keyboard); after those
+  5 seconds it is there again whenever the buttons of the player are. When the credits of an episode begin, the next one starts after 10 seconds, unless
+  you press **Not now** or Back (Escape on a keyboard). A TV gets these buttons in its remote. With
   [seer's own player](#seers-own-player-on-the-tv) they are on the TV itself too, and
   the next episode starts there after 10 seconds as well; Google's player plays the
   credits to the end. Jellyfin (10.10 or newer) has to know where these parts are, which
   takes a plugin such as Intro Skipper. Without it the countdown comes in the last 15
-  seconds of an episode.
+  seconds of an episode. Such a plugin can put the credits too early. So when they are
+  longer than in the other episodes of the season, seer takes their usual length, and it
+  waits for the last words in a subtitle file next to the video. The log has a line
+  `next episode` with what it went by.
 - What plays is also in the notifications and on the lock screen of your phone, with its
   buttons. In the app that works for a TV you play on too, where the volume buttons of the
   phone then set the volume of the TV. A browser only shows what it plays itself. When you
@@ -87,7 +91,7 @@ it runs out, or the TV removes seer.
 | OK | Opens it. In a video: play and pause |
 | Left and right on Delay, Size, Font or another line | Changes it while you watch. **Subtitle delay** is a button of its own under the video |
 | Hold OK | The menu of a title |
-| Back | Closes what is open, or goes to the page before. In a video: hides the buttons first |
+| Back | Closes what is open, or goes to the page before. In a video: first puts away the next episode or **Skip intro**, then hides the buttons |
 | Play, pause, stop, rewind, forward | The same as on any player |
 
 Home has what you were watching and the newest series and movies. **Series** and **Movies**

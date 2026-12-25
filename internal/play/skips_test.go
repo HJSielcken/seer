@@ -64,3 +64,94 @@ func TestCreditsAreTheEnd(t *testing.T) {
 		t.Fatal("not watched at the credits", err, l.jf.calls)
 	}
 }
+
+// Credits that are longer than those of the rest of the season begin too early.
+// These are of the first season of The Wire, where the fourth was 26 seconds off.
+func TestCreditsAsLongAsUsual(t *testing.T) {
+	usual := usualLength([]float64{70.41, 70.909, 97.645, 71.917, 78.495})
+	if usual != 71.917 {
+		t.Fatal("usual", usual)
+	}
+	for name, c := range map[string]struct{ from, to, usual, want float64 }{
+		"too early":     {3471.217, 3568.862, usual, 3568.862 - usual},
+		"as usual":      {3231.478, 3302.387, usual, 3231.478},
+		"nothing usual": {3471.217, 3568.862, 0, 3471.217},
+		"shorter":       {3540, 3568, usual, 3540},
+	} {
+		if got := asUsual([]Skip{{"credits", c.from, c.to, true}}, c.usual); got[0].Start != c.want {
+			t.Errorf("%s: %v, not %v", name, got[0].Start, c.want)
+		}
+	}
+	if got := asUsual([]Skip{{"credits", 1500, 1700, false}}, usual); got[0].Start != 1500 {
+		t.Errorf("credits before a scene moved to %v", got[0].Start)
+	}
+	if got := usualLength([]float64{70, 98}); got != 0 {
+		t.Errorf("two episodes tell %v", got)
+	}
+}
+
+// The other episodes of the season are asked, and not those of another one.
+func TestLengthsOfTheSeason(t *testing.T) {
+	l := newLab(t, nil)
+	item := func(id string, season int) jellyfin.Item {
+		return jellyfin.Item{ID: id, ParentIndexNumber: season, RunTimeTicks: 60 * jellyfin.Ticks}
+	}
+	own := []Skip{{"credits", 30, 60, true}}
+	if got := l.lengths(context.Background(), []jellyfin.Item{item("e1", 1), item("e2", 1), item("e3", 1)}, 0, own); !reflect.DeepEqual(got, []float64{14, 30}) {
+		t.Errorf("lengths %v", got)
+	}
+	if got := l.lengths(context.Background(), []jellyfin.Item{item("e1", 1), item("e2", 2)}, 0, own); !reflect.DeepEqual(got, []float64{30}) {
+		t.Errorf("lengths with another season %v", got)
+	}
+}
+
+// The credits wait for the last words, as Jellyfin can put them too early.
+func TestCreditsAfterTheLastWords(t *testing.T) {
+	early, scene := Skip{"credits", 1700, 1795, true}, Skip{"credits", 1600, 1700, false}
+	for name, c := range map[string]struct {
+		skips  []Skip
+		spoken float64
+		want   []Skip
+	}{
+		"no subtitle":        {[]Skip{early}, 0, []Skip{early}},
+		"silent since":       {[]Skip{early}, 1650, []Skip{early}},
+		"still talking":      {[]Skip{early}, 1730, []Skip{{"credits", 1732, 1795, true}}},
+		"talk until the end": {[]Skip{early}, 1794, nil},
+		"a scene after":      {[]Skip{scene}, 1650, []Skip{scene}},
+	} {
+		if got := afterWords(c.skips, c.spoken); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: %+v, not %+v", name, got, c.want)
+		}
+	}
+}
+
+func TestLastWords(t *testing.T) {
+	l := newLab(t, nil)
+	files := &fakeFiles{text: `1
+00:00:40,000 --> 00:00:48,000
+Goodbye.
+
+2
+00:00:49,000 --> 00:00:50,000
+♪ music ♪
+
+3
+00:00:51,000 --> 00:00:52,000
+[door closes]
+
+4
+00:00:53,000 --> 00:00:54,000
+Subtitles by www.example.com
+`}
+	l.Files = files
+	s := &session{}
+	s.File, s.Duration = 7, 60
+	s.Subtitles = []Track{{Index: 3, Key: "track:3"}, {Index: 4, Key: "film.en.srt", Delay: 1.5}}
+	if got := l.lastWords(context.Background(), s); got != 49.5 {
+		t.Errorf("last words at %v", got)
+	}
+	s.Subtitles = s.Subtitles[:1]
+	if got := l.lastWords(context.Background(), s); got != 0 {
+		t.Errorf("read a track inside the video: %v", got)
+	}
+}

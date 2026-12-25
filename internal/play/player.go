@@ -462,7 +462,6 @@ func (p *Player) start(ctx context.Context, u store.User, r Request, tv, base st
 	if s.Duration > 0 && s.Position > s.Duration-5 {
 		s.Position = 0
 	}
-	s.Skips = p.skips(ctx, s)
 	s.Style = p.Style(ctx, u.ID)
 	p.mu.Lock()
 	s.Bars = p.bars[s.Item]
@@ -475,6 +474,7 @@ func (p *Player) start(ctx context.Context, u store.User, r Request, tv, base st
 		s.URL = path + "/master.m3u8"
 	}
 	p.complete(ctx, s, s.Subtitles)
+	s.Skips = p.skips(ctx, s, items, i) // which needs the delays of the subtitles
 	p.mu.Lock()
 	p.sessions[s.ID] = s
 	p.mu.Unlock()

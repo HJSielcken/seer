@@ -5,7 +5,7 @@
 // (internal/play/own.go).
 import { render } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { clock, parseVTT, placeSubtitle, screenBars, skipAt, skipLabel, styled } from '../src/screen.jsx';
+import { clock, parseVTT, placeSubtitle, screenBars, skipAt, skipLabel, skipShows, styled } from '../src/screen.jsx';
 import { fill, strings } from '../src/strings.js';
 import { Icon } from '../src/icons.jsx';
 import { lookOf } from '../src/subtitle-look.js';
@@ -169,8 +169,17 @@ function Watching({ p }) {
   }, [p.content]);
   const skip = ended ? null : skipAt(p, now);
   const next = skip?.last && !p.stayed;
-  useKeys(next ? 'next' : skip && !skip.last ? skip.type : '');
   const info = recent || paused;
+  // The button to skip something goes after a moment, and then shows along with the rest.
+  const [past, setPast] = useState(false);
+  useEffect(() => { setPast(false); }, [skip?.start]);
+  useEffect(() => {
+    if (!skip || paused || past) return;
+    const t = setTimeout(() => setPast(true), skipShows);
+    return () => clearTimeout(t);
+  }, [skip?.start, paused, past]);
+  const skips = skip && !skip.last && (!past || info);
+  useKeys(next ? 'next' : skips ? skip.type : '');
   return (
     <>
       {p.style && <Subtitle p={p} lift={info ? 22 : 0} />}
@@ -184,7 +193,7 @@ function Watching({ p }) {
       </div>
       <div class={`corner ${info ? 'up' : ''}`}>
         {next && <UpNext key={p.content} p={p} paused={paused} />}
-        {skip && !skip.last && <button type="button" onClick={() => players.seek(skip.end)}><Icon name="skip" size={24} />{skipLabel(skip)}</button>}
+        {skips && <button type="button" onClick={() => players.seek(skip.end)}><Icon name="skip" size={24} />{skipLabel(skip)}</button>}
       </div>
     </>
   );

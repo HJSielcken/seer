@@ -7,7 +7,7 @@ import { castHere, chrome, load, needsHTTPS } from './chromecast.js';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { canMove, choices, cleanDelay, clock, delayText, filled, howSent, placeSubtitle, qualityNames, remember, showPlaying, skipAt, skipLabel, spoken, stepDelay, trackName, useTVs, usualStyle } from './playing.js';
-import { parseVTT, positionAt, screenBars, styled } from './screen.jsx';
+import { parseVTT, positionAt, screenBars, skipShows, styled } from './screen.jsx';
 import { Seg, Spinner } from './components.jsx';
 import { chosen, lookOf, lookOptions, other, usualLook } from './subtitle-look.js';
 import { useSubtitleTools } from './subtitle-tools.jsx';
@@ -312,6 +312,7 @@ export function Player({ mediaId, season, episode, at }) {
   const [ended, setEnded] = useState(false);
   const [full, setFull] = useState(!!document.fullscreenElement);
   const [declined, setDeclined] = useState(false); // the next episode, during these credits
+  const [past, setPast] = useState(''); // why the button to skip this part went: 'time' or 'back'
   const [fill, setFill] = useState(filled);
   const [bright, setBright] = useState(() => onward ?? 1);
   const [level, setLevel] = useState(null); // what a swipe changes now
@@ -560,7 +561,7 @@ export function Player({ mediaId, season, episode, at }) {
       PageUp: () => restyle({ ...style, position: Math.min(90, style.position + 2) }), PageDown: () => restyle({ ...style, position: Math.max(0, style.position - 2) }),
       z: toggleFill, s: skippable && (() => { if (skippable.last) go(p.next); else seek(skippable.end); }),
       g: canMove(track) && (() => setDelay(cleanDelay(delay - stepDelay))), h: canMove(track) && (() => setDelay(cleanDelay(delay + stepDelay))),
-      Escape: () => { if (panel) setPanel(''); else if (!document.fullscreenElement) back(); },
+      Escape: () => { if (dismiss) dismiss(); else if (panel) setPanel(''); else if (!document.fullscreenElement) back(); },
     }[e.key];
     if (!does) return;
     e.preventDefault();
@@ -569,7 +570,8 @@ export function Player({ mediaId, season, episode, at }) {
   };
   // The remote of a TV. While the controls are away, left and right go through the
   // video and up and down bring them back; then the arrows go from button to
-  // button (arrows.js). Back puts the controls away first, and then leaves.
+  // button (arrows.js). Back puts away the next episode or what can be skipped, then
+  // the controls, and then leaves.
   const putAway = () => { clearTimeout(hiding.current); awayAt.current = Date.now(); setActive(false); setAway(true); };
   const remote = (e) => {
     if (document.querySelector('dialog[open]')) return;
@@ -578,7 +580,7 @@ export function Player({ mediaId, season, episode, at }) {
     const does = () => { e.preventDefault(); wake(); };
     if (name === 'Back') return;
     if (e.key === 'Escape') {
-      if (!panel && shown && p && !error && !ended) { e.preventDefault(); putAway(); } else key(e);
+      if (dismiss) { e.preventDefault(); dismiss(); } else if (!panel && shown && p && !error && !ended) { e.preventDefault(); putAway(); } else key(e);
       return;
     }
     if (name && p && !error) {
@@ -610,8 +612,17 @@ export function Player({ mediaId, season, episode, at }) {
   }, [cues, state.paused]);
 
   // The intro to skip, or the next episode as soon as the credits begin.
-  const skippable = !error && !ended && (!panel || panel === 'details') ? skipAt(p, state.time) : null;
-  useEffect(() => { if (!skippable?.last && !ended) setDeclined(false); }, [skippable?.last]);
+  const part = !error && !ended ? skipAt(p, state.time) : null;
+  const skippable = !panel || panel === 'details' ? part : null;
+  useEffect(() => { if (!part?.last && !ended) setDeclined(false); setPast(''); }, [part?.last, part?.start]);
+  useEffect(() => {
+    if (!part || state.paused || past) return;
+    const t = setTimeout(() => setPast('time'), skipShows);
+    return () => clearTimeout(t);
+  }, [part?.start, state.paused, past]);
+
+  const offered = !!skippable?.last && !declined; // the next episode, while the credits run
+  const dismiss = offered ? () => setDeclined(true) : skippable && !skippable.last && !past ? () => setPast('back') : null;
 
   const covers = !onTV && fill && box.width > box.height;
   const shown = active || (state.paused && !away) || (!!panel && panel !== 'details'); // details can stay while you watch
@@ -712,9 +723,9 @@ export function Player({ mediaId, season, episode, at }) {
           {panel === 'tv' && <TVChoice request={forTV} onPick={() => { setPanel(''); video.current.pause(); }} onPlaying={back} />}
         </div>
       )}
-      {p?.next && (ended || (skippable?.last && !declined))
+      {p?.next && (ended || offered)
         ? <UpNext next={p.next} counts={ended || !state.paused} stay={ended ? strings.play.stop : strings.play.notNow} onGo={() => go(p.next)} onStay={ended ? back : () => setDeclined(true)} />
-        : skippable && !skippable.last && <button type="button" class="player-skip" onClick={press(() => seek(skippable.end))}><Icon name="skip" size={18} />{skipLabel(skippable)}</button>}
+        : skippable && !skippable.last && (!past || (past === 'time' && shown)) && <button type="button" class="player-skip" onClick={press(() => seek(skippable.end))}><Icon name="skip" size={18} />{skipLabel(skippable)}</button>}
     </div>
     </>
   );
