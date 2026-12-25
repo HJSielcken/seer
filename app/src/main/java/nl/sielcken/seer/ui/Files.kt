@@ -49,6 +49,7 @@ import nl.sielcken.seer.core.model.by
 import nl.sielcken.seer.core.model.bytes
 import nl.sielcken.seer.core.model.episodeCode
 import nl.sielcken.seer.core.model.facts
+import nl.sielcken.seer.core.model.fileTitle
 import nl.sielcken.seer.core.model.icon
 import nl.sielcken.seer.core.model.kind
 import nl.sielcken.seer.core.model.label
@@ -156,7 +157,7 @@ private fun ManageFiles(sheet: Sheet, media: Media, episodes: List<Episode>, dow
             }
             if (!f.missing) Box(
                 Modifier.size(44.dp).offset(x = 12.dp).tap(label = Strings.FileDetails.of(label)) {
-                    app.fileDetails(f.id, if (movie || e == null) media.title else "${media.title} ${f.episodes.joinToString(Strings.Common.and) { episodeCode(it.season, it.episode) }}")
+                    app.fileDetails(f.id, fileTitle(media.title, f.episodes))
                 }.semantics { contentDescription = Strings.FileDetails.of(label) },
                 Alignment.Center,
             ) { Icon("info", 20.dp, color = colours.muted, stroke = 1.5f) }

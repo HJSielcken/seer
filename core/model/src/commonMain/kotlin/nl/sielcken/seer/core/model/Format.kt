@@ -120,6 +120,10 @@ class Format(private val zone: TimeZone = TimeZone.currentSystemDefault(), priva
 fun episodeCode(season: Int, episode: Int? = null): String =
     "S${Format.pad(season)}" + if (episode != null && episode != 0) "E${Format.pad(episode)}" else ""
 
+/** What is in a file: "The Wire S01E01 and S01E02", or the title of a movie. */
+fun fileTitle(title: String, episodes: List<EpisodeKey>): String =
+    if (episodes.isEmpty()) title else "$title ${episodes.joinToString(Strings.Common.and) { episodeCode(it.season, it.episode) }}"
+
 fun seasonName(season: Int): String = if (season == 0) Strings.Title.specials else Strings.Title.season(season)
 
 /** What a download contains: "S01E08" or "S01 (10 ep)". */

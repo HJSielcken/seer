@@ -6,7 +6,7 @@ import { clearCache, useFetch } from './hooks.js';
 import { Error, Spinner } from './components.jsx';
 import { Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
-import { epCode, plural } from './format.js';
+import { epCode, fileTitle, plural } from './format.js';
 import { FileDetails } from './file-details.jsx';
 import { MoveTo } from './move.jsx';
 import { fill, strings } from './strings.js';
@@ -176,7 +176,7 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
           </div>
         </div>
       )}
-      {looking && <FileDetails file={looking} title={isMovie || !looking.episodes.length ? media.title : `${media.title} ${looking.episodes.map((e) => epCode(e.season, e.episode)).join(' and ')}`} onClose={() => setLooking(null)} />}
+      {looking && <FileDetails file={looking} title={fileTitle(media.title, looking)} onClose={() => setLooking(null)} />}
     </Modal>
   );
 }
