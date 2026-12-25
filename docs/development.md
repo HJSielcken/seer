@@ -30,13 +30,14 @@ everything about the TV is in the web app, and only runs on a TV: `web/src/webos
 (choosing from a list).
 
 `cd web && npm ci && cd .. && node webos/build.mjs 0.2.0` makes
-`out/nl.sielcken.seer_0.2.0_all.ipk`. To look at it without a TV, open the web app in
+`out/nl.sielcken.seer_0.2.0_all.ipk`. The **LG TV**
+workflow does the same on a pull request that changes `webos/`. To look at it without a TV, open the web app in
 Chrome in a window of 1920 by 1080, with a user agent that contains `Web0S`: the arrow
 keys and Enter are the remote then.
 
 ## Releasing
 
 Run the **Release** workflow by hand on `main` with a version, such as `0.2.0`. It
-tests and builds the Docker image and the app (which R8 makes smaller and faster),
-and then makes the tag `v0.2.0` and one release with the APK. Don't make a tag or a
+tests and builds the Docker image and the app (which R8 makes smaller and faster) and the package for LG TVs,
+and then makes the tag `v0.2.0` and one release with both. Don't make a tag or a
 release by hand: nothing is built for it.

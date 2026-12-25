@@ -68,10 +68,10 @@ LG's store doesn't have it, so you put it on the TV yourself, once:
    npm install -g @webos-tools/cli
    ares-setup-device                  # add: a name such as tv, the address of the TV, port 9922, user prisoner
    ares-novacom --device tv --getkey  # asks for the passphrase the Developer Mode app shows
-   ares-install --device tv nl.sielcken.seer_0.0.1_all.ipk
+   ares-install --device tv nl.sielcken.seer_0.2.0_all.ipk
    ```
 
-   [Development](development.md#the-app-for-an-lg-tv) tells how to make the `.ipk`.
+   The `.ipk` is with every [release](https://github.com/HJSielcken/seer/releases).
 4. Open seer on the TV, fill in its address, and scan the QR code with a phone that is
    signed in.
 
