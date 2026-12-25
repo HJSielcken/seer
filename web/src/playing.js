@@ -4,6 +4,7 @@ import { api, can, img } from './api.js';
 import { useFetch } from './hooks.js';
 import { languageName } from './format.js';
 import { fill, strings } from './strings.js';
+import { usualLook } from './subtitle-look.js';
 
 export { clock, placeSubtitle, skipAt, skipLabel } from './screen.jsx';
 
@@ -54,7 +55,7 @@ export function showPlaying(p, { skip, seek, next }) {
 
 // ---------------------------------------------------------------- subtitles
 
-export const usualStyle = { size: 100, position: 6, avoidBars: true };
+export const usualStyle = { size: 100, position: 6, ...usualLook };
 
 // A delay is in seconds and belongs to one subtitle of one file. Below zero the
 // text comes earlier. The server keeps to the same steps (internal/play).

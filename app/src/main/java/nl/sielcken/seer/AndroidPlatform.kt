@@ -52,6 +52,7 @@ val seerFonts = Fonts(
         Font(R.font.barlow_condensed_extrabold, FontWeight.ExtraBold),
     ),
     FontFamily(Font(R.font.inter_regular), Font(R.font.inter_semibold, FontWeight.SemiBold), Font(R.font.inter_bold, FontWeight.Bold)),
+    FontFamily(Font(R.font.nunito_semibold, FontWeight.SemiBold)), FontFamily(Font(R.font.source_serif_semibold, FontWeight.SemiBold)), FontFamily(Font(R.font.jetbrains_mono_semibold, FontWeight.SemiBold)),
 )
 
 /** What the pages need of the phone. [MainActivity] attaches itself while it exists. */

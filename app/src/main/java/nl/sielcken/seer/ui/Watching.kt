@@ -72,6 +72,7 @@ import nl.sielcken.seer.core.model.Playback
 import nl.sielcken.seer.core.model.SeerJson
 import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.SubtitleLook
+import nl.sielcken.seer.core.model.SubtitleOption
 import nl.sielcken.seer.core.model.TV
 import nl.sielcken.seer.core.model.about
 import nl.sielcken.seer.core.model.at
@@ -205,40 +206,63 @@ fun <T> Choices(options: List<Triple<T, String, String?>>, value: T?, onPick: (T
     }
 }
 
+/** The tabs of the subtitles. */
+enum class SubtitleTab(val label: String) { CHOOSE(w.choose), ADJUST(w.adjust), LOOKS(w.looks) }
+
 /**
  * The choice of a subtitle and, beside it, how it looks: a file can have so many that nobody finds what is above or below
- * them. [looks] says that the second is open. [tools] are the buttons to download one and to take out its tags.
+ * them. [tools] are the buttons to download one and to take out its tags, and [close] is a button beside the tabs.
  */
 @Composable
-fun Subtitles(p: Playback, value: Int, looks: Boolean, onLooks: (Boolean) -> Unit, look: SubtitleLook, delay: Double, onDelay: (Double) -> Unit, onLook: (SubtitleLook) -> Unit, tools: @Composable () -> Unit, onPick: (Int) -> Unit) {
+fun Subtitles(p: Playback, value: Int, tab: SubtitleTab, onTab: (SubtitleTab) -> Unit, look: SubtitleLook, delay: Double, onDelay: (Double) -> Unit, onLook: (SubtitleLook) -> Unit, tools: @Composable () -> Unit, close: (@Composable () -> Unit)? = null, onPick: (Int) -> Unit) {
     if (p.subtitles.isEmpty()) { Txt(w.noSubtitles, color = colours.muted); tools(); return }
-    Seg(listOf(false to w.choose, true to w.looks), looks, Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp), fill = true) { onLooks(it) }
-    if (!looks) { tools(); Choices(p.subtitleChoices, value, onPick) }
+    Row(Modifier.fillMaxWidth().padding(top = if (close == null) 6.dp else 0.dp, bottom = if (close == null) 8.dp else 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Seg(SubtitleTab.entries.map { it to it.label }, tab, Modifier.weight(1f), fill = true) { onTab(it) }
+        close?.invoke()
+    }
+    if (tab == SubtitleTab.CHOOSE) { tools(); Choices(p.subtitleChoices, value, onPick) }
     else if (value >= 0 && !p.isText(value)) Txt(w.noLooks, color = colours.muted)
-    else SubtitleStyle(look, if (value < 0) null else delay, onDelay, onLook)
+    else if (tab == SubtitleTab.ADJUST) SubtitleAdjust(look, if (value < 0) null else delay, onDelay, onLook)
+    else SubtitleStyle(look, onLook)
 }
 
-/** The size and the place of subtitles, and the delay of the one that is on. */
+/** The size and the place of subtitles, and the delay of the one that is on. The look is apart: together they don't fit on a phone that lies down. */
 @Composable
-private fun SubtitleStyle(look: SubtitleLook, delay: Double?, onDelay: (Double) -> Unit, onChange: (SubtitleLook) -> Unit) = Column(Modifier.fillMaxWidth()) {
+private fun SubtitleAdjust(look: SubtitleLook, delay: Double?, onDelay: (Double) -> Unit, onChange: (SubtitleLook) -> Unit) = Column(Modifier.fillMaxWidth()) {
     Stepper(w.size, "${look.size}%", "minus" to w.smaller, "plus" to w.bigger, { onChange(look.smaller()) }) { onChange(look.bigger()) }
     Stepper(w.height, "${look.position}%", "down" to w.lower, "up" to w.higher, { onChange(look.lower()) }) { onChange(look.higher()) }
-    if (delay == null) Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    if (delay == null) Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         Strong(w.delay, Modifier.weight(1f))
         Small(w.delayOff)
     } else Stepper(w.delay, delayText(delay), "minus" to w.earlier, "plus" to w.later, { onDelay(lessDelay(delay)) }) { onDelay(moreDelay(delay)) }
-    SwitchRow(w.avoidBars, look.avoidBars, hint = w.avoidBarsHint) { onChange(look.copy(avoidBars = it)) }
-    LinkBtn(w.usual, color = LocalInk.current, size = Size.t2) { onChange(SubtitleLook()); if (delay != null && delay != 0.0) onDelay(0.0) }
+    Usual { onChange(look.copy(size = SubtitleLook().size, position = SubtitleLook().position)); if (delay != null && delay != 0.0) onDelay(0.0) }
+}
+
+/** The font, the colour and the rest of how subtitles look. */
+@Composable
+private fun SubtitleStyle(look: SubtitleLook, onChange: (SubtitleLook) -> Unit) = Column(Modifier.fillMaxWidth()) {
+    SubtitleOption.entries.forEach { o ->
+        Stepper(o.label, o.of(look).label, "left" to w.optionBefore(o.label), "right" to w.optionAfter(o.label), { onChange(o.step(look, -1)) }) { onChange(o.step(look, 1)) }
+    }
+    Usual { onChange(SubtitleLook(size = look.size, position = look.position)) }
 }
 
 @Composable
+private fun Usual(onTap: () -> Unit) = LinkBtn(w.usual, color = LocalInk.current, size = Size.t2, onTap = onTap)
+
+@Composable
 private fun Stepper(label: String, value: String, less: Pair<String, String>, more: Pair<String, String>, onLess: () -> Unit, onMore: () -> Unit) =
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         Strong(label, Modifier.weight(1f))
-        IconBtn(less.first, less.second, onTap = onLess)
-        Txt(value, Modifier.widthIn(min = 64.dp), weight = FontWeight.SemiBold, align = TextAlign.Center)
-        IconBtn(more.first, more.second, onTap = onMore)
+        StepBtn(less, onLess)
+        Txt(value, Modifier.widthIn(min = 84.dp), weight = FontWeight.SemiBold, align = TextAlign.Center)
+        StepBtn(more, onMore)
     }
+
+/** Without an edge and lower than other buttons, so that all lines fit. */
+@Composable
+private fun StepBtn(what: Pair<String, String>, onTap: () -> Unit) =
+    BtnBox(Modifier.width(44.dp), Kind.PLAIN, height = Size.c1, padding = 0.dp, label = what.second, onTap = onTap) { Icon(what.first, 18.dp) }
 
 /** What is in the file, what is sent and why that differs. [more] is about this screen alone. */
 @Composable
@@ -438,7 +462,7 @@ private fun Remote(sheet: Sheet, cast: Cast) {
     val control = Control(app, cast, now)
     var look by remember(p?.id) { mutableStateOf(p?.style ?: SubtitleLook()) }
     var delayed by remember(p?.id, p?.subtitle) { mutableStateOf<Double?>(null) } // until the TV has it
-    var looks by remember { mutableStateOf(false) }
+    var tab by remember { mutableStateOf(SubtitleTab.CHOOSE) }
     var volume by remember { mutableStateOf<Float?>(null) }
     // Pressing a button a few times is one change for the TV.
     LaunchedEffect(look) { if (p != null && look != p.style) { delay(300); control.press("style", buildJsonObject { put("style", SeerJson.encodeToJsonElement(look)) }) } }
@@ -475,7 +499,7 @@ private fun Remote(sheet: Sheet, cast: Cast) {
         }
         if (p.subtitles.isNotEmpty() || p.file != 0L && app.can(Permission.LIBRARY)) {
             Part(w.subtitles)
-            Subtitles(p, p.subtitle, looks, { looks = it }, look, delayed ?: p.delayOf(p.subtitle), { delayed = it }, { look = it }, {
+            Subtitles(p, p.subtitle, tab, { tab = it }, look, delayed ?: p.delayOf(p.subtitle), { delayed = it }, { look = it }, {
                 SubtitleTools(p, p.subtitles.find { it.index == p.subtitle }) { key, same -> control.press("subtitles", buildJsonObject { put("key", key); put("same", same) }) }
             }) { i ->
                 app.remember(Remembered.SUBTITLES, p.subtitles.find { it.index == i }?.lang.orEmpty())

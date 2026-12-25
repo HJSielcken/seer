@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { clock, parseVTT, placeSubtitle, screenBars, skipAt, skipLabel, skipShows, styled } from '../src/screen.jsx';
 import { fill, strings } from '../src/strings.js';
 import { Icon } from '../src/icons.jsx';
+import { lookOf } from '../src/subtitle-look.js';
 import '../src/fonts.css';
 import './tv.css';
 
@@ -102,10 +103,11 @@ function Subtitle({ p, lift }) {
   }, [cues, p.delay]);
   const box = { width: innerWidth, height: innerHeight };
   const size = Math.max(11, box.height * 0.048 * (p.style.size / 100));
-  useLayoutEffect(() => { setHeight(ref.current ? (ref.current.offsetHeight / box.height) * 100 : 0); }, [text, size]);
+  useLayoutEffect(() => { setHeight(ref.current ? (ref.current.offsetHeight / box.height) * 100 : 0); }, [text, size, p.style.font, p.style.background]);
   if (!text) return null;
   const bottom = Math.max(placeSubtitle(p.style, height, screenBars(box, video, p.bars)), lift);
-  return <div class="sub-text" ref={ref} style={{ fontSize: `${size}px`, bottom: `${bottom}%` }}>{styled(text)}</div>;
+  const look = lookOf(p.style, size);
+  return <div class="sub-text" ref={ref} style={{ ...look.text, bottom: `${bottom}%` }}><span style={look.box}>{styled(text)}</span></div>;
 }
 
 // UpNext counts down to the next episode, which seer starts. It waits while the

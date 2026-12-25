@@ -1147,9 +1147,8 @@ html:has(.playing) { overflow: hidden; scrollbar-gutter: auto; }
 .timeline input::-webkit-slider-thumb, .player-volume input::-webkit-slider-thumb { -webkit-appearance: none; width: 17px; height: 17px; margin-top: -6px; border-radius: 50%; background: var(--done); }
 .timeline input::-moz-range-thumb, .player-volume input::-moz-range-thumb { width: 17px; height: 17px; border: 0; border-radius: 50%; background: var(--done); }
 
-.sub-text { position: absolute; left: 4%; right: 4%; text-align: center; pointer-events: none; color: #fff; font-family: Inter, system-ui, sans-serif; font-weight: 600; line-height: 1.25; white-space: pre-line; text-wrap: balance;
-  paint-order: stroke fill; -webkit-text-stroke: .14em #000; text-shadow: 0 .05em .2em rgb(0 0 0 / .8); }
-.sub-text span { pointer-events: auto; cursor: ns-resize; touch-action: none; }
+.sub-text { position: absolute; left: 4%; right: 4%; text-align: center; pointer-events: none; font-weight: 600; line-height: 1.25; white-space: pre-line; text-wrap: balance; font-variant-ligatures: none; }
+.sub-text span { display: inline-block; pointer-events: auto; cursor: ns-resize; touch-action: none; }
 
 .player-panel { touch-action: pan-y; position: absolute; z-index: 2; right: max(18px, env(safe-area-inset-right)); top: 76px; width: min(370px, calc(100vw - 36px)); max-height: calc(100% - 200px); overflow-y: auto; scrollbar-width: thin; background: var(--video-panel); color: var(--on-video); border: 1px solid var(--video-line); border-radius: 3px; padding: 14px 16px 16px; user-select: none; }
 .player-panel .muted { color: var(--on-video-muted); }
@@ -1158,18 +1157,22 @@ html:has(.playing) { overflow: hidden; scrollbar-gutter: auto; }
 .player-panel h3, .remote h3 { font-size: var(--h4); margin: 18px 0 6px; }
 /* A phone that lies down has little height, one that stands up has room below
    the picture. Either way the subtitles stay in view. */
-@media (max-height: 480px) { .player-panel { top: 8px; max-height: calc(100% - 16px); width: min(320px, 44vw); } }
-@media (max-width: 760px) and (orientation: portrait) { .player-panel { inset: auto 0 0; width: auto; max-height: 33%; border-width: 1px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); } }
+@media (max-height: 480px) { .player-panel { top: 8px; max-height: calc(100% - 16px); width: min(300px, 46vw); padding: 12px; } }
+@media (max-width: 760px) and (orientation: portrait) { .player-panel { inset: auto 0 0; width: auto; max-height: 37%; border-width: 1px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); } }
 
-.stepper { display: flex; align-items: center; gap: 8px; min-height: 52px; font-weight: 600; }
-.stepper output { min-width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
+.stepper { display: flex; align-items: center; gap: 4px; min-height: 40px; font-weight: 600; }
+.stepper button { min-height: 40px; background: none; border: 0; }
+.stepper output { min-width: 84px; text-align: center; font-variant-numeric: tabular-nums; }
 .player-panel .seg, .remote .seg { display: flex; flex-wrap: nowrap; margin: 6px 0 8px; }
-.player-panel .seg button, .remote .seg button { flex: 1 1 auto; justify-content: center; }
+.player-panel .seg button, .remote .seg button { flex: 1 1 auto; justify-content: center; padding: 0 8px; }
+/* The tabs stand where another panel has its name, which leaves room for what is under them. */
+.sub-tabs { display: flex; align-items: center; gap: 8px; }
+.sub-tabs .seg { flex: 1; min-width: 0; }
+.player-panel .sub-tabs .seg { margin: 0 0 4px; }
 .player-panel .seg { border-color: var(--video-line); }
 .player-panel .seg button[aria-pressed=true] { background: var(--on-video); color: var(--video-panel); }
 .sub-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 .sub-tools button { flex: 1 1 auto; justify-content: center; }
-.sub-style .switch { padding: 8px 0; font-weight: 600; }
 .sub-style > .small { padding: 0; }
 .choice { display: flex; flex-direction: column; }
 .choice button { border: 0; justify-content: flex-start; text-align: left; padding: 8px 4px; gap: 10px; }

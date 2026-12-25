@@ -13,18 +13,57 @@ import (
 type Style struct {
 	// Size is a percentage of the usual size.
 	Size int `json:"size"`
-	// Position is how high the text stands: the part of the screen, in
-	// percent, that is between it and the bottom.
+	// Position is how high the text stands: the part of the picture, in
+	// percent, that is below it. Black bars are no part of the picture.
 	Position int `json:"position"`
-	// AvoidBars keeps the text inside the picture. Without it the text can be
-	// in a black bar, but never halfway.
-	AvoidBars bool `json:"avoidBars"`
+	Look
 }
 
-var usualStyle = Style{Size: 100, Position: 6, AvoidBars: true}
+// Look is what the letters look like. Each is one of a few names, which seer's
+// own players know how to draw (web/src/subtitle-look.js and SubtitleLook.kt).
+type Look struct {
+	Font       string `json:"font"`
+	Colour     string `json:"colour"`
+	Outline    string `json:"outline"`
+	Shadow     string `json:"shadow"`
+	Background string `json:"background"`
+}
+
+var usualStyle = Style{Size: 100, Position: 6, Look: Look{"standard", "white", "normal", "soft", "none"}}
+
+// What a TV with Google's player makes of them. It has its own fonts, and one
+// kind of edge at a time.
+var (
+	tvFonts       = map[string]string{"standard": "SANS_SERIF", "narrow": "SANS_SERIF", "rounded": "CASUAL", "serif": "SERIF", "typewriter": "MONOSPACED_SANS_SERIF"}
+	tvColours     = map[string]string{"white": "#FFFFFFFF", "grey": "#BFBFBFFF", "yellow": "#FFE24AFF", "green": "#7DF08AFF", "cyan": "#6FE8FFFF"}
+	tvBackgrounds = map[string]string{"none": "#00000000", "half": "#00000099", "black": "#000000FF"}
+	outlines      = map[string]bool{"none": true, "thin": true, "normal": true, "thick": true}
+	shadows       = map[string]bool{"none": true, "soft": true, "strong": true}
+)
+
+// or fills in what is missing or unknown, as an older app doesn't send all of it.
+func (l Look) or(o Look) Look {
+	if tvFonts[l.Font] == "" {
+		l.Font = o.Font
+	}
+	if tvColours[l.Colour] == "" {
+		l.Colour = o.Colour
+	}
+	if !outlines[l.Outline] {
+		l.Outline = o.Outline
+	}
+	if !shadows[l.Shadow] {
+		l.Shadow = o.Shadow
+	}
+	if tvBackgrounds[l.Background] == "" {
+		l.Background = o.Background
+	}
+	return l
+}
 
 func (s Style) clean() Style {
 	s.Size, s.Position = min(max(s.Size, 50), 300), min(max(s.Position, 0), 90)
+	s.Look = s.Look.or(usualStyle.Look)
 	return s
 }
 
@@ -56,15 +95,15 @@ const lineHeight = 6.0
 const gap = 1.0
 
 // place gives how far the bottom of a text of this height is from the bottom
-// of the screen. The web player does the same (placeSubtitle in playing.js).
+// of the screen. The text stays inside the picture. The web player does the same
+// (placeSubtitle in screen.jsx).
 func (s Style) place(height float64, bars Bars) float64 {
-	at, top := float64(s.Position), 100-bars.Top
-	if bars.Bottom > gap && at < bars.Bottom+gap && (s.AvoidBars || at+height > bars.Bottom) {
-		if at = bars.Bottom + gap; !s.AvoidBars && height+gap <= bars.Bottom {
-			at = bars.Bottom - height // there is room in the bar for all of it
-		}
+	top := 100 - bars.Top
+	at := bars.Bottom + float64(s.Position)*(top-bars.Bottom)/100
+	if bars.Bottom > gap {
+		at = max(at, bars.Bottom+gap)
 	}
-	if at+height > top && (bars.Top <= gap || s.AvoidBars || at < top) {
+	if at+height > top {
 		at = top - height
 		if bars.Top > gap {
 			at -= gap
@@ -148,6 +187,12 @@ func writeVTT(cues []cue, settings func(lines int) string) string {
 	return b.String()
 }
 
+// sameFiles tells whether a TV needs no other files for o: those only say where
+// the text stands.
+func (s Style) sameFiles(o Style) bool {
+	return s.Size == o.Size && s.Position == o.Position
+}
+
 // line is where the top of a text of n lines comes on a TV, in percent.
 func (s Style) line(n int, bars Bars) float64 {
 	height := float64(n) * lineHeight * float64(s.Size) / 100
@@ -174,7 +219,7 @@ const delaySteps = 16
 // has now closest to where the style wants it. loaded is the style the TV got
 // its files with. It is false when none does.
 func nearest(want, loaded Style, bars Bars) (int, bool) {
-	if want.AvoidBars != loaded.AvoidBars || want.Position > maxPosition {
+	if want.Position > maxPosition {
 		return 0, false
 	}
 	target := want.line(2, bars)
@@ -191,6 +236,12 @@ func nearest(want, loaded Style, bars Bars) (int, bool) {
 
 // tvStyle is how a TV draws them.
 func (s Style) tvStyle() map[string]any {
-	return map[string]any{"fontScale": float64(s.Size) / 100, "foregroundColor": "#FFFFFFFF", "backgroundColor": "#00000000",
-		"edgeType": "OUTLINE", "edgeColor": "#000000FF", "fontGenericFamily": "SANS_SERIF", "windowType": "NONE"}
+	l, edge := s.Look.or(usualStyle.Look), "OUTLINE"
+	if l.Outline == "none" {
+		if edge = "DROP_SHADOW"; l.Shadow == "none" {
+			edge = "NONE"
+		}
+	}
+	return map[string]any{"fontScale": float64(s.Size) / 100, "foregroundColor": tvColours[l.Colour], "backgroundColor": tvBackgrounds[l.Background],
+		"edgeType": edge, "edgeColor": "#000000FF", "fontGenericFamily": tvFonts[l.Font], "windowType": "NONE"}
 }
