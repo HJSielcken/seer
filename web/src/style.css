@@ -649,7 +649,9 @@ html:has(dialog[open]) { overflow: hidden; }
 .ask { width: min(520px, calc(100vw - 32px)); padding: 0 26px 26px; margin: auto; }
 .ask > .picker-head { margin: 0 -26px; }
 .ask .actions, .picker .manage-foot .actions { justify-content: flex-end; }
-.ask p { overflow-wrap: anywhere; }
+.ask p, .ask > ul li { overflow-wrap: anywhere; }
+.ask > ul { margin: 14px 0 0; padding-left: 20px; }
+.ask > ul li { margin: 6px 0; }
 .ask .actions { margin-top: 20px; }
 .palette { width: min(680px, calc(100vw - 24px)); margin: 12vh auto auto; overflow: hidden; }
 .palette-field { display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 18px; border-bottom: 5px solid var(--edge); }
