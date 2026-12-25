@@ -24,7 +24,7 @@ import { PickTV } from './remote.jsx';
 import { choices, clock, useTVs } from './playing.js';
 import { isSeen, left, setWatched, WatchedPart, watchedOf, watchHref } from './watching.jsx';
 import { requestPart, useMyRequests, withdraw } from './withdraw.jsx';
-import { ago, comingEpisodes, day, epCode, fileTitle, finish, finishAt, isLive, languageName, plural, today } from './format.js';
+import { ago, comingEpisodes, day, epCode, fileTitle, finish, finishAt, isLive, languageName, nextToCome, plural, today } from './format.js';
 import { fill, strings } from './strings.js';
 
 // Action is a button on a title, or a link that looks like one.
@@ -115,10 +115,10 @@ function ReleaseDates({ cinema, digital, physical }) {
 }
 
 // Facts is what TMDB says about a title. dates are the release dates seer goes
-// by, when it knows the title.
-function Facts({ item, type, dates }) {
+// by and episodes the ones it has or waits for, when it knows the title.
+function Facts({ item, type, dates, episodes }) {
   const r = item.rich || {};
-  const next = item.next_episode_to_air;
+  const next = nextToCome(item, episodes);
   const facts = [
     item.vote_average ? `★ ${item.vote_average.toFixed(1)} (${item.vote_count})` : null,
     r.certification,
@@ -135,7 +135,7 @@ function Facts({ item, type, dates }) {
       <p class="facts">{facts.map((f) => <span key={f}>{f}</span>)}</p>
       {item.genres?.length > 0 && <p class="genres">{item.genres.map((g) => g.name).join(', ')}</p>}
       {type === 'movie' && <ReleaseDates {...(dates || { cinema: item.release_date, digital: item.digitalRelease, physical: item.physicalRelease })} />}
-      {next && <p>Next episode: {epCode(next.season_number, next.episode_number)} on {day(next.air_date)}.</p>}
+      {next && <p>{fill(next.airDate === today() ? strings.title.nextEpisodeToday : strings.title.nextEpisode, { episode: epCode(next.season, next.episode), day: day(next.airDate) })}</p>}
     </>
   );
 }
@@ -361,7 +361,7 @@ export function Title({ from, ...at }) {
   const openByDefault = lively ?? (next && type === 'tv' && playable.items.some((x) => x.played || x.position) ? next.season : null) ?? (shownSeasons.length === 1 ? shownSeasons[0] : null);
   const about = (
     <>
-      {item ? <Facts item={item} type={type} dates={releases} /> : releases && <ReleaseDates {...releases} />}
+      {item ? <Facts item={item} type={type} dates={releases} episodes={episodes} /> : releases && <ReleaseDates {...releases} />}
       <Providers p={rich.providers} />
       <ExtLinks links={links} />
     </>

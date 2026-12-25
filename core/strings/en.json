@@ -304,6 +304,7 @@
     "language": "Language: {language}",
     "perEpisode": "{n} min an episode",
     "nextEpisode": "Next episode: {episode} on {day}.",
+    "nextEpisodeToday": "Next episode: {episode} today.",
     "readyAt": "Ready {time}.",
     "nextReadyAt": "Next one ready {time}.",
     "searchStarts": "Searching starts on {day}.",

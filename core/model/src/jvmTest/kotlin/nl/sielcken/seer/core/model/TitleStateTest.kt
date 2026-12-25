@@ -35,4 +35,16 @@ class TitleStateTest {
         assertEquals(3, state.shown(2, null).size)
         assertEquals(4, state.openSeason(play, true))
     }
+
+    @Test fun `the next episode is one that isn't here yet`() {
+        val show = TmdbTitle(next_episode_to_air = NextEpisode("2026-12-25", 1, 1))
+        fun eps(here: Boolean) = listOf("2026-12-25", "2026-12-25", "2027-01-03", "2027-01-10")
+            .mapIndexed { i, day -> Episode(season = 1, episode = i + 1, airDate = day, hasFile = here && i < 2) }
+        fun next(show: TmdbTitle, episodes: List<Episode>, today: String = "2026-12-25") = show.nextToCome(episodes, today)?.let { it.episode_number to it.air_date }
+        assertEquals(3 to "2027-01-03", next(show, eps(here = true)))
+        assertEquals(1 to "2026-12-25", next(show, eps(here = false)))
+        assertEquals(1 to "2026-12-25", next(show, emptyList()))
+        assertEquals(3 to "2027-01-03", next(show, eps(here = false), "2026-12-26"))
+        assertEquals(null, next(show, emptyList(), "2026-12-26"))
+    }
 }
