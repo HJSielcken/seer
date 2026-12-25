@@ -1452,8 +1452,6 @@
     "earlier": "Earlier",
     "later": "Later",
     "seconds": "{n} s",
-    "avoidBars": "Keep out of the black bars",
-    "avoidBarsHint": "Off lets them stand in a bar, and their height counts from the bottom of the screen.",
     "usual": "Back to normal",
     "original": "Original",
     "q1080": "1080p, 8 Mbps",

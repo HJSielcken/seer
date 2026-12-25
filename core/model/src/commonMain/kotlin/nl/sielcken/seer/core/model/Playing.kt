@@ -169,7 +169,7 @@ fun playQuality(key: String) = when (key) { "1080p" -> w.q1080; "720p" -> w.q720
 /** How big subtitles are and how far from the bottom of the picture, in percent, and what the letters look like. */
 @Serializable
 data class SubtitleLook(
-    val size: Int = 100, val position: Int = 6, val avoidBars: Boolean = true,
+    val size: Int = 100, val position: Int = 6,
     // The names of a choice of SubtitleOption. One that this app doesn't know is drawn as usual.
     val font: String = SubtitleFont.STANDARD.key, val colour: String = SubtitleInk.WHITE.key, val outline: String = SubtitleOutline.NORMAL.key,
     val shadow: String = SubtitleShadow.SOFT.key, val background: String = SubtitleBackground.NONE.key,
@@ -179,25 +179,20 @@ data class SubtitleLook(
     fun higher() = copy(position = minOf(90, position + 2))
     fun lower() = copy(position = maxOf(0, position - 2))
 
-    /** From the bottom of the picture up, or of the whole screen for text that can stand in the bars. */
-    private fun from(bars: Bars) = if (avoidBars) bars.bottom else 0.0
-    private fun part(bars: Bars) = if (avoidBars) (100 - bars.top - bars.bottom) / 100 else 1.0
-
     /** Has the text start this far from the bottom of the screen, for dragging it. */
-    fun at(place: Double, bars: Bars) = copy(position = ((place - from(bars)) / part(bars)).roundToInt().coerceIn(0, 90))
+    fun at(place: Double, bars: Bars) = copy(position = ((place - bars.bottom) / (100 - bars.top - bars.bottom) * 100).roundToInt().coerceIn(0, 90))
 
     /**
      * How far the bottom of a text of this [height] is from the bottom of the screen, everything in percent of the
-     * screen. It never lets text stand halfway in a black bar. The server does the same for a TV (`Style.place`).
+     * screen. The position is a part of the picture, and the text stays inside it. The server does the same for a TV
+     * (`Style.place`).
      */
     fun place(height: Double, bars: Bars): Double {
         val gap = 1.0
-        var at = from(bars) + position * part(bars)
         val top = 100 - bars.top
-        if (bars.bottom > gap && at < bars.bottom + gap && (avoidBars || at + height > bars.bottom)) {
-            at = if (!avoidBars && height + gap <= bars.bottom) bars.bottom - height else bars.bottom + gap
-        }
-        if (at + height > top && (bars.top <= gap || avoidBars || at < top)) at = top - height - if (bars.top > gap) gap else 0.0
+        var at = bars.bottom + position * (top - bars.bottom) / 100
+        if (bars.bottom > gap) at = max(at, bars.bottom + gap)
+        if (at + height > top) at = top - height - if (bars.top > gap) gap else 0.0
         return max(at, 0.0)
     }
 }

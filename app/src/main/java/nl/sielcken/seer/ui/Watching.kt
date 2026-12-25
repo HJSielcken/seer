@@ -231,7 +231,6 @@ private fun SubtitleStyle(look: SubtitleLook, delay: Double?, onDelay: (Double) 
     SubtitleOption.entries.forEach { o ->
         Stepper(o.label, o.of(look).label, "left" to w.optionBefore(o.label), "right" to w.optionAfter(o.label), { onChange(o.step(look, -1)) }) { onChange(o.step(look, 1)) }
     }
-    SwitchRow(w.avoidBars, look.avoidBars, hint = w.avoidBarsHint) { onChange(look.copy(avoidBars = it)) }
     LinkBtn(w.usual, color = LocalInk.current, size = Size.t2) { onChange(SubtitleLook()); if (delay != null && delay != 0.0) onDelay(0.0) }
 }
 

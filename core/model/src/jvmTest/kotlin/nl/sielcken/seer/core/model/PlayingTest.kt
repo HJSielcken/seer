@@ -13,12 +13,7 @@ class PlayingTest {
         assertEquals(12 + 6 * .76, look.place(10.0, Bars(12.0, 12.0)), .001)
         assertEquals(12 + 20 * .76, look.copy(position = 20).place(10.0, Bars(12.0, 12.0)), .001)
         assertEquals(20, look.at(12 + 20 * .76, Bars(12.0, 12.0)).position)
-        assertEquals(20, look.copy(avoidBars = false).at(20.0, Bars(12.0, 12.0)).position)
-        // Off, they stand in the bar when they fit, and never halfway.
-        val free = look.copy(avoidBars = false)
-        assertEquals(2.0, free.place(10.0, Bars(12.0, 12.0)), .001)
-        assertEquals(13.0, free.place(20.0, Bars(12.0, 12.0)), .001)
-        // Nor above the picture.
+        // Never above the picture.
         assertEquals(77.0, look.copy(position = 90).place(10.0, Bars(12.0, 12.0)), .001)
     }
 

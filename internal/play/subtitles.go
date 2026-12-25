@@ -14,11 +14,8 @@ type Style struct {
 	// Size is a percentage of the usual size.
 	Size int `json:"size"`
 	// Position is how high the text stands: the part of the picture, in
-	// percent, that is below it. Without AvoidBars it is a part of the screen.
+	// percent, that is below it. Black bars are no part of the picture.
 	Position int `json:"position"`
-	// AvoidBars keeps the text inside the picture. Without it the text can be
-	// in a black bar, but never halfway.
-	AvoidBars bool `json:"avoidBars"`
 	Look
 }
 
@@ -32,7 +29,7 @@ type Look struct {
 	Background string `json:"background"`
 }
 
-var usualStyle = Style{Size: 100, Position: 6, AvoidBars: true, Look: Look{"standard", "white", "normal", "soft", "none"}}
+var usualStyle = Style{Size: 100, Position: 6, Look: Look{"standard", "white", "normal", "soft", "none"}}
 
 // What a TV with Google's player makes of them. It has its own fonts, and one
 // kind of edge at a time.
@@ -98,18 +95,15 @@ const lineHeight = 6.0
 const gap = 1.0
 
 // place gives how far the bottom of a text of this height is from the bottom
-// of the screen. The web player does the same (placeSubtitle in playing.js).
+// of the screen. The text stays inside the picture. The web player does the same
+// (placeSubtitle in screen.jsx).
 func (s Style) place(height float64, bars Bars) float64 {
-	at, top := float64(s.Position), 100-bars.Top
-	if s.AvoidBars {
-		at = bars.Bottom + at*(top-bars.Bottom)/100
+	top := 100 - bars.Top
+	at := bars.Bottom + float64(s.Position)*(top-bars.Bottom)/100
+	if bars.Bottom > gap {
+		at = max(at, bars.Bottom+gap)
 	}
-	if bars.Bottom > gap && at < bars.Bottom+gap && (s.AvoidBars || at+height > bars.Bottom) {
-		if at = bars.Bottom + gap; !s.AvoidBars && height+gap <= bars.Bottom {
-			at = bars.Bottom - height // there is room in the bar for all of it
-		}
-	}
-	if at+height > top && (bars.Top <= gap || s.AvoidBars || at < top) {
+	if at+height > top {
 		at = top - height
 		if bars.Top > gap {
 			at -= gap
@@ -196,7 +190,7 @@ func writeVTT(cues []cue, settings func(lines int) string) string {
 // sameFiles tells whether a TV needs no other files for o: those only say where
 // the text stands.
 func (s Style) sameFiles(o Style) bool {
-	return s.Size == o.Size && s.Position == o.Position && s.AvoidBars == o.AvoidBars
+	return s.Size == o.Size && s.Position == o.Position
 }
 
 // line is where the top of a text of n lines comes on a TV, in percent.
@@ -225,7 +219,7 @@ const delaySteps = 16
 // has now closest to where the style wants it. loaded is the style the TV got
 // its files with. It is false when none does.
 func nearest(want, loaded Style, bars Bars) (int, bool) {
-	if want.AvoidBars != loaded.AvoidBars || want.Position > maxPosition {
+	if want.Position > maxPosition {
 		return 0, false
 	}
 	target := want.line(2, bars)

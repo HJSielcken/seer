@@ -474,7 +474,7 @@ func TestPlayOnTV(t *testing.T) {
 	do("play", Control{})
 
 	// Moving the subtitles doesn't load the video again.
-	do("style", Control{Style: &Style{Size: 150, Position: 20, AvoidBars: true}})
+	do("style", Control{Style: &Style{Size: 150, Position: 20}})
 	until(t, "subtitles moved", func() bool { return len(tv.Edits()) > 0 })
 	if n := len(tv.Loads()); n != 1 {
 		t.Errorf("%d loads for moving the subtitles", n)
@@ -485,9 +485,9 @@ func TestPlayOnTV(t *testing.T) {
 
 	// Nor does another look. An older app only sends the size and place, which leaves it.
 	edits := len(tv.Edits())
-	do("style", Control{Style: &Style{Size: 150, Position: 20, AvoidBars: true, Look: Look{Font: "serif", Colour: "yellow", Outline: "none", Background: "half"}}})
+	do("style", Control{Style: &Style{Size: 150, Position: 20, Look: Look{Font: "serif", Colour: "yellow", Outline: "none", Background: "half"}}})
 	until(t, "another look", func() bool { return len(tv.Edits()) > edits })
-	do("style", Control{Style: &Style{Size: 150, Position: 22, AvoidBars: true}})
+	do("style", Control{Style: &Style{Size: 150, Position: 22}})
 	until(t, "subtitles moved again", func() bool { return len(tv.Edits()) > edits+1 })
 	look := tv.Edits()[edits+1]["textTrackStyle"].(map[string]any)
 	if look["fontGenericFamily"] != "SERIF" || look["foregroundColor"] != "#FFE24AFF" || look["edgeType"] != "DROP_SHADOW" || look["backgroundColor"] != "#00000099" || len(tv.Loads()) != 1 {
@@ -567,24 +567,19 @@ func TestTVAfterRestart(t *testing.T) {
 	}
 }
 
-func TestSubtitlesNeverHalfwayInABar(t *testing.T) {
+func TestSubtitlesStayInThePicture(t *testing.T) {
 	bars := Bars{Top: 12, Bottom: 12}
-	for _, avoid := range []bool{true, false} {
-		for at := 0; at <= 90; at++ {
-			for _, height := range []float64{5, 10, 15, 30} {
-				b := Style{Position: at, AvoidBars: avoid}.place(height, bars)
-				inBar := b+height <= bars.Bottom || b >= 100-bars.Top
-				inside := b >= bars.Bottom && b+height <= 100-bars.Top
-				if !inside && (avoid || !inBar) {
-					t.Fatalf("height %v at %d%% (keep out %v) comes at %v", height, at, avoid, b)
-				}
+	for at := 0; at <= 90; at++ {
+		for _, height := range []float64{5, 10, 15, 30} {
+			if b := (Style{Position: at}).place(height, bars); b < bars.Bottom || b+height > 100-bars.Top {
+				t.Fatalf("height %v at %d%% comes at %v", height, at, b)
 			}
 		}
 	}
 	if b := (Style{Position: 20}).place(6, Bars{}); b != 20 {
 		t.Errorf("without bars at %v", b)
 	}
-	if b := (Style{Position: 20, AvoidBars: true}).place(6, bars); b < 27.19 || b > 27.21 {
+	if b := (Style{Position: 20}).place(6, bars); b < 27.19 || b > 27.21 {
 		t.Errorf("20%% of the picture between bars is at %v", b)
 	}
 	if b := (Bars{}).onScreen(2400, 1000); b.Bottom < 12.9 || b.Bottom > 13 {

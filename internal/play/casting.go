@@ -385,17 +385,13 @@ func (c *casting) send(ctx context.Context, conn screen, s *session, paused bool
 // are now.
 func tvTracks(s *session, st Style) []cast.Track {
 	var out []cast.Track
-	avoid := 0
-	if st.AvoidBars {
-		avoid = 1
-	}
 	for i, t := range s.subtitles() {
 		if t.Image {
 			continue
 		}
 		add := func(id, position int, delay float64) {
 			out = append(out, cast.Track{ID: id, Name: t.Name, Language: t.Lang,
-				URL: fmt.Sprintf("%s?position=%d&size=%d&avoid=%d&delay=%g", t.URL, position, st.Size, avoid, delay)})
+				URL: fmt.Sprintf("%s?position=%d&size=%d&delay=%g", t.URL, position, st.Size, delay)})
 		}
 		add(i*100+100, st.Position, t.Delay)
 		if t.Index == s.Subtitle {

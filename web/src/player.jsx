@@ -117,7 +117,7 @@ function Subtitle({ text, style, bars, box, lift, onMove }) {
   const drag = (e) => {
     e.stopPropagation();
     const from = e.clientY, was = placeSubtitle(style, height, bars);
-    const move = (m) => onMove(positionAt(style, was + ((from - m.clientY) / box.height) * 100, bars), false);
+    const move = (m) => onMove(positionAt(was + ((from - m.clientY) / box.height) * 100, bars), false);
     const up = (m) => {
       removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
       if (Math.abs(m.clientY - from) > 3) onMove(null, true);
@@ -173,10 +173,6 @@ export function SubtitleStyle({ style, delay, onChange, onDelay }) {
           less={fillIn(words.optionBefore, { what: label })} more={fillIn(words.optionAfter, { what: label })}
           onLess={() => set({ [key]: other(style, key, all, -1) })} onMore={() => set({ [key]: other(style, key, all, 1) })} />
       ))}
-      <label class="switch">
-        <span>{words.avoidBars}<small class="muted">{words.avoidBarsHint}</small></span>
-        <input type="checkbox" role="switch" checked={style.avoidBars} onChange={() => set({ avoidBars: !style.avoidBars })} />
-      </label>
       <button type="button" class="small plain" onClick={() => { onChange(usualStyle); if (delay) onDelay(0); }}>{words.usual}</button>
     </div>
   );
