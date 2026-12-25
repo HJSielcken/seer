@@ -183,7 +183,14 @@ func (c *Client) Find(ctx context.Context, mediaType string, tmdbID int64, name 
 		q.Set("searchTerm", name)
 		return c.items(ctx, q)
 	}
-	q.Set("AnyProviderIdEquals", fmt.Sprintf("tmdb.%d", tmdbID))
+	return c.withTMDB(ctx, q, tmdbID)
+}
+
+// withTMDB lists the items with this TMDB id. Jellyfin can't look for an id
+// (it ignores AnyProviderIdEquals, which is Emby's), so this goes through all
+// of them.
+func (c *Client) withTMDB(ctx context.Context, q url.Values, tmdbID int64) ([]Item, error) {
+	q.Set("HasTmdbId", "true")
 	items, err := c.items(ctx, q)
 	return slices.DeleteFunc(items, func(i Item) bool { return i.Provider("Tmdb") != fmt.Sprint(tmdbID) }), err
 }
@@ -270,20 +277,11 @@ func (c *Client) FindByTMDB(ctx context.Context, mediaType string, tmdbID int64)
 	if mediaType == "tv" {
 		itemType = "Series"
 	}
-	var resp struct {
-		Items []Item `json:"Items"`
-	}
-	q := url.Values{"IncludeItemTypes": {itemType}, "Recursive": {"true"}, "Fields": {"ProviderIds"},
-		"AnyProviderIdEquals": {fmt.Sprintf("tmdb.%d", tmdbID)}, "Limit": {"5"}}
-	if err := c.req(ctx, http.MethodGet, "/Items", q, &resp); err != nil {
+	items, err := c.withTMDB(ctx, url.Values{"IncludeItemTypes": {itemType}, "Fields": {"ProviderIds"}}, tmdbID)
+	if err != nil || len(items) == 0 {
 		return "", err
 	}
-	for _, it := range resp.Items {
-		if it.Provider("Tmdb") == fmt.Sprint(tmdbID) {
-			return it.ID, nil
-		}
-	}
-	return "", nil
+	return items[0].ID, nil
 }
 
 // User is a Jellyfin account as returned by a sign-in.

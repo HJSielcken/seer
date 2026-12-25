@@ -44,7 +44,7 @@ private val w = Strings.Collection
 @Composable
 fun CollectionPart(movieId: Long) {
     val app = LocalApp.current
-    val c = fetch<MovieCollection>("/collections/of/$movieId", 60_000).data ?: return
+    val c = fetchOrNull<MovieCollection>("/collections/of/$movieId", 60_000).data ?: return
     if (c.parts.isEmpty()) return
     val missing = c.parts.filter { !it.requested && it.status in setOf("", "unmonitored") }
     val followed = c.followedBy.isNotEmpty()
