@@ -97,3 +97,7 @@
 .on-tv .player-buttons button:focus::after { content: attr(aria-label); position: absolute; bottom: calc(100% + 12px); left: 50%; transform: translateX(-50%); padding: 6px 12px; border-radius: 3px; background: #000c; font: 600 var(--t2)/1.2 var(--body, inherit); white-space: nowrap; }
 .on-tv .player-buttons button:last-child:focus::after { left: auto; right: 0; transform: none; }
 .on-tv .player-buttons button:first-child:focus::after { left: 0; transform: none; }
+
+/* Settings: the ring is around the handle the arrows move. */
+.on-tv .size-range input:focus::-webkit-slider-thumb { outline: 4px solid var(--text); outline-offset: 3px; }
+.on-tv .fold-head > button { padding-right: 8px; }

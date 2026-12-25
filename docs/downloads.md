@@ -11,7 +11,7 @@ How seer finds a release, and what you can do when it finds the wrong one or non
    the site supports it, otherwise by title without accents, "&" and other signs;
    a season also as "Season 1" and "Season 01"). Each release is parsed (resolution, source, codec,
    season/episode) and checked against the quality profile: resolutions in
-   order of preference (default 2160p then 1080p for movies, 1080p then 720p for TV), size limits per hour of running time, a good size that follows the resolution (smaller releases score lower), minimum seeders, blocked
+   order of preference (default 2160p then 1080p for movies, 1080p then 720p for TV), a smallest and biggest size per hour of running time (one slider with two handles, whose ends mean no limit), a good size that follows the resolution (smaller releases score lower), minimum seeders, blocked
    and preferred words, and the languages you accept. Cams are always rejected. A title can have its own
    resolutions instead.
 3. For a finished season with nothing on disk seer prefers a **season pack**,
@@ -58,7 +58,7 @@ Both are off until you turn them on under Settings → **Indexers**.
 - Both are behind Cloudflare's check, which only a real browser passes.
   [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) is one, in a
   container of its own: see [`docker-compose.example.yml`](../docker-compose.example.yml), and fill in its URL
-  under Settings → Indexers. Byparr has the same API and works too.
+  under Settings → Indexers → FlareSolverr. Byparr has the same API and works too.
 - **RuTracker** also needs a free account. When it wants a captcha, sign in there once with your
   browser from the same network, and save the settings in seer again. Its names
   are rewritten to what releases are usually called, such as

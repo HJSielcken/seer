@@ -13,6 +13,7 @@ Put what both need in one place instead of writing it twice:
 | Texts | `core/strings/en.json`. The app gets them as `Strings` (`:core:model:generateStrings`), the web app through `web/src/strings.js` |
 | Pages, their order, icons and permissions, the words for a status | `core/model`: `Pages.kt`. The web app's copy is `web/src/commands.js` |
 | Order of menu items, how dates, sizes and names are written | `core/model`: `Format.kt` and the files beside it. The web app's copy is `web/src/format.js` |
+| Sections of Settings and their groups, the stops of the size slider | `core/model`: `SettingsSection.kt`, `SizeRange.kt`. The web app's copies are `web/src/settings-sections.js` and `web/src/size-range.js` |
 | Colours of both themes | `core/model`: `Colours.kt`, the same as the variables at the top of `web/src/style.css` |
 | Icons | `core/model`: `SeerIcons.kt`, the same as `web/src/icons.jsx` |
 | Answers of the server | `core/model`: `Media.kt`, `Downloads.kt`, `People.kt`, `Files.kt`; the calls are in `core/client` |
@@ -29,6 +30,7 @@ request the label `screenshots` does.
 - `app/src/main/java/nl/sielcken/seer/ui` has no Android imports: it asks the phone for things through `Platform`, whose
   one implementation is `AndroidPlatform`. It uses Compose's foundation, not Material, as the look is seer's own.
 - Every dialog, drawer and menu is opened with `App.show`, `App.ask` or `MenuBtn`, and looks as `web/src/dialog.jsx` does on a phone.
+- A settings page starts short: what is rarely needed goes in a `Fold` (both apps have one), which opens by itself for Find a setting.
 - A page asks the server with `fetch`, which also loads again after any change and only while the app is on the screen.
 - The media notification is `PlayingService.kt`. It shows what `PlayingNews` (`ui/NowPlaying.kt`) tells it: the video on the phone, or
   the TV this person plays on, whoever casts to it. The web app's side is `showPlaying` in `web/src/playing.js`, which

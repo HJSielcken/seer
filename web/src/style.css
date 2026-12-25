@@ -516,6 +516,8 @@ button.history-step:hover { background: none; }
 /* ---- settings ---- */
 .warnings { margin-bottom: 28px; }
 .connection { padding: 11px 0; border-bottom: 0; border-top: 1px solid var(--line); }
+.connections h3 { margin: 28px 0 10px; }
+.connections section:first-child h3 { margin-top: 0; }
 .connection strong, .connection .small { display: block; }
 .connection .small { color: var(--muted); }
 .connection:hover strong { text-decoration: underline; }
@@ -525,6 +527,7 @@ button.history-step:hover { background: none; }
 .every-nav { position: sticky; top: 20px; display: flex; flex-direction: column; gap: 12px; }
 .every-nav nav { display: flex; flex-direction: column; }
 .every-nav nav a { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-top: 1px solid var(--line); color: var(--text); text-decoration: none; }
+.every-nav nav h3 { font: 600 var(--t2)/1.3 Inter, system-ui, sans-serif; color: var(--muted); letter-spacing: 0; margin: 18px 0 6px 12px; }
 .every-nav nav strong, .every-nav nav .small { display: block; }
 .every-nav nav .small { color: var(--muted); }
 .every-nav nav a:hover { background: var(--sunk); }
@@ -549,7 +552,29 @@ legend + .fields { clear: both; }
 .good-size input::-moz-range-track { height: 6px; border-radius: 3px; background: var(--track); }
 .good-size input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; margin-top: -10px; border: 0; border-radius: 50%; background: var(--blue); }
 .good-size input::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--blue); }
-.good-size .ends { display: flex; justify-content: space-between; margin-bottom: 16px; }
+.field .ends { display: flex; justify-content: space-between; }
+.fold { border-top: 1px solid var(--line); }
+.fold-head { display: flex; align-items: center; gap: 14px; min-height: 60px; }
+.fold-head > button { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; height: auto; min-height: 60px; padding: 8px 0; border: 0; background: none; color: var(--text); text-align: left; white-space: normal; font-weight: 400; }
+.fold-head > button:hover .field-label { text-decoration: underline; }
+.fold .field-label { margin: 0; }
+.fold-head small { display: block; font-size: var(--t2); margin-top: 2px; }
+.fold > .fields { padding: 8px 0 22px; }
+.fold .fields .field-label { margin-bottom: 6px; }
+.fold .fields .switch .field-label { margin: 0; }
+.wide.fold + .wide.fold { margin-top: -20px; }
+.good-size .fold { margin-top: 14px; }
+.size-range { position: relative; height: 44px; cursor: pointer; touch-action: pan-y; }
+.size-range::before, .size-range::after { content: ''; position: absolute; top: 19px; left: 0; right: 0; height: 6px; border-radius: 3px; background: var(--track); }
+.size-range::after { left: calc(13px + (100% - 26px) * var(--from)); right: calc(13px + (100% - 26px) * (1 - var(--to))); background: var(--blue); }
+.size-range input { appearance: none; -webkit-appearance: none; position: absolute; z-index: 1; inset: 0; width: 100%; height: 44px; min-height: 0; margin: 0; padding: 0; border: 0; background: none; pointer-events: none; }
+.size-range input:is(:focus, :focus-visible) { outline: 0; z-index: 2; }
+.size-range input::-webkit-slider-runnable-track { height: 26px; background: none; }
+.size-range input::-moz-range-track { height: 26px; background: none; }
+.size-range input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border: 2px solid var(--ground); border-radius: 50%; background: var(--blue); }
+.size-range input::-moz-range-thumb { box-sizing: border-box; width: 26px; height: 26px; border: 2px solid var(--ground); border-radius: 50%; background: var(--blue); }
+.size-range input:focus-visible::-webkit-slider-thumb { outline: 3px solid var(--link); outline-offset: 1px; }
+.size-range input:focus-visible::-moz-range-thumb { outline: 3px solid var(--link); outline-offset: 1px; }
 .good-size dd { margin: 0; text-align: right; }
 .with-unit { position: relative; display: block; }
 .unit { position: absolute; right: 34px; top: 0; line-height: 42px; color: var(--muted); font-size: var(--t3); pointer-events: none; }

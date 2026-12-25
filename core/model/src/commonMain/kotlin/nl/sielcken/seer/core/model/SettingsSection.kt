@@ -13,28 +13,31 @@ private val w = Strings.Settings
 private val f = Strings.Form
 private val connection = listOf(f.url, f.username, f.password)
 
+/** What sections of Settings stand under, in order. */
+enum class SettingsGroup(val label: String) { DOWNLOADS(w.groupDownloads), WATCHING(w.groupWatching), PEOPLE(w.groupPeople), SEER(w.groupSeer) }
+
 /** The sections of Settings, in order. [terms] are the names of the settings inside, to find them by. */
-enum class SettingsSection(val key: String, val label: String, val terms: List<String>) {
-    GENERAL("general", w.general, listOf(f.publicUrl, f.backup)),
+enum class SettingsSection(val key: String, val group: SettingsGroup, val label: String, val terms: List<String>) {
     QUALITY(
-        "quality", w.quality,
+        "quality", SettingsGroup.DOWNLOADS, w.quality,
         listOf(
             f.movieResolutions, f.seriesResolutions, f.moviesMin, f.moviesMax, f.seriesMin, f.seriesMax, f.goodSize, f.languages, f.upgrades, f.minSeeders, f.preferX265,
             f.preferredWords, f.blockedWords, f.waitDigital, f.searchEvery, f.feedEvery,
         ),
     ),
-    INDEXERS("indexers", w.indexers, listOf("YTS", "EZTV", "The Pirate Bay", "LimeTorrents", "1337x", "RuTracker", f.solver, "Byparr", "Cloudflare", "Torznab", "Jackett", "Prowlarr", f.baseUrl)),
-    QBITTORRENT("qbittorrent", w.qbittorrent, connection + listOf(f.movieCategory, f.seriesCategory, f.moviesFolder, f.seriesFolder)),
-    IMPORT("import", w.importing, listOf(f.moviesLibrary, f.seriesLibrary, f.differentPaths, f.rename, f.removeAfter, f.strikes, f.keepFree, f.blockedExtensions)),
-    JELLYFIN("jellyfin", w.jellyfin, listOf(f.url, f.apiKey, f.publicLinks, f.importNow)),
-    PLAY("play", w.play, listOf(f.playOn, Strings.Users.watch, "Chromecast", Strings.Users.castName, f.tvs, f.tvAddresses, f.castApp)),
-    ARR("arr", w.arr, listOf("Sonarr", "Radarr")),
-    SUBTITLES("subtitles", w.subtitles, listOf(f.findAfter, f.subtitleLanguages, "SubVault", "YIFY Subtitles", f.openSubtitles, f.noHi, f.betterSubtitles)),
-    TMDB("tmdb", w.tmdb, listOf(f.tmdbKey, f.language, f.region)),
-    USERS("users", w.users, listOf(f.newUsersCan, f.weeklyLimit, f.allowed)),
-    EMAIL("email", w.email, listOf(f.emailOn, f.host, f.port, f.username, f.password, f.smtps, f.insecure, f.fromAddress, f.sendTestEmail)),
-    WEBHOOKS("webhooks", w.webhooks, listOf("Discord", "ntfy", "Gotify", "JSON", f.appToken, f.sendFor)),
-    CLAUDE("claude", w.claude, listOf(f.claudeOn, "MCP", f.connectedApps, f.disconnect)),
+    INDEXERS("indexers", SettingsGroup.DOWNLOADS, w.indexers, listOf("YTS", "EZTV", "The Pirate Bay", "LimeTorrents", "1337x", "RuTracker", f.solver, "Byparr", "Cloudflare", "Torznab", "Jackett", "Prowlarr", f.baseUrl)),
+    QBITTORRENT("qbittorrent", SettingsGroup.DOWNLOADS, w.qbittorrent, connection + listOf(f.movieCategory, f.seriesCategory, f.moviesFolder, f.seriesFolder)),
+    IMPORT("import", SettingsGroup.DOWNLOADS, w.importing, listOf(f.moviesLibrary, f.seriesLibrary, f.differentPaths, f.rename, f.removeAfter, f.strikes, f.keepFree, f.blockedExtensions)),
+    SUBTITLES("subtitles", SettingsGroup.DOWNLOADS, w.subtitles, listOf(f.findAfter, f.subtitleLanguages, "SubVault", "YIFY Subtitles", f.openSubtitles, f.noHi, f.betterSubtitles)),
+    JELLYFIN("jellyfin", SettingsGroup.WATCHING, w.jellyfin, listOf(f.url, f.apiKey, f.publicLinks, f.importNow)),
+    PLAY("play", SettingsGroup.WATCHING, w.play, listOf(f.playOn, Strings.Users.watch, "Chromecast", Strings.Users.castName, f.tvs, f.tvAddresses, f.castApp)),
+    USERS("users", SettingsGroup.PEOPLE, w.users, listOf(f.newUsersCan, f.weeklyLimit, f.allowed)),
+    EMAIL("email", SettingsGroup.PEOPLE, w.email, listOf(f.emailOn, f.host, f.port, f.username, f.password, f.smtps, f.insecure, f.fromAddress, f.sendTestEmail)),
+    WEBHOOKS("webhooks", SettingsGroup.PEOPLE, w.webhooks, listOf("Discord", "ntfy", "Gotify", "JSON", f.appToken, f.sendFor)),
+    GENERAL("general", SettingsGroup.SEER, w.general, listOf(f.publicUrl, f.backup)),
+    TMDB("tmdb", SettingsGroup.SEER, w.tmdb, listOf(f.tmdbKey, f.language, f.region)),
+    ARR("arr", SettingsGroup.SEER, w.arr, listOf("Sonarr", "Radarr")),
+    CLAUDE("claude", SettingsGroup.SEER, w.claude, listOf(f.claudeOn, "MCP", f.connectedApps, f.disconnect)),
     ;
 
     companion object {

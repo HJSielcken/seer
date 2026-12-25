@@ -105,7 +105,7 @@ port 8009, and the TV has to reach seer. There are two ways to run it in a conta
   open. `ports:` does nothing in this mode; `SEER_LISTEN` (such as `:8585`) sets the
   port.
 - **The normal network.** seer can't find TVs, so give their addresses under
-  Settings → Playing, or as `SEER_CHROMECASTS`. Let your router always give a TV the
+  Settings → Playing → A TV is missing, or as `SEER_CHROMECASTS`. Let your router always give a TV the
   same address. The TVs get the video from the public URL (Settings → General).
 
 **Play on TV** always asks which TV, also when there is only one. Devices without a
@@ -140,7 +140,7 @@ browser. Google starts it only when you register it, which costs $5 once:
    application of the type **Custom Receiver**, with the URL
    `https://<your seer>/play/tv/`. It has to be `https`, and `/play/` has to work without
    a sign-in in front of it.
-2. Fill in the application ID under Settings → Playing, or as `SEER_CAST_APP`.
+2. Fill in the application ID under Settings → Playing → App ID of seer's own player, or as `SEER_CAST_APP`.
 3. Until you publish the application, it opens only on TVs whose serial number you add
    in the same console. That takes about 15 minutes; then restart the TV. While it isn't
    published, Chrome and the Android app find only those TVs by themselves.
