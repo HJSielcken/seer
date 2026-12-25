@@ -2,7 +2,7 @@
 // direction, OK presses it, holding OK opens its menu and Back goes back.
 import { onTV, leave, remoteKey } from './webos.js';
 
-const things = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]';
+const things = 'a[href]:not(.logo), button:not(:disabled, [tabindex="-1"]), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]';
 const typed = 'textarea, input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color])';
 
 const box = (el) => el.getBoundingClientRect();
@@ -60,11 +60,20 @@ function go(el, block = el.closest('dialog, .side, .menu-items, .player-panel') 
   el.scrollIntoView({ block, inline: row(el) ? 'center' : 'nearest', behavior: 'smooth' });
 }
 
+// Two handles of one slider lie over each other: up and down go from one to the other.
+function twin(el, way) {
+  if (!el.matches('input[type=range]') || !/Up|Down/.test(way)) return null;
+  const pair = [...el.parentElement.querySelectorAll(':scope > input[type=range]')];
+  return pair[pair.indexOf(el) + (way === 'ArrowDown' ? 1 : -1)];
+}
+
 let inMain = null; // where you were on the page when you went to the menu
 
 function move(way) {
   const top = layer(), list = all(top), now = document.activeElement;
   if (!list.includes(now)) { const first = start(top, list); if (first) go(first); return; }
+  const other = twin(now, way);
+  if (other) { go(other); return; }
   if (top === document.body) {
     const side = isSide(now);
     if (side && way === 'ArrowLeft') return;
@@ -77,7 +86,7 @@ function move(way) {
     const to = nearest(now, way, list.filter((el) => isSide(el) === side));
     if (!to && way === 'ArrowLeft') {
       inMain = now;
-      const menu = document.querySelector('.side a.on') || list.find(isSide);
+      const menu = document.querySelector('.side nav .on') || list.find(isSide);
       if (menu) go(menu);
       return;
     }
@@ -117,7 +126,7 @@ const nameOf = (el) => `${el.tagName} ${el.getAttribute('href') || ''} ${el.getA
 function start(top, list) {
   if (!list.length) return null;
   if (top.matches('.player')) return top.querySelector('.player-error .primary, .up-next .primary, .player-skip') || list.find((el) => el.closest('.timeline'));
-  if (top.matches('dialog, .player-panel, .menu-items, .item-menu')) return list.find((el) => el.matches('[aria-checked=true], [aria-pressed=true]')) || list.find((el) => !el.matches('[aria-label=Close]')) || list[0];
+  if (top.matches('dialog, .player-panel, .menu-items, .item-menu')) return top.querySelector('.sub-style [role=slider]') || list.find((el) => el.matches('[aria-checked=true], [aria-pressed=true]') && !el.closest('.theme')) || list.find((el) => !el.matches('[aria-label=Close]')) || list[0];
   const known = left.get(location.hash);
   const main = list.filter((el) => !isSide(el));
   return (known && main.find((el) => nameOf(el) === known)) || main.find((el) => el.matches('.hero .primary, .going-play, .login [aria-pressed=true]'))
@@ -126,13 +135,18 @@ function start(top, list) {
 
 // The focus is lost when a page or a part of it goes. It comes back at the same
 // place, or where the new page begins.
-let looking = 0, since = 0, before = null;
+let looking = 0, since = 0, before = null, arriving = false;
+let button = null; // of the player, the last one you were at
 function look() {
   if (looking) return;
   looking = setTimeout(() => {
     looking = 0;
+    if (arriving && layer() === document.body && isSide(document.activeElement)) document.activeElement.blur();
     const now = document.activeElement, opened = layer() !== before;
+    const closed = opened && before?.matches('.player-panel') && layer().matches('.player');
     before = layer();
+    // Back at the button that opened it.
+    if (closed && button?.isConnected && isShown(button)) { go(button); return; }
     // A browser begins a dialog at its first button, which closes it.
     if (opened && before.matches('dialog') && now?.matches('[aria-label=Close]')) { const to = start(before, all(before)); if (to) go(to); return; }
     if (now && now !== document.body && now.isConnected && !now.closest('[inert]')) return;
@@ -140,8 +154,10 @@ function look() {
     if (top.matches('.player.idle') && !top.querySelector('.player-skip, .up-next')) return;
     const main = top === document.body ? list.filter((el) => !isSide(el)) : list;
     if (!main.length) return;
+    // Not to the buttons above a list that is still coming.
+    if (top === document.body && document.querySelector('main .skels') && Date.now() - since < 2500) { look(); return; }
     // On the page you are still on: what is nearest to what went.
-    if (top === document.body && last && last.page === location.hash) {
+    if (top === document.body && !arriving && last && last.page === location.hash) {
       const { x, y } = last.at;
       const far = (el) => { const b = box(el); return Math.hypot(b.left - x, b.top - y); };
       go(main.find((el) => nameOf(el) === last.name) || main.reduce((a, b) => (far(b) < far(a) ? b : a)), 'nearest');
@@ -153,6 +169,16 @@ function look() {
     const to = start(top, list);
     if (to) go(to, known ? 'center' : 'nearest');
   }, 120);
+}
+
+// What you pick in the menu is where you want to be.
+function arrive() {
+  if (!document.activeElement?.closest('.side, .sheet')) return;
+  arriving = true;
+  inMain = null;
+  left.delete(location.hash);
+  scrollTo(0, 0);
+  look();
 }
 
 // ---------------------------------------------------------------- the keys
@@ -226,8 +252,9 @@ export function startArrows() {
   });
   document.addEventListener('focusin', (e) => {
     const b = box(e.target);
+    if (e.target.matches('.player-buttons button, .player-top button')) button = e.target;
     last = { page: location.hash, name: nameOf(e.target), at: { x: b.left, y: b.top } };
-    if (!isSide(e.target) && layer() === document.body) left.set(location.hash, last.name);
+    if (!isSide(e.target) && layer() === document.body) { arriving = false; left.set(location.hash, last.name); }
   });
   // The pointer of the Magic Remote and the arrows are one: what you point at
   // is where the arrows go on.
@@ -239,7 +266,12 @@ export function startArrows() {
     if (e.target.matches?.('select')) { e.preventDefault(); choose(e.target); }
     if (e.target.matches?.(typed)) e.target.readOnly = false;
   });
-  addEventListener('hashchange', () => { since = Date.now(); look(); });
+  addEventListener('hashchange', () => {
+    since = Date.now();
+    arrive();
+  });
+  // Also the page you are on.
+  document.addEventListener('click', (e) => { if (e.target.closest('.side a')?.getAttribute('href') === (location.hash || '#/')) arrive(); });
   new MutationObserver(look).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['inert', 'disabled'] });
   look();
 }

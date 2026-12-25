@@ -128,28 +128,44 @@ function Subtitle({ text, style, bars, box, lift, onMove }) {
   );
 }
 
+// Stepper makes something less or more. With a remote it is one thing to go to,
+// where left and right change it.
+function Stepper({ label, value, less, more, onLess, onMore, icons = ['minus', 'plus'] }) {
+  const slides = onTV && {
+    role: 'slider', tabIndex: 0, 'aria-label': label, 'aria-valuetext': value,
+    onKeyDown: (e) => {
+      const does = { ArrowLeft: onLess, ArrowRight: onMore }[e.key];
+      if (does) { e.preventDefault(); does(); }
+    },
+  };
+  const button = (name, icon, does) => <button type="button" class="icon" tabIndex={onTV ? -1 : undefined} aria-label={name} title={name} onClick={does}><Icon name={icon} /></button>;
+  return (
+    <div class="stepper" {...slides}>
+      <span class="grow">{label}</span>
+      {button(less, onTV ? 'left' : icons[0], onLess)}
+      <output>{value}</output>
+      {button(more, onTV ? 'right' : icons[1], onMore)}
+    </div>
+  );
+}
+
 // SubtitleStyle is the size and the place of subtitles and the delay of the one
 // that is on, for the player and for a TV.
 export function SubtitleStyle({ style, delay, onChange, onDelay }) {
   const words = strings.play;
   const set = (more) => onChange({ ...style, ...more });
-  const Row = ({ label, value, less, more, onLess, onMore, icons = ['minus', 'plus'] }) => (
-    <div class="stepper">
-      <span class="grow">{label}</span>
-      <button type="button" class="icon" aria-label={less} title={less} onClick={onLess}><Icon name={icons[0]} /></button>
-      <output>{value}</output>
-      <button type="button" class="icon" aria-label={more} title={more} onClick={onMore}><Icon name={icons[1]} /></button>
-    </div>
-  );
+  const timing = delay === null
+    ? <div class="stepper"><span class="grow">{words.delay}</span><span class="small muted">{words.delayOff}</span></div>
+    : <Stepper label={words.delay} value={delayText(delay)} less={words.earlier} more={words.later}
+      onLess={() => onDelay(cleanDelay(delay - stepDelay))} onMore={() => onDelay(cleanDelay(delay + stepDelay))} />;
   return (
     <div class="sub-style">
-      <Row label={words.size} value={`${style.size}%`} less={words.smaller} more={words.bigger}
+      {onTV && timing /* what you come for while you watch */}
+      <Stepper label={words.size} value={`${style.size}%`} less={words.smaller} more={words.bigger}
         onLess={() => set({ size: Math.max(50, style.size - 10) })} onMore={() => set({ size: Math.min(300, style.size + 10) })} />
-      <Row label={words.height} value={`${style.position}%`} less={words.lower} more={words.higher} icons={['down', 'up']}
+      <Stepper label={words.height} value={`${style.position}%`} less={words.lower} more={words.higher} icons={['down', 'up']}
         onLess={() => set({ position: Math.max(0, style.position - 2) })} onMore={() => set({ position: Math.min(90, style.position + 2) })} />
-      {delay === null ? <div class="stepper"><span class="grow">{words.delay}</span><span class="small muted">{words.delayOff}</span></div>
-        : <Row label={words.delay} value={delayText(delay)} less={words.earlier} more={words.later}
-          onLess={() => onDelay(cleanDelay(delay - stepDelay))} onMore={() => onDelay(cleanDelay(delay + stepDelay))} />}
+      {!onTV && timing}
       <label class="switch">
         <span>{words.avoidBars}<small class="muted">{words.avoidBarsHint}</small></span>
         <input type="checkbox" role="switch" checked={style.avoidBars} onChange={() => set({ avoidBars: !style.avoidBars })} />
@@ -587,7 +603,7 @@ export function Player({ mediaId, season, episode, at }) {
   const frames = panel === 'details' && video.current?.getVideoPlaybackQuality?.();
   const names = { subtitles: 'Subtitles', options: 'Sound and quality', details: 'Playback details', tv: 'Play on a TV' };
   const button = (name, icon, more) => (
-    <button type="button" class="icon plain" aria-label={name} title={name} aria-expanded={more ? panel === more : undefined} onClick={() => setPanel(panel === more ? '' : more)}><Icon name={icon} size={24} /></button>
+    <button type="button" class="icon plain" aria-label={name} title={name} aria-expanded={more ? panel === more : undefined} onClick={() => { if (onTV) setTab('choose'); setPanel(panel === more ? '' : more); }}><Icon name={icon} size={24} /></button>
   );
   // Clicking the picture shows the controls on a touch screen, and pauses with a mouse.
   const tap = (e) => {
@@ -646,6 +662,8 @@ export function Player({ mediaId, season, episode, at }) {
               <input type="range" min={0} max={1} step={0.05} aria-label="Volume" value={state.muted ? 0 : state.volume} style={{ '--at': `${(state.muted ? 0 : state.volume) * 100}%` }}
                 onInput={(e) => { video.current.muted = false; video.current.volume = Number(e.currentTarget.value); }} />
             </span>}
+            {/* Out of step is what you notice while you watch, so a remote gets there at once. */}
+            {onTV && canMove(track) && <button type="button" class="icon plain" aria-label={strings.tv.subtitleDelay} onClick={() => { setTab('looks'); setPanel('subtitles'); }}><Icon name="clock" size={24} /></button>}
             {button('Subtitles', 'subtitle', 'subtitles')}
             {button('Sound and quality', 'tune', 'options')}
             {!onTV && <button type="button" class="icon plain player-fill" aria-label={fill ? strings.play.whole : strings.play.fill} title={fill ? strings.play.whole : strings.play.fill} onClick={toggleFill}><Icon name={fill ? 'fit' : 'fill'} size={24} /></button>}

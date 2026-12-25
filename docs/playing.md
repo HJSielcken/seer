@@ -82,9 +82,14 @@ it runs out, or the TV removes seer.
 |---|---|
 | Arrows | To the next button. In a video: back and on, and up or down for the buttons |
 | OK | Opens it. In a video: play and pause |
+| Left and right on Delay, Size or Height | Changes it while you watch. **Subtitle delay** is a button of its own under the video |
 | Hold OK | The menu of a title |
 | Back | Closes what is open, or goes to the page before |
 | Play, pause, stop, rewind, forward | The same as on any player |
+
+Home has what you were watching and the newest series and movies. **Series** and **Movies**
+are in the menu on the left (Left from the first column), and everything for managing seer
+is under **More**.
 
 DTS sound is converted, as most LG TVs can't play it.
 

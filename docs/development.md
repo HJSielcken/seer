@@ -26,7 +26,7 @@ request gets a debug APK in a comment, and the screenshots with the label
 
 `webos/` is a small app that asks where seer is and opens the web app there. So nearly
 everything about the TV is in the web app, and only runs on a TV: `web/src/webos.js`
-(the TV and its player), `arrows.js` (the remote), `webos.css` (sizes) and `pick.jsx`
+(the TV and its player), `tv-home.jsx` (its Home), `arrows.js` (the remote), `webos.css` (sizes) and `pick.jsx`
 (choosing from a list).
 
 `cd web && npm ci && cd .. && node webos/build.mjs 0.2.0` makes

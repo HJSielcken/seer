@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { clearCache, isTitle, useFetch, useRefresh, useRoute } from './hooks.js';
 import { api, session, can } from './api.js';
 import { Home } from './home.jsx';
+import { TVHome } from './tv-home.jsx';
 import { Search } from './search.jsx';
 import { Title } from './title.jsx';
 import { Library } from './library.jsx';
@@ -28,6 +29,7 @@ import { reportTo } from './reporting.js';
 import { startArrows } from './arrows.js';
 import { SelectPicker } from './pick.jsx';
 import { onTV } from './webos.js';
+import { strings } from './strings.js';
 import { initTheme, setTheme, useTheme } from './theme.js';
 import './fonts.css';
 import './style.css';
@@ -48,7 +50,7 @@ function ThemeSwitch() {
   );
 }
 
-const isActive = (route, p) => (p === '/' ? /^\/(\?|$|discover)/.test(route) : route.startsWith(p));
+const isActive = (route, p) => (p.includes('?') ? route.startsWith(p.split('?')[0]) && route.includes(p.split('?')[1]) : p === '/' ? /^\/(\?|$|discover)/.test(route) : route.startsWith(p));
 
 // NavLink's count is [number, what it counts, quiet].
 function NavLink({ page, route, count: [n, what, quiet] = [], onClick }) {
@@ -60,6 +62,12 @@ function NavLink({ page, route, count: [n, what, quiet] = [], onClick }) {
     </a>
   );
 }
+
+// On a TV you come to watch, so its menu is short. The other pages are under More.
+const tvPages = [
+  { path: '/library?type=tv', label: strings.tv.series, icon: 'screen' },
+  { path: '/library?type=movie', label: strings.tv.movies, icon: 'movie' },
+];
 
 // NextUp is the line at the bottom of the sidebar: what finishes first.
 function NextUp({ downloads }) {
@@ -109,7 +117,7 @@ function Shell({ route, auth, logout, children }) {
   const pages = visiblePages();
   // Five fit on a phone, with More. How many requests wait for you
   // shows at More when Requests isn't one of them.
-  const tabs = ['/', '/search', '/library', can('manage_downloads') ? '/downloads' : '/requests'].map((p) => pages.find((x) => x.path === p));
+  const tabs = onTV ? [pages[0], ...tvPages, pages.find((p) => p.path === '/search')] : ['/', '/search', '/library', can('manage_downloads') ? '/downloads' : '/requests'].map((p) => pages.find((x) => x.path === p));
   const rest = pages.filter((p) => !tabs.includes(p));
   const inMore = rest.reduce((n, p) => n + (count(p)?.[0] || 0), 0);
   const account = auth.loginRequired && (
@@ -118,40 +126,43 @@ function Shell({ route, auth, logout, children }) {
       <button class="icon" onClick={logout} aria-label="Sign out" title="Sign out"><Icon name="out" /></button>
     </div>
   );
+  const moreButton = (
+    <button class={rest.some((p) => !tabs.some((t) => isActive(route, t.path)) && isActive(route, p.path)) || route.startsWith('/profile') ? 'on' : ''} aria-expanded={more === 'open'} onClick={() => setMore('open')}>
+      <Icon name="more" size={20} /><span class="label">More</span>
+      {inMore > 0 && <span class="count">{inMore}</span>}
+    </button>
+  );
   return (
     <div class={`shell ${typing ? 'typing' : ''}`}>
       <a class="skip" href="#main" onClick={(e) => { e.preventDefault(); document.querySelector('main').focus(); }}>Skip to content</a>
       <aside class="side">
         <a class="logo" href="#/">seer</a>
         <nav aria-label="Pages">
-          {(managers() ? [['Watch', pages.filter((p) => !p.manage)], ['Manage', pages.filter((p) => p.manage)]] : [['', pages]]).map(([name, list]) => (
+          {onTV ? <>{tabs.map((p) => <NavLink key={p.path} page={p} route={route} />)}{moreButton}</> : (managers() ? [['Watch', pages.filter((p) => !p.manage)], ['Manage', pages.filter((p) => p.manage)]] : [['', pages]]).map(([name, list]) => (
             <Fragment key={name}>
               {name && <span class="nav-group">{name}</span>}
               {list.map((p) => <NavLink key={p.path} page={p} route={route} count={count(p)} />)}
             </Fragment>
           ))}
         </nav>
-        <div class="side-end">
+        {!onTV && <div class="side-end">
           {can('manage_downloads') && <NextUp downloads={downloads} />}
           <ThemeSwitch />
           {account}
-        </div>
+        </div>}
       </aside>
       <main tabindex={-1}>{children}</main>
       {can('cast') && <CastBars />}
       <nav class="tabbar" aria-label="Pages">
         {tabs.map((p) => <NavLink key={p.path} page={p} route={route} count={count(p)} />)}
-        <button class={rest.some((p) => isActive(route, p.path)) || route.startsWith('/profile') ? 'on' : ''} aria-expanded={more === 'open'} onClick={() => setMore('open')}>
-          <Icon name="more" size={20} /><span class="label">More</span>
-          {inMore > 0 && <span class="count">{inMore}</span>}
-        </button>
+        {moreButton}
       </nav>
       {more && (
         <Modal label="More" class={`sheet ${more}`} onClose={closeMore}>
           <div class="sheet-head"><h2>More</h2><button class="icon plain" aria-label="Close" onClick={closeMore}><Icon name="x" /></button></div>
           <nav aria-label="More pages">
             {rest.map((p) => <NavLink key={p.path} page={p} route={route} count={count(p)} onClick={closeMore} />)}
-            <button onClick={() => { closeMore(); openPalette('command'); }}><Icon name="terminal" size={20} /><span class="label">Commands</span></button>
+            {!onTV && <button onClick={() => { closeMore(); openPalette('command'); }}><Icon name="terminal" size={20} /><span class="label">Commands</span></button>}
           </nav>
           <ThemeSwitch />
           {account}
@@ -193,7 +204,7 @@ function App() {
   if ((m = route.match(/^\/tmdb\/(movie|tv)\/(\d+)/))) page = <Title key={route} type={m[1]} tmdbId={Number(m[2])} from={from} />;
   else if ((m = route.match(/^\/media\/(\d+)/))) page = <Title key={route} mediaId={Number(m[1])} from={from} />;
   else if (route.startsWith('/search')) page = <Search route={route} initial={new URLSearchParams(route.split('?')[1]).get('q')} />;
-  else if (route.startsWith('/library')) page = <Library />;
+  else if (route.startsWith('/library')) page = <Library key={onTV && new URLSearchParams(route.split('?')[1]).get('type')} />;
   else if (route.startsWith('/requests')) page = <Requests />;
   else if (route.startsWith('/problems')) page = <Problems />;
   else if (route.startsWith('/cleanup') && can('manage_library')) page = <Cleanup />;
@@ -206,7 +217,7 @@ function App() {
   else if (route.startsWith('/downloads') && can('manage_downloads')) page = <Activity />;
   else if (route.startsWith('/system') && can('manage_settings')) page = <System />;
   else if (route.startsWith('/settings') && can('manage_settings')) page = <Settings section={route.split('/')[2] || ''} />;
-  else page = <Home />;
+  else page = onTV ? <TVHome /> : <Home />;
   // A title belongs to the page you found it on.
   const nav = isTitle(route) ? root || (route.startsWith('/media') ? '/library' : '/search') : route;
   return (
