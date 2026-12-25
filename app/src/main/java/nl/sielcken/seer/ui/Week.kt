@@ -57,7 +57,7 @@ import nl.sielcken.seer.core.model.yearText
 private val words = Strings.Home
 private const val TYPE = "discoverType"
 
-/** This week: what lands when, then what is popular to request. */
+/** This week: what lands when, then Discover: what is popular to request. */
 @Composable
 fun WeekPage() {
     val app = LocalApp.current
@@ -78,7 +78,7 @@ fun WeekPage() {
     PageList {
         item("update") { UpdateNotice() }
         item("continue") { ContinueWatching() }
-        item { PageHead(words.thisWeek) }
+        item { PageHead(words.thisWeek, bottom = 2.dp) }
         week.error?.let { item { ErrorBox(it) } }
         itemsIndexed(days, { _, day -> "$day" }) { i, day ->
             // Without a time to finish it belongs to today.
@@ -88,10 +88,12 @@ fun WeekPage() {
             if (i == 0 || live.isNotEmpty() || entries.isNotEmpty()) Day(day, i == 0, live, entries, ready, week.data != null)
         }
         if (!ready) return@PageList
-        item("popular") {
-            Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                SectionTitle(words.popular, Modifier.weight(1f))
-                Seg(listOf(MOVIE to Strings.Types.movies, SERIES to Strings.Types.series), type) { type = it; app.platform.write(TYPE, it) }
+        item("discover") {
+            // The thick line of today under its title.
+            Column(Modifier.padding(top = 49.dp, bottom = 12.dp).lineBottom(colours.edge, 6.dp)) {
+                PageHead(words.discover, bottom = 8.dp) {
+                    Seg(listOf(MOVIE to Strings.Types.movies, SERIES to Strings.Types.series), type) { type = it; app.platform.write(TYPE, it) }
+                }
             }
         }
         popular.error?.let { item { ErrorBox(it) } }
@@ -177,7 +179,7 @@ private fun Slot(
     }
 }
 
-// ------------------------------------------------------------ popular to request
+// ------------------------------------------------------------ discover
 
 @Composable
 private fun Ranked(row: HomeRow) {
