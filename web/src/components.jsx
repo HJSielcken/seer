@@ -64,7 +64,7 @@ export function Scroller({ name, class: more, children }) {
 // recommendedTitle heads what search shows before anything is typed.
 export const recommendedTitle = (d) => (d.personal ? 'Recommended for you' : 'Popular this week');
 
-// ExtLinks are the pages of a title on other sites.
+// ExtLinks are the pages of a title or a person on other sites.
 export function ExtLinks({ links }) {
   if (!links) return null;
   return (

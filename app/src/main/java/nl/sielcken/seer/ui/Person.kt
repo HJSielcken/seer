@@ -51,10 +51,7 @@ fun PersonPage(id: Long?, show: String) {
                 val facts = p.facts(format)
                 if (facts.isNotEmpty()) Flow(gap = 32.dp, down = 10.dp) { facts.forEach { (name, what) -> Column { Small(name); Strong(what) } } }
                 if (p.biography.isNotEmpty()) Biography(p.biography)
-                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    SiteLink("TMDB", p.links.tmdb)
-                    if (p.links.imdb.isNotEmpty()) SiteLink("IMDb", p.links.imdb)
-                }
+                MoreOn(p.links.tmdb, p.links.imdb)
             }
             if (work == null) Txt(w.nothing(p.name), Modifier.padding(top = 26.dp), color = colours.muted)
             else if (p.work.size == 1) SectionTitle(work.label, Modifier.padding(top = 40.dp, bottom = 14.dp))

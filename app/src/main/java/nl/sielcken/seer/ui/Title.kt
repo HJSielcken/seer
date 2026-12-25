@@ -278,13 +278,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
         Streaming(item?.rich?.providers)
         val tmdbUrl = m?.links?.tmdb?.ifEmpty { null } ?: "https://www.themoviedb.org/$type/$tmdbId"
         val imdb = m?.links?.imdb?.ifEmpty { null } ?: (item?.imdb_id?.ifEmpty { null } ?: item?.external_ids?.imdb_id?.ifEmpty { null })?.let { "https://www.imdb.com/title/$it/" }
-        Column(Modifier.padding(top = if (item?.rich?.providers?.flatrate.isNullOrEmpty()) 14.dp else 0.dp, bottom = 10.dp)) {
-            Small(w.moreOn)
-            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                PageLink("TMDB", tmdbUrl)
-                if (imdb != null) PageLink("IMDb", imdb)
-            }
-        }
+        MoreOn(tmdbUrl, imdb.orEmpty(), Modifier.padding(top = if (item?.rich?.providers?.flatrate.isNullOrEmpty()) 14.dp else 0.dp, bottom = 10.dp))
     }
 
     val backdrop = m?.backdropPath?.ifEmpty { null } ?: item?.backdrop_path
@@ -664,7 +658,19 @@ private fun Dates(cinema: String, digital: String, disc: String) {
     }
 }
 
-/** The page of a title on another site, written as the other facts about it. */
+/** The pages of a title or a person on other sites, as one more fact. */
+@Composable
+fun MoreOn(tmdb: String, imdb: String, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Small(w.moreOn)
+        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            PageLink("TMDB", tmdb)
+            if (imdb.isNotEmpty()) PageLink("IMDb", imdb)
+        }
+    }
+}
+
+/** A page on another site, written as the other facts about it. */
 @Composable
 private fun PageLink(name: String, url: String) {
     val app = LocalApp.current
