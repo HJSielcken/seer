@@ -146,6 +146,7 @@ enum class TitleAction(val icon: String, val lead: Boolean = false, val calm: Bo
     TRAILER("play", lead = true, calm = true),
     SEARCH("search"),
     QUALITY("settings"),
+    DETAILS("info"),
     REPORT("warn"),
     HIDE("hide"),
     UNHIDE("eye"),
