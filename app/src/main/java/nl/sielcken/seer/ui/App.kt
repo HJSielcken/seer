@@ -290,7 +290,7 @@ fun problem(e: Throwable): String = when (e) {
 
 /** An answer of the server as a page shows it: [data] stays while a newer one can't be had. */
 @Stable
-class Fetched<T : Any>(start: T?, private val onMistake: (Throwable) -> Unit = {}, private val load: suspend () -> T) {
+class Fetched<T : Any>(start: T?, private val onMistake: (Throwable) -> Unit = {}, private val load: suspend () -> T?) {
     var data by mutableStateOf(start)
         private set
     var error by mutableStateOf<String?>(null)
@@ -318,7 +318,7 @@ class Fetched<T : Any>(start: T?, private val onMistake: (Throwable) -> Unit = {
  * - [fresh] never starts from an earlier answer, and only loads again when asked (forms, live searches)
  */
 @Composable
-fun <T : Any> fetch(path: String?, serializer: KSerializer<T>, every: Long = 0, keep: Boolean = false, fresh: Boolean = false): Fetched<T> {
+fun <T : Any> fetch(path: String?, serializer: KSerializer<out T?>, every: Long = 0, keep: Boolean = false, fresh: Boolean = false): Fetched<T> {
     val app = LocalApp.current
     val client = app.client
     val last = remember(client) { arrayOfNulls<Any>(1) }
@@ -346,6 +346,11 @@ fun <T : Any> fetch(path: String?, serializer: KSerializer<T>, every: Long = 0, 
 @Composable
 inline fun <reified T : Any> fetch(path: String?, every: Long = 0, keep: Boolean = false, fresh: Boolean = false): Fetched<T> =
     fetch(path, remember { serializer<T>() }, every, keep, fresh)
+
+/** As [fetch], where the server may say null because there is nothing. That leaves [Fetched.data] null, without an error. */
+@Composable
+inline fun <reified T : Any> fetchOrNull(path: String?, every: Long = 0): Fetched<T> =
+    fetch(path, remember { serializer<T?>() }, every)
 
 @Composable
 inline fun <reified T : Any> fetchList(path: String?, every: Long = 0, keep: Boolean = false): Fetched<List<T>> =

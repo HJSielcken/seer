@@ -2,12 +2,14 @@ package nl.sielcken.seer.core.client
 
 import kotlinx.coroutines.test.runTest
 import nl.sielcken.seer.core.model.Media
+import nl.sielcken.seer.core.model.MovieCollection
 import nl.sielcken.seer.core.model.ReleaseSearch
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,6 +27,11 @@ class SeerClientTest {
         assertEquals("/api/library", server.takeRequest().path)
         answer("null")
         assertTrue(client.list<Media>("/library").isEmpty())
+    }
+
+    @Test fun `a movie without a collection has none`() = runTest {
+        answer("null")
+        assertNull(client.get<MovieCollection?>("/collections/of/1"))
     }
 
     @Test fun `says what the server says`() = runTest {
