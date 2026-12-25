@@ -2,6 +2,8 @@ package play
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,6 +15,11 @@ import (
 type fakeFiles struct {
 	list []subs.Playing
 	text string
+	gone []string // paths that were deleted
+}
+
+func (f *fakeFiles) Gone(paths []string) bool {
+	return len(paths) > 0 && !slices.ContainsFunc(paths, func(p string) bool { return !slices.Contains(f.gone, p) })
 }
 
 func (f *fakeFiles) PlayingFile(_ context.Context, _ int64, path string) (int64, bool) {
@@ -138,5 +145,37 @@ func TestSubtitleAddedOnTV(t *testing.T) {
 	n := loads()
 	if err := l.Control(ctx, id, "subtitles", Control{}); err != nil || loads() != n || l.cast().State != "playing" {
 		t.Errorf("without a change: %v, %d loads after %d, %s", err, loads(), n, l.cast().State)
+	}
+}
+
+func TestDeletedFilesDontPlay(t *testing.T) {
+	l, ctx := newLab(t, nil), context.Background()
+	files := &fakeFiles{gone: []string{"/media/e2.mkv"}}
+	l.Files = files
+	i, err := l.Info(ctx, kid, l.shown)
+	if err != nil || len(i.Items) != 2 || i.Items[1].Episode != 3 || i.Next.Episode != 3 {
+		t.Fatalf("one deleted: %+v %v", i, err)
+	}
+	if _, err := l.Start(ctx, kid, Request{MediaID: l.shown, Season: 1, Episode: 2}); !errors.Is(err, ErrNoFile) {
+		t.Errorf("a deleted episode plays: %v", err)
+	}
+	if list, err := l.Continue(ctx, kid); err != nil || len(list) != 1 || list[0].MediaID != l.film {
+		t.Errorf("continue = %+v %v", list, err)
+	}
+
+	files.gone = []string{"/media/e1.mkv", "/media/e2.mkv", "/media/e3.mkv"}
+	if i, err = l.Info(ctx, kid, l.shown); err != nil || len(i.Items) != 0 || i.Next != nil {
+		t.Fatalf("all deleted: %+v %v", i, err)
+	}
+	if m, _ := l.Store.Media(ctx, l.shown); m.JellyfinID != "show" {
+		t.Errorf("Jellyfin has the series still, seer thinks %q", m.JellyfinID)
+	}
+	// Once Jellyfin noticed, its id of the series leads nowhere.
+	l.jf.forget()
+	if i, err = l.Info(ctx, kid, l.shown); err != nil || len(i.Items) != 0 {
+		t.Fatalf("forgotten: %+v %v", i, err)
+	}
+	if m, _ := l.Store.Media(ctx, l.shown); m.JellyfinID != "" {
+		t.Errorf("seer keeps the old id %q", m.JellyfinID)
 	}
 }

@@ -3,11 +3,14 @@ package core
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/HJSielcken/seer/internal/jellyfin"
 	"github.com/HJSielcken/seer/internal/release"
 	"github.com/HJSielcken/seer/internal/store"
 )
@@ -33,7 +36,7 @@ func (s *Service) SyncJellyfin(ctx context.Context) (int, error) {
 	}
 	for _, it := range movies {
 		id, _ := strconv.ParseInt(it.Provider("Tmdb"), 10, 64)
-		if id == 0 {
+		if id == 0 || s.Gone(it.Paths()) {
 			continue
 		}
 		m, err := s.Store.MediaByTMDB(ctx, "movie", id)
@@ -65,10 +68,22 @@ func (s *Service) SyncJellyfin(ctx context.Context) (int, error) {
 	if err != nil {
 		return matched, err
 	}
+	episodes, err := j.Items(ctx, "Episode")
+	if err != nil {
+		return matched, err
+	}
+	// Jellyfin lists what was deleted until it looks at the folder again.
+	deleted := map[string]bool{} // jellyfin series id -> none of its episodes is left
+	episodes = slices.DeleteFunc(episodes, func(it jellyfin.Item) bool {
+		gone := s.Gone(it.Paths())
+		before, seen := deleted[it.SeriesID]
+		deleted[it.SeriesID] = gone && (before || !seen)
+		return gone
+	})
 	seriesMedia := map[string]int64{} // jellyfin series id -> media id
 	for _, it := range series {
 		id, _ := strconv.ParseInt(it.Provider("Tmdb"), 10, 64)
-		if id == 0 {
+		if id == 0 || deleted[it.ID] || s.Gone(it.Paths()) {
 			continue
 		}
 		m, err := s.Store.MediaByTMDB(ctx, "tv", id)
@@ -88,10 +103,6 @@ func (s *Service) SyncJellyfin(ctx context.Context) (int, error) {
 		matched++
 	}
 
-	episodes, err := j.Items(ctx, "Episode")
-	if err != nil {
-		return matched, err
-	}
 	for _, it := range episodes {
 		mid, ok := seriesMedia[it.SeriesID]
 		if !ok || it.IndexNumber == 0 {
@@ -109,6 +120,26 @@ func (s *Service) SyncJellyfin(ctx context.Context) (int, error) {
 		}
 	}
 	return matched, nil
+}
+
+// Gone tells whether files that Jellyfin lists were deleted: Jellyfin only
+// notices that a while later. What seer can't look at counts as still there.
+func (s *Service) Gone(paths []string) bool {
+	back := s.Settings().Paths.JellyfinMap.Back()
+	for _, p := range paths {
+		p = filepath.Clean(back.Apply(p))
+		root := s.libraryRoot(p)
+		if root == "" {
+			return false
+		}
+		if _, err := os.Stat(p); !errors.Is(err, fs.ErrNotExist) {
+			return false
+		}
+		if _, err := os.Stat(root); err != nil {
+			return false
+		}
+	}
+	return len(paths) > 0
 }
 
 // addFound records files that seer knows only from Jellyfin, when it can reach

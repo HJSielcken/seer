@@ -163,6 +163,12 @@ func (c *Client) Items(ctx context.Context, itemType string) ([]Item, error) {
 	return c.items(ctx, url.Values{"IncludeItemTypes": {itemType}, "Fields": {fields}, "IsMissing": {"false"}})
 }
 
+// Has tells whether Jellyfin has an item, for whoever may see it.
+func (c *Client) Has(ctx context.Context, id string) (bool, error) {
+	items, err := c.items(ctx, url.Values{"Ids": {id}})
+	return len(items) > 0, err
+}
+
 // ItemPaths are the files of one item.
 func (c *Client) ItemPaths(ctx context.Context, id string) ([]string, error) {
 	items, err := c.items(ctx, url.Values{"Ids": {id}, "Fields": {"Path,MediaSources"}})
@@ -269,19 +275,6 @@ func (c *Client) MediaUpdated(ctx context.Context, paths []string) error {
 		body.Updates = append(body.Updates, update{Path: p, UpdateType: "Created"})
 	}
 	return c.reqBody(ctx, http.MethodPost, "/Library/Media/Updated", nil, body, nil)
-}
-
-// FindByTMDB returns the Jellyfin item id of a movie or series by TMDB id.
-func (c *Client) FindByTMDB(ctx context.Context, mediaType string, tmdbID int64) (string, error) {
-	itemType := "Movie"
-	if mediaType == "tv" {
-		itemType = "Series"
-	}
-	items, err := c.withTMDB(ctx, url.Values{"IncludeItemTypes": {itemType}, "Fields": {"ProviderIds"}}, tmdbID)
-	if err != nil || len(items) == 0 {
-		return "", err
-	}
-	return items[0].ID, nil
 }
 
 // User is a Jellyfin account as returned by a sign-in.

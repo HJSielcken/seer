@@ -98,12 +98,17 @@ func (s *Service) ResolveJellyfinID(ctx context.Context, m *store.Media) {
 	look := func(ctx context.Context) string {
 		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
-		found, err := j.FindByTMDB(ctx, typ, tmdbID)
-		if err != nil || found == "" {
+		items, err := j.Find(ctx, typ, tmdbID, "")
+		if err != nil {
 			return ""
 		}
-		_ = s.Store.SetJellyfinID(ctx, id, found)
-		return found
+		for _, it := range items {
+			if !s.Gone(it.Paths()) {
+				_ = s.Store.SetJellyfinID(ctx, id, it.ID)
+				return it.ID
+			}
+		}
+		return ""
 	}
 	if first {
 		m.JellyfinID = look(ctx)

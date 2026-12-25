@@ -299,6 +299,12 @@ func (s *Service) DeleteFiles(ctx context.Context, mediaID int64, req DeleteFile
 			return res, err
 		}
 	}
+	if m.Type == "tv" && res.Deleted > 0 && len(gone) == len(plan.Files) && len(plan.Unknown) == 0 {
+		// Jellyfin forgets a series without files, and its id with it.
+		if err := s.Store.SetJellyfinID(ctx, m.ID, ""); err != nil {
+			return res, err
+		}
+	}
 	for _, d := range dirs {
 		s.cleanFolder(d)
 	}

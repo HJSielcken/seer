@@ -29,7 +29,10 @@ type fakeJellyfin struct {
 	*httptest.Server
 	mu    sync.Mutex
 	calls []string // what changes something, and what was asked of the video
+	lost  bool     // it forgot the series
 }
+
+func (f *fakeJellyfin) forget() { f.mu.Lock(); f.lost = true; f.mu.Unlock() }
 
 func (f *fakeJellyfin) add(format string, a ...any) {
 	f.mu.Lock()
@@ -46,11 +49,22 @@ func (f *fakeJellyfin) has(call string) bool {
 func newJellyfin(t *testing.T) *fakeJellyfin {
 	f := &fakeJellyfin{}
 	episode := func(n int, more string) string {
-		return fmt.Sprintf(`{"Id":"e%d","Name":"file name %d","Type":"Episode","SeriesId":"show","SeasonId":"s1","ParentIndexNumber":1,"IndexNumber":%d,"RunTimeTicks":600000000,"UserData":{%s}}`, n, n, n, more)
+		return fmt.Sprintf(`{"Id":"e%d","Name":"file name %d","Type":"Episode","Path":"/media/e%d.mkv","SeriesId":"show","SeasonId":"s1","ParentIndexNumber":1,"IndexNumber":%d,"RunTimeTicks":600000000,"UserData":{%s}}`, n, n, n, n, more)
 	}
 	watched := `"Played":true,"LastPlayedDate":"2026-12-01T20:00:00Z"`
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /Items", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		lost := f.lost
+		f.mu.Unlock()
+		if lost && r.URL.Query().Get("ParentId") == "show" {
+			http.Error(w, "", http.StatusBadRequest) // as Jellyfin does
+			return
+		}
+		if lost && r.URL.Query().Get("Ids") == "show" {
+			fmt.Fprint(w, `{"Items":[],"TotalRecordCount":0}`)
+			return
+		}
 		if r.URL.Query().Get("ParentId") == "show" {
 			fmt.Fprintf(w, `{"Items":[%s,%s,%s],"TotalRecordCount":3}`, episode(1, watched), episode(2, ""), episode(3, ""))
 			return

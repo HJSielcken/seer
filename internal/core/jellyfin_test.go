@@ -185,3 +185,93 @@ func TestSubtitleSweepLeavesFoundFiles(t *testing.T) {
 		t.Fatalf("subtitles = %v", files[0].Subtitles)
 	}
 }
+
+// Jellyfin lists deleted files until it looks at the folder again.
+func TestDeletedSeriesStaysDeleted(t *testing.T) {
+	w := newWire(t)
+	ctx, lib := context.Background(), w.svc.Settings().Paths.TVLibrary
+	in := func(path string) string { return "/media" + path[len(lib):] }
+	episodes := []map[string]any{}
+	for i, k := range []EpisodeKey{{1, 1}, {1, 3}, {2, 1}} {
+		episodes = append(episodes, map[string]any{"Id": w.paths[i], "SeriesId": "wire", "ParentIndexNumber": k.Season, "IndexNumber": k.Episode, "Path": in(w.paths[i])})
+	}
+	withJellyfin(t, w.svc, lib, map[string][]map[string]any{
+		"Series":  {{"Id": "wire", "ProviderIds": map[string]string{"Tmdb": "1438"}, "Path": in(w.series)}},
+		"Episode": episodes,
+	})
+	sync := func() {
+		t.Helper()
+		if _, err := w.svc.SyncJellyfin(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sync()
+	if m := mustMedia(t, w.svc, w.id); m.JellyfinID != "wire" {
+		t.Fatalf("not found in Jellyfin: %+v", m)
+	}
+	nothing := func(when string) {
+		t.Helper()
+		eps, _ := w.svc.Store.Episodes(ctx, w.id)
+		for _, e := range eps {
+			if e.HasFile {
+				t.Errorf("%s: S%02dE%02d has a file again", when, e.Season, e.Episode)
+			}
+		}
+	}
+
+	w.delete(t, DeleteFiles{Files: w.ids})
+	m := mustMedia(t, w.svc, w.id) // the series itself stays
+	if w.svc.ResolveJellyfinID(ctx, &m); m.JellyfinID != "" {
+		t.Errorf("found the deleted series: %q", m.JellyfinID)
+	}
+	sync()
+	nothing("after a sync")
+
+	// Removed as well, it doesn't come back by itself, and is empty when added.
+	if err := w.svc.Store.DeleteMedia(ctx, w.id, "harmen"); err != nil {
+		t.Fatal(err)
+	}
+	sync()
+	if _, err := w.svc.Store.MediaByTMDB(ctx, "tv", 1438); err != store.ErrNotFound {
+		t.Errorf("the series came back: %v", err)
+	}
+	m = store.Media{Type: "tv", TMDBID: 1438, Title: "The Wire"}
+	if err := w.svc.Store.UpsertMedia(ctx, &m); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.svc.Store.UpsertEpisode(ctx, &store.Episode{MediaID: m.ID, Season: 1, Episode: 1}); err != nil {
+		t.Fatal(err)
+	}
+	w.id = m.ID
+	sync()
+	nothing("added again")
+	if w.svc.ResolveJellyfinID(ctx, &m); m.JellyfinID != "" {
+		t.Errorf("added again with the old files: %q", m.JellyfinID)
+	}
+}
+
+func TestGone(t *testing.T) {
+	svc, _ := newService(t, nil)
+	_, lib := withLibrary(t, svc)
+	there := filepath.Join(svc.Settings().Paths.TVLibrary, "a.mkv")
+	write(t, there, 1)
+	missing := filepath.Join(filepath.Dir(there), "b.mkv")
+	for _, c := range []struct {
+		paths []string
+		want  bool
+	}{
+		{nil, false}, {[]string{missing}, true}, {[]string{missing, there}, false}, // another version
+		{[]string{filepath.Join(lib, "elsewhere.mkv")}, false}, // seer can't tell
+	} {
+		if got := svc.Gone(c.paths); got != c.want {
+			t.Errorf("%v: %v", c.paths, got)
+		}
+	}
+	// A library out of reach is no deleted library.
+	if err := os.Rename(filepath.Dir(there), filepath.Dir(there)+"-away"); err != nil {
+		t.Fatal(err)
+	}
+	if svc.Gone([]string{missing}) {
+		t.Error("deleted while the library is away")
+	}
+}

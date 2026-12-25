@@ -22,6 +22,8 @@ import (
 
 // Files is what seer knows about the files that play (core.Service).
 type Files interface {
+	// Gone tells whether files that Jellyfin still lists were deleted.
+	Gone(jellyfinPaths []string) bool
 	PlayingFile(ctx context.Context, mediaID int64, jellyfinPath string) (int64, bool)
 	PlayingSubtitles(ctx context.Context, file int64) ([]subs.Playing, error)
 	PlayingText(ctx context.Context, file int64, key string) ([]subs.Cue, error)

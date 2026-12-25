@@ -42,7 +42,7 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
   const [moving, setMoving] = useState(false);
   const [looking, setLooking] = useState(null); // the file whose details are open
   const [stop, setStop] = useState([]); // seasons to turn auto-download off for
-  const [removeTitle, setRemoveTitle] = useState(true);
+  const [removeTitle, setRemoveTitle] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
 
