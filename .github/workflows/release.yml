@@ -73,8 +73,21 @@ jobs:
           path: out/*.apk
           retention-days: 7
 
+  # What the build of the app leaves out, side by side with it.
+  app-test:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - run: ./gradlew test :app:lintVitalRelease
+
   release:
-    needs: [image, app]
+    needs: [image, app, app-test]
     runs-on: ubuntu-latest
     permissions:
       contents: write
