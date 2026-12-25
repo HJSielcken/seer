@@ -89,6 +89,7 @@ import nl.sielcken.seer.core.model.canWithdraw
 import nl.sielcken.seer.core.model.clock
 import nl.sielcken.seer.core.model.episodeCode
 import nl.sielcken.seer.core.model.facts
+import nl.sielcken.seer.core.model.fileTitle
 import nl.sielcken.seer.core.model.heading
 import nl.sielcken.seer.core.model.icon
 import nl.sielcken.seer.core.model.isWhole
@@ -356,7 +357,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
                 val open = showFiles ?: (theirs != null)
                 Drawer(w.files(maxOf(files.size, if (theirs != null) 1 else 0)), open, { showFiles = !open }, end = if (!canManage) null else ({ Btn(w.manageFiles, icon = "trash", small = true) { app.manageFiles(m, data.episodes, state?.active?.size ?: 0) } })) {
                     if (theirs != null) JellyfinFileRow(theirs) { app.moveHere(m, theirs) }
-                    files.forEach { FileLine(it, data.subtitleLanguages, data.canFindSubtitles, manage) }
+                    files.forEach { FileLine(m.title, it, data.subtitleLanguages, data.canFindSubtitles, manage) }
                 }
             }
             if (toManage) Drawer(w.history, showHistory, { showHistory = !showHistory }) { TitleHistory(id) }
@@ -517,6 +518,9 @@ private fun EpisodeLine(m: Media, state: TitleState, e: Episode, viewer: Viewer)
         }
         if (at?.isSeen == true) Icon("check", 16.dp, color = colours.muted, label = p.seen)
         if (how != EpisodeState.SKIPPED && (viewer.manages || how != EpisodeState.HAVE)) Tag(how.label, tone = how.tone)
+        // Usually one file. With more versions of an episode, the size tells them apart.
+        val files = if (app.can(Permission.LIBRARY)) state.files(e) else emptyList()
+        val details = files.map { f -> MenuItem(Strings.FileDetails.title, "info", if (files.size > 1) bytes(f.size) else null) { app.fileDetails(f.id, fileTitle(m.title, f.episodes)) } }
         val items = if (viewer.manages) {
             if (!app.can(Permission.LIBRARY)) emptyList() else listOf(
                 if (e.season > 0 && !e.hasFile && !on) MenuItem(w.turnOn, "activity") { monitor(true) } else null,
@@ -529,7 +533,7 @@ private fun EpisodeLine(m: Media, state: TitleState, e: Episode, viewer: Viewer)
             if (viewer.tvs.isNotEmpty()) MenuItem(p.onTV, "cast") { viewer.cast(app, at) } else null,
             if (viewer.canWatch && viewer.play.own) MenuItem(if (at.played) p.markUnseen else p.markSeen, if (at.played) "x" else "check") { viewer.mark(app, !at.played, e.season, e.episode) } else null,
         )
-        if (items.isNotEmpty()) MenuBtn(Strings.Common.moreFor(w.episode(e.episode)), items, small = true)
+        MenuBtn(Strings.Common.moreFor(w.episode(e.episode)), items + details, small = true)
     }
 }
 
@@ -538,7 +542,7 @@ private fun EpisodeLine(m: Media, state: TitleState, e: Episode, viewer: Viewer)
 /** A file and which of your languages it has subtitles in. All its subtitles are in the sheet behind it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FileLine(f: MediaFile, wanted: List<String>, canFind: Boolean, manage: Boolean) {
+private fun FileLine(title: String, f: MediaFile, wanted: List<String>, canFind: Boolean, manage: Boolean) {
     val app = LocalApp.current
     val checked = wanted.any { !f.subtitles[it].isNullOrEmpty() }
     Column(Modifier.fillMaxWidth().lineTop(colours.line).padding(vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
@@ -551,6 +555,7 @@ private fun FileLine(f: MediaFile, wanted: List<String>, canFind: Boolean, manag
                 FileTag(text, if (there) Tone.READY else Tone.BAD, if (manage) "right" else null, false) { app.subtitles(f, wanted, canFind, if (there) null else l) }
             }
             if (manage) FileTag(w.subtitles, Tone.PLAIN, "subtitle", true) { app.subtitles(f, wanted, canFind) }
+            if (manage) FileTag(Strings.Common.details, Tone.PLAIN, "info", true) { app.fileDetails(f.id, fileTitle(title, f.episodes)) }
             if (!checked && wanted.isNotEmpty()) Small(w.notChecked, Modifier.align(Alignment.CenterVertically))
         }
     }

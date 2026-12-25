@@ -103,6 +103,8 @@ data class MediaFile(
     val mediaId: Long = 0,
     val season: Int? = null,
     val episode: Int? = null,
+    /** Every episode in it. A double episode has two. */
+    val episodes: List<EpisodeKey> = emptyList(),
     val path: String = "",
     val size: Long = 0,
     val release: String = "",

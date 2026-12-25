@@ -21,6 +21,9 @@ class TitleState(private val page: MediaPage, private val today: String) {
     private val downloading = active.flatMap { d -> d.episodes.map { (d.season ?: 0) to it } }.toSet()
     val searching = page.search?.busy == true
 
+    /** The files with an episode in them: none, one, or more versions of it. */
+    fun files(e: Episode) = page.files.filter { f -> f.episodes.any { it.season == e.season && it.episode == e.episode } }
+
     /** Specials come last. */
     val seasons: List<Int> = episodes.map { it.season }.distinct().sortedWith(compareBy({ it == 0 }, { it }))
     fun of(season: Int) = episodes.filter { it.season == season }
