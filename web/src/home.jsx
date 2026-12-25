@@ -1,4 +1,4 @@
-// This week: what lands when, then what is popular to request.
+// This week: what lands when, then Discover: what is popular to request.
 import { useState } from 'preact/hooks';
 import { api, can, img } from './api.js';
 import { useFetch, useList, useParam, usePatience } from './hooks.js';
@@ -8,6 +8,7 @@ import { Icon } from './icons.jsx';
 import { PlayerButton } from './play-on.jsx';
 import { ContinueWatching, useContinue } from './watching.jsx';
 import { requested, RequestSeries } from './monitor.jsx';
+import { strings } from './strings.js';
 import { addDays, dlEpisodes, epCode, finish, finishText, inTrouble, iso, isPaused } from './format.js';
 
 export const entryLabel = (e) => e.kind === 'episode'
@@ -44,7 +45,7 @@ function Week({ tools, children }) {
   const list = useList();
   return (
     <>
-      <div class="page-head"><h1>This week</h1>{tools}</div>
+      <div class="page-head week-head"><h1>{strings.home.thisWeek}</h1>{tools}</div>
       <Error error={error} />
       <div class="week">
         {days.map((d, i) => {
@@ -126,8 +127,8 @@ export function Home() {
     <section class="full home">
       <ContinueWatching {...going} />
       <Week tools={!going.data?.length && !(going.loading && can('watch')) && <PlayerButton big />}>
-        <div class="section-head">
-          <h2>Popular to request</h2>
+        <div class="page-head discover-head">
+          <h1>{strings.home.discover}</h1>
           <Seg label="Type" value={type} onChange={pick} options={[['movie', 'Movies'], ['tv', 'Series']]} />
         </div>
         <Error error={error} />
