@@ -316,6 +316,8 @@ export function Title({ from, ...at }) {
   // To watch, only what can be played is listed. The rest is under Manage, or behind Request.
   const shown = toWatch ? episodes.filter(progress) : episodes;
   const shownSeasons = seasons.filter((sn) => shown.some((e) => e.season === sn));
+  // Usually one file. With more versions of a movie or an episode, the size tells them apart.
+  const fileDetails = (list) => (!manage ? [] : list.map((f) => ({ label: strings.fileDetails.title, icon: 'info', hint: list.length > 1 ? bytes(f.size) : undefined, words: 'media info codec', run: () => setLooking(f) })));
   // Those with lead are buttons, the first of them the big one. What you need
   // less often is in the menu.
   const actions = m || item ? [
@@ -332,6 +334,7 @@ export function Title({ from, ...at }) {
     (toWatch || !split) && rich.trailer && { label: 'Trailer', icon: 'play', lead: true, calm: true, trailer: true },
     searchable && toManage && { label: 'Download now', icon: 'search', words: 'search find missing', run: search },
     m && manage && toManage && { label: 'Quality', icon: 'settings', hint: m.resolutions?.length ? qualityName(m.resolutions) : asInSettings(data.defaultResolutions), words: 'resolution', run: () => setSettingQuality(true) },
+    ...(type === 'movie' ? fileDetails(files) : []),
     m && canReport(m, episodes) && { label: 'Report a problem', icon: 'warn', words: 'audio subtitles video broken', run: () => setReporting(true) },
     hidden !== undefined && { label: hidden ? strings.hidden.unhide : strings.hidden.hide, icon: hidden ? 'eye' : 'hide', words: 'blocklist hidden', run: () => setHidden({ type, tmdbId, title }, !hidden) },
     ...(m && manage ? [] : own.map((r) => ({ label: `Withdraw request${own.length > 1 && requestPart(r) ? ` for ${requestPart(r)}` : ''}`, icon: 'x', danger: true, run: async () => { await withdraw(r); reloadAll(); } }))),
@@ -388,9 +391,7 @@ export function Title({ from, ...at }) {
     const part = on > 0 && eps.some((e) => !e.hasFile && !isOn(e));
     return `, auto-download ${part ? `on for ${on}` : on ? 'on' : 'off'}`;
   };
-  // Usually one file. With more versions of an episode, the size tells them apart.
-  const fileActions = (e) => (!manage ? [] : files.filter((f) => f.episodes.some((x) => x.season === e.season && x.episode === e.episode))
-    .map((f, _, all) => ({ label: strings.fileDetails.title, icon: 'info', hint: all.length > 1 ? bytes(f.size) : undefined, run: () => setLooking(f) })));
+  const fileActions = (e) => fileDetails(files.filter((f) => f.episodes.some((x) => x.season === e.season && x.episode === e.episode)));
   const episodeActions = (e) => (toManage ? monitorActions(e) : [
     progress(e) && can('watch') && { label: 'Play', icon: 'play', hint: progress(e).position ? `From ${clock(progress(e).position)}` : undefined, run: watch(e) },
     progress(e)?.position > 0 && can('watch') && { label: 'Play from the start', icon: 'play', run: watch(e, 0) },
