@@ -32,6 +32,7 @@ import nl.sielcken.seer.core.model.PlayInfo
 import nl.sielcken.seer.core.model.Quality
 import nl.sielcken.seer.core.model.SERIES
 import nl.sielcken.seer.core.model.Strings
+import nl.sielcken.seer.core.model.TitleState
 import nl.sielcken.seer.core.model.dotted
 import nl.sielcken.seer.core.model.episodeCode
 import nl.sielcken.seer.core.model.isPlayable
@@ -57,6 +58,10 @@ fun App.libraryMenu(m: Media, onSelect: (() -> Unit)?, onChange: (Change) -> Uni
     val canWatch = can(Permission.WATCH)
     val watchable = m.isPlayable && (canWatch || can(Permission.CAST))
     val info = fetch<PlayInfo>(if (watchable) "/play/info/${m.id}" else null)
+    val page = fetch<MediaPage>(if (manage || m.isPlayable) "/media/${m.id}" else null)
+    val state = page.data?.let { TitleState(it, format.today().toString()) }
+    // Until the page of the title is there, how it is doing tells what can be missing.
+    val searchable = state?.canSearch ?: (page.error == null && m.monitored && m.status in setOf("wanted", "notfound", "space", "partial"))
     val tvs = tvs().devices
     val favorite = favoriteOf(m, m.isPlayable)
     val play = info.data
@@ -69,6 +74,7 @@ fun App.libraryMenu(m: Media, onSelect: (() -> Unit)?, onChange: (Change) -> Uni
                 if (next != null) go(watchRoute(m.id, next.season, next.episode))
             })
             if (tvs.isNotEmpty()) add(MenuItem(p.onTV, "cast", enabled = !wait) { if (next != null) playOnTV(m.id, m.title, next.season, next.episode) })
+            if (canWatch && next != null && next.position > 0) add(MenuItem(p.fromStart, "play") { go(watchRoute(m.id, next.season, next.episode, 0.0)) })
             if (canWatch && (wait || play?.own == true)) {
                 val seen = play?.allSeen == true
                 add(MenuItem(if (seen) p.markUnseen else if (movie) p.markSeen else p.markAllSeen, if (seen) "x" else "check", enabled = !wait) {
@@ -80,8 +86,10 @@ fun App.libraryMenu(m: Media, onSelect: (() -> Unit)?, onChange: (Change) -> Uni
         if (manage) {
             add(MenuItem(if (m.monitored) t.turnOff else t.turnOn, "activity") { onChange(if (m.monitored) Change.OFF else Change.ON) })
             if (movie) add(MenuItem(t.pick, "list") { pickDownload(m.id, m.title) })
+            if (searchable) add(MenuItem(t.downloadNow, "search", enabled = state != null) { launch { client.post("/media/${m.id}/search"); toast(t.searchingFor(m.title)) } })
             add(MenuItem(Strings.Quality.title, "settings", if (m.resolutions.isEmpty()) Strings.Quality.asInSettings else Quality.name(m.resolutions)) { onChange(Change.QUALITY) })
         }
+        if (m.isPlayable) add(MenuItem(t.report, "warn", enabled = page.data != null) { page.data?.let { reportProblem(m, it.episodes) } })
         if (favorite != null) add(MenuItem(favorite.label, favorite.icon, enabled = favorite.known) { setFavorite(m, !favorite.on) })
         add(MenuItem(Strings.Hidden.hide, "hide") { setHidden(m.type, m.tmdbId, m.title, true) })
         if (manage) add(MenuItem(t.remove, "trash", danger = true) { onChange(Change.REMOVE) })
@@ -127,7 +135,7 @@ fun App.change(titles: List<Media>, how: Change, onStep: (String) -> Unit, onDon
     }
 }
 
-/** How many titles are selected and what can be done with them. [step] is how far a change is. */
+/** How many titles are selected and what can be done with them, in the order of the menu of one title. [step] is how far a change is. */
 @Composable
 fun BulkBar(titles: List<Media>, total: Int, step: String, onAll: () -> Unit, onNone: () -> Unit, onStop: () -> Unit, onChange: (Change) -> Unit) {
     val c = colours
@@ -142,12 +150,12 @@ fun BulkBar(titles: List<Media>, total: Int, step: String, onAll: () -> Unit, on
             button("x", w.stopSelecting, still, onStop)
             Strong(step.ifEmpty { if (titles.isEmpty()) w.noneChosen else w.chosen(titles.size) }, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, lines = 1)
             if (titles.size < total) button("all", w.selectAll, still, onAll) else button("select", w.selectNone, ready, onNone)
-            button("settings", Strings.Quality.title, ready) { onChange(Change.QUALITY) }
-            button("trash", Strings.Common.remove, ready) { onChange(Change.REMOVE) }
-            MenuBtn(Strings.Common.moreFor(named(titles)), listOf(
+            MenuBtn(Strings.Title.autoDownload, listOf(
                 MenuItem(Strings.Title.turnOn, "activity") { onChange(Change.ON) },
                 MenuItem(Strings.Title.turnOff, "activity") { onChange(Change.OFF) },
-            ), small = true, enabled = ready)
+            ), small = true, enabled = ready, icon = "activity")
+            button("settings", Strings.Quality.title, ready) { onChange(Change.QUALITY) }
+            button("trash", Strings.Common.remove, ready) { onChange(Change.REMOVE) }
         }
     }
 }

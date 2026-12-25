@@ -119,7 +119,7 @@ function Shell({ route, auth, logout, children }) {
   const pages = visiblePages();
   // Five fit on a phone, with More. How many requests wait for you
   // shows at More when Requests isn't one of them.
-  const tabs = onTV ? [pages[0], ...tvPages, ...['/favorites', '/search'].map((p) => pages.find((x) => x.path === p))] : ['/', '/search', '/library', can('manage_downloads') ? '/downloads' : '/requests'].map((p) => pages.find((x) => x.path === p));
+  const tabs = onTV ? [pages[0], ...tvPages, ...['/favorites', '/search'].map((p) => pages.find((x) => x.path === p))] : ['/', '/library', '/search', can('manage_downloads') ? '/downloads' : '/requests'].map((p) => pages.find((x) => x.path === p));
   const rest = pages.filter((p) => !tabs.includes(p));
   const inMore = rest.reduce((n, p) => n + (count(p)?.[0] || 0), 0);
   const account = auth.loginRequired && (

@@ -27,7 +27,7 @@ enum class Page(val path: String, val label: String, val icon: String, val words
 
         /** The four beside More on a phone. */
         fun tabs(user: User): List<Page> =
-            listOf(WEEK, SEARCH, LIBRARY, if (user.can(Permission.DOWNLOADS)) DOWNLOADS else REQUESTS)
+            listOf(WEEK, LIBRARY, SEARCH, if (user.can(Permission.DOWNLOADS)) DOWNLOADS else REQUESTS)
 
         /** What is behind More. */
         fun more(user: User): List<Page> = of(user) - tabs(user).toSet()

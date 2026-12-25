@@ -491,8 +491,8 @@ private fun SeasonHead(m: Media, state: TitleState, season: Int, open: Boolean, 
             if (!manage) emptyList() else listOf(
                 // seer doesn't look for specials.
                 if (season > 0 && (!on || gettable)) MenuItem(if (on) w.autoAll else w.turnOn, "activity") { monitor(true) } else null,
+                if (on) MenuItem(w.turnOff, "activity") { monitor(false) } else null,
                 MenuItem(w.pick, "list") { app.pickDownload(m.id, m.title, season) },
-                if (on) MenuItem(w.turnOff, "x") { monitor(false) } else null,
             )
         } else {
             val mine = eps.mapNotNull { play?.of(it) }
@@ -533,13 +533,13 @@ private fun EpisodeLine(m: Media, state: TitleState, e: Episode, viewer: Viewer)
         val items = if (viewer.manages) {
             if (!app.can(Permission.LIBRARY)) emptyList() else listOf(
                 if (e.season > 0 && !e.hasFile && !on) MenuItem(w.turnOn, "activity") { monitor(true) } else null,
+                if (on) MenuItem(w.turnOff, "activity") { monitor(false) } else null,
                 MenuItem(w.pick, "list") { app.pickDownload(m.id, m.title, e.season, e.episode) },
-                if (on) MenuItem(w.turnOff, "x") { monitor(false) } else null,
             )
         } else if (at == null) emptyList() else listOf(
             if (viewer.canWatch) MenuItem(p.play, "play", if (at.position > 0) p.from(clock(at.position)) else null) { watch() } else null,
-            if (viewer.canWatch && at.position > 0) MenuItem(p.fromStart, "play") { watch(0.0) } else null,
             if (viewer.tvs.isNotEmpty()) MenuItem(p.onTV, "cast") { viewer.cast(app, at) } else null,
+            if (viewer.canWatch && at.position > 0) MenuItem(p.fromStart, "play") { watch(0.0) } else null,
             if (viewer.canWatch && viewer.play.own) MenuItem(if (at.played) p.markUnseen else p.markSeen, if (at.played) "x" else "check") { viewer.mark(app, !at.played, e.season, e.episode) } else null,
         )
         MenuBtn(Strings.Common.moreFor(w.episode(e.episode)), items + details, small = true)

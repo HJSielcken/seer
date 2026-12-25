@@ -173,8 +173,8 @@ private fun ManageFiles(sheet: Sheet, media: Media, episodes: List<Episode>, dow
                     Btn(Strings.Common.back, enabled = !sheet.busy) { confirming = false }
                     Btn(if (sheet.busy) w.deleting else w.deleteFiles(Count.files(chosen.size)), kind = Kind.DELETE, enabled = !sheet.busy) { delete() }
                 } else {
-                    Btn(w.deleteMenu, kind = Kind.DANGER, icon = "trash", enabled = chosen.isNotEmpty()) { confirming = true }
                     Btn(w.moveMenu, icon = "out", enabled = chosen.isNotEmpty() && chosen.none { it.missing }) { move() }
+                    Btn(w.deleteMenu, kind = Kind.DANGER, icon = "trash", enabled = chosen.isNotEmpty()) { confirming = true }
                 }
             }
         }),
