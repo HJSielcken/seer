@@ -21,7 +21,8 @@ type titleKey struct {
 }
 
 // Recommend suggests titles that are not in the library yet, based on what
-// the user requested last and then on the newest titles in the library.
+// the user requested last and then on the newest titles in the library. What
+// the user hid is neither suggested nor what suggestions are based on.
 // typ is "movie", "tv" or "" for both. personal is false when there was too
 // little to go on, and the titles are this week's trending ones.
 func (s *Service) Recommend(ctx context.Context, userID, typ string) (rs []tmdb.Result, personal bool, err error) {
@@ -34,14 +35,23 @@ func (s *Service) Recommend(ctx context.Context, userID, typ string) (rs []tmdb.
 		return nil, false, err
 	}
 
-	skip := map[titleKey]bool{} // in the library, or asked for before
+	hidden, err := s.Store.HiddenTitles(ctx, userID)
+	if err != nil {
+		return nil, false, err
+	}
+
+	skip := map[titleKey]bool{} // in the library, asked for before, or hidden
 	byID := map[int64]titleKey{}
 	for _, m := range library {
 		byID[m.ID] = titleKey{m.Type, m.TMDBID}
 		skip[byID[m.ID]] = true
 	}
 	var seeds []titleKey
-	seeded := map[titleKey]bool{}
+	seeded := map[titleKey]bool{} // or not to be a seed
+	for _, h := range hidden {
+		k := titleKey{h.Type, h.TMDBID}
+		skip[k], seeded[k] = true, true
+	}
 	seed := func(k titleKey) {
 		if len(seeds) < recommendSeeds && !seeded[k] && (typ == "" || k.typ == typ) {
 			seeded[k] = true

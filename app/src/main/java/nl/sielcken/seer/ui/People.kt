@@ -129,6 +129,7 @@ fun ProfilePage() {
         if (u == null) { if (page.waiting) SkeletonRows(5) } else {
             UserHead(u)
             Notifications(u, me = true) { draft = it }
+            HiddenPanel()
             if (page.data?.loginRequired == true) Panel(Modifier.padding(bottom = 18.dp)) {
                 SectionTitle(Strings.SignIn.signInBrowser, Modifier.padding(bottom = 14.dp))
                 Txt(Strings.SignIn.signInBrowserHint, Modifier.padding(bottom = 12.dp))

@@ -49,7 +49,8 @@ func permFor(method, path string) string {
 		get && (path == "/api/library" || path == "/api/calendar" || path == "/api/history" || path == "/api/requests"),
 		get && strings.HasPrefix(path, "/api/media/") && !strings.HasSuffix(path, "/releases") && !strings.HasSuffix(path, "/files"):
 		return ""
-	case strings.HasPrefix(path, "/api/problems") && !strings.HasSuffix(path, "/answer"), strings.HasPrefix(path, "/api/push"):
+	case strings.HasPrefix(path, "/api/problems") && !strings.HasSuffix(path, "/answer"), strings.HasPrefix(path, "/api/push"),
+		path == "/api/hidden", strings.HasPrefix(path, "/api/hidden/"):
 		return "" // the handlers only show and change people's own
 	case get && strings.HasPrefix(path, "/api/collections/"):
 		return ""

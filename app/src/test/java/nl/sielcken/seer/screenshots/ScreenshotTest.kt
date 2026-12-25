@@ -107,7 +107,7 @@ class ScreenshotTest(private val shot: Shot) {
             shot("10-more", "/", Strings.Pages.more), shot("11-commands", "/", Strings.Pages.more, Strings.Pages.commands, dark = true),
             shot("12-calendar", "/calendar"), shot("13-requests", "/requests"), shot("14-problems", "/problems"),
             shot("15-cleanup", "/cleanup", dark = true), shot("16-users", "/users"), shot("17-user", "/users/u2", tall = 1500),
-            shot("18-profile", "/profile", tall = 1300), shot("19-system", "/system", tall = 2300),
+            shot("18-profile", "/profile", tall = 1500), shot("18-hidden", "/profile/hidden"), shot("19-system", "/system", tall = 2300),
             shot("20-movie", "/media/1", tall = 1800), shot("20-movie-dark", "/media/1", dark = true),
             shot("21-movie-manage", "/media/1", manage, files, tall = 1300), shot("22-movie-menu", "/media/1", more),
             shot("23-movie-manage-menu", "/media/1", manage, more), shot("24-report", "/media/1", more, Strings.Title.report),

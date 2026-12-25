@@ -259,12 +259,15 @@ func (s *Server) movieCollection(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, nil)
 		return
 	}
+	// The movie the page is about stays, also when it is hidden.
+	hidden := s.hidden(r)
+	c.Parts = without(c.Parts, func(p tmdb.Part) bool { return p.TMDBID != id && hidden.title("movie", p.TMDBID) })
 	plain := make([]tmdb.Result, len(c.Parts))
 	for i, p := range c.Parts {
 		plain[i] = p.Result
 	}
 	parts := make([]partView, len(c.Parts))
-	for i, h := range s.annotate(r.Context(), plain) {
+	for i, h := range s.hits(r.Context(), plain) {
 		parts[i] = partView{Hit: h, ReleaseDate: c.Parts[i].ReleaseDate}
 		if h.MediaID != 0 {
 			parts[i].Requested, _ = s.Svc.Store.HasRequest(r.Context(), h.MediaID, currentUser(r).ID, 0)

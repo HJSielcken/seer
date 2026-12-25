@@ -83,6 +83,17 @@ data class Found(
 @Serializable
 data class FoundPage(val results: List<Found> = emptyList(), val totalPages: Int = 0, val personal: Boolean = false)
 
+/** A title somebody hid for themselves. It may not be in the library. */
+@Serializable
+data class HiddenTitle(
+    val type: String = MOVIE,
+    val tmdbId: Long = 0,
+    val title: String = "",
+    val year: Int = 0,
+    val posterPath: String = "",
+    val hiddenAt: String = "",
+)
+
 @Serializable
 data class HomeRow(val key: String = "", val title: String = "", val results: List<Found> = emptyList())
 

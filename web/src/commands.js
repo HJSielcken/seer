@@ -5,6 +5,7 @@ import { api, can } from './api.js';
 import { isLive } from './format.js';
 import { ask, toast } from './dialog.jsx';
 import { setTheme } from './theme.js';
+import { strings } from './strings.js';
 import { SECTIONS } from './settings-sections.js';
 
 export const pages = [
@@ -54,6 +55,7 @@ export function allCommands({ me, loginRequired, logout }) {
     ...[...context].flat().filter(Boolean).map((c) => ({ group: 'On this page', ...c })),
     ...visiblePages().map((p) => ({ group: 'Go to', label: p.label, icon: p.icon, words: p.words, run: go(p.path) })),
     loginRequired && { group: 'Go to', label: 'My settings', icon: 'user', words: `profile email notifications ${me.name}`, run: go('/profile') },
+    { group: 'Go to', label: strings.hidden.title, icon: 'hide', words: 'blocklist hide unhide show again', run: go('/profile/hidden') },
     can('manage_downloads') && { group: 'Go to', label: 'Blocked downloads', icon: 'x', words: 'blocklist unblock', run: go('/downloads/blocked') },
     can('manage_downloads') && { group: 'Do', label: 'Pause all downloads', icon: 'pause', run: () => allDownloads('pause') },
     can('manage_downloads') && { group: 'Do', label: 'Resume all downloads', icon: 'play', run: () => allDownloads('resume') },

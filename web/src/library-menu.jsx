@@ -5,6 +5,7 @@ import { chrome } from './chromecast.js';
 import { qualityName, Thumb, typeName } from './components.jsx';
 import { toast } from './dialog.jsx';
 import { epCode } from './format.js';
+import { setHidden } from './hidden.jsx';
 import { useFetch } from './hooks.js';
 import { ItemMenu } from './menu.jsx';
 import { choices, useTVs } from './playing.js';
@@ -45,6 +46,7 @@ export function LibraryMenu({ m, at, playable, onAct, onSelect, onClose }) {
         manage && { label: m.monitored ? w.turnOff : w.turnOn, icon: 'activity', run: () => onAct(m.monitored ? 'off' : 'on') },
         manage && m.type === 'movie' && { label: w.pick, icon: 'list', run: () => onAct('pick') },
         manage && { label: strings.quality.title, icon: 'settings', hint: m.resolutions?.length ? qualityName(m.resolutions) : strings.quality.asInSettings, run: () => onAct('quality') },
+        { label: strings.hidden.hide, icon: 'hide', run: () => setHidden(m, true) },
         manage && { label: w.remove, icon: 'trash', danger: true, run: () => onAct('remove') },
       ]} />
   );

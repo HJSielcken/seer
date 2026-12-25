@@ -6,6 +6,7 @@ import { BackButton, Error, Filters, SaveBar, Skeleton, Switch } from './compone
 import { ask, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { ago } from './format.js';
+import { HiddenPanel } from './hidden.jsx';
 import { PushPanel } from './push.jsx';
 import { ConnectPhone } from './signin.jsx';
 
@@ -108,6 +109,7 @@ export function Profile({ onMe }) {
       <UserHead u={user} />
       <Prefs user={user} value={{ ...prefsOf(user), ...draft }} onChange={change} />
       <PushPanel />
+      <HiddenPanel />
       {u.loginRequired && <ConnectPhone />}
       {bar}
     </section>

@@ -12,6 +12,7 @@ import { Requests, Calendar, System } from './more.jsx';
 import { Login } from './signin.jsx';
 import { Profile, Users, UserEdit } from './users.jsx';
 import { Settings } from './settings.jsx';
+import { Hidden } from './hidden.jsx';
 import { Problems } from './problems.jsx';
 import { Cleanup } from './cleanup.jsx';
 import { Player } from './player.jsx';
@@ -192,6 +193,7 @@ function App() {
   else if (route.startsWith('/problems')) page = <Problems />;
   else if (route.startsWith('/cleanup') && can('manage_library')) page = <Cleanup />;
   else if (route.startsWith('/calendar')) page = <Calendar />;
+  else if (route.startsWith('/profile/hidden')) page = <Hidden />;
   else if (route.startsWith('/profile')) page = <Profile me={me} onMe={setMe} />;
   else if ((m = route.match(/^\/users\/(.+)/)) && can('manage_users')) page = <UserEdit key={route} id={decodeURIComponent(m[1])} />;
   else if (route.startsWith('/users') && can('manage_users')) page = <Users />;
