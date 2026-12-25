@@ -1448,5 +1448,15 @@
     "shortSound": "sound converted",
     "shortConverted": "converted",
     "shortAsIs": "as it is"
+  },
+  "tv": {
+    "series": "Series",
+    "movies": "Movies",
+    "newSeries": "New series",
+    "newMovies": "New movies",
+    "allSeries": "All series",
+    "allMovies": "All movies",
+    "subtitleDelay": "Subtitle delay",
+    "nothing": "There is nothing to play yet."
   }
 }

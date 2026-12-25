@@ -123,7 +123,7 @@ export function useParam(name, fallback = '', { replace = false } = {}) {
   const set = (v) => {
     const now = new URLSearchParams(location.hash.split('?')[1]);
     if (v === fallback) now.delete(name); else now.set(name, v);
-    const hash = `${path || '#/'}${now.size ? `?${now}` : ''}`;
+    const hash = `${path || '#/'}${now.toString() && `?${now}`}`;
     if (hash === location.hash) return;
     if (replace) { history.replaceState(history.state, '', hash); redraw((n) => n + 1); } else location.hash = hash;
   };
@@ -174,7 +174,7 @@ export function useParams() {
   const change = (values) => {
     const now = new URLSearchParams(location.hash.split('?')[1]);
     Object.entries(values).forEach(([k, v]) => (v ? now.set(k, v) : now.delete(k)));
-    const hash = `${path || '#/'}${now.size ? `?${now}` : ''}`;
+    const hash = `${path || '#/'}${now.toString() && `?${now}`}`;
     if (hash !== location.hash) location.hash = hash;
   };
   return [(name) => params.get(name) || '', change];

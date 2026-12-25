@@ -1,0 +1,16 @@
+{
+  "id": "nl.sielcken.seer",
+  "version": "0.0.0",
+  "vendor": "Harmen Sielcken",
+  "type": "web",
+  "main": "index.html",
+  "title": "seer",
+  "appDescription": "Movies and series",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "iconColor": "#11141b",
+  "bgColor": "#11141b",
+  "splashBackground": "splash.png",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true
+}

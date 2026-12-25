@@ -434,7 +434,7 @@ func (p *Player) start(ctx context.Context, u store.User, r Request, tv, base st
 	s.Bars = p.bars[s.Item]
 	p.mu.Unlock()
 	path := "/api/play/" + s.ID
-	if tv != "" {
+	if tv != "" || s.Screen.OpenLink {
 		path = base + "/play/" + s.ID
 	}
 	if s.URL = path + "/video.mp4"; !s.Direct {
