@@ -1500,6 +1500,8 @@
     "newMovies": "New movies",
     "allSeries": "All series",
     "allMovies": "All movies",
+    "byLetter": "Filter by first letter",
+    "allLetters": "All",
     "subtitleDelay": "Subtitle delay",
     "nothing": "There is nothing to play yet."
   }

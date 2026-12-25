@@ -43,6 +43,14 @@ const onlyPlayable = (f) => !f.show && !f.status;
 const names = ['type', 'status', 'genre', 'from', 'to', 'monitor', 'subtitles'];
 const none = Object.fromEntries(names.map((k) => [k, '']));
 
+// The letter a title is under in the bar of a TV: The, A and An don't count, as
+// in Jellyfin, an accent neither, and # is all that begins with something else.
+const letters = ['#', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
+const letterOf = (title) => {
+  const plain = title.normalize('NFD').replace(/^[^\p{L}\p{N}]+/u, '').replace(/^(the|an?)\s+(?=[\p{L}\p{N}])/iu, '');
+  return plain.match(/^[a-z]/i)?.[0].toUpperCase() || '#';
+};
+
 const matches = (f, words) => (m) => (!onlyPlayable(f) || isPlayable(m))
   && (!f.type || m.type === f.type)
   && (!f.status || statuses[f.status][1](m))
@@ -51,6 +59,7 @@ const matches = (f, words) => (m) => (!onlyPlayable(f) || isPlayable(m))
   && (!f.to || (m.year > 0 && m.year <= Number(f.to)))
   && (!f.monitor || !m.monitored)
   && (!f.subtitles || m.missingSubtitles)
+  && (!f.letter || letterOf(m.title) === f.letter)
   && (!words || `${m.title}\n${m.originalTitle}`.toLowerCase().includes(words));
 
 const describe = (f) => [
@@ -89,7 +98,7 @@ function FilterDialog({ items, value, onApply, onClose }) {
           <Switch label="Only with missing subtitles" checked={f.subtitles} onChange={(on) => set('subtitles', on ? 'missing' : '')} />
         </div>
         <div class="actions">
-          <button type="button" class="plain" disabled={!describe(f).length} onClick={() => setF({ ...none, show: f.show })}>Clear</button>
+          <button type="button" class="plain" disabled={!describe(f).length} onClick={() => setF({ ...none, show: f.show, letter: f.letter })}>Clear</button>
           <button type="submit" class="primary">Show {plural(n, 'title')}</button>
         </div>
       </form>
@@ -97,11 +106,19 @@ function FilterDialog({ items, value, onApply, onClose }) {
   );
 }
 
+// Letters without a title can't be picked, so the arrows of the remote skip them.
+const Letters = ({ value, has, onChange }) => (
+  <div class="letters" role="group" aria-label={strings.tv.byLetter}>
+    {['', ...letters].map((l) => <button key={l} type="button" aria-pressed={value === l} disabled={!!l && value !== l && !has.has(l)} onClick={() => onChange(value === l ? '' : l)}>{l || strings.tv.allLetters}</button>)}
+  </div>
+);
+
 export function Library() {
   const { data, error } = useFetch('/library', 15000);
   const [param, change] = useParams();
   const [view, setView] = useState((!onTV && localStorage.getItem('libraryView')) || 'grid');
   const [q, setQ] = useParam('q', '', { replace: true });
+  const [letter, setLetter] = useParam('letter', '', { replace: true });
   const [filtering, setFiltering] = useState(false);
   const [picked, setPicked] = useState(null); // ids while selecting titles, else null
   const [menu, setMenu] = useState(null); // {m, at}: the title whose menu is open, and where
@@ -111,6 +128,9 @@ export function Library() {
   const filter = Object.fromEntries(names.map((k) => [k, param(k)]));
   if (!statuses[filter.status]) filter.status = '';
   filter.show = param('show');
+  // The menu of a TV has a page for series and one for movies.
+  const simple = onTV && !!filter.type;
+  filter.letter = simple && letters.includes(letter) ? letter : '';
   const playable = onlyPlayable(filter);
   const sort = sorts[param('sort')] ? param('sort') : 'added';
   const words = q.trim().toLowerCase();
@@ -120,9 +140,6 @@ export function Library() {
   const more = chosen.length - (filter.type ? 1 : 0);
   // How many titles each type has within the other filters.
   const n = (type) => data?.filter(matches({ ...filter, type }, words)).length;
-
-  // The menu of a TV has a page for series and one for movies.
-  const simple = onTV && !!filter.type;
 
   const manage = can('manage_library');
   const toggle = (id) => setPicked(picked?.includes(id) ? picked.filter((x) => x !== id) : [...(picked || []), id]);
@@ -159,6 +176,7 @@ export function Library() {
           {Object.entries(sorts).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}
         </select>
       </div>
+      {simple && data && <Letters value={filter.letter} onChange={setLetter} has={new Set(all.filter(matches({ ...filter, letter: '' }, words)).map((m) => letterOf(m.title)))} />}
       <div class="library-line">
         <span class="muted">{data && plural(items.length, 'title')}</span>
         {!simple && <Switch label={w.onlyPlayable} checked={playable} onChange={(on) => change(on ? { show: '', status: '' } : { show: 'all' })} />}
