@@ -18,7 +18,7 @@ qBittorrent, in the place of Sonarr, Radarr, Prowlarr, Bazarr and Jellyseerr.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/title-dark.webp">
-  <img alt="A series, with Resume and Play on TV as the first buttons" src="docs/images/title-light.webp">
+  <img alt="A series, with Resume as the first button" src="docs/images/title-light.webp">
 </picture>
 
 - **Go on where you were.** Home starts with what you were watching. Your place and

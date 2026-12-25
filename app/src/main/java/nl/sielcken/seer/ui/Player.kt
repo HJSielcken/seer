@@ -131,7 +131,7 @@ internal val videoShade = Color.Black.copy(alpha = .72f)
 private val panelColour = Color(0xFF171A22)
 private val panelLine = Color.White.copy(alpha = .28f)
 
-private enum class PanelKind(val label: String) { SUBTITLES(w.subtitles), OPTIONS(w.options), DETAILS(w.details), TV(w.onATV) }
+private enum class PanelKind(val label: String) { SUBTITLES(w.subtitles), OPTIONS(w.options), DETAILS(w.details), TV(w.playOn) }
 
 /** How long the button to skip something stays by itself, in milliseconds. After that it shows along with the controls. */
 private const val SKIP_SHOWS = 5000L
@@ -450,7 +450,7 @@ private fun PlayerScreen(watch: Watch) {
                 }
                 fun open(to: PanelKind) { panel = if (panel == to) null else to; wake() }
                 if (p != null) IconBtn("info", w.details, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.DETAILS) }
-                if (devices.isNotEmpty()) IconBtn("cast", w.onATV, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.TV) }
+                if (devices.isNotEmpty()) IconBtn("cast", w.playOn, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.TV) }
             }
         }
         // In the middle, where you touch the picture anyway. On a low screen a bit higher, above the subtitles.
@@ -521,12 +521,11 @@ private fun PlayerScreen(watch: Watch) {
                         panel = null
                         watch.video.pause()
                         app.launch {
-                            app.casting.start(id, buildJsonObject {
+                            app.castTo(TV(id, devices.find { it.id == id }?.name ?: w.theTV)) {
                                 put("mediaId", watch.mediaId); put("season", watch.season); put("episode", watch.episode); put("position", state.position)
                                 if (p.audio >= 0) put("audio", p.audio)
                                 put("subtitle", watch.subtitle)
-                            })
-                            app.toast(w.playingOn(devices.find { it.id == id }?.name ?: w.theTV))
+                            }
                             back()
                         }
                     }

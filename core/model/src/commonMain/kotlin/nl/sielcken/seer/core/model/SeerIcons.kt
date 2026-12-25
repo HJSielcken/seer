@@ -8,6 +8,7 @@ object SeerIcons {
     val all: Map<String, List<IconPart>> = mapOf(
         "home" to listOf(IconPart("M4 11l8-7 8 7v9h-5v-6H9v6H4z")),
         "cast" to listOf(IconPart("M3 9V5h18v14h-7M3 13a6 6 0 0 1 6 6M3 17a2 2 0 0 1 2 2"), IconPart("M3 19h.01", stroke = 3f)),
+        "casting" to listOf(IconPart("M3 9V5h18v14h-7M3 13a6 6 0 0 1 6 6M3 17a2 2 0 0 1 2 2"), IconPart("M3 19h.01", stroke = 3f), IconPart("M6.5 8h11.5v8h-4.3a10.3 10.3 0 0 0-7.2-6.8z", filled = true)),
         "volume" to listOf(IconPart("M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11")),
         "mute" to listOf(IconPart("M4 9v6h4l5 4V5L8 9zM17 9.5l5 5M22 9.5l-5 5")),
         "full" to listOf(IconPart("M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5")),

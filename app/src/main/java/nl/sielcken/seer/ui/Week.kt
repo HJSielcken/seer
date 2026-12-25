@@ -38,6 +38,7 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
 import nl.sielcken.seer.core.model.CalendarEntry
+import nl.sielcken.seer.core.model.Continuing
 import nl.sielcken.seer.core.model.Download
 import nl.sielcken.seer.core.model.Entries
 import nl.sielcken.seer.core.model.Found
@@ -69,16 +70,20 @@ fun WeekPage() {
     // Without a choice on this page it is what you looked at last.
     var type by rememberSaveable { mutableStateOf(app.platform.read(TYPE) ?: MOVIE) }
     val popular = fetchList<HomeRow>("/discover/home?type=$type", 300_000, keep = true)
+    val going = fetchList<Continuing>(if (app.can(Permission.WATCH)) "/play/continue" else null, 60_000, keep = true)
     // Everything appears at once, unless something takes too long.
     var patient by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { delay(1200); patient = false }
     val ready = !patient || (!week.waiting && (!busy || !downloads.waiting))
     val running = downloads.data.orEmpty().map { it to format.finish(it) }
 
-    PageList {
+    // The icon of the cast button is as far from the top as from the side.
+    PageList(top = 5.dp) {
         item("update") { UpdateNotice() }
-        item("continue") { ContinueWatching() }
-        item { PageHead(words.thisWeek, bottom = 2.dp) }
+        item("continue") { if (!going.data.isNullOrEmpty()) ContinueWatching(going.data.orEmpty()) }
+        // The button is at the top of the page, so beside what you were watching when there is something.
+        val alone = going.data.isNullOrEmpty() && !(going.waiting && app.can(Permission.WATCH))
+        item { PageHead(words.thisWeek, bottom = 2.dp, actions = if (alone) { { PlayerBtn() } } else null) }
         week.error?.let { item { ErrorBox(it) } }
         itemsIndexed(days, { _, day -> "$day" }) { i, day ->
             // Without a time to finish it belongs to today.

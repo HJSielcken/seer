@@ -1,0 +1,178 @@
+// Where Play plays: on this device, or on the TV somebody chose with the button
+// at the top right of Home. The same as ui/PlayOn.kt in the app.
+import { useEffect, useState } from 'preact/hooks';
+import { api, can } from './api.js';
+import { castHere, chrome, connectHere, letGo, load, needsHTTPS } from './chromecast.js';
+import { Choice } from './choice.jsx';
+import { Modal, toast } from './dialog.jsx';
+import { useRefresh } from './hooks.js';
+import { Icon } from './icons.jsx';
+import { choices, useTVs } from './playing.js';
+import { fill, strings } from './strings.js';
+import { onTV } from './webos.js';
+
+const w = strings.play;
+const kept = 'seer.player';
+const fromChrome = 'chrome'; // the id of a TV that only Chrome finds
+
+// Somebody who comes back the next day shouldn't start something on the TV by
+// accident, so a TV is forgotten this many hours after it was chosen or used.
+export const playerHours = 6;
+
+// ---------------------------------------------------------------- the TV of this browser
+
+let tv; // {id, name, at}, or null for this device
+const read = () => {
+  try {
+    const x = JSON.parse(localStorage.getItem(kept));
+    return x?.id && Date.now() - x.at < playerHours * 3600000 ? x : null;
+  } catch { return null; }
+};
+tv = read();
+const watchers = new Set();
+const tell = () => watchers.forEach((fn) => fn({}));
+const again = () => { tv = read(); tell(); };
+addEventListener('storage', (e) => { if (e.key === kept || e.key === null) again(); });
+
+// player is the TV that Play plays on. An LG TV plays by itself.
+export const player = () => (can('cast') && !onTV ? tv : null);
+
+// choosePlayer makes Play go to a TV ({id, name}), or without one to this device.
+export function choosePlayer(to) {
+  tv = to ? { id: to.id, name: to.name, at: Date.now() } : null;
+  try { if (tv) localStorage.setItem(kept, JSON.stringify(tv)); else localStorage.removeItem(kept); } catch { /* private window */ }
+  tell();
+}
+
+function usePlayer() {
+  const [, redraw] = useState();
+  useEffect(() => { watchers.add(redraw); return () => watchers.delete(redraw); }, []);
+  useRefresh((returned) => { if (returned) again(); });
+  return player();
+}
+
+// useCanCast tells whether there can be a TV to play on.
+export function useCanCast() {
+  const { devices } = useTVs();
+  const chosen = usePlayer();
+  return can('cast') && !onTV && (devices.length > 0 || !!chosen || chrome());
+}
+
+// ---------------------------------------------------------------- playing
+
+export const watchHref = (id, e, at) => `#/watch/${id}/${e.season}/${e.episode}${at === undefined ? '' : `?at=${at}`}`;
+
+// play starts a movie or an episode on the chosen player: where you left off, or
+// at a number of seconds. Who may only play on a TV chooses one first.
+export function play(mediaId, e, at) {
+  const to = player();
+  if (to) castTo(to, { mediaId, season: e.season, episode: e.episode, position: at, ...choices() });
+  else if (can('watch')) location.hash = watchHref(mediaId, e, at);
+  else openPlayers(() => play(mediaId, e, at));
+}
+
+// castTo plays something on a TV and tells whether that worked. A TV can have
+// another id than when it was chosen: one that only Chrome finds is in seer's
+// list for as long as it plays.
+export async function castTo(to, request) {
+  try {
+    const { devices } = await api.get('/cast');
+    const there = devices.find((d) => d.id === to.id) || devices.find((d) => d.name === to.name);
+    let { name } = to;
+    if (there || !chrome()) await api.post('/cast', { device: (there || to).id, ...request });
+    else name = await castHere(request);
+    if (!name) return false;
+    choosePlayer({ id: to.id, name });
+    toast(fill(w.playingOn, { tv: name }));
+    return true;
+  } catch (e) { toast(e.message, true); return false; }
+}
+
+// ---------------------------------------------------------------- choosing
+
+// Players lists this device (unless only the TVs are asked for), the TVs of seer
+// and, in Chrome, a way to look for another one. onPick gets a TV, or null for
+// this device; onBusy comes before Chrome asks.
+export function Players({ tvsOnly, value, onPick, onBusy }) {
+  const { devices } = useTVs();
+  // Chrome only asks for a TV right after a press, so its script comes first.
+  const [ready, setReady] = useState(false);
+  useEffect(() => { if (chrome()) load().then(() => setReady(true), () => {}); }, []);
+  const pick = async (id) => {
+    if (id !== fromChrome) { onPick(devices.find((d) => d.id === id) || (value?.id === id ? value : null)); return; }
+    onBusy?.();
+    try {
+      const name = await connectHere();
+      if (!name) return;
+      // seer casts to a TV it finds itself, as that goes on without this page.
+      const known = devices.find((d) => d.name === name && !d.id.startsWith('link-'));
+      if (known) await letGo(true);
+      onPick(known || { id: fromChrome, name });
+    } catch (e) { toast(e.message, true); }
+  };
+  const chosen = value && (devices.find((d) => d.id === value.id) || devices.find((d) => d.name === value.name));
+  const options = devices.map((d) => [d.id, d.name, d.model]);
+  // One that isn't in the list now is still what Play goes to.
+  if (value && !chosen) options.unshift([value.id === fromChrome ? 'chosen' : value.id, value.name]);
+  if (!tvsOnly) options.unshift(['', w.thisDevice]);
+  if (ready) options.push([fromChrome, devices.length ? w.anotherTV : w.findTV, w.chromeLooks]);
+  const on = !value ? '' : chosen ? chosen.id : value.id === fromChrome ? 'chosen' : value.id;
+  return (
+    <>
+      {options.length > 0 && <Choice label={w.playOn} options={options} value={on} onPick={(id) => (id === 'chosen' ? onPick(value) : pick(id))} />}
+      {!devices.length && !value && !ready && <p class="muted">{w.noTV}{needsHTTPS() && ` ${w.needsHTTPS}`}</p>}
+    </>
+  );
+}
+
+let open = () => {};
+// openPlayers asks where to play. then runs once a TV is chosen.
+export const openPlayers = (then) => open({ then });
+
+// PlayersHost shows that question over any page.
+export function PlayersHost() {
+  const [asked, setAsked] = useState(null);
+  const chosen = usePlayer();
+  useEffect(() => { open = setAsked; return () => { open = () => {}; }; }, []);
+  if (!asked) return null;
+  const close = () => setAsked(null);
+  const pick = (to) => {
+    close();
+    if (chosen?.id === fromChrome && to?.id !== fromChrome) letGo().catch(() => {});
+    choosePlayer(to);
+    if (to && asked.then) asked.then();
+    else toast(to ? fill(w.playsOnTV, { tv: to.name }) : w.playsHere);
+  };
+  return (
+    <Modal title={w.choosePlayer} class="ask" onClose={close}>
+      <Players tvsOnly={!can('watch')} value={chosen} onPick={pick} />
+    </Modal>
+  );
+}
+
+const playerLabel = (chosen) => (chosen ? fill(w.connectedTo, { tv: chosen.name }) : w.choosePlayer);
+
+// PlayerItem is the same in the menu. onOpen comes before the question.
+export function PlayerItem({ onOpen }) {
+  const shown = useCanCast();
+  const chosen = usePlayer();
+  if (!shown) return null;
+  return (
+    <button type="button" class="connect" aria-haspopup="dialog" onClick={() => { onOpen?.(); openPlayers(); }}>
+      <Icon name={chosen ? 'casting' : 'cast'} size={20} /><span class="label">{playerLabel(chosen)}</span>
+    </button>
+  );
+}
+
+// PlayerButton is at the top right of Home, filled while Play goes to a TV.
+export function PlayerButton() {
+  const shown = useCanCast();
+  const chosen = usePlayer();
+  if (!shown) return null;
+  const label = playerLabel(chosen);
+  return (
+    <button type="button" class="icon plain player-button" aria-label={label} title={label} aria-haspopup="dialog" onClick={() => openPlayers()}>
+      <Icon name={chosen ? 'casting' : 'cast'} size={28} />
+    </button>
+  );
+}

@@ -30,6 +30,7 @@ import { managers, visiblePages } from './commands.js';
 import { finish, finishLabel, isLive } from './format.js';
 import { reportTo } from './reporting.js';
 import { startArrows } from './arrows.js';
+import { PlayerItem, PlayersHost } from './play-on.jsx';
 import { SelectPicker } from './pick.jsx';
 import { onTV } from './webos.js';
 import { strings } from './strings.js';
@@ -151,6 +152,7 @@ function Shell({ route, auth, logout, children }) {
         {!onTV && <div class="side-end">
           {can('manage_downloads') && <NextUp downloads={downloads} />}
           <ThemeSwitch />
+          <PlayerItem />
           {account}
         </div>}
       </aside>
@@ -168,6 +170,7 @@ function Shell({ route, auth, logout, children }) {
             {!onTV && <button onClick={() => { closeMore(); openPalette('command'); }}><Icon name="terminal" size={20} /><span class="label">Commands</span></button>}
           </nav>
           <ThemeSwitch />
+          <PlayerItem onOpen={closeMore} />
           {account}
         </Modal>
       )}
@@ -229,6 +232,7 @@ function App() {
     <>
       <Shell route={nav} auth={auth} logout={logout}>{page}</Shell>
       <PaletteHost me={me} loginRequired={auth.loginRequired} logout={logout} />
+      {can('cast') && !onTV && <PlayersHost />}
       <Overlays />
       {onTV && <SelectPicker />}
     </>

@@ -33,6 +33,8 @@ request the label `screenshots` does.
 - Every dialog, drawer and menu is opened with `App.show`, `App.ask` or `MenuBtn`, and looks as `web/src/dialog.jsx` does on a phone.
 - A settings page starts short: what is rarely needed goes in a `Fold` (both apps have one), which opens by itself for Find a setting.
 - A page asks the server with `fetch`, which also loads again after any change and only while the app is on the screen.
+- Everything that starts a video goes through `App.play` (`ui/PlayOn.kt`; the web app's is `play` in `web/src/play-on.jsx`), which plays on
+  the TV chosen with the cast button, or else on the device itself. So there is no "Play on TV" anywhere, and an LG TV has no cast button.
 - The media notification is `PlayingService.kt`. It shows what `PlayingNews` (`ui/NowPlaying.kt`) tells it: the video on the phone, or
   the TV this person plays on, whoever casts to it. The web app's side is `showPlaying` in `web/src/playing.js`, which
   can't show a TV.

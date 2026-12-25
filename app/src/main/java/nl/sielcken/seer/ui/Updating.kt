@@ -32,7 +32,7 @@ fun UpdateNotice() {
     var seen by remember { mutableStateOf(app.platform.read(SEEN)) }
     if (seen == news.key) return
     Column(
-        Modifier.fillMaxWidth().padding(bottom = 26.dp).clip(rounded).background(colours.card).lineStart(colours.blue, 6.dp)
+        Modifier.fillMaxWidth().padding(top = 13.dp, bottom = 26.dp).clip(rounded).background(colours.card).lineStart(colours.blue, 6.dp)
             .padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
     ) {
         Strong(news.title)

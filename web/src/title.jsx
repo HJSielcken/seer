@@ -21,11 +21,10 @@ import { canReport, Report, TitleProblems } from './problems.jsx';
 import { Collection } from './collection.jsx';
 import { Releases } from './releases.jsx';
 import { MissingSearch } from './missing-search.jsx';
-import { chrome } from './chromecast.js';
 import { personHref } from './person.jsx';
-import { PickTV } from './remote.jsx';
-import { choices, clock, useTVs } from './playing.js';
-import { isSeen, left, setWatched, WatchedPart, watchedOf, watchHref } from './watching.jsx';
+import { play, useCanCast } from './play-on.jsx';
+import { clock } from './playing.js';
+import { isSeen, left, setWatched, WatchedPart, watchedOf } from './watching.jsx';
 import { requestPart, useMyRequests, withdraw } from './withdraw.jsx';
 import { ago, canSearch, comingEpisodes, day, epCode, fileTitle, finish, finishAt, isLive, languageName, nextToCome, plural, today } from './format.js';
 import { fill, strings } from './strings.js';
@@ -205,7 +204,6 @@ export function Title({ from, ...at }) {
   const [showHistory, setShowHistory] = useState(false);
   const [trailer, setTrailer] = useState(false);
   const [open, setOpen] = useState({});
-  const [toTV, setToTV] = useState(null); // {season, episode} to pick a TV for
   const [busy, setBusy] = useState(false);
   const wide = useWide();
   const hidden = useHidden(type, tmdbId);
@@ -306,17 +304,13 @@ export function Title({ from, ...at }) {
 
   // What can be played, and where you are in it.
   const { data: playable, reload: reloadPlayable } = useFetch(m && (can('watch') || can('cast')) ? `/play/info/${id}` : null, 30000);
-  const { devices: tvs } = useTVs();
   const progress = (e) => playable?.items.find((x) => x.season === e.season && x.episode === e.episode);
   const next = playable?.next;
   const toPlay = next && `${next.position ? 'Resume' : 'Play'}${type === 'tv' ? ` ${epCode(next.season, next.episode)}` : ''}`;
-  const watch = (e, at) => () => { location.hash = watchHref(id, e, at); };
+  const watch = (e, at) => () => play(id, e, at);
   const mark = (watched, part) => async () => { try { await setWatched(id, watched, part); reloadPlayable(); } catch (e) { toast(e.message, true); } };
   const seen = playable?.items.length > 0 && playable.items.every(isSeen);
-  const forTV = (e) => ({ mediaId: id, season: e.season, episode: e.episode, ...choices() });
-  const castable = can('cast') && (tvs.length > 0 || chrome());
-  const onTV = (e) => () => setToTV({ season: e.season, episode: e.episode });
-
+  const castable = useCanCast();
   const watching = next && (can('watch') || castable);
   // Who manages the library has two views of it: to watch, and to manage.
   const [view, setView] = useParam('view', 'watch', { replace: true });
@@ -331,11 +325,10 @@ export function Title({ from, ...at }) {
   // Those with lead are buttons, the first of them the big one. What you need
   // less often is in the menu.
   const actions = m || item ? [
-    toWatch && can('watch') && { label: toPlay, icon: 'play', words: 'watch start', lead: true, hint: next.position ? `From ${clock(next.position)}` : undefined, run: watch(next) },
-    toWatch && castable && { label: 'Play on TV', icon: 'cast', words: 'cast chromecast', lead: true, calm: can('watch'), run: onTV(next) },
-    toWatch && next.position > 0 && can('watch') && { label: 'Play from the start', icon: 'play', run: watch(next, 0) },
+    toWatch && { label: toPlay, icon: 'play', words: 'watch start', lead: true, hint: next.position ? `From ${clock(next.position)}` : undefined, run: watch(next) },
+    toWatch && next.position > 0 && { label: 'Play from the start', icon: 'play', run: watch(next, 0) },
     toWatch && can('watch') && playable.own && (seen ? { label: 'Mark as not watched', icon: 'x', run: mark(false) } : { label: type === 'tv' ? 'Mark all as watched' : 'Mark as watched', icon: 'check', run: mark(true) }),
-    (toWatch || !split) && links?.jellyfin && { label: 'Open in Jellyfin', icon: 'link', words: 'watch play', lead: !(next && (can('watch') || castable)), href: links.jellyfin },
+    (toWatch || !split) && links?.jellyfin && { label: 'Open in Jellyfin', icon: 'link', words: 'watch play', lead: !watching, href: links.jellyfin },
     review && { label: pending.length > 1 ? 'Review requests' : 'Review request', icon: 'requests', words: 'approve decline', lead: true, href: '#/requests?show=pending' },
     canRequest && { label: requestLabel, icon: 'plus', lead: true, run: request },
     m && manage && toManage && { label: `Turn ${m.monitored ? 'off' : 'on'} auto-download`, icon: 'activity', words: 'monitor unmonitor', lead: true, auto: true, run: monitor },
@@ -404,9 +397,8 @@ export function Title({ from, ...at }) {
   };
   const fileActions = (e) => fileDetails(files.filter((f) => f.episodes.some((x) => x.season === e.season && x.episode === e.episode)));
   const episodeActions = (e) => (toManage ? monitorActions(e) : [
-    progress(e) && can('watch') && { label: 'Play', icon: 'play', hint: progress(e).position ? `From ${clock(progress(e).position)}` : undefined, run: watch(e) },
-    progress(e) && castable && { label: 'Play on TV', icon: 'cast', run: onTV(e) },
-    progress(e)?.position > 0 && can('watch') && { label: 'Play from the start', icon: 'play', run: watch(e, 0) },
+    progress(e) && { label: 'Play', icon: 'play', hint: progress(e).position ? `From ${clock(progress(e).position)}` : undefined, run: watch(e) },
+    progress(e)?.position > 0 && { label: 'Play from the start', icon: 'play', run: watch(e, 0) },
     progress(e) && playable.own && can('watch') && { label: progress(e).played ? 'Mark as not watched' : 'Mark as watched', icon: progress(e).played ? 'x' : 'check', run: mark(!progress(e).played, { season: e.season, episode: e.episode }) },
     ...fileActions(e),
   ]);
@@ -471,7 +463,6 @@ export function Title({ from, ...at }) {
       {bringing && theirs && <MoveHere media={m} f={theirs} onClose={() => setBringing(false)} onDone={() => { setBringing(false); reload(); }} />}
       {managing && <ManageFiles media={m} episodes={episodes} downloads={active.length} onClose={() => setManaging(false)} reload={reload} />}
 
-      {toTV && <PickTV title={title} request={() => forTV(toTV)} onClose={() => setToTV(null)} />}
       {reporting && <Report media={m} episodes={episodes} onClose={() => setReporting(false)} />}
 
       {id && toManage && <TitleProblems mediaId={id} />}
@@ -524,10 +515,10 @@ export function Title({ from, ...at }) {
                   const name = e.title || `Episode ${e.episode}`;
                   return (
                     <div class={`ep ${st}`} key={e.id}>
-                      {at && toWatch && can('watch')
+                      {at && toWatch
                         ? <button class="ep-num ep-play" aria-label={`Play ${epCode(e.season, e.episode)} ${name}`} title={at.position ? `Go on from ${clock(at.position)}` : 'Play'} onClick={watch(e)}><b>{e.episode}</b><Icon name="play" size={20} /></button>
                         : <b class="ep-num">{e.episode}</b>}
-                      <span class="ep-main"><strong>{at && toWatch && can('watch') && <span class="ep-no">{e.episode}. </span>}{name}</strong><span class="muted small">{e.airDate ? day(e.airDate) : 'No air date'}{toWatch && at?.position > 0 && `, ${left(at)}`}</span>
+                      <span class="ep-main"><strong>{at && toWatch && <span class="ep-no">{e.episode}. </span>}{name}</strong><span class="muted small">{e.airDate ? day(e.airDate) : 'No air date'}{toWatch && at?.position > 0 && `, ${left(at)}`}</span>
                         {toWatch && at?.position > 0 && <WatchedPart p={at} />}</span>
                       {toWatch && at && isSeen(at) && <span class="seen"><Icon name="check" size={16} /><span>Watched</span></span>}
                       {st !== 'skipped' && (toManage || st !== 'have') && <span class={`tag ${notFound(e) ? 'notfound' : st}`}>{epLabels[notFound(e) ? 'notfound' : st]}</span>}

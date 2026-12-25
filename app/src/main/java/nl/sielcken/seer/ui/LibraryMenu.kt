@@ -39,7 +39,6 @@ import nl.sielcken.seer.core.model.isPlayable
 import nl.sielcken.seer.core.model.key
 import nl.sielcken.seer.core.model.label
 import nl.sielcken.seer.core.model.typeName
-import nl.sielcken.seer.core.model.watchRoute
 import nl.sielcken.seer.core.model.yearText
 
 private val w = Strings.Library
@@ -56,13 +55,12 @@ fun App.libraryMenu(m: Media, onSelect: (() -> Unit)?, onChange: (Change) -> Uni
     val t = Strings.Title
     val manage = can(Permission.LIBRARY)
     val canWatch = can(Permission.WATCH)
-    val watchable = m.isPlayable && (canWatch || can(Permission.CAST))
+    val watchable = m.isPlayable && (canWatch || canCast())
     val info = fetch<PlayInfo>(if (watchable) "/play/info/${m.id}" else null)
     val page = fetch<MediaPage>(if (manage || m.isPlayable) "/media/${m.id}" else null)
     val state = page.data?.let { TitleState(it, format.today().toString()) }
     // Until the page of the title is there, how it is doing tells what can be missing.
     val searchable = state?.canSearch ?: (page.error == null && m.monitored && m.status in setOf("wanted", "notfound", "space", "partial"))
-    val tvs = tvs().devices
     val favorite = favoriteOf(m, m.isPlayable)
     val play = info.data
     val next = play?.next
@@ -70,11 +68,10 @@ fun App.libraryMenu(m: Media, onSelect: (() -> Unit)?, onChange: (Change) -> Uni
     val movie = m.type == MOVIE
     val items = buildList {
         if (wait || next != null) {
-            if (canWatch) add(MenuItem(if ((next?.position ?: 0.0) > 0) p.resume else p.play, "play", if (movie) null else next?.let { episodeCode(it.season, it.episode) } ?: "…", enabled = !wait) {
-                if (next != null) go(watchRoute(m.id, next.season, next.episode))
+            add(MenuItem(if ((next?.position ?: 0.0) > 0) p.resume else p.play, "play", if (movie) null else next?.let { episodeCode(it.season, it.episode) } ?: "…", enabled = !wait) {
+                if (next != null) play(m.id, next.season, next.episode)
             })
-            if (tvs.isNotEmpty()) add(MenuItem(p.onTV, "cast", enabled = !wait) { if (next != null) playOnTV(m.id, m.title, next.season, next.episode) })
-            if (canWatch && next != null && next.position > 0) add(MenuItem(p.fromStart, "play") { go(watchRoute(m.id, next.season, next.episode, 0.0)) })
+            if (next != null && next.position > 0) add(MenuItem(p.fromStart, "play") { play(m.id, next.season, next.episode, 0.0) })
             if (canWatch && (wait || play?.own == true)) {
                 val seen = play?.allSeen == true
                 add(MenuItem(if (seen) p.markUnseen else if (movie) p.markSeen else p.markAllSeen, if (seen) "x" else "check", enabled = !wait) {

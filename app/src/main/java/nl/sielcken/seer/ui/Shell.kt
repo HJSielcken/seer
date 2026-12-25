@@ -86,6 +86,7 @@ private fun Pages(app: App) {
     // TVs the phone finds itself are asked for while the app is on the screen.
     val visible by app.platform.visible
     val casts = app.can(Permission.CAST)
+    LaunchedEffect(visible) { if (visible) app.player.refresh() }
     LaunchedEffect(visible, casts) { app.platform.tvs.look(visible && casts) }
     LaunchedEffect(casts) { if (casts) app.platform.tvs.link.collect { if (it != null) app.casting.resume(it) } }
     val watching = entry.route.substringBefore('?').split('/').filter { it.isNotEmpty() }.takeIf { it.size == 4 && it[0] == "watch" }?.drop(1)?.map { it.toLongOrNull() ?: 0 }
@@ -201,7 +202,8 @@ private fun MoreSheet(app: App, sheet: Sheet, pages: List<Page>, waiting: Waitin
     pages.forEach { page -> MoreRow(page.icon, page.label, lit(route, page), waiting.of(page)) { sheet.close(); app.go(page.path) } }
     MoreRow("terminal", Strings.Pages.commands, false, 0) { sheet.close(); app.showCommands() }
     ThemeSwitch(app, Modifier.padding(top = 16.dp))
-    if (app.session.loginRequired) Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(4.dp)) {
+    PlayerRow(Modifier.padding(top = 8.dp)) { sheet.close() }
+    if (app.session.loginRequired) Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(4.dp)) {
         Box(Modifier.weight(1f)) { MoreRow("user", app.user.name, route.startsWith("/profile"), 0) { sheet.close(); app.go("/profile") } }
         Box(
             Modifier.heightIn(min = Size.c3).widthIn(min = 44.dp).clip(rounded)

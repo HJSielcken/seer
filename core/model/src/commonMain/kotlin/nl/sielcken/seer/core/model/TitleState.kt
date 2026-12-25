@@ -133,7 +133,6 @@ fun TmdbTitle.nextToCome(episodes: List<Episode>, today: String): NextEpisode? {
 /** What can be done with a title, in the order both apps offer it. The [lead] ones are buttons, the first the big one; the rest is in the menu. */
 enum class TitleAction(val icon: String, val lead: Boolean = false, val calm: Boolean = false, val danger: Boolean = false) {
     PLAY("play", lead = true),
-    TV("cast", lead = true),
     RESTART("play"),
     SEEN("check"),
     UNSEEN("x"),
