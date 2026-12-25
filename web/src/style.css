@@ -341,7 +341,7 @@ label.pick { cursor: pointer; }
 .season-title .small { font-weight: 400; display: block; margin-top: 4px; }
 .strip { display: flex; flex-wrap: wrap; gap: 3px; margin-left: auto; justify-content: flex-end; max-width: 55%; }
 .strip .cell { height: 24px; }
-.episodes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); column-gap: 44px; padding-bottom: 14px; }
+.episodes { padding-bottom: 14px; }
 .ep { display: flex; align-items: center; gap: 14px; padding: 8px 0; border-top: 1px solid var(--line); min-height: 62px; }
 .ep-num { font: 800 var(--h3)/1 var(--head); min-width: 34px; }
 .ep-main { flex: 1; min-width: 0; }
