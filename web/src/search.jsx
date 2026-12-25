@@ -4,6 +4,7 @@ import { useFetch, useParam } from './hooks.js';
 import { Badge, Error, Filters, HitCard, Skeleton, Spinner, Thumb, recommendedTitle, typeName } from './components.jsx';
 import { Icon } from './icons.jsx';
 import { inLibrary } from './format.js';
+import { onTV } from './webos.js';
 
 const recent = () => { try { return JSON.parse(localStorage.getItem('recentSearches')) || []; } catch { return []; } };
 const remember = (q) => localStorage.setItem('recentSearches', JSON.stringify([q, ...recent().filter((x) => x !== q)].slice(0, 8)));
@@ -74,7 +75,7 @@ export function Search({ route, initial }) {
   // On a phone only when you tapped Search: coming back to results, the
   // keyboard would cover them.
   useEffect(() => {
-    if (tapped || matchMedia('(pointer: fine)').matches) { field.current.focus(); field.current.select(); }
+    if (tapped || (!onTV && matchMedia('(pointer: fine)').matches)) { field.current.focus(); field.current.select(); }
     tapped = false;
     const on = () => { field.current.focus(); field.current.select(); tapped = false; };
     addEventListener('search-tapped', on);
@@ -87,7 +88,7 @@ export function Search({ route, initial }) {
   const cur = results[Math.min(sel, results.length - 1)];
   const open = (r) => { remember(term); location.hash = `#/tmdb/${r.type}/${r.tmdbId}`; };
   const onKey = (e) => {
-    if (!results.length) return;
+    if (!results.length || onTV) return; // there the arrows go to the results themselves
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const n = Math.max(0, Math.min(results.length - 1, sel + (e.key === 'ArrowDown' ? 1 : -1)));

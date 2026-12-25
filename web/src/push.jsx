@@ -9,6 +9,8 @@ import { askForUpdates, idle, newVersion } from './version.js';
 import { Icon } from './icons.jsx';
 import { day } from './format.js';
 import { deviceName, ios } from './device.js';
+import { onTV, otherAddress } from './webos.js';
+import { strings } from './strings.js';
 
 // ---------------------------------------------------------------- the app
 
@@ -37,6 +39,7 @@ export function Offline({ onRetry }) {
         <h1 class="logo">seer</h1>
         <p>seer can't be reached. Check your connection, or try again in a minute.</p>
         <button class="primary">Try again</button>
+        {onTV && <button type="button" onClick={otherAddress}>{strings.signIn.otherAddress}</button>}
       </form>
     </div>
   );

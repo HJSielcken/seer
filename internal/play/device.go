@@ -18,6 +18,10 @@ type Device struct {
 	DolbyVision bool `json:"dolbyVision"`
 	MaxHeight   int  `json:"maxHeight"` // of the picture, 0 is no limit
 	Channels    int  `json:"channels"`  // of the sound, 0 is stereo
+	// OpenLink is for the app on an LG TV: the TV's own player gets the video by
+	// itself, without the cookie of the page. The address is the key then, as it
+	// is for a TV seer casts to.
+	OpenLink bool `json:"openLink"`
 }
 
 // name is that of the device on one line, not too long to read.
@@ -121,20 +125,27 @@ func (d Device) profile(q Quality) map[string]any {
 		ranges += "|DOVI"
 	}
 	colours := condition{"EqualsAny", "VideoRangeType", ranges, false}
+	codecs := []map[string]any{}
+	if d.OpenLink && d.DolbyVision && slices.Contains(d.Containers, "mkv") {
+		// LG's player shows Dolby Vision from an MP4 but may not from an MKV, and a
+		// file with only that has the wrong colours then. Jellyfin repacks it.
+		codecs = append(codecs, map[string]any{"Type": "Video", "Codec": "hevc", "Container": "mkv",
+			"Conditions": []condition{{"NotEquals", "VideoRangeType", "DOVI", false}}})
+	}
+	codecs = append(codecs,
+		codec("h264", condition{"EqualsAny", "VideoProfile", "high|main|baseline|constrained baseline", false},
+			condition{"EqualsAny", "VideoRangeType", "SDR", false}, condition{"LessThanEqual", "VideoLevel", "52", false}),
+		codec("hevc", condition{"EqualsAny", "VideoProfile", "main|main 10", false}, colours),
+		codec("av1", colours), codec("vp9", colours), codec("vp8"),
+		// Browsers and TVs only play the first sound track of a file.
+		map[string]any{"Type": "VideoAudio", "Conditions": []condition{{"Equals", "IsSecondaryAudio", "false", false}}})
 	return map[string]any{
 		"Name": "seer", "MaxStreamingBitrate": q.bits, "MaxStaticBitrate": q.bits,
 		"DirectPlayProfiles": direct,
 		"TranscodingProfiles": []map[string]any{{"Type": "Video", "Container": "mp4", "Protocol": "hls", "Context": "Streaming",
 			"VideoCodec": pieces(piecesVideo, d.Video), "AudioCodec": pieces(piecesAudio, d.Audio),
 			"MaxAudioChannels": string(rune('0' + d.Channels)), "MinSegments": 1, "BreakOnNonKeyFrames": true}},
-		"CodecProfiles": []map[string]any{
-			codec("h264", condition{"EqualsAny", "VideoProfile", "high|main|baseline|constrained baseline", false},
-				condition{"EqualsAny", "VideoRangeType", "SDR", false}, condition{"LessThanEqual", "VideoLevel", "52", false}),
-			codec("hevc", condition{"EqualsAny", "VideoProfile", "main|main 10", false}, colours),
-			codec("av1", colours), codec("vp9", colours), codec("vp8"),
-			// Browsers and TVs only play the first sound track of a file.
-			{"Type": "VideoAudio", "Conditions": []condition{{"Equals", "IsSecondaryAudio", "false", false}}},
-		},
+		"CodecProfiles": codecs,
 		// Text comes from seer as a file of its own. Pictures go into the video.
 		"SubtitleProfiles": []map[string]any{{"Format": "vtt", "Method": "External"}, {"Format": "pgssub", "Method": "Encode"},
 			{"Format": "dvdsub", "Method": "Encode"}, {"Format": "dvbsub", "Method": "Encode"}, {"Format": "xsub", "Method": "Encode"}},

@@ -29,6 +29,8 @@ const paths = {
   trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />,
   sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" /></>,
   moon: <path d="M20 14A8.5 8.5 0 0 1 10 4a8.5 8.5 0 1 0 10 10z" />,
+  movie: <path d="M4 4h16v16H4zM8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4" />,
+  clock: <path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 7v5l3 2" />,
   screen: <path d="M3 5h18v12H3zM8 21h8M12 17v4" />,
   out: <path d="M10 4H4v16h6M15 8l4 4-4 4M19 12H9" />,
   terminal: <path d="M5 7l5 5-5 5M12 18h7" />,

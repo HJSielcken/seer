@@ -40,6 +40,20 @@ request the label `screenshots` does.
   a line under System for the server (`ui/Updating.kt`, `web/src/update.jsx`), and on the app's Home the new APK, once the server
   is updated. The web app loads a new version by itself; on an LG TV it asks first (`askForUpdates` in `version.js`).
 
+## The app for LG TVs
+
+`webos/` only asks for the address of seer and opens the web app there, so the TV shows the web app itself, with the class
+`on-tv` on `<html>` and `onTV` (`web/src/webos.js`) in the code. `web/tv` is something else: the player for a Chromecast.
+
+- Everything has to work with the arrows, OK and Back alone. `arrows.js` finds the next button by where it is, so a new
+  screen needs nothing, as long as what you press is a `button`, `a` or `input`. Holding OK is a long press.
+- The TV has a menu and Home of its own (`tvPages` in `main.jsx`, `tv-home.jsx`): you come to watch, so the rest is under More.
+- Something with a minus and a plus is a `Stepper` (`player.jsx`): one stop, where left and right change it.
+- A `<select>` opens as a dialog (`pick.jsx`). Nothing takes the focus into a text field by itself, as that opens the keyboard.
+- LG's own player plays the video. It doesn't send cookies, so it gets `/play/<id>` addresses (`openLink`).
+- webOS 24 is Chrome 108, 25 is 120 and 26 is 132: don't use what is newer.
+- What is only for a TV and its remote has no counterpart in the Android app.
+
 ## Errors in Sentry
 
 Both apps report their errors to the Sentry project in the server's `SEER_SENTRY_DSN`, which `/api/auth/me` hands them.

@@ -14,7 +14,7 @@
       (function () {
         var c = null;
         try { c = localStorage.getItem('theme'); } catch (e) {}
-        var dark = c === 'dark' || (c !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        var dark = c === 'dark' || (c !== 'light' && (matchMedia('(prefers-color-scheme: dark)').matches || /Web0S|webOS/i.test(navigator.userAgent)));
         document.documentElement.dataset.theme = dark ? 'dark' : 'light';
         // Leave the page alone, Dark Reader: see src/theme.js.
         if (dark || c === 'light') {

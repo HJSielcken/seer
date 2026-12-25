@@ -1,0 +1,42 @@
+name: LG TV
+
+# Packages the app for LG TVs (webos/), which opens seer's web app. A pull request
+# that changes it gets the package under its checks, and so does a run by hand. A
+# release (release.yml) does the same here, with its version.
+on:
+  pull_request:
+    paths:
+      - 'webos/**'
+      - .github/workflows/webos.yml
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: Version of the release, such as 0.2.0
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # The font of the web app.
+      - run: npm ci
+        working-directory: web
+      - run: node webos/build.mjs "$VERSION"
+        env:
+          VERSION: ${{ inputs.version || format('0.0.{0}', github.run_number) }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ipk
+          path: out/*.ipk
+          retention-days: 7
