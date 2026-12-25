@@ -82,6 +82,8 @@ object SeerIcons {
             IconPart("M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z"),
             IconPart("M4 4l16 16"),
         ),
+        "heart" to listOf(IconPart("M12 20.5S3 15 3 8.8A4.8 4.8 0 0 1 12 6.6 4.8 4.8 0 0 1 21 8.8C21 15 12 20.5 12 20.5z")),
+        "unheart" to listOf(IconPart("M12 20.5S3 15 3 8.8A4.8 4.8 0 0 1 12 6.6 4.8 4.8 0 0 1 21 8.8C21 15 12 20.5 12 20.5zM4 4l16 16")),
         "info" to listOf(
             IconPart("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0z"),
             IconPart("M12 11v6M12 7.5v.01"),

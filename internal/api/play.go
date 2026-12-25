@@ -23,6 +23,9 @@ func (s *Server) playRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/play/info/{id}", s.playInfo)
 	mux.HandleFunc("GET /api/play/continue", s.playContinue)
 	mux.HandleFunc("PUT /api/play/watched", s.putWatched)
+	mux.HandleFunc("GET /api/favorites", s.favorites)
+	mux.HandleFunc("PUT /api/favorites/{id}", s.setFavorite(true))
+	mux.HandleFunc("DELETE /api/favorites/{id}", s.setFavorite(false))
 	mux.HandleFunc("GET /api/play/style", s.getPlayStyle)
 	mux.HandleFunc("PUT /api/play/style", s.putPlayStyle)
 	mux.HandleFunc("POST /api/play", s.startPlay)
@@ -121,6 +124,30 @@ func (s *Server) putWatched(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) favorites(w http.ResponseWriter, r *http.Request) {
+	f, err := s.Play.Favorites(r.Context(), currentUser(r))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, f)
+}
+
+func (s *Server) setFavorite(on bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, err := pathID(r)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		if err := s.Play.SetFavorite(r.Context(), currentUser(r), id, on); err != nil {
+			fail(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
 
 func (s *Server) getPlayStyle(w http.ResponseWriter, r *http.Request) {

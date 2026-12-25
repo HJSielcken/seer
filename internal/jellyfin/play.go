@@ -168,3 +168,17 @@ func (c *Client) SetUnplayed(ctx context.Context, userID, itemID string) error {
 func (c *Client) SetPlayed(ctx context.Context, userID, itemID string) error {
 	return c.req(ctx, http.MethodPost, "/UserPlayedItems/"+url.PathEscape(itemID), url.Values{"userId": {userID}}, nil)
 }
+
+// Favorites are the movies and series a user marked as a favorite.
+func (c *Client) Favorites(ctx context.Context, userID string) ([]Item, error) {
+	return c.items(ctx, url.Values{"userId": {userID}, "IncludeItemTypes": {"Movie,Series"}, "Filters": {"IsFavorite"}, "Fields": {"ProviderIds"}})
+}
+
+// SetFavorite marks an item as a favorite of a user, or takes that back.
+func (c *Client) SetFavorite(ctx context.Context, userID, itemID string, on bool) error {
+	method := http.MethodPost
+	if !on {
+		method = http.MethodDelete
+	}
+	return c.req(ctx, method, "/UserFavoriteItems/"+url.PathEscape(itemID), url.Values{"userId": {userID}}, nil)
+}

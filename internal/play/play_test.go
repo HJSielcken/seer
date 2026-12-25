@@ -65,6 +65,15 @@ func newJellyfin(t *testing.T) *fakeJellyfin {
 			fmt.Fprint(w, `{"Items":[],"TotalRecordCount":0}`)
 			return
 		}
+		if r.URL.Query().Get("Filters") == "IsFavorite" {
+			if r.URL.Query().Get("userId") != "kid" {
+				fmt.Fprint(w, `{"Items":[],"TotalRecordCount":0}`)
+				return
+			}
+			// The series has another id than seer knows, and one isn't in seer.
+			fmt.Fprint(w, `{"Items":[{"Id":"film","Type":"Movie"},{"Id":"new","Type":"Series","ProviderIds":{"Tmdb":"2"}},{"Id":"x","Type":"Movie","ProviderIds":{"Tmdb":"2"}}],"TotalRecordCount":3}`)
+			return
+		}
 		if r.URL.Query().Get("ParentId") == "show" {
 			fmt.Fprintf(w, `{"Items":[%s,%s,%s],"TotalRecordCount":3}`, episode(1, watched), episode(2, ""), episode(3, ""))
 			return
@@ -140,6 +149,9 @@ func newJellyfin(t *testing.T) *fakeJellyfin {
 	})
 	mux.HandleFunc("/UserPlayedItems/{id}", func(w http.ResponseWriter, r *http.Request) {
 		f.add("%s played %s %s", r.Method, r.URL.Query().Get("userId"), r.PathValue("id"))
+	})
+	mux.HandleFunc("/UserFavoriteItems/{id}", func(w http.ResponseWriter, r *http.Request) {
+		f.add("%s favorite %s %s", r.Method, r.URL.Query().Get("userId"), r.PathValue("id"))
 	})
 	mux.HandleFunc("GET /Users", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `[{"Id":"boss","Name":"boss","Policy":{"IsAdministrator":true}}]`)
@@ -252,6 +264,32 @@ func TestWhereYouAre(t *testing.T) {
 	}
 	if err := l.SetWatched(ctx, kid, Mark{MediaID: l.shown, Season: &two}); !errors.Is(err, ErrNoFile) {
 		t.Errorf("no such season = %v", err)
+	}
+}
+
+func TestFavorites(t *testing.T) {
+	l, ctx := newLab(t, nil), context.Background()
+	l.settings.Play.Enabled = false // it has nothing to do with playing in seer
+	local := store.User{ID: "local"}
+	f, err := l.Favorites(ctx, kid)
+	slices.Sort(f.MediaIDs)
+	if err != nil || !f.Own || !slices.Equal(f.MediaIDs, []int64{l.film, l.shown}) {
+		t.Fatalf("favorites = %+v %v", f, err)
+	}
+	if f, err = l.Favorites(ctx, store.User{ID: "other"}); err != nil || !f.Own || len(f.MediaIDs) != 0 {
+		t.Errorf("of somebody else = %+v %v", f, err)
+	}
+	if f, err = l.Favorites(ctx, local); err != nil || f.Own {
+		t.Errorf("local = %+v %v", f, err)
+	}
+	if err := l.SetFavorite(ctx, kid, l.film, true); err != nil || !l.jf.has("POST favorite kid film") {
+		t.Errorf("add: %v %v", err, l.jf.calls)
+	}
+	if err := l.SetFavorite(ctx, kid, l.shown, false); err != nil || !l.jf.has("DELETE favorite kid show") {
+		t.Errorf("remove: %v %v", err, l.jf.calls)
+	}
+	if err := l.SetFavorite(ctx, local, l.film, true); !errors.Is(err, ErrNoFavorites) {
+		t.Errorf("local add = %v", err)
 	}
 }
 

@@ -49,8 +49,8 @@ enum class Change { ON, OFF, QUALITY, REMOVE }
 /** Names one title, and counts several. */
 private fun named(titles: List<Media>) = titles.singleOrNull()?.title ?: Count.titles(titles.size)
 
-/** The menu of one title, in the order of the page of a title. [onSelect] starts a selection with it. */
-fun App.libraryMenu(m: Media, onSelect: () -> Unit, onChange: (Change) -> Unit) = show { sheet ->
+/** The menu of one title, in the order of the page of a title. [onSelect] starts a selection with it, where there is one. */
+fun App.libraryMenu(m: Media, onSelect: (() -> Unit)?, onChange: (Change) -> Unit) = show { sheet ->
     val p = Strings.Play
     val t = Strings.Title
     val manage = can(Permission.LIBRARY)
@@ -58,6 +58,7 @@ fun App.libraryMenu(m: Media, onSelect: () -> Unit, onChange: (Change) -> Unit) 
     val watchable = m.isPlayable && (canWatch || can(Permission.CAST))
     val info = fetch<PlayInfo>(if (watchable) "/play/info/${m.id}" else null)
     val tvs = tvs().devices
+    val favorite = favoriteOf(m, m.isPlayable)
     val play = info.data
     val next = play?.next
     val wait = watchable && play == null && info.error == null
@@ -81,10 +82,11 @@ fun App.libraryMenu(m: Media, onSelect: () -> Unit, onChange: (Change) -> Unit) 
             if (movie) add(MenuItem(t.pick, "list") { pickDownload(m.id, m.title) })
             add(MenuItem(Strings.Quality.title, "settings", if (m.resolutions.isEmpty()) Strings.Quality.asInSettings else Quality.name(m.resolutions)) { onChange(Change.QUALITY) })
         }
+        if (favorite != null) add(MenuItem(favorite.label, favorite.icon, enabled = favorite.known) { setFavorite(m, !favorite.on) })
         add(MenuItem(Strings.Hidden.hide, "hide") { setHidden(m.type, m.tmdbId, m.title, true) })
         if (manage) add(MenuItem(t.remove, "trash", danger = true) { onChange(Change.REMOVE) })
     }
-    ItemMenu(sheet, items, if (manage) listOf(MenuItem(w.select, "select", run = onSelect)) else emptyList()) {
+    ItemMenu(sheet, items, if (manage && onSelect != null) listOf(MenuItem(w.select, "select", run = onSelect)) else emptyList()) {
         Row(Modifier.weight(1f).clip(rounded).tap { sheet.close(); go("/media/${m.id}") }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Thumb(m.posterPath)
             Column(Modifier.weight(1f)) {
