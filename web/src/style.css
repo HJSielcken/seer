@@ -461,9 +461,6 @@ button.history-step:hover { background: none; }
 .history-file { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; color: var(--muted); }
 .history-details .facts-list { padding: 4px 0 8px; }
 .history-foot { padding: 4px 0 14px 58px; }
-.update { background: var(--card); border-left: 6px solid var(--blue); border-radius: 3px; padding: 14px 16px 14px 20px; margin-bottom: 26px; }
-.update p { margin: 2px 0 0; }
-.update .actions { margin-top: 12px; }
 .attention { margin-bottom: 28px; }
 .attention > h2 { font-size: var(--h3); margin: 0; border-top: 2px solid var(--edge); padding-top: 14px; }
 .attention > article { display: flex; align-items: flex-start; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }

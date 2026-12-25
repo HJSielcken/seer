@@ -7,7 +7,6 @@ import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { ContinueWatching } from './watching.jsx';
 import { requested, RequestSeries } from './monitor.jsx';
-import { UpdateNotice } from './update.jsx';
 import { addDays, dlEpisodes, epCode, finish, finishText, inTrouble, iso, isPaused } from './format.js';
 
 export const entryLabel = (e) => e.kind === 'episode'
@@ -123,7 +122,6 @@ export function Home() {
   const { data, error, reload } = useFetch(`/discover/home?type=${type}`, 300000, { keep: true });
   return (
     <section class="full">
-      <UpdateNotice />
       <ContinueWatching />
       <Week>
         <div class="section-head">

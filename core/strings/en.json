@@ -1425,11 +1425,13 @@
   },
   "update": {
     "server": "seer {version} is out",
-    "serverText": "This server runs {current}. Pull the new image to update it.",
     "app": "Update the app to {version}",
     "appText": "You have {current}. The new one installs over it.",
     "whatsNew": "What's new",
     "download": "Download",
-    "notNow": "Not now"
+    "notNow": "Not now",
+    "web": "Update seer?",
+    "webText": "There is a new version. It takes a few seconds.",
+    "webNow": "Update"
   }
 }

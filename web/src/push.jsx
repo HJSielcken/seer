@@ -4,25 +4,49 @@ import { useEffect, useState } from 'preact/hooks';
 import { api } from './api.js';
 import { useFetch } from './hooks.js';
 import { Error } from './components.jsx';
-import { toast } from './dialog.jsx';
+import { ask, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { day } from './format.js';
 import { deviceName, ios } from './device.js';
+import { strings } from './strings.js';
 
 // ---------------------------------------------------------------- the app
 
 // startApp registers the service worker. An installed app can stay open for
-// days, so coming back to it after a while also looks for a new version.
+// days, so coming back to it after a while also looks for a new version. An LG
+// TV asks before it loads one.
 export function startApp() {
   if ('serviceWorker' in navigator && import.meta.env.PROD) {
     // Never from the browser's cache, or a fix in the worker itself could wait a day.
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {});
   }
+  if (/Web0S|webOS/i.test(navigator.userAgent)) { askForUpdates(); return; }
   let left = 0;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) left = Date.now();
     else if (left && Date.now() - left > 15 * 60000) newVersion().then((is) => is && idle() && location.reload(), () => {});
   });
+}
+
+// askForUpdates looks for a new version while seer is open, and asks once to load
+// it. It waits for a moment that nothing plays and no dialog is open.
+function askForUpdates() {
+  let looking = false, found = false, asked = false;
+  const look = async () => {
+    if (looking || asked || document.hidden) return;
+    looking = true;
+    try {
+      found ||= await newVersion();
+      if (found && idle() && document.querySelector('.shell')) { // not in the player, or while signing in
+        asked = true;
+        const w = strings.update;
+        if (await ask({ title: w.web, text: w.webText, options: [{ label: w.webNow, value: true, kind: 'primary' }] })) location.reload();
+      }
+    } catch { /* the server is away: later again */ } finally { looking = false; }
+  };
+  setInterval(() => found && look(), 15000);
+  setInterval(look, 10 * 60000);
+  document.addEventListener('visibilitychange', look);
 }
 
 const script = (doc) => doc.querySelector('script[type=module][src]')?.getAttribute('src');

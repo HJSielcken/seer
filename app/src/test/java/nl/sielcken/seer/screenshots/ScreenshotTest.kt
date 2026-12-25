@@ -96,7 +96,7 @@ class ScreenshotTest(private val shot: Shot) {
         private val shots = listOf(
             Shot("01-sign-in", "/", signedIn = false),
             shot("02-home", "/"), shot("02-home-dark", "/", dark = true),
-            Shot("02-home-update-server", "/", update = """{"version":"0.2.0","url":"https://example.com","apk":"https://example.com/apk","current":"0.1.0","server":true}"""),
+            Shot("19-system-update", "/system", tall = 2300, update = """{"version":"0.2.0","url":"https://example.com","apk":"https://example.com/apk","current":"0.1.0","server":true}"""),
             Shot("02-home-update-app", "/", update = """{"version":"0.2.0","url":"https://example.com","apk":"https://example.com/apk","current":"0.2.0"}"""),
             Shot("03-home-casting", "/", casting = true),
             Shot("04-tv-remote", "/", listOf(Strings.Play.on("Living room")), casting = true),

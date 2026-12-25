@@ -22,12 +22,13 @@ private const val SEEN = "updateSeen"
 @Composable
 private fun update() = fetch<Update>("/update", 3_600_000).data
 
-/** A new version of the server or of this app, until it is put away on this phone. */
+/** A new version of this app, until it is put away on this phone. */
 @Composable
 fun UpdateNotice() {
     val app = LocalApp.current
     val update = update() ?: return
     val news = update.news(app.user, app.platform.version) ?: return
+    val apk = news.apk ?: return
     var seen by remember { mutableStateOf(app.platform.read(SEEN)) }
     if (seen == news.key) return
     Column(
@@ -37,14 +38,14 @@ fun UpdateNotice() {
         Strong(news.title)
         Small(news.text, Modifier.padding(top = 2.dp))
         Flow(Modifier.padding(top = 12.dp)) {
-            news.apk?.let { Btn(w.download, kind = Kind.PRIMARY) { app.platform.open(it) } }
+            Btn(w.download, kind = Kind.PRIMARY) { app.platform.open(apk) }
             Btn(w.whatsNew) { app.platform.open(update.url) }
             Btn(w.notNow, kind = Kind.PLAIN) { app.platform.write(SEEN, news.key); seen = news.key }
         }
     }
 }
 
-/** The same in one line, which stays. */
+/** The same in one line, which stays, and also for who can update the server. */
 @Composable
 fun UpdateLine() {
     val app = LocalApp.current
