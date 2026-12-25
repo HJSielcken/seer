@@ -95,14 +95,13 @@
 .on-tv .player .timeline input:focus::-webkit-slider-thumb { width: 38px; height: 38px; margin-top: -13px; }
 .on-tv .player-panel { width: 640px; right: 64px; top: 150px; max-height: calc(100% - 230px); padding: 24px 28px; }
 .on-tv .player-panel :focus { outline-offset: -4px; }
-.on-tv .stepper { min-height: 76px; gap: 14px; }
+.on-tv .stepper { min-height: 64px; gap: 14px; }
 .on-tv .stepper output { min-width: 130px; }
 .on-tv .play-details dt { width: 130px; }
 .on-tv .up-next { width: 560px; right: 64px; bottom: 240px; padding: 28px; }
 .on-tv .player-skip { right: 64px; bottom: 240px; }
 .on-tv .player.idle :is(.player-skip, .up-next) { bottom: 80px; }
 .on-tv .stepper { padding: 0 8px 0 14px; border-radius: 3px; }
-.on-tv .stepper button { background: none; border: 0; }
 .on-tv .library-line { margin-bottom: 18px; }
 /* There is no mouse to tell what an icon does. */
 .on-tv .player-buttons button, .on-tv .player-top button { position: relative; }

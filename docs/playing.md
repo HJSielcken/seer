@@ -18,11 +18,11 @@ Everybody else only sees what there is to watch or request.
   why. Converting 4K takes a strong server or hardware conversion in Jellyfin.
 - seer passes the video on, so the browser never gets a key or address of Jellyfin.
 - Subtitles have a size, a height, a font, a colour, an outline, a shadow and a background,
-  which count everywhere. Drag the text up or down, or use **Style and delay** behind the
-  subtitle button. The height is a part of the picture, without black bars, so it is the
+  which count everywhere. Drag the text up or down, or use **Adjust** and **Style** behind
+  the subtitle button. The height is a part of the picture, without black bars, so it is the
   same for every movie, and the text never stands in a bar. Google's player on a
   Chromecast has its own fonts and shows an outline or a shadow, not both.
-- A subtitle that comes too early or too late gets a **Delay** at the same place, in steps
+- A subtitle that comes too early or too late gets a **Delay** under **Adjust**, in steps
   of a quarter of a second. It counts for that subtitle of that file alone, and seer
   remembers it for the next time, on any screen. Subtitles made of pictures can't have one.
 - **Download** in the same panel finds another subtitle for what is playing, and

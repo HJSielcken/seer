@@ -341,7 +341,7 @@ private fun PlayerScreen(watch: Watch) {
     val p = watch.p
     val state by watch.video.state
     var panel by remember { mutableStateOf<PanelKind?>(null) }
-    var looks by remember { mutableStateOf(false) }
+    var tab by remember { mutableStateOf(SubtitleTab.CHOOSE) }
     var active by remember { mutableStateOf(true) }
     var touched by remember { mutableStateOf(0) }
     var held by remember { mutableStateOf(false) }
@@ -400,7 +400,7 @@ private fun PlayerScreen(watch: Watch) {
         if (watch.error == null) {
             val now = state.position - (p?.delayOf(watch.subtitle) ?: 0.0)
             val text = watch.cues.filter { now >= it.from && now < it.to }.joinToString("\n") { it.text }
-                .ifEmpty { if (panel == PanelKind.SUBTITLES && p != null && (p.isText(watch.subtitle) || watch.subtitle < 0 && looks)) w.example else "" }
+                .ifEmpty { if (panel == PanelKind.SUBTITLES && p != null && (p.isText(watch.subtitle) || watch.subtitle < 0 && tab != SubtitleTab.CHOOSE)) w.example else "" }
             val bars = screenBars(width.value.toDouble(), height.value.toDouble(), state.width, state.height, watch.bars, fill)
             val lift = if (shown && panel != PanelKind.SUBTITLES) minOf(40.0, 108 / height.value * 100.0) else 0.0
             if (text.isNotEmpty()) SubtitleText(text, watch.look, bars, width, height, lift) { place, done -> watch.restyle(watch.look.at(place, bars), done) }
@@ -465,21 +465,23 @@ private fun PlayerScreen(watch: Watch) {
         if (open != null && p != null) {
             // A phone that lies down has little height, one that stands up has room below the picture. Either way the subtitles stay in view.
             val place = when {
-                height <= 480.dp -> Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 8.dp, end = 18.dp, bottom = 8.dp).width(minOf(320.dp, width * .44f)).heightIn(max = height - 16.dp).clip(rounded).background(panelColour).border(1.dp, panelLine, rounded)
-                width <= 760.dp -> Modifier.align(Alignment.BottomStart).fillMaxWidth().heightIn(max = height * .33f).background(panelColour).lineTop(panelLine).navigationBarsPadding()
+                height <= 480.dp -> Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 8.dp, end = 18.dp, bottom = 8.dp).width(minOf(300.dp, width * .46f)).heightIn(max = height - 16.dp).clip(rounded).background(panelColour).border(1.dp, panelLine, rounded)
+                width <= 760.dp -> Modifier.align(Alignment.BottomStart).fillMaxWidth().heightIn(max = height * .37f).background(panelColour).lineTop(panelLine).navigationBarsPadding()
                 else -> Modifier.align(Alignment.TopEnd).padding(top = 76.dp, end = 18.dp).width(370.dp).heightIn(max = height - 200.dp).clip(rounded).background(panelColour).border(1.dp, panelLine, rounded)
             }
             val scroll = rememberScrollState()
             val scope = rememberCoroutineScope()
-            Column(place.pointerInput(Unit) { detectTapGestures { } }.verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(place.pointerInput(Unit) { detectTapGestures { } }.verticalScroll(scroll).then(if (height <= 480.dp) Modifier.padding(12.dp) else Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 16.dp))) {
+                val close = @Composable { IconBtn("x", Strings.Common.close, kind = Kind.PLAIN) { panel = null } }
+                // The tabs of the subtitles stand where another panel has its name, which leaves room for what is under them.
+                if (open != PanelKind.SUBTITLES || p.subtitles.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                     Head(open.label, Modifier.weight(1f).semantics { heading() }, Size.h4)
-                    IconBtn("x", Strings.Common.close, kind = Kind.PLAIN) { panel = null }
+                    close()
                 }
                 when (open) {
-                    PanelKind.SUBTITLES -> Subtitles(p, watch.subtitle, looks, { looks = it }, watch.look, p.delayOf(watch.subtitle), { watch.later(it) }, { watch.restyle(it) }, {
+                    PanelKind.SUBTITLES -> Subtitles(p, watch.subtitle, tab, { tab = it }, watch.look, p.delayOf(watch.subtitle), { watch.later(it) }, { watch.restyle(it) }, {
                         SubtitleTools(p, p.subtitles.find { it.index == watch.subtitle }, watch::hold, watch::goOn, watch::changed)
-                    }) {
+                    }, close) {
                         watch.pick(it)
                         scope.launch { scroll.scrollTo(0) } // the list can be long, and its settings are at the top
                     }

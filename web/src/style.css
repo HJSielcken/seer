@@ -1157,13 +1157,18 @@ html:has(.playing) { overflow: hidden; scrollbar-gutter: auto; }
 .player-panel h3, .remote h3 { font-size: var(--h4); margin: 18px 0 6px; }
 /* A phone that lies down has little height, one that stands up has room below
    the picture. Either way the subtitles stay in view. */
-@media (max-height: 480px) { .player-panel { top: 8px; max-height: calc(100% - 16px); width: min(320px, 44vw); } }
-@media (max-width: 760px) and (orientation: portrait) { .player-panel { inset: auto 0 0; width: auto; max-height: 33%; border-width: 1px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); } }
+@media (max-height: 480px) { .player-panel { top: 8px; max-height: calc(100% - 16px); width: min(300px, 46vw); padding: 12px; } }
+@media (max-width: 760px) and (orientation: portrait) { .player-panel { inset: auto 0 0; width: auto; max-height: 37%; border-width: 1px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); } }
 
-.stepper { display: flex; align-items: center; gap: 8px; min-height: 52px; font-weight: 600; }
+.stepper { display: flex; align-items: center; gap: 4px; min-height: 40px; font-weight: 600; }
+.stepper button { min-height: 40px; background: none; border: 0; }
 .stepper output { min-width: 84px; text-align: center; font-variant-numeric: tabular-nums; }
 .player-panel .seg, .remote .seg { display: flex; flex-wrap: nowrap; margin: 6px 0 8px; }
-.player-panel .seg button, .remote .seg button { flex: 1 1 auto; justify-content: center; }
+.player-panel .seg button, .remote .seg button { flex: 1 1 auto; justify-content: center; padding: 0 8px; }
+/* The tabs stand where another panel has its name, which leaves room for what is under them. */
+.sub-tabs { display: flex; align-items: center; gap: 8px; }
+.sub-tabs .seg { flex: 1; min-width: 0; }
+.player-panel .sub-tabs .seg { margin: 0 0 4px; }
 .player-panel .seg { border-color: var(--video-line); }
 .player-panel .seg button[aria-pressed=true] { background: var(--on-video); color: var(--video-panel); }
 .sub-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
