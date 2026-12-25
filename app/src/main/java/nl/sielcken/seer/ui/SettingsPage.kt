@@ -801,7 +801,7 @@ private fun Webhooks() {
     val hooks = d.now.items(path)
     val urls = mapOf("discord" to "https://discord.com/api/webhooks/…", "ntfy" to "https://ntfy.sh/your-topic", "gotify" to "https://gotify.example.com/message")
     val formats = listOf("json" to "JSON", "discord" to "Discord", "ntfy" to "ntfy", "gotify" to "Gotify")
-    Group {
+    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         if (hooks.isNotEmpty()) Folds {
             hooks.forEachIndexed { i, hook ->
                 val format = hook.text("format")

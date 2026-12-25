@@ -607,7 +607,7 @@ function Webhooks() {
   const hooks = s.notify?.webhooks || [];
   const urls = { discord: 'https://discord.com/api/webhooks/…', ntfy: 'https://ntfy.sh/your-topic', gotify: 'https://gotify.example.com/message' };
   return (
-    <Group>
+    <div class="fields">
       {hooks.map((h, i) => (
         <Fold key={i} label={h.name || f.newWebhook} hint={formats.find(([k]) => k === h.format)?.[1]} path={`notify.webhooks.${i}`} start={!h.url}>
           <Field path={`notify.webhooks.${i}.name`} label="Name" />
@@ -622,7 +622,7 @@ function Webhooks() {
         </Fold>
       ))}
       <div class="wide"><button type="button" onClick={() => set('notify.webhooks', [...hooks, { name: '', url: '', format: 'discord', events: [] }])}><Icon name="plus" size={16} />Add webhook</button></div>
-    </Group>
+    </div>
   );
 }
 
