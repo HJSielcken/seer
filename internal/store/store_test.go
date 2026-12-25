@@ -66,7 +66,7 @@ func TestMigrationDetachesHistoryOfReusedIDs(t *testing.T) {
 	addEvent(t, s, betty.ID, "The Matrix (1999)")
 	addEvent(t, s, betty.ID, "Ugly Betty (2006)")
 	// Back to the schema before the fix.
-	if _, err := s.db.Exec(`DROP TABLE play_state; DROP TABLE mcp_tokens; DROP TABLE mcp_connections; DROP TABLE mcp_key; ALTER TABLE media DROP COLUMN alt_titles; ALTER TABLE media DROP COLUMN alt_titles_at; ALTER TABLE files DROP COLUMN found; DROP TABLE wrong_releases; ALTER TABLE downloads DROP COLUMN file_map; DROP TABLE media_info; DROP TABLE problems; DROP TABLE push_subscriptions; DROP TABLE followed_collections; DROP TABLE kept_titles; ALTER TABLE requests DROP COLUMN reason; DROP TABLE subtitle_originals; DROP TABLE subtitle_blocklist; DROP TABLE subtitle_ids; DROP TABLE subtitle_scores; DROP TABLE outages; ALTER TABLE media DROP COLUMN runtime; ALTER TABLE episodes DROP COLUMN runtime; ALTER TABLE media DROP COLUMN original_language; ALTER TABLE media DROP COLUMN upgrade_checked_at; ALTER TABLE downloads DROP COLUMN upgrade; ALTER TABLE downloads DROP COLUMN dismissed; ALTER TABLE files DROP COLUMN subtitles_hi; DROP TABLE blocked_names; ALTER TABLE media DROP COLUMN new_episodes; ALTER TABLE media DROP COLUMN resolutions;
+	if _, err := s.db.Exec(`DROP TABLE hidden_titles; DROP TABLE play_state; DROP TABLE mcp_tokens; DROP TABLE mcp_connections; DROP TABLE mcp_key; ALTER TABLE media DROP COLUMN alt_titles; ALTER TABLE media DROP COLUMN alt_titles_at; ALTER TABLE files DROP COLUMN found; DROP TABLE wrong_releases; ALTER TABLE downloads DROP COLUMN file_map; DROP TABLE media_info; DROP TABLE problems; DROP TABLE push_subscriptions; DROP TABLE followed_collections; DROP TABLE kept_titles; ALTER TABLE requests DROP COLUMN reason; DROP TABLE subtitle_originals; DROP TABLE subtitle_blocklist; DROP TABLE subtitle_ids; DROP TABLE subtitle_scores; DROP TABLE outages; ALTER TABLE media DROP COLUMN runtime; ALTER TABLE episodes DROP COLUMN runtime; ALTER TABLE media DROP COLUMN original_language; ALTER TABLE media DROP COLUMN upgrade_checked_at; ALTER TABLE downloads DROP COLUMN upgrade; ALTER TABLE downloads DROP COLUMN dismissed; ALTER TABLE files DROP COLUMN subtitles_hi; DROP TABLE blocked_names; ALTER TABLE media DROP COLUMN new_episodes; ALTER TABLE media DROP COLUMN resolutions;
 		DROP TRIGGER media_deleted; DROP TABLE media_ids; UPDATE schema_version SET version = 8`); err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestRequestsOutliveTheirTitle(t *testing.T) {
 			seasons TEXT NOT NULL DEFAULT '[]', requested_by TEXT NOT NULL DEFAULT '', created_at TIMESTAMP NOT NULL,
 			status TEXT NOT NULL DEFAULT 'approved', user_id TEXT NOT NULL DEFAULT '', decided_by TEXT NOT NULL DEFAULT '');
 		INSERT INTO old SELECT id, media_id, seasons, requested_by, created_at, status, user_id, decided_by FROM requests;
-		DROP TABLE play_state; DROP TABLE requests; ALTER TABLE old RENAME TO requests; DROP TABLE mcp_tokens; DROP TABLE mcp_connections; DROP TABLE mcp_key; ALTER TABLE media DROP COLUMN alt_titles; ALTER TABLE media DROP COLUMN alt_titles_at; ALTER TABLE files DROP COLUMN found; DROP TABLE wrong_releases; ALTER TABLE downloads DROP COLUMN file_map; DROP TABLE media_info; DROP TABLE problems; DROP TABLE push_subscriptions; DROP TABLE followed_collections; DROP TABLE kept_titles; DROP TABLE subtitle_originals; DROP TABLE subtitle_blocklist; DROP TABLE subtitle_ids; DROP TABLE subtitle_scores; DROP TABLE outages; ALTER TABLE media DROP COLUMN runtime; ALTER TABLE episodes DROP COLUMN runtime; ALTER TABLE media DROP COLUMN original_language; ALTER TABLE media DROP COLUMN upgrade_checked_at; ALTER TABLE downloads DROP COLUMN upgrade; ALTER TABLE downloads DROP COLUMN dismissed; ALTER TABLE files DROP COLUMN subtitles_hi; ALTER TABLE media DROP COLUMN new_episodes; UPDATE schema_version SET version = 10`); err != nil {
+		DROP TABLE hidden_titles; DROP TABLE play_state; DROP TABLE requests; ALTER TABLE old RENAME TO requests; DROP TABLE mcp_tokens; DROP TABLE mcp_connections; DROP TABLE mcp_key; ALTER TABLE media DROP COLUMN alt_titles; ALTER TABLE media DROP COLUMN alt_titles_at; ALTER TABLE files DROP COLUMN found; DROP TABLE wrong_releases; ALTER TABLE downloads DROP COLUMN file_map; DROP TABLE media_info; DROP TABLE problems; DROP TABLE push_subscriptions; DROP TABLE followed_collections; DROP TABLE kept_titles; DROP TABLE subtitle_originals; DROP TABLE subtitle_blocklist; DROP TABLE subtitle_ids; DROP TABLE subtitle_scores; DROP TABLE outages; ALTER TABLE media DROP COLUMN runtime; ALTER TABLE episodes DROP COLUMN runtime; ALTER TABLE media DROP COLUMN original_language; ALTER TABLE media DROP COLUMN upgrade_checked_at; ALTER TABLE downloads DROP COLUMN upgrade; ALTER TABLE downloads DROP COLUMN dismissed; ALTER TABLE files DROP COLUMN subtitles_hi; ALTER TABLE media DROP COLUMN new_episodes; UPDATE schema_version SET version = 10`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
@@ -149,8 +149,8 @@ func TestSizeLimitsBecomePerHour(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	before := len(migrations) - 7
-	if _, err := s.db.Exec(`DROP TABLE play_state; DROP TABLE mcp_tokens; DROP TABLE mcp_connections; DROP TABLE mcp_key; ALTER TABLE media DROP COLUMN alt_titles; ALTER TABLE media DROP COLUMN alt_titles_at; ALTER TABLE files DROP COLUMN found; DROP TABLE wrong_releases; ALTER TABLE downloads DROP COLUMN file_map; ALTER TABLE media DROP COLUMN runtime; ALTER TABLE episodes DROP COLUMN runtime; ALTER TABLE downloads DROP COLUMN dismissed;
+	before := len(migrations) - 8
+	if _, err := s.db.Exec(`DROP TABLE hidden_titles; DROP TABLE play_state; DROP TABLE mcp_tokens; DROP TABLE mcp_connections; DROP TABLE mcp_key; ALTER TABLE media DROP COLUMN alt_titles; ALTER TABLE media DROP COLUMN alt_titles_at; ALTER TABLE files DROP COLUMN found; DROP TABLE wrong_releases; ALTER TABLE downloads DROP COLUMN file_map; ALTER TABLE media DROP COLUMN runtime; ALTER TABLE episodes DROP COLUMN runtime; ALTER TABLE downloads DROP COLUMN dismissed;
 		INSERT INTO settings (id, data) VALUES (1, '{"profile":{"minSeeders":3,"movieMinMB":500,"movieMaxMB":30000,"episodeMinMB":10,"episodeMaxMB":0}}');
 		UPDATE schema_version SET version = ?`, before); err != nil {
 		t.Fatal(err)
@@ -198,7 +198,7 @@ func TestMigrationAddsMissingHistory(t *testing.T) {
 	if err := s.AddEvent(ctx, &Event{Kind: "upgraded", MediaID: m.ID, Title: "Ugly Betty (2006)", Detail: "known"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Exec(`DROP TABLE play_state; DROP TABLE mcp_tokens; DROP TABLE mcp_connections; DROP TABLE mcp_key; ALTER TABLE media DROP COLUMN alt_titles; ALTER TABLE media DROP COLUMN alt_titles_at; ALTER TABLE files DROP COLUMN found; DROP TABLE wrong_releases; ALTER TABLE downloads DROP COLUMN file_map; ALTER TABLE downloads DROP COLUMN dismissed; UPDATE schema_version SET version = version - 6`); err != nil {
+	if _, err := s.db.Exec(`DROP TABLE hidden_titles; DROP TABLE play_state; DROP TABLE mcp_tokens; DROP TABLE mcp_connections; DROP TABLE mcp_key; ALTER TABLE media DROP COLUMN alt_titles; ALTER TABLE media DROP COLUMN alt_titles_at; ALTER TABLE files DROP COLUMN found; DROP TABLE wrong_releases; ALTER TABLE downloads DROP COLUMN file_map; ALTER TABLE downloads DROP COLUMN dismissed; UPDATE schema_version SET version = version - 7`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()

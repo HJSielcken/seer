@@ -117,6 +117,7 @@ private fun Screen(route: String) {
         path == Page.WEEK.path -> WeekPage()
         path == Page.SEARCH.path -> SearchPage()
         path == "/profile" -> ProfilePage()
+        path == "/profile/hidden" -> HiddenPage()
         path == Page.USERS.path && app.can(Permission.USERS) -> UsersPage()
         parts.size == 2 && parts[0] == "users" && app.can(Permission.USERS) -> UserPage(parts[1])
         path == Page.DOWNLOADS.path && app.can(Permission.DOWNLOADS) -> DownloadsPage(route)

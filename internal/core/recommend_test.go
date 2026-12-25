@@ -30,6 +30,7 @@ func TestRecommend(t *testing.T) {
 		"/movie/2/recommendations": hits("movie", 20, 15, 21, 22),
 		"/tv/1/recommendations":    hits("tv", 10),
 		"/trending/tv/week":        hits("tv", 1, 30, 31),
+		"/trending/movie/week":     hits("movie", 1, 41),
 		"/trending/all/week":       hits("movie", 1, 40),
 	})
 	ids := func(user, typ string) (out []int64, personal bool) {
@@ -87,5 +88,22 @@ func TestRecommend(t *testing.T) {
 	// One recommended series is too few.
 	if got, personal := ids("u1", "tv"); personal || !slices.Equal(got, []int64{30, 31}) {
 		t.Errorf("series: %v, personal %v", got, personal)
+	}
+
+	// What somebody hid is not suggested, and suggests nothing: without movie 1
+	// too little is left. Others notice nothing of it.
+	for _, h := range []store.HiddenTitle{{Type: "movie", TMDBID: 1}, {Type: "tv", TMDBID: 30}} {
+		if err := svc.Store.HideTitle(ctx, "u1", h); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := ids("u1", "movie"); !slices.Equal(got, []int64{41}) {
+		t.Errorf("movies after hiding one: %v", got)
+	}
+	if got, _ := ids("u1", "tv"); !slices.Equal(got, []int64{31}) {
+		t.Errorf("series after hiding one: %v", got)
+	}
+	if got, _ := ids("u2", "tv"); !slices.Equal(got, []int64{30, 31}) {
+		t.Errorf("series of somebody else: %v", got)
 	}
 }

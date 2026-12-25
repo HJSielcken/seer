@@ -117,6 +117,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/arr/import", s.arrStatus)
 	mux.HandleFunc("POST /api/arr/import", s.arrStart)
 	s.peopleRoutes(mux)
+	s.hiddenRoutes(mux)
 	s.mcpRoutes(mux)
 	s.playRoutes(mux)
 	mux.Handle("/", s.static())
@@ -273,7 +274,12 @@ type Hit struct {
 	Status  string `json:"status,omitempty"`
 }
 
-func (s *Server) annotate(ctx context.Context, rs []tmdb.Result) []Hit {
+// annotate leaves out what the user hid.
+func (s *Server) annotate(r *http.Request, rs []tmdb.Result) []Hit {
+	return s.hits(r.Context(), s.hidden(r).results(rs))
+}
+
+func (s *Server) hits(ctx context.Context, rs []tmdb.Result) []Hit {
 	out := make([]Hit, 0, len(rs))
 	for _, r := range rs {
 		h := Hit{Result: r}
@@ -298,7 +304,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, map[string]any{"results": s.annotate(r.Context(), rs), "totalPages": pages})
+	writeJSON(w, map[string]any{"results": s.annotate(r, rs), "totalPages": pages})
 }
 
 func (s *Server) trending(w http.ResponseWriter, r *http.Request) {
@@ -307,7 +313,7 @@ func (s *Server) trending(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, map[string]any{"results": s.annotate(r.Context(), rs), "totalPages": pages})
+	writeJSON(w, map[string]any{"results": s.annotate(r, rs), "totalPages": pages})
 }
 
 func (s *Server) discoverHome(w http.ResponseWriter, r *http.Request) {
@@ -327,7 +333,7 @@ func (s *Server) discoverHome(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]row, 0, len(rows))
 	for _, rw := range rows {
-		out = append(out, row{rw.Key, rw.Title, s.annotate(r.Context(), rw.Results)})
+		out = append(out, row{rw.Key, rw.Title, s.annotate(r, rw.Results)})
 	}
 	writeJSON(w, out)
 }
@@ -343,7 +349,7 @@ func (s *Server) recommended(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, map[string]any{"results": s.annotate(r.Context(), rs), "personal": personal})
+	writeJSON(w, map[string]any{"results": s.annotate(r, rs), "personal": personal})
 }
 
 func (s *Server) discoverList(w http.ResponseWriter, r *http.Request) {
@@ -352,7 +358,7 @@ func (s *Server) discoverList(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, map[string]any{"results": s.annotate(r.Context(), rs), "totalPages": pages})
+	writeJSON(w, map[string]any{"results": s.annotate(r, rs), "totalPages": pages})
 }
 
 func (s *Server) libraryState(ctx context.Context, typ string, tmdbID int64) map[string]any {
@@ -377,6 +383,8 @@ func (s *Server) tmdbMovie(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	h := s.hidden(r)
+	m.Rich.Recommendations, m.Rich.Similar = h.results(m.Rich.Recommendations), h.results(m.Rich.Similar)
 	writeJSON(w, map[string]any{"movie": m, "library": s.libraryState(r.Context(), "movie", id)})
 }
 
@@ -391,6 +399,8 @@ func (s *Server) tmdbShow(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	h := s.hidden(r)
+	sh.Rich.Recommendations, sh.Rich.Similar = h.results(sh.Rich.Recommendations), h.results(sh.Rich.Similar)
 	writeJSON(w, map[string]any{"show": sh, "library": s.libraryState(r.Context(), "tv", id)})
 }
 
@@ -448,7 +458,8 @@ func (s *Server) library(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, lib)
+	h := s.hidden(r)
+	writeJSON(w, without(lib, func(m core.LibraryItem) bool { return h.title(m.Type, m.TMDBID) }))
 }
 
 func (s *Server) media(w http.ResponseWriter, r *http.Request) {

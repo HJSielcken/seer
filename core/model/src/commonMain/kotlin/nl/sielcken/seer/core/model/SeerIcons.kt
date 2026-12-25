@@ -75,6 +75,11 @@ object SeerIcons {
             IconPart("M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"),
             IconPart("M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z"),
         ),
+        "hide" to listOf(
+            IconPart("M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"),
+            IconPart("M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0z"),
+            IconPart("M4 4l16 16"),
+        ),
         "info" to listOf(
             IconPart("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0z"),
             IconPart("M12 11v6M12 7.5v.01"),
