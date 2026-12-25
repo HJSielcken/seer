@@ -892,8 +892,12 @@ button.delete:hover { background: var(--bad); filter: brightness(1.1); }
 .menu-sheet .menu-items > * { min-height: var(--c3); font-size: var(--t3); }
 
 /* ---- one page per title, releases, activity, requests ---- */
-.ext-links { display: flex; gap: 20px; margin: 14px 0; }
-.ext-links a { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; font-size: var(--t3); font-weight: 600; }
+/* The pages on other sites are one more fact, so they look like the others. */
+.ext-links dd { display: flex; gap: 18px; }
+.ext-links a { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; color: inherit; text-decoration: none; }
+.ext-links a:hover { text-decoration: underline; }
+.ext-links svg { color: var(--muted); }
+.info .ext-links > div { align-items: center; }
 .track.short { display: flex; align-items: center; gap: 10px; }
 .track.short .pct { font-weight: 700; font-size: var(--t3); }
 .track.short b { font: 700 var(--h3)/1 var(--head); white-space: nowrap; }
