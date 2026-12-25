@@ -73,8 +73,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
@@ -540,7 +542,11 @@ private fun PlayerScreen(watch: Watch) {
         val next = p?.next
         if (next != null && (watch.ended || skip?.last == true && !declined)) {
             UpNext(next, watch.ended || state.playing, if (watch.ended) w.stop else w.notNow, corner.widthIn(max = if (height <= 480.dp) 250.dp else 340.dp), { go(next) }) { if (watch.ended) back() else declined = true }
-        } else if (skip != null && !skip.last && (past == null || past == Past.TIME && shown)) Btn(skip.label, corner.clip(rounded).background(panelColour), icon = "skip") { watch.seek(skip.end) }
+        } else if (skip != null && !skip.last && (past == null || past == Past.TIME && shown)) {
+            // One size for every label, that only grows with the phone's own text size.
+            val box = with(LocalDensity.current) { DpSize(136.sp.toDp(), 36.sp.toDp()) }
+            Btn(skip.label, corner.size(box).clip(rounded).background(panelColour), icon = "skip", padding = 0.dp, lines = 1) { watch.seek(skip.end) }
+        }
     }
 }
 
