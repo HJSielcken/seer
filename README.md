@@ -27,7 +27,7 @@ qBittorrent, in the place of Sonarr, Radarr, Prowlarr, Bazarr and Jellyseerr.
   details tell what is converted, and why.
 - **On your TV.** Cast to a Chromecast or a TV with Google Cast, also from Firefox
   and Safari, because seer talks to the TV itself. Every page then has a remote.
-- **On an LG TV**, seer also has an [app](docs/playing.md#the-app-for-an-lg-tv) that you
+- **On an LG TV**, seer also has an [app](#the-app-for-an-lg-tv) that you
   use with the TV's own remote.
 - **Subtitles you can read.** Choose their size and how high they stand, and move them
   in time when they don't match. They never hang halfway in a black bar.
@@ -88,6 +88,20 @@ the newest build of `main`: it is called "seer debug" and installs beside a numb
 release.
 
 ![The player in the app](docs/images/app-player.webp)
+
+## The app for an LG TV
+
+![Home on an LG TV, with what you were watching first](docs/images/tv-home.webp)
+
+seer as a TV app, for the arrows, OK and Back of the TV's own remote. It plays with LG's
+player: the original file, with HDR, Dolby Vision and Dolby sound where the TV has them.
+It needs webOS 24 or newer. LG's store doesn't have it, so you
+[put it on the TV yourself](docs/playing.md#the-app-for-an-lg-tv), once.
+
+<p>
+  <img alt="A series on an LG TV, with Resume as the first button" src="docs/images/tv-title.webp" width="49%">
+  <img alt="The player on an LG TV" src="docs/images/tv-player.webp" width="49%">
+</p>
 
 ## Quick start
 
