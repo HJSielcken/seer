@@ -42,7 +42,8 @@ object CrashReports {
                 options.dsn = dsn
                 options.environment = "android"
                 options.release = "${BuildConfig.APPLICATION_ID}@${BuildConfig.VERSION_NAME}+${versionCode(context)}"
-                options.isSendDefaultPii = false
+                // Who it was stays out by itself, as long as nothing of options.dataCollection is set: one
+                // choice there turns the rest of it on.
                 options.isEnableAutoSessionTracking = false
                 options.isAttachScreenshot = false
                 options.isAttachViewHierarchy = false

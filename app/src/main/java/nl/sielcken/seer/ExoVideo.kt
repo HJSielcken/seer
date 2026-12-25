@@ -147,7 +147,7 @@ private fun nameOf(context: Context): String =
 @OptIn(UnstableApi::class)
 fun deviceOf(context: Context): PlayDevice {
     fun decodes(type: String) = runCatching { MediaCodecUtil.getDecoderInfos(type, false, false).isNotEmpty() }.getOrDefault(false)
-    val sound = AudioCapabilities.getCapabilities(context, AudioAttributes.DEFAULT, null)
+    val sound = AudioCapabilities.getCapabilities(context, AudioAttributes.DEFAULT, null, emptyList())
     fun hears(type: String, encoding: Int) = decodes(type) || sound.supportsEncoding(encoding)
     val hevc = runCatching { MediaCodecUtil.getDecoderInfos(MimeTypes.VIDEO_H265, false, false) }.getOrDefault(emptyList())
     val tall = hevc.ifEmpty { runCatching { MediaCodecUtil.getDecoderInfos(MimeTypes.VIDEO_H264, false, false) }.getOrDefault(emptyList()) }
@@ -165,7 +165,7 @@ fun deviceOf(context: Context): PlayDevice {
         hdr = Display.HdrCapabilities.HDR_TYPE_HDR10 in hdr && hevc.any { d -> d.profileLevels.any { it.profile == CodecProfileLevel.HEVCProfileMain10 || it.profile == CodecProfileLevel.HEVCProfileMain10HDR10 } },
         dolbyVision = Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION in hdr && decodes(MimeTypes.VIDEO_DOLBY_VISION),
         // 0 is no limit.
-        maxHeight = if (tall.any { it.isVideoSizeAndRateSupportedV21(3840, 2160, 24.0) }) 0 else 1080,
+        maxHeight = if (tall.any { it.isVideoSizeAndRateSupported(3840, 2160, 24.0) }) 0 else 1080,
         channels = maxOf(2, sound.maxChannelCount),
     )
 }

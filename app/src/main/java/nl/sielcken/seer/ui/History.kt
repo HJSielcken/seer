@@ -165,7 +165,7 @@ private fun Step(e: HistoryLine, first: Boolean) {
                 Column(Modifier.weight(1f)) {
                     Txt(e.heading)
                     if (e.about.isNotEmpty()) Small(e.about)
-                    if (e.kind == "failed" && !r?.note.isNullOrEmpty()) Small(capital(r!!.note), color = c.bad)
+                    if (e.kind == "failed" && !r?.note.isNullOrEmpty()) Small(capital(r.note), color = c.bad)
                 }
                 Small(format.clock(e.at), Modifier.padding(top = 1.dp), lines = 1)
                 if (r != null) Icon(if (open) "open" else "right", 16.dp, Modifier.padding(top = 3.dp), c.muted)
