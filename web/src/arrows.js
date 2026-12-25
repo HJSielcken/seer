@@ -20,6 +20,8 @@ const all = (root) => [...root.querySelectorAll(things)].filter((el) => !el.matc
 // row is the list around something that scrolls sideways.
 const row = (el) => el.closest('.scroller');
 const isSide = (el) => !!el.closest('.side');
+// Settings has a menu of its own beside the page: up and down stay in one of the two.
+const isSections = (el) => !!el.closest('.every-nav');
 
 const gapOf = (a1, a2, b1, b2) => Math.max(0, b1 - a2, a1 - b2);
 
@@ -83,7 +85,10 @@ function move(way) {
       if (to) go(to);
       return;
     }
-    const to = nearest(now, way, list.filter((el) => isSide(el) === side));
+    const sections = isSections(now), page = list.filter((el) => isSide(el) === side && isSections(el) === sections);
+    let to = nearest(now, way, page);
+    if (!to && way === 'ArrowRight' && sections) to = list.find((el) => el.closest('.every-body'));
+    if (!to && way === 'ArrowLeft' && now.closest('.every-body')) to = list.find((el) => el.matches('.every-nav .on')) || list.find(isSections);
     if (!to && way === 'ArrowLeft') {
       inMain = now;
       const menu = document.querySelector('.side nav .on') || list.find(isSide);
@@ -129,7 +134,7 @@ function start(top, list) {
   if (top.matches('dialog, .player-panel, .menu-items, .item-menu')) return top.querySelector('.sub-style [role=slider]') || list.find((el) => el.matches('[aria-checked=true], [aria-pressed=true]') && !el.closest('.theme')) || list.find((el) => !el.matches('[aria-label=Close]')) || list[0];
   const known = left.get(location.hash);
   const main = list.filter((el) => !isSide(el));
-  return (known && main.find((el) => nameOf(el) === known)) || main.find((el) => el.matches('.hero .primary, .going-play, .login [aria-pressed=true]'))
+  return (known && main.find((el) => nameOf(el) === known)) || main.find((el) => el.closest('.every-body')) || main.find((el) => el.matches('.hero .primary, .going-play, .login [aria-pressed=true]'))
     || main.find((el) => el.matches('.card, .slot, .rank-main, .result, .row-item a')) || main.find((el) => !el.matches('.back, input, select')) || main[0] || null;
 }
 
