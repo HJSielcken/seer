@@ -39,7 +39,10 @@ Everybody else only sees what there is to watch or request.
   the next episode starts there after 10 seconds as well; Google's player plays the
   credits to the end. Jellyfin (10.10 or newer) has to know where these parts are, which
   takes a plugin such as Intro Skipper. Without it the countdown comes in the last 15
-  seconds of an episode.
+  seconds of an episode. Such a plugin can put the credits too early. So when they are
+  longer than in the other episodes of the season, seer takes their usual length, and it
+  waits for the last words in a subtitle file next to the video. The log has a line
+  `next episode` with what it went by.
 - What plays is also in the notifications and on the lock screen of your phone, with its
   buttons. In the app that works for a TV you play on too, where the volume buttons of the
   phone then set the volume of the TV. A browser only shows what it plays itself. When you
