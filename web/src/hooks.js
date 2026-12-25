@@ -133,8 +133,9 @@ export function useParam(name, fallback = '', { replace = false } = {}) {
 
 // useRoute follows the address. A new page starts at the top; Back and Forward
 // return to where you were on that page. With the route come the one before it
-// (from) and, on the page of a title, the last page that was not one (root).
-export const isTitle = (route) => /^\/(media|tmdb)\//.test(route);
+// (from) and, on the page of a title or a person, the last page that was not
+// one (root).
+export const isTitle = (route) => /^\/(media|tmdb|person)\//.test(route);
 const scrolls = new Map(); // of each step: how far down its page was, and how far each of its rows sideways
 let landed = {}; // the rows of the page you came back to
 let entries = 0;

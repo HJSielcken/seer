@@ -1,5 +1,6 @@
 // The page of a title: what seer does with it and has of it, then everything
 // TMDB knows about it.
+import { Fragment } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { api, img, bytes, can } from './api.js';
 import { cached, clearCache, isTitle, useFetch, useWide, useParam } from './hooks.js';
@@ -21,6 +22,7 @@ import { Collection } from './collection.jsx';
 import { Releases } from './releases.jsx';
 import { MissingSearch } from './missing-search.jsx';
 import { chrome } from './chromecast.js';
+import { personHref } from './person.jsx';
 import { PickTV } from './remote.jsx';
 import { choices, clock, useTVs } from './playing.js';
 import { isSeen, left, setWatched, WatchedPart, watchedOf, watchHref } from './watching.jsx';
@@ -41,7 +43,7 @@ const newTab = (href) => () => window.open(href, '_blank', 'noreferrer');
 
 // Back goes to the page you came from. Opened from an email there is none, and
 // it leads to the library or to search.
-function Back({ from, known }) {
+export function Back({ from, known }) {
   const path = (from || (known ? '/library' : '/search')).split('?')[0];
   const label = isTitle(path) ? 'Back' : pages.find((p) => p.path !== '/' && path.startsWith(p.path))?.label || (path === '/' ? pages[0].label : 'Back');
   return (
@@ -82,11 +84,11 @@ function People({ cast }) {
       <h2>Cast</h2>
       <Scroller name="cast" class="people">
         {cast.map((c) => (
-          <div class="person" key={c.name + c.character}>
+          <a class="person" key={c.name + c.character} href={personHref(c.id, 'acting')}>
             {c.profile_path ? <img src={img(c.profile_path, 'w185')} alt="" loading="lazy" /> : <div class="initial" aria-hidden="true">{c.name[0]}</div>}
             <strong class="small">{c.name}</strong>
             <span class="muted small">{c.character}</span>
-          </div>
+          </a>
         ))}
       </Scroller>
     </>
@@ -115,6 +117,12 @@ function ReleaseDates({ cinema, digital, physical }) {
   );
 }
 
+// Directors names who made it, each a link to their page.
+function Directors({ list }) {
+  const [before, after] = strings.title.directedBy.split('{names}');
+  return <span>{before}{list.map((d, i) => <Fragment key={d.id}>{i > 0 && ', '}<a href={personHref(d.id, 'directing')}>{d.name}</a></Fragment>)}{after}</span>;
+}
+
 // Facts is what TMDB says about a title. dates are the release dates seer goes
 // by and episodes the ones it has or waits for, when it knows the title.
 function Facts({ item, type, dates, episodes }) {
@@ -128,12 +136,12 @@ function Facts({ item, type, dates, episodes }) {
     item.number_of_seasons ? `${plural(item.number_of_seasons, 'season')}, ${plural(item.number_of_episodes, 'episode')}` : null,
     item.status,
     item.networks?.map((n) => n.name).join(', '),
-    r.directors?.length ? `Directed by ${r.directors.join(', ')}` : null,
+    r.directedBy?.length ? <Directors key="directors" list={r.directedBy} /> : null,
     item.original_language && item.original_language !== 'en' ? `Language: ${item.original_language}` : null,
   ].filter(Boolean);
   return (
     <>
-      <p class="facts">{facts.map((f) => <span key={f}>{f}</span>)}</p>
+      <p class="facts">{facts.map((f) => <span key={f.key || f}>{f}</span>)}</p>
       {item.genres?.length > 0 && <p class="genres">{item.genres.map((g) => g.name).join(', ')}</p>}
       {type === 'movie' && <ReleaseDates {...(dates || { cinema: item.release_date, digital: item.digitalRelease, physical: item.physicalRelease })} />}
       {next && <p>{fill(next.airDate === today() ? strings.title.nextEpisodeToday : strings.title.nextEpisode, { episode: epCode(next.season, next.episode), day: day(next.airDate) })}</p>}

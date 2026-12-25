@@ -38,9 +38,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -53,8 +57,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.sielcken.seer.core.client.escaped
+import nl.sielcken.seer.core.model.ACTING
 import nl.sielcken.seer.core.model.CastMember
 import nl.sielcken.seer.core.model.Count
+import nl.sielcken.seer.core.model.DIRECTING
 import nl.sielcken.seer.core.model.Download
 import nl.sielcken.seer.core.model.Episode
 import nl.sielcken.seer.core.model.EpisodeState
@@ -67,6 +73,7 @@ import nl.sielcken.seer.core.model.MediaPage
 import nl.sielcken.seer.core.model.Monitor
 import nl.sielcken.seer.core.model.Page
 import nl.sielcken.seer.core.model.Permission
+import nl.sielcken.seer.core.model.PersonRef
 import nl.sielcken.seer.core.model.PlayInfo
 import nl.sielcken.seer.core.model.Providers
 import nl.sielcken.seer.core.model.Quality
@@ -105,6 +112,7 @@ import nl.sielcken.seer.core.model.nextToCome
 import nl.sielcken.seer.core.model.number
 import nl.sielcken.seer.core.model.on
 import nl.sielcken.seer.core.model.part
+import nl.sielcken.seer.core.model.personRoute
 import nl.sielcken.seer.core.model.releases
 import nl.sielcken.seer.core.model.seasonName
 import nl.sielcken.seer.core.model.shownTitle
@@ -148,7 +156,7 @@ fun TitlePage(mediaId: Long?, type: String?, tmdbId: Long?) {
 }
 
 @Composable
-private fun BackBtn(library: Boolean, modifier: Modifier = Modifier) {
+fun BackBtn(library: Boolean, modifier: Modifier = Modifier) {
     val app = LocalApp.current
     val before = app.pages.getOrNull(app.pages.size - 2)
     val page = before?.takeIf { !it.isTitle }?.let { b -> Page.entries.lastOrNull { if (it == Page.WEEK) b.route.substringBefore('?') == it.path else b.route.startsWith(it.path) } }
@@ -159,7 +167,7 @@ private fun BackBtn(library: Boolean, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun TitleSkeleton() = PageList {
+fun TitleSkeleton() = PageList {
     item {
         Row(Modifier.padding(top = 60.dp), Arrangement.spacedBy(16.dp), Alignment.Bottom) {
             Skeleton(Modifier.size(112.dp, 168.dp))
@@ -270,13 +278,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
         Streaming(item?.rich?.providers)
         val tmdbUrl = m?.links?.tmdb?.ifEmpty { null } ?: "https://www.themoviedb.org/$type/$tmdbId"
         val imdb = m?.links?.imdb?.ifEmpty { null } ?: (item?.imdb_id?.ifEmpty { null } ?: item?.external_ids?.imdb_id?.ifEmpty { null })?.let { "https://www.imdb.com/title/$it/" }
-        Column(Modifier.padding(top = if (item?.rich?.providers?.flatrate.isNullOrEmpty()) 14.dp else 0.dp, bottom = 10.dp)) {
-            Small(w.moreOn)
-            Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                PageLink("TMDB", tmdbUrl)
-                if (imdb != null) PageLink("IMDb", imdb)
-            }
-        }
+        MoreOn(tmdbUrl, imdb.orEmpty(), Modifier.padding(top = if (item?.rich?.providers?.flatrate.isNullOrEmpty()) 14.dp else 0.dp, bottom = 10.dp))
     }
 
     val backdrop = m?.backdropPath?.ifEmpty { null } ?: item?.backdrop_path
@@ -605,11 +607,13 @@ private fun TitleFacts(t: TmdbTitle, movie: Boolean, dates: ReleaseDates?, episo
         if (t.number_of_seasons > 0) "${Count.seasons(t.number_of_seasons)}, ${Count.episodes(t.number_of_episodes)}" else "",
         t.status,
         t.networks.joinToString(", ") { it.name },
-        if (r.directors.isEmpty()) "" else w.directedBy(r.directors.joinToString(", ")),
         if (t.original_language.isEmpty() || t.original_language == "en") "" else w.language(t.original_language),
     ).filter { it.isNotEmpty() }
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { facts.forEach { Strong(it) } }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            facts.forEach { Strong(it) }
+            if (r.directedBy.isNotEmpty()) Directors(r.directedBy)
+        }
         if (t.genres.isNotEmpty()) Txt(t.genres.joinToString(", ") { it.name })
         if (movie) if (dates != null) Dates(dates.cinema, dates.digital, dates.physical) else Dates(t.release_date.orEmpty(), t.digitalRelease, t.physicalRelease)
         val today = format.today().toString()
@@ -618,6 +622,25 @@ private fun TitleFacts(t: TmdbTitle, movie: Boolean, dates: ReleaseDates?, episo
             Txt(if (it.air_date == today) w.nextEpisodeToday(code) else w.nextEpisode(code, format.day(it.air_date)))
         }
     }
+}
+
+/** Who made it, each a link to their page. */
+@Composable
+private fun Directors(list: List<PersonRef>) {
+    val app = LocalApp.current
+    val look = TextLinkStyles(SpanStyle(colours.link, textDecoration = TextDecoration.Underline))
+    val (before, after) = w.directedBy("\n").split("\n")
+    Txt(
+        buildAnnotatedString {
+            append(before)
+            list.forEachIndexed { i, d ->
+                if (i > 0) append(", ")
+                withLink(LinkAnnotation.Clickable("director", look) { app.go(personRoute(d.id, DIRECTING)) }) { append(d.name) }
+            }
+            append(after)
+        },
+        weight = FontWeight.Bold, leading = 1.3f,
+    )
 }
 
 /** When a movie is in cinemas, online and on disc. */
@@ -635,7 +658,19 @@ private fun Dates(cinema: String, digital: String, disc: String) {
     }
 }
 
-/** The page of a title on another site, written as the other facts about it. */
+/** The pages of a title or a person on other sites, as one more fact. */
+@Composable
+fun MoreOn(tmdb: String, imdb: String, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Small(w.moreOn)
+        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            PageLink("TMDB", tmdb)
+            if (imdb.isNotEmpty()) PageLink("IMDb", imdb)
+        }
+    }
+}
+
+/** A page on another site, written as the other facts about it. */
 @Composable
 private fun PageLink(name: String, url: String) {
     val app = LocalApp.current
@@ -656,10 +691,13 @@ private fun Streaming(p: Providers?) {
 }
 
 @Composable
-private fun Person(p: CastMember) = Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-    val shape = Modifier.fillMaxWidth().height(140.dp).clip(rounded)
-    if (!p.profile_path.isNullOrEmpty()) Picture(tmdbPicture(p.profile_path, "w185"), shape)
-    else Box(shape.background(colours.sunk), Alignment.Center) { Head(p.name.take(1), size = Size.h1, color = colours.muted) }
-    Txt(p.name, Modifier.padding(top = 6.dp), Size.t2, FontWeight.SemiBold)
-    Small(p.character)
+private fun Person(p: CastMember) {
+    val app = LocalApp.current
+    Column(Modifier.tap { app.go(personRoute(p.id, ACTING)) }, Arrangement.spacedBy(2.dp)) {
+        val shape = Modifier.fillMaxWidth().height(140.dp).clip(rounded)
+        if (!p.profile_path.isNullOrEmpty()) Picture(tmdbPicture(p.profile_path, "w185"), shape)
+        else Box(shape.background(colours.sunk), Alignment.Center) { Head(p.name.take(1), size = Size.h1, color = colours.muted) }
+        Txt(p.name, Modifier.padding(top = 6.dp), Size.t2, FontWeight.SemiBold)
+        Small(p.character)
+    }
 }

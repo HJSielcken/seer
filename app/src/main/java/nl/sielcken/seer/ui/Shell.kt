@@ -132,6 +132,7 @@ private fun Screen(route: String) {
         parts.firstOrNull() == "settings" && app.can(Permission.SETTINGS) -> SettingsPage(route)
         parts.size == 2 && parts[0] == "media" -> TitlePage(parts[1].toLongOrNull(), null, null)
         parts.size == 3 && parts[0] == "tmdb" -> TitlePage(null, parts[1], parts[2].toLongOrNull())
+        parts.size == 2 && parts[0] == "person" -> PersonPage(parts[1].toLongOrNull(), param(route, "show"))
         else -> InBrowser(parts.firstOrNull().orEmpty(), route)
     }
 }

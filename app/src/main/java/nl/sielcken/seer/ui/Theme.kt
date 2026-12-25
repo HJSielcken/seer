@@ -8,6 +8,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -122,6 +123,7 @@ fun Txt(
     align: TextAlign = TextAlign.Start,
     family: FontFamily = LocalFonts.current.body,
     spacing: TextUnit = TextUnit.Unspecified,
+    onLayout: ((TextLayoutResult) -> Unit)? = null,
 ) = BasicText(
     text, modifier,
     TextStyle(color, size, weight, fontFamily = family, letterSpacing = spacing, lineHeight = leading.em, lineHeightStyle = centred, textAlign = align),
@@ -129,6 +131,7 @@ fun Txt(
     maxLines = lines,
     // A long name is cut anywhere, not only at a space.
     softWrap = lines > 1,
+    onTextLayout = onLayout,
 )
 
 /** Small and quiet: the second line of nearly everything. */

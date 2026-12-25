@@ -35,7 +35,7 @@ export function Rating({ value }) {
 
 export const typeName = (t) => (t === 'tv' ? 'Series' : 'Movie');
 
-export function Card({ href, poster, title, year, type, status, rating, hideType }) {
+export function Card({ href, poster, title, year, type, status, rating, hideType, line }) {
   return (
     <a class="card" href={href}>
       <Poster path={poster} title={title} decorative />
@@ -43,14 +43,16 @@ export function Card({ href, poster, title, year, type, status, rating, hideType
       <span class="card-meta muted small">
         <span>{[year, !hideType && typeName(type)].filter(Boolean).join(' · ')}</span><Rating value={rating} />
       </span>
+      {line && <span class="card-line muted small" title={line}>{line}</span>}
       <Badge status={status} />
     </a>
   );
 }
 
-export function HitCard({ r, showType }) {
+// line is what more there is to say, such as who somebody plays in it.
+export function HitCard({ r, showType, line }) {
   return <Card href={`#/tmdb/${r.type}/${r.tmdbId}`} poster={r.posterPath} title={r.title} year={r.year} type={r.type}
-    status={r.status} rating={r.voteAverage} hideType={!showType} />;
+    status={r.status} rating={r.voteAverage} hideType={!showType} line={line} />;
 }
 
 // Scroller is a row of cards that scrolls sideways. Its name is its own on the
@@ -62,7 +64,7 @@ export function Scroller({ name, class: more, children }) {
 // recommendedTitle heads what search shows before anything is typed.
 export const recommendedTitle = (d) => (d.personal ? 'Recommended for you' : 'Popular this week');
 
-// ExtLinks are the pages of a title on other sites.
+// ExtLinks are the pages of a title or a person on other sites.
 export function ExtLinks({ links }) {
   if (!links) return null;
   return (

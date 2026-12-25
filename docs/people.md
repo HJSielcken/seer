@@ -28,6 +28,13 @@ Each code works once, for five minutes.
   new ones as they are announced, are then added by themselves (checked every 12
   hours).
 
+## Actors and directors
+
+Pick somebody from the **Cast** on a title's page, or the name of its director, for a
+page about them: who they are, and the movies and series they **acted in** or
+**directed**, the newest first, with what of it is in the library. Talk shows and news
+are left out, and so is what you hid.
+
 ## Favorites
 
 **Add to favorites**, in the menu of a title in the library or on its page, puts a

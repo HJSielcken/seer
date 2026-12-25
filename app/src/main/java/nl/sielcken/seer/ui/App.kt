@@ -47,7 +47,9 @@ class Entry(val route: String) {
 
     /** Where the rows of this page that scroll sideways are, by name, for as long as you can come back to it. */
     internal val rows = mutableMapOf<String, LazyListState>()
-    val isTitle get() = route.startsWith("/media/") || route.startsWith("/tmdb/")
+
+    /** The page of a title or a person: it belongs to the page you found it on. */
+    val isTitle get() = listOf("/media/", "/tmdb/", "/person/").any { route.startsWith(it) }
 
     private companion object { var count = 0 }
 }

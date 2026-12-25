@@ -78,6 +78,8 @@ data class Found(
     val status: String = "",
     val releaseDate: String = "",
     val requested: Boolean = false,
+    /** Who somebody plays in it, on their own page. */
+    val character: String = "",
 )
 
 @Serializable
@@ -166,7 +168,7 @@ data class MediaPage(
 data class Genre(val name: String = "")
 
 @Serializable
-data class CastMember(val name: String = "", val character: String = "", val profile_path: String? = null)
+data class CastMember(val id: Long = 0, val name: String = "", val character: String = "", val profile_path: String? = null)
 
 @Serializable
 data class Provider(val provider_name: String = "", val logo_path: String? = null)
@@ -174,10 +176,14 @@ data class Provider(val provider_name: String = "", val logo_path: String? = nul
 @Serializable
 data class Providers(val link: String = "", val flatrate: List<Provider> = emptyList())
 
+/** Somebody who worked on a title. */
+@Serializable
+data class PersonRef(val id: Long = 0, val name: String = "")
+
 @Serializable
 data class Rich(
     val cast: List<CastMember> = emptyList(),
-    val directors: List<String> = emptyList(),
+    val directedBy: List<PersonRef> = emptyList(),
     val trailer: String = "",
     val providers: Providers? = null,
     val certification: String = "",
