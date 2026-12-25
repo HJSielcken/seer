@@ -1,8 +1,8 @@
 name: Release
 
-# Releases the app and the server together: run it by hand on main with a
-# version. The Docker image and the APK are tested and built first, so a release
-# only appears when both are there.
+# Releases the apps and the server together: run it by hand on main with a
+# version. The Docker image, the APK and the package for LG TVs are built first,
+# so a release only appears when all are there.
 on:
   workflow_dispatch:
     inputs:
@@ -73,6 +73,12 @@ jobs:
           path: out/*.apk
           retention-days: 7
 
+  tv:
+    needs: check
+    uses: ./.github/workflows/webos.yml
+    with:
+      version: ${{ inputs.version }}
+
   # What the build of the app leaves out, side by side with it.
   app-test:
     needs: check
@@ -87,19 +93,22 @@ jobs:
       - run: ./gradlew test :app:lintVitalRelease
 
   release:
-    needs: [image, app, app-test]
+    needs: [image, app, app-test, tv]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: apk
+          pattern: '{apk,ipk}'
+          merge-multiple: true
           path: out
       - run: |
           before=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           notes="**Server:** \`docker pull ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION\`
 
-          **Android app:** \`seer-$VERSION.apk\` below. It installs over the last release."
-          gh release create "v$VERSION" "out/seer-$VERSION.apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+          **Android app:** \`seer-$VERSION.apk\` below. It installs over the last release.
+
+          **LG TV:** \`nl.sielcken.seer_${VERSION}_all.ipk\` below. [How to install it](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/docs/playing.md#the-app-for-an-lg-tv). seer on the TV updates with the server, so once is enough."
+          gh release create "v$VERSION" "out/seer-$VERSION.apk" "out/nl.sielcken.seer_${VERSION}_all.ipk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "seer $VERSION" --latest --notes "$notes" --generate-notes --notes-start-tag "$before"
