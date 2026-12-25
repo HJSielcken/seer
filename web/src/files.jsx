@@ -171,8 +171,8 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
           <div class="actions">
             {confirming
               ? <><button disabled={busy} onClick={() => { setConfirming(false); setErr(null); }}>Back</button><button class="delete" disabled={busy} onClick={remove}>{busy ? 'Deleting…' : `Delete ${plural(chosen.length, 'file')}`}</button></>
-              : <><button class="danger" disabled={!chosen.length} onClick={() => setConfirming(true)}><Icon name="trash" size={16} />Delete…</button>
-                <button disabled={!chosen.length || chosen.some((f) => f.missing)} onClick={() => setMoving(true)}><Icon name="out" size={16} />Move…</button></>}
+              : <><button disabled={!chosen.length || chosen.some((f) => f.missing)} onClick={() => setMoving(true)}><Icon name="out" size={16} />Move…</button>
+                <button class="danger" disabled={!chosen.length} onClick={() => setConfirming(true)}><Icon name="trash" size={16} />Delete…</button></>}
           </div>
         </div>
       )}

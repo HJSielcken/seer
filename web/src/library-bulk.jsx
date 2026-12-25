@@ -94,7 +94,8 @@ export function useChange(onDone) {
   return { change, step, dialog };
 }
 
-// BulkBar says how many titles are selected and what you can do with them.
+// BulkBar says how many titles are selected and what you can do with them, in
+// the order of the menu of one title.
 export function BulkBar({ titles, total, step, onAll, onNone, onStop, onAct }) {
   const none = !titles.length || !!step;
   const button = (icon, label, run, disabled) => <button type="button" class="icon plain" aria-label={label} title={label} disabled={disabled} onClick={run}><Icon name={icon} size={20} /></button>;
@@ -103,12 +104,12 @@ export function BulkBar({ titles, total, step, onAll, onNone, onStop, onAct }) {
       {button('x', w.stopSelecting, onStop, !!step)}
       <span class="grow" role="status">{step || (titles.length ? fill(w.chosen, { n: titles.length }) : w.noneChosen)}</span>
       {titles.length < total ? button('all', w.selectAll, onAll, !!step) : button('select', w.selectNone, onNone, none)}
-      {button('settings', strings.quality.title, () => onAct('quality'), none)}
-      {button('trash', strings.common.remove, () => onAct('remove'), none)}
-      <Menu label={fill(strings.common.moreFor, { name: what(titles) })} disabled={none} items={[
+      <Menu small icon="activity" label={strings.title.autoDownload} disabled={none} items={[
         { label: strings.title.turnOn, icon: 'activity', run: () => onAct('on') },
         { label: strings.title.turnOff, icon: 'activity', run: () => onAct('off') },
       ]} />
+      {button('settings', strings.quality.title, () => onAct('quality'), none)}
+      {button('trash', strings.common.remove, () => onAct('remove'), none)}
     </div>
   );
 }
