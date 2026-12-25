@@ -541,7 +541,7 @@ private fun PlayerScreen(watch: Watch) {
         val next = p?.next
         if (next != null && (watch.ended || skip?.last == true && !declined)) {
             // One size, whatever the title, that only grows with the phone's own text size.
-            val box = with(LocalDensity.current) { DpSize(240.sp.toDp(), 128.sp.toDp()) }
+            val box = with(LocalDensity.current) { DpSize(240.sp.toDp(), 132.sp.toDp()) }
             UpNext(next, watch.ended || state.playing, if (watch.ended) w.stop else w.notNow, corner.size(box), { go(next) }) { if (watch.ended) back() else declined = true }
         } else if (skip != null && !skip.last && (past == null || past == Past.TIME && shown)) Btn(skip.label, corner.clip(rounded).background(panelColour), icon = "skip") { watch.seek(skip.end) }
     }
@@ -567,12 +567,14 @@ private fun SwipeLevel(what: Swipe, level: Float, modifier: Modifier) = Row(
 private fun UpNext(next: PlayNext, counting: Boolean, stay: String, modifier: Modifier, onGo: () -> Unit, onStay: () -> Unit) {
     var left by remember { mutableStateOf(10) }
     LaunchedEffect(counting) { if (counting) { while (left > 1) { delay(1000); left-- }; delay(1000); onGo() } }
-    Column(modifier.clip(rounded).background(panelColour).border(1.dp, panelLine, rounded).pointerInput(Unit) { detectTapGestures { } }.padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Column(modifier.clip(rounded).background(panelColour).border(1.dp, panelLine, rounded).pointerInput(Unit) { detectTapGestures { } }.padding(14.dp)) {
         Small(w.nextIn(left), color = Color.White)
-        Head(next.title, Modifier.padding(top = 4.dp, bottom = 10.dp), Size.h4, lines = 1)
+        Head(next.title, Modifier.padding(top = 4.dp), Size.h4, lines = 1)
+        Box(Modifier.weight(1f))
+        // Equally wide, so they end where the texts begin and where the prompt ends.
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Btn(w.playNow, kind = Kind.SOLID, small = true, padding = 16.dp, onTap = onGo)
-            Btn(stay, small = true, padding = 16.dp, onTap = onStay)
+            Btn(w.playNow, Modifier.weight(1f), kind = Kind.SOLID, small = true, padding = 4.dp, onTap = onGo)
+            Btn(stay, Modifier.weight(1f), small = true, padding = 4.dp, onTap = onStay)
         }
     }
 }

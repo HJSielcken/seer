@@ -98,7 +98,7 @@
 .on-tv .stepper { min-height: 64px; gap: 14px; }
 .on-tv .stepper output { min-width: 130px; }
 .on-tv .play-details dt { width: 130px; }
-.on-tv .up-next { width: 400px; height: 178px; right: 64px; bottom: 240px; padding: 18px 22px; }
+.on-tv .up-next { width: 400px; height: 178px; right: 64px; bottom: 240px; padding: 20px; }
 .on-tv .up-next button { min-height: 52px; }
 .on-tv .player-skip { right: 64px; bottom: 240px; }
 .on-tv .player.idle :is(.player-skip, .up-next) { bottom: 80px; }
