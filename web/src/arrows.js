@@ -152,7 +152,7 @@ function start(top, list) {
   if (top.matches('dialog, .player-panel, .menu-items, .item-menu')) return top.querySelector('.sub-style [role=slider]') || list.find((el) => el.matches('[aria-checked=true], [aria-pressed=true]') && !el.closest('.theme')) || list.find((el) => !el.matches('[aria-label=Close]')) || list[0];
   const known = left.get(location.hash);
   const main = list.filter((el) => !isSide(el));
-  return (known && main.find((el) => nameOf(el) === known)) || main.find((el) => el.closest('.every-body')) || main.find((el) => el.matches('.hero .primary, .going-play, .login [aria-pressed=true]'))
+  return (known && main.find((el) => nameOf(el) === known)) || main.find((el) => el.closest('.every-body')) || main.find((el) => el.matches('.hero .primary, .going-play, .login input'))
     || main.find((el) => el.matches('.card, .slot, .rank-main, .result, .row-item a')) || main.find((el) => !el.matches('.back, input, select')) || main[0] || null;
 }
 

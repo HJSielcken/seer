@@ -11,6 +11,7 @@ import { Activity } from './activity.jsx';
 import { Blocked } from './blocked.jsx';
 import { Requests, Calendar, System } from './more.jsx';
 import { Login } from './signin.jsx';
+import { WideLogin, isWide } from './wide-signin.jsx';
 import { Profile, Users, UserEdit } from './users.jsx';
 import { Settings } from './settings.jsx';
 import { Hidden } from './hidden.jsx';
@@ -191,7 +192,7 @@ function App() {
   });
   if (!auth) return <div class="boot"><Spinner /></div>;
   if (auth.offline) return <Offline onRetry={load} />;
-  if (auth.needLogin) return <Login jellyfin={auth.jellyfin !== false} onDone={() => load()} />;
+  if (auth.needLogin) { const SignIn = isWide() ? WideLogin : Login; return <SignIn jellyfin={auth.jellyfin !== false} onDone={() => load()} />; }
   const me = auth.user;
   const setMe = (u) => { session.user = u; setAuth({ ...auth, user: u }); };
   const logout = async () => { await turnOff(); await api.post('/auth/logout'); session.user = null; clearCache(); setAuth({ needLogin: true }); };
