@@ -5,7 +5,7 @@ import { api, can } from './api.js';
 import { useFetch } from './hooks.js';
 import { Error, Spinner } from './components.jsx';
 import { Modal } from './dialog.jsx';
-import { plural, today } from './format.js';
+import { comingEpisodes, plural, today } from './format.js';
 
 // Keys and meaning match internal/core/monitor.go. Specials are never included.
 export const monitorChoices = {
@@ -34,13 +34,15 @@ function MonitorOptions({ value, options, onChange }) {
   );
 }
 
-// searchesFor counts the episodes seer starts looking for right away.
-function searchesFor(episodes, choice) {
+// searchesFor counts the episodes seer starts looking for right away,
+// without those that are already downloading.
+function searchesFor(episodes, downloads, choice) {
+  const coming = comingEpisodes(downloads);
   const now = today();
   const aired = episodes.filter((e) => e.season > 0 && e.airDate && e.airDate <= now);
   const first = Math.min(...episodes.filter((e) => e.season > 0).map((e) => e.season));
   const latest = Math.max(0, ...aired.map((e) => e.season));
-  return aired.filter((e) => !e.hasFile && (
+  return aired.filter((e) => !e.hasFile && !coming.has(`${e.season}/${e.episode}`) && (
     choice === 'before' ? e.monitored
       : choice === 'future' ? e.airDate === now
       : choice === 'first' ? e.season === first
@@ -51,12 +53,12 @@ function searchesFor(episodes, choice) {
 
 // MonitorSeries asks what to download of a series. onChoose gets a choice,
 // 'before' for what it was set to until it was switched off, or the seasons.
-export function MonitorSeries({ media, episodes, onChoose, onClose }) {
+export function MonitorSeries({ media, episodes, downloads, onChoose, onClose }) {
   const [choice, setChoice] = useState('future');
   const [picked, setPicked] = useState([]);
   const [busy, setBusy] = useState(false);
   const before = [...new Set(episodes.filter((e) => e.monitored && e.season > 0).map((e) => e.season))];
-  const about = (k, hint) => { const n = searchesFor(episodes, k); return [hint, n > 0 && `${n} to search now`].filter(Boolean).join(' · '); };
+  const about = (k, hint) => { const n = searchesFor(episodes, downloads, k); return [hint, n > 0 && `${n} to search now`].filter(Boolean).join(' · '); };
   const options = Object.entries(monitorChoices).map(([k, [label, hint]]) => [k, label, about(k, hint)]);
   if (before.length) options.push(['before', 'As before', about('before', `Season${before.length > 1 ? 's' : ''} ${before.join(', ')}`)]);
   options.push(['seasons', 'Pick seasons']);

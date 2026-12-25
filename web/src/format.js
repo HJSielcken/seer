@@ -63,6 +63,8 @@ export const finishAt = (t, at = 'at') => {
 };
 
 export const isLive = (d) => d.status === 'downloading' || d.status === 'queued' || d.status === 'completed';
+// comingEpisodes are the episodes that are on their way, as 'season/number'.
+export const comingEpisodes = (downloads) => new Set(downloads.filter(isLive).flatMap((d) => (d.episodes || []).map((e) => `${d.season}/${e}`)));
 // Where a download stands, the same on every page.
 export const isPaused = (d) => /^(paused|stopped)DL/.test(d.live?.state || '');
 export const inTrouble = (d) => isLive(d) && !!(d.strikes > 0 || d.error || ['error', 'missingFiles', 'stalledDL'].includes(d.live?.state));
