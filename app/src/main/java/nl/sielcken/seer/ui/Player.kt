@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -73,8 +72,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import kotlin.time.TimeSource
 import kotlinx.coroutines.CancellationException
@@ -539,7 +540,9 @@ private fun PlayerScreen(watch: Watch) {
         val corner = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(end = 24.dp, bottom = if (shown && !watch.ended || height > 480.dp) 130.dp else 24.dp)
         val next = p?.next
         if (next != null && (watch.ended || skip?.last == true && !declined)) {
-            UpNext(next, watch.ended || state.playing, if (watch.ended) w.stop else w.notNow, corner.widthIn(max = if (height <= 480.dp) 250.dp else 340.dp), { go(next) }) { if (watch.ended) back() else declined = true }
+            // One size, whatever the title, that only grows with the phone's own text size.
+            val box = with(LocalDensity.current) { DpSize(240.sp.toDp(), 132.sp.toDp()) }
+            UpNext(next, watch.ended || state.playing, if (watch.ended) w.stop else w.notNow, corner.size(box), { go(next) }) { if (watch.ended) back() else declined = true }
         } else if (skip != null && !skip.last && (past == null || past == Past.TIME && shown)) Btn(skip.label, corner.clip(rounded).background(panelColour), icon = "skip") { watch.seek(skip.end) }
     }
 }
@@ -564,12 +567,14 @@ private fun SwipeLevel(what: Swipe, level: Float, modifier: Modifier) = Row(
 private fun UpNext(next: PlayNext, counting: Boolean, stay: String, modifier: Modifier, onGo: () -> Unit, onStay: () -> Unit) {
     var left by remember { mutableStateOf(10) }
     LaunchedEffect(counting) { if (counting) { while (left > 1) { delay(1000); left-- }; delay(1000); onGo() } }
-    Column(modifier.fillMaxWidth().clip(rounded).background(panelColour).border(1.dp, panelLine, rounded).pointerInput(Unit) { detectTapGestures { } }.padding(18.dp)) {
+    Column(modifier.clip(rounded).background(panelColour).border(1.dp, panelLine, rounded).pointerInput(Unit) { detectTapGestures { } }.padding(14.dp)) {
         Small(w.nextIn(left), color = Color.White)
-        Head(next.title, Modifier.padding(top = 4.dp, bottom = 14.dp), Size.h4)
+        Head(next.title, Modifier.padding(top = 4.dp), Size.h4, lines = 1)
+        Box(Modifier.weight(1f))
+        // Equally wide, so they end where the texts begin and where the prompt ends.
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Btn(w.playNow, kind = Kind.SOLID, onTap = onGo)
-            Btn(stay, onTap = onStay)
+            Btn(w.playNow, Modifier.weight(1f), kind = Kind.SOLID, small = true, padding = 4.dp, onTap = onGo)
+            Btn(stay, Modifier.weight(1f), small = true, padding = 4.dp, onTap = onStay)
         }
     }
 }
