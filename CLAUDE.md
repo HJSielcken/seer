@@ -38,7 +38,7 @@ request the label `screenshots` does.
 - The app and the server are released together, with one version, by `.github/workflows/release.yml`.
 - The server finds a new release (`internal/core/update.go`, `/api/update`), and `Update.kt` in `core/model` says who sees what:
   a line under System for the server (`ui/Updating.kt`, `web/src/update.jsx`), and on the app's Home the new APK, once the server
-  is updated. The web app loads a new version by itself; on an LG TV it asks first (`askForUpdates` in `push.jsx`).
+  is updated. The web app loads a new version by itself; on an LG TV it asks first (`askForUpdates` in `version.js`).
 
 ## Errors in Sentry
 
