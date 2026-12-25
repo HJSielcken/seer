@@ -185,6 +185,11 @@ func (s *Server) system(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, s.Svc.System(r.Context(), s.Env.DataDir))
 }
 
+// update tells about the latest release, also to those who only have the app.
+func (s *Server) update(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, s.Svc.Update())
+}
+
 func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
 	if s.Svc.Logs == nil {
 		writeJSON(w, []core.LogLine{})

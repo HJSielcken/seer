@@ -555,6 +555,17 @@
     "space": "and there is no disk space for another",
     "dismiss": "Dismiss"
   },
+  "update": {
+    "server": "seer {version} is out",
+    "app": "Update the app to {version}",
+    "appText": "You have {current}. The new one installs over it.",
+    "whatsNew": "What's new",
+    "download": "Download",
+    "notNow": "Not now",
+    "web": "Update seer?",
+    "webText": "There is a new version. It takes a few seconds.",
+    "webNow": "Update"
+  },
   "hidden": {
     "title": "Hidden titles",
     "hide": "Hide for me",

@@ -54,8 +54,8 @@ Keys: space or `k` play and pause, arrows and `j` `l` go back and on, `f` full s
 
 seer has an app for LG TVs with webOS 24 and newer. It opens the web app of your own seer, made
 for a TV and a remote, and plays with LG's own player: the original file, with HDR,
-Dolby Vision and Dolby sound where the TV has them. New versions of seer reach it by
-themselves.
+Dolby Vision and Dolby sound where the TV has them. When your server has a
+new version, the TV gets it the next time you open seer, or asks to load it while seer is open.
 
 LG's store doesn't have it, so you put it on the TV yourself, once:
 

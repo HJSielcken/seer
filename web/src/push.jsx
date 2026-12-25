@@ -5,6 +5,7 @@ import { api } from './api.js';
 import { useFetch } from './hooks.js';
 import { Error } from './components.jsx';
 import { toast } from './dialog.jsx';
+import { askForUpdates, idle, newVersion } from './version.js';
 import { Icon } from './icons.jsx';
 import { day } from './format.js';
 import { deviceName, ios } from './device.js';
@@ -14,30 +15,20 @@ import { strings } from './strings.js';
 // ---------------------------------------------------------------- the app
 
 // startApp registers the service worker. An installed app can stay open for
-// days, so coming back to it after a while also looks for a new version.
+// days, so coming back to it after a while also looks for a new version. An LG
+// TV asks before it loads one.
 export function startApp() {
   if ('serviceWorker' in navigator && import.meta.env.PROD) {
     // Never from the browser's cache, or a fix in the worker itself could wait a day.
     navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {});
   }
+  if (onTV) { askForUpdates(); return; }
   let left = 0;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) left = Date.now();
     else if (left && Date.now() - left > 15 * 60000) newVersion().then((is) => is && idle() && location.reload(), () => {});
   });
 }
-
-const script = (doc) => doc.querySelector('script[type=module][src]')?.getAttribute('src');
-
-async function newVersion() {
-  const res = await fetch('/', { cache: 'no-store' });
-  if (!res.ok || res.redirected) return false;
-  const theirs = script(new DOMParser().parseFromString(await res.text(), 'text/html'));
-  return !!theirs && theirs !== script(document);
-}
-
-// idle: a reload loses nothing. Dialogs and forms may hold something typed.
-const idle = () => !document.querySelector('dialog[open]') && !document.activeElement?.matches('input, textarea, select') && !/^#\/(settings|profile|users\/)/.test(location.hash);
 
 // Offline is what the app shows when the server can't be reached.
 export function Offline({ onRetry }) {

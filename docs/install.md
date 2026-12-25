@@ -16,6 +16,10 @@ See [`docker-compose.example.yml`](../docker-compose.example.yml); update with
 `docker compose pull && docker compose up -d`. Then open http://localhost:8484, go to
 Settings and fill in TMDB, qBittorrent and Jellyfin.
 
+The server asks GitHub every six hours for the latest release. System says when it is
+older. Once the server is up to date, an older Android app offers the new APK on Home, and
+an LG TV that has seer open asks to load the new version.
+
 ## Where things are stored
 
 | In the container | What |

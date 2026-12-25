@@ -111,6 +111,9 @@ func TestJellyfinLoginAndRoles(t *testing.T) {
 	if code := do(t, kid, "GET", srv.URL+"/api/requests", ""); code != http.StatusOK {
 		t.Fatalf("kid requests = %d", code)
 	}
+	if code := do(t, kid, "GET", srv.URL+"/api/update", ""); code != http.StatusOK {
+		t.Fatalf("kid update = %d", code)
+	}
 	for _, path := range []string{"/api/settings", "/api/downloads", "/api/system", "/api/users"} {
 		if code := do(t, kid, "GET", srv.URL+path, ""); code != http.StatusForbidden {
 			t.Fatalf("kid %s = %d, want 403", path, code)

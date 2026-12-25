@@ -8,6 +8,7 @@ import { ask, toast } from './dialog.jsx';
 import { entryLabel } from './home.jsx';
 import { canWithdraw, requestPart, withdraw } from './withdraw.jsx';
 import { Icon } from './icons.jsx';
+import { UpdateLine } from './update.jsx';
 import { askReason } from './note.jsx';
 import { Menu } from './menu.jsx';
 import { clock } from './playing.js';
@@ -279,6 +280,7 @@ export function System() {
 
       <h2>About</h2>
       <p>seer {data.version}, {data.go}, running since {dateTime(data.started)}, database {bytes(data.dbSize)}</p>
+      <UpdateLine />
 
       <div class="section-head"><h2>Logs</h2><Switch label="Only problems" checked={problems} onChange={setProblems} /></div>
       <div class="logs" tabindex={0} role="log" aria-label="Logs">

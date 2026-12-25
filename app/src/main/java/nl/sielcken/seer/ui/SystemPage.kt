@@ -93,6 +93,7 @@ fun SystemPage(route: String) {
             SectionTitle(w.about, Modifier.padding(top = 24.dp, bottom = 14.dp))
             Txt(w.aboutText(s.version, s.go, format.dateTime(s.started), bytes(s.dbSize)))
             Txt(w.appVersion(app.platform.version), Modifier.padding(top = 4.dp))
+            UpdateLine()
         }
         item {
             Row(Modifier.fillMaxWidth().padding(top = 40.dp, bottom = 14.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
