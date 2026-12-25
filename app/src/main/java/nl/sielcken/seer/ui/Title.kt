@@ -533,7 +533,7 @@ private fun EpisodeLine(m: Media, state: TitleState, e: Episode, viewer: Viewer)
             if (viewer.tvs.isNotEmpty()) MenuItem(p.onTV, "cast") { viewer.cast(app, at) } else null,
             if (viewer.canWatch && viewer.play.own) MenuItem(if (at.played) p.markUnseen else p.markSeen, if (at.played) "x" else "check") { viewer.mark(app, !at.played, e.season, e.episode) } else null,
         )
-        if (items.isNotEmpty() || details.isNotEmpty()) MenuBtn(Strings.Common.moreFor(w.episode(e.episode)), items + details, small = true)
+        MenuBtn(Strings.Common.moreFor(w.episode(e.episode)), items + details, small = true)
     }
 }
 
