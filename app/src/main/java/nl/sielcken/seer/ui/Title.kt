@@ -197,6 +197,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
         .filter { it.media?.type == type && it.media?.tmdbId == tmdbId && it.canWithdraw(app.user) }
     // Null until it is known.
     val hidden = fetchList<HiddenTitle>("/hidden").data?.any { it.type == type && it.tmdbId == tmdbId }
+    val favorite = favoriteOf(m, state?.hasFiles == true)
     // What can be played, and where you are in it.
     val canWatch = app.can(Permission.WATCH)
     val play = fetch<PlayInfo>(if (m != null && (canWatch || app.can(Permission.CAST))) "/play/info/$id" else null, 30_000).data
@@ -255,6 +256,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
         if (m != null && manages && state?.canSearch == true) add(TitleButton(TitleAction.SEARCH, w.downloadNow) { act { client.post("/media/$id/search"); w.searchingFor(title) } })
         if (m != null && manages) add(TitleButton(TitleAction.QUALITY, Strings.Quality.title, if (m.resolutions.isEmpty()) Quality.asInSettings(data.defaultResolutions) else Quality.name(m.resolutions)) { app.pickQuality(m, data.defaultResolutions) })
         if (m != null && state?.hasFiles == true) add(TitleButton(TitleAction.REPORT, w.report) { app.reportProblem(m, data.episodes) })
+        if (favorite?.known == true && m != null) add(TitleButton(if (favorite.on) TitleAction.UNFAVORITE else TitleAction.FAVORITE, favorite.label) { app.setFavorite(m, !favorite.on) })
         if (hidden != null) add(TitleButton(if (hidden) TitleAction.UNHIDE else TitleAction.HIDE, if (hidden) Strings.Hidden.unhide else Strings.Hidden.hide) { app.setHidden(type, tmdbId, title, !hidden) })
         if (m == null || !manage) own.forEach { r -> add(TitleButton(TitleAction.WITHDRAW, if (own.size > 1 && r.part.isNotEmpty()) w.withdrawPart(r.part) else w.withdraw) { app.withdraw(r) }) }
         if (m != null && manages) add(TitleButton(TitleAction.REMOVE, w.remove) { app.removeTitle(m, state?.active?.size ?: 0) })

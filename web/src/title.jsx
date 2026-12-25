@@ -8,6 +8,7 @@ import { pages, useCommands } from './commands.js';
 import { ask, toast } from './dialog.jsx';
 import { DownloadList } from './activity.jsx';
 import { History } from './history.jsx';
+import { useFavoriteItem } from './favorite.js';
 import { setHidden, useHidden } from './hidden.jsx';
 import { Icon } from './icons.jsx';
 import { FileDetails } from './file-details.jsx';
@@ -199,6 +200,7 @@ export function Title({ from, ...at }) {
   const [busy, setBusy] = useState(false);
   const wide = useWide();
   const hidden = useHidden(type, tmdbId);
+  const favorite = useFavoriteItem(m, m && (m.hasFile || m.episodeFiles > 0));
   const manage = can('manage_library');
 
   const { data: waiting, reload: reloadWaiting } = useFetch(can('request') ? '/requests?status=pending' : null, 15000);
@@ -333,6 +335,7 @@ export function Title({ from, ...at }) {
     searchable && toManage && { label: 'Download now', icon: 'search', words: 'search find missing', run: search },
     m && manage && toManage && { label: 'Quality', icon: 'settings', hint: m.resolutions?.length ? qualityName(m.resolutions) : asInSettings(data.defaultResolutions), words: 'resolution', run: () => setSettingQuality(true) },
     m && canReport(m, episodes) && { label: 'Report a problem', icon: 'warn', words: 'audio subtitles video broken', run: () => setReporting(true) },
+    favorite,
     hidden !== undefined && { label: hidden ? strings.hidden.unhide : strings.hidden.hide, icon: hidden ? 'eye' : 'hide', words: 'blocklist hidden', run: () => setHidden({ type, tmdbId, title }, !hidden) },
     ...(m && manage ? [] : own.map((r) => ({ label: `Withdraw request${own.length > 1 && requestPart(r) ? ` for ${requestPart(r)}` : ''}`, icon: 'x', danger: true, run: async () => { await withdraw(r); reloadAll(); } }))),
     m && manage && toManage && { label: strings.title.remove, icon: 'trash', danger: true, words: 'delete', run: remove },

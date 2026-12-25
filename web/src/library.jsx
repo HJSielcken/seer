@@ -4,10 +4,8 @@ import { useFetch, useParam, useParams } from './hooks.js';
 import { Badge, Card, Error, isLeftAlone, Rating, SearchField, Seg, Skeleton, Switch, Thumb, typeName } from './components.jsx';
 import { Modal } from './dialog.jsx';
 import { BulkBar, useChange } from './library-bulk.jsx';
-import { LibraryMenu } from './library-menu.jsx';
+import { isPlayable, useLibraryMenu } from './library-menu.jsx';
 import { pressable } from './press.js';
-import { Releases } from './releases.jsx';
-import { PickTV } from './remote.jsx';
 import { day, plural } from './format.js';
 import { strings } from './strings.js';
 import { onTV } from './webos.js';
@@ -31,9 +29,6 @@ const sorts = {
   rating: ['Rating', (a, b) => b.rating - a.rating || byTitle(a, b)],
   size: [w.bySize, (a, b) => b.size - a.size || byTitle(a, b)],
 };
-
-// A series counts as soon as one of its episodes is there.
-export const isPlayable = (m) => m.hasFile || m.episodeFiles > 0;
 
 // Only titles with something to play are shown, unless ?show=all or a status
 // is asked for: a status is about what isn't there yet.
@@ -121,8 +116,6 @@ export function Library() {
   const [letter, setLetter] = useParam('letter', '', { replace: true });
   const [filtering, setFiltering] = useState(false);
   const [picked, setPicked] = useState(null); // ids while selecting titles, else null
-  const [menu, setMenu] = useState(null); // {m, at}: the title whose menu is open, and where
-  const [open, setOpen] = useState(null); // {m, act, request}: pick a download, or a TV
   const pickView = (v) => { setView(v); localStorage.setItem('libraryView', v); };
 
   const filter = Object.fromEntries(names.map((k) => [k, param(k)]));
@@ -145,6 +138,7 @@ export function Library() {
   const toggle = (id) => setPicked(picked?.includes(id) ? picked.filter((x) => x !== id) : [...(picked || []), id]);
   // What a change failed for stays selected.
   const { change: act, step, dialog } = useChange((failed) => setPicked(picked && failed.length ? failed : null));
+  const { openMenu, menus } = useLibraryMenu((m, what) => act([m], what), (m) => setPicked([m.id]));
   useEffect(() => {
     if (!picked) return;
     const key = (e) => { if (e.key === 'Escape' && !step && !document.querySelector('dialog[open]')) { e.preventDefault(); setPicked(null); } };
@@ -157,7 +151,7 @@ export function Library() {
   // A long press or right click opens the menu of a title. While selecting, it
   // and a click select one more; Ctrl or ⌘ and a click start that too.
   const pickable = (m) => ({
-    ...pressable((at) => (picked ? toggle(m.id) : setMenu({ m, at }))),
+    ...pressable((at) => (picked ? toggle(m.id) : openMenu(m, at))),
     onClickCapture: (e) => {
       if (!picked && !(manage && (e.ctrlKey || e.metaKey))) return;
       if (e.target.closest('a')) { e.preventDefault(); e.stopPropagation(); toggle(m.id); }
@@ -222,11 +216,8 @@ export function Library() {
       {data && !items.length && <p class="muted">{data.length ? (playable ? w.noPlayable : w.noMatch) : <>Nothing here yet. <a href="#/search">Find something to request.</a></>}</p>}
       {picked && <BulkBar titles={selected} total={items.length} step={step} onAct={(what) => act(selected, what)}
         onAll={() => setPicked(items.map((m) => m.id))} onNone={() => setPicked([])} onStop={() => setPicked(null)} />}
-      {menu && <LibraryMenu key={menu.m.id} m={menu.m} at={menu.at} playable={isPlayable(menu.m)} onClose={() => setMenu(null)} onSelect={() => setPicked([menu.m.id])}
-        onAct={(what, request) => (what === 'pick' || what === 'tv' ? setOpen({ m: menu.m, act: what, request }) : act([menu.m], what))} />}
+      {menus}
       {dialog}
-      {open?.act === 'pick' && <Releases mediaId={open.m.id} title={open.m.title} season={0} episode={0} onClose={() => setOpen(null)} onGrab={() => setOpen(null)} />}
-      {open?.act === 'tv' && <PickTV title={open.m.title} request={open.request} onClose={() => setOpen(null)} />}
       {filtering && <FilterDialog items={all} value={filter} onApply={(f) => { change(f); setFiltering(false); }} onClose={() => setFiltering(false)} />}
     </section>
   );

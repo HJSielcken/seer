@@ -11,6 +11,7 @@ import { SECTIONS } from './settings-sections.js';
 export const pages = [
   { path: '/', label: 'Home', icon: 'home', words: 'continue watching this week discover popular' },
   { path: '/library', label: 'Library', icon: 'library', words: 'movies series missing searching' },
+  { path: '/favorites', label: strings.pages.favorites, icon: 'heart', words: 'favourites liked loved starred' },
   { path: '/search', label: 'Search', icon: 'search', words: 'find request' },
   { path: '/calendar', label: 'Calendar', icon: 'calendar', words: 'upcoming episodes releases' },
   // From here on it is about getting and keeping things.
