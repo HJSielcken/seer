@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Modal } from './dialog.jsx';
 import { useRow } from './hooks.js';
 import { Icon } from './icons.jsx';
+import { strings } from './strings.js';
 
 const labels = {
   available: 'Ready', partial: 'Not complete', downloading: 'Downloading',
@@ -65,11 +66,16 @@ export const recommendedTitle = (d) => (d.personal ? 'Recommended for you' : 'Po
 
 // ExtLinks are the pages of a title on other sites.
 export function ExtLinks({ links }) {
+  if (!links) return null;
   return (
-    <p class="ext-links">
-      {links?.tmdb && <a href={links.tmdb} target="_blank" rel="noreferrer">TMDB<Icon name="link" size={14} /></a>}
-      {links?.imdb && <a href={links.imdb} target="_blank" rel="noreferrer">IMDb<Icon name="link" size={14} /></a>}
-    </p>
+    <dl class="dates ext-links">
+      <div>
+        <dt>{strings.title.moreOn}</dt>
+        <dd>
+          {[['TMDB', links.tmdb], ['IMDb', links.imdb]].map(([name, url]) => url && <a key={name} href={url} target="_blank" rel="noreferrer">{name}<Icon name="link" size={14} /></a>)}
+        </dd>
+      </div>
+    </dl>
   );
 }
 
