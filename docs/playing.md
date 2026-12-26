@@ -149,7 +149,9 @@ makes, with the same picture and sound: LG's take over 20 seconds to open a larg
 
 Without more, a TV plays with Google's player. seer has one of its own, with **Skip
 intro**, the countdown to the next episode and the subtitles as they look in the
-browser. Google starts it only when you register it, which costs $5 once:
+browser. It looks as the player of the app for LG TVs, and works with the remote of the TV
+as far as the TV passes its buttons on to what you cast; seer logs each one the first time
+(`a button of the TV's remote`). Google starts it only when you register it, which costs $5 once:
 
 1. In the [Google Cast SDK Developer Console](https://cast.google.com/publish), add an
    application of the type **Custom Receiver**, with the URL

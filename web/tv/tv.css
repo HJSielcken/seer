@@ -1,55 +1,28 @@
-/* A TV is looked at from far, so everything is in parts of the height of the
-   screen. */
+/* What only seer's player on a TV you cast to has. The controls are those of the
+   app for LG TVs (style.css and webos.css). The rest is in parts of the height of
+   the screen. */
 html { font-size: 2.6vh; background: #000; }
-body { margin: 0; overflow: hidden; color: #fff; font: 400 1rem/1.35 Inter, system-ui, sans-serif; cursor: none; }
-* { box-sizing: border-box; }
-strong { font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif; font-weight: 700; line-height: 1.1; }
-.ic { width: 1.4rem; height: 1.4rem; flex: none; }
-video { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+body { overflow: hidden; background: #000; color: #fff; font: 400 1rem/1.35 Inter, system-ui, sans-serif; cursor: none; }
+#video { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+#video, .player { cursor: none; }
+.player { background: none; font-size: 23px; } /* --t3 on a TV */
+.tv-over { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+/* A TV has no mouse to tell a browser about. */
+.player-buttons .icon { display: inline-flex; }
 
-.idle { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #000; }
-.idle img { width: 9rem; margin-bottom: 1rem; }
-.idle strong { font-size: 3rem; }
+.tv-nothing { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.tv-nothing img { width: 9rem; margin-bottom: 1rem; }
+.tv-nothing strong { font: 700 3rem/1.1 var(--head); }
 
-.sub-text { position: absolute; z-index: 1; left: 4%; right: 4%; text-align: center; font-weight: 600; line-height: 1.25; white-space: pre-line; font-variant-ligatures: none; }
-.sub-text span { display: inline-block; }
-
-.wait { position: absolute; top: 50%; left: 50%; width: 4rem; height: 4rem; margin: -2rem; border: .35rem solid rgba(255, 255, 255, .25); border-top-color: #fff; border-radius: 50%; animation: spin .9s linear infinite; }
-@keyframes spin { to { transform: rotate(1turn); } }
-
-.mark { position: absolute; top: 7vh; right: 5vw; width: 2.6rem; }
-.loading, .loading > img:first-child, .shade, .pausing { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
-.loading { background: #171a22; }
-.loading > img:not(.mark) { object-fit: cover; }
-.shade { background: linear-gradient(90deg, rgba(0, 0, 0, .86), rgba(0, 0, 0, .45) 60%, rgba(0, 0, 0, .2)), linear-gradient(transparent 50%, rgba(0, 0, 0, .6)); }
-.about { position: absolute; left: 5vw; bottom: 10vh; width: 55vw; }
-.about strong { display: block; font-size: 4.6rem; line-height: 1; }
-.about span { display: block; margin-top: .7rem; color: #dfe3ea; }
-.about strong + span { font-size: 1.15rem; }
-.about i { display: block; width: 22rem; height: .25rem; margin-top: 1.8rem; border-radius: 3px; background: rgba(255, 255, 255, .28); overflow: hidden; }
-.about b { display: block; width: 38%; height: 100%; border-radius: 3px; background: #ffe24a; animation: along 1.8s ease-in-out infinite; }
-@keyframes along { from { transform: translateX(-100%); } to { transform: translateX(264%); } }
-
-.pausing { background: rgba(0, 0, 0, .25); transition: opacity .3s; }
-.info { position: absolute; left: 0; right: 0; bottom: 0; padding: 8rem 5vw 7vh; background: linear-gradient(transparent, rgba(0, 0, 0, .8) 70%); transition: opacity .3s; }
-.away { opacity: 0; }
-.info strong { display: block; padding-bottom: .1em; overflow: hidden; font-size: 3rem; line-height: 1; white-space: nowrap; text-overflow: ellipsis; }
-.under { display: flex; justify-content: space-between; align-items: baseline; margin-top: .4rem; color: #dfe3ea; }
-.under span:first-child { margin-right: 2rem; font-size: 1.15rem; }
-.under span + span { flex: none; font-variant-numeric: tabular-nums; }
-.line { display: flex; align-items: center; margin-top: 1.1rem; font-variant-numeric: tabular-nums; }
-.line .ic { margin-right: 1rem; }
-.line i { position: relative; flex: 1; height: .35rem; margin: 0 1.1rem; border-radius: 3px; background: rgba(255, 255, 255, .32); }
-.line b { display: block; height: 100%; border-radius: 3px; background: #ffe24a; }
-.line u { position: absolute; top: 50%; width: 1rem; height: 1rem; margin: -.5rem; border-radius: 50%; background: #ffe24a; }
-
-.corner { position: absolute; right: 5vw; bottom: 7vh; transition: bottom .3s; }
-.corner.up { bottom: 33vh; }
-button { display: inline-flex; align-items: center; padding: .7rem 1.2rem; border: 2px solid rgba(255, 255, 255, .4); border-radius: 3px; background: #171a22; color: #fff; font: 600 1rem/1.35 Inter, system-ui, sans-serif; }
-button:focus { outline: none; border-color: #fff; background: #fff; color: #11141b; }
-button .ic { margin-right: .6rem; }
-.next { display: flex; flex-direction: column; width: 15.5rem; height: 8.6rem; padding: 1rem; border: 1px solid rgba(255, 255, 255, .28); border-radius: 3px; background: #171a22; }
-.next strong { display: block; margin-top: .3rem; overflow: hidden; font-size: 1.4rem; white-space: nowrap; text-overflow: ellipsis; }
-.next > div { display: flex; margin-top: auto; }
-.next button { flex: 1 1 0; justify-content: center; height: 2.5rem; padding: 0; }
-.next button + button { margin-left: .6rem; }
+.tv-mark { position: absolute; top: 7vh; right: 5vw; width: 2.6rem; }
+.tv-loading, .tv-loading > img:first-child, .tv-shade { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.tv-loading { background: #171a22; }
+.tv-loading > img:not(.tv-mark) { object-fit: cover; }
+.tv-shade { background: linear-gradient(90deg, rgba(0, 0, 0, .86), rgba(0, 0, 0, .45) 60%, rgba(0, 0, 0, .2)), linear-gradient(transparent 50%, rgba(0, 0, 0, .6)); }
+.tv-about { position: absolute; left: 5vw; bottom: 10vh; width: 55vw; }
+.tv-about strong { display: block; font: 700 4.6rem/1 var(--head); }
+.tv-about span { display: block; margin-top: .7rem; color: #dfe3ea; }
+.tv-about strong + span { font-size: 1.15rem; }
+.tv-about i { display: block; width: 22rem; height: .25rem; margin-top: 1.8rem; border-radius: 3px; background: rgba(255, 255, 255, .28); overflow: hidden; }
+.tv-about b { display: block; width: 38%; height: 100%; border-radius: 3px; background: #ffe24a; animation: tv-along 1.8s ease-in-out infinite; }
+@keyframes tv-along { from { transform: translateX(-100%); } to { transform: translateX(264%); } }

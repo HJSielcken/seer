@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -71,6 +73,18 @@ type ownVideo struct {
 	Bars      Bars    `json:"bars"`
 	Skips     []Skip  `json:"skips"`
 	Next      *Next   `json:"next"`
+	// The rest is for its menus, which are those of the player in the web app.
+	Audio       int      `json:"audio"`
+	AudioTracks []Track  `json:"audioTracks"`
+	Quality     string   `json:"quality"`
+	Qualities   []string `json:"qualities"`
+	Converts    string   `json:"converts"`
+	Resolution  string   `json:"resolution"`
+	HDR         bool     `json:"hdr"`
+	Width       int      `json:"width"`
+	Height      int      `json:"height"`
+	On          string   `json:"on"`
+	Details     Details  `json:"details"`
 	// Backdrop is the address of the picture to show while the video loads.
 	Backdrop string `json:"backdrop,omitempty"`
 }
@@ -78,7 +92,9 @@ type ownVideo struct {
 func (s *session) own() ownVideo {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	v := ownVideo{Subtitles: s.Subtitles, Subtitle: s.Subtitle, Style: s.Style, Bars: s.Bars, Skips: s.Skips, Next: s.Next}
+	v := ownVideo{Subtitles: s.Subtitles, Subtitle: s.Subtitle, Style: s.Style, Bars: s.Bars, Skips: s.Skips, Next: s.Next,
+		Audio: s.Audio, AudioTracks: s.AudioTracks, Quality: s.Quality, Qualities: s.Qualities, Converts: s.Converts,
+		Resolution: s.Resolution, HDR: s.HDR, Width: s.Width, Height: s.Height, On: s.On, Details: s.Details}
 	if s.Backdrop != "" {
 		v.Backdrop = "https://image.tmdb.org/t/p/w1280" + s.Backdrop
 	}
@@ -88,23 +104,43 @@ func (s *session) own() ownVideo {
 // show has seer's own player draw the subtitle as it should be now.
 func (s *session) show(ctx context.Context, conn screen) error {
 	v := s.own()
-	t, _ := byIndex(v.Subtitles, v.Subtitle)
-	return conn.Say(ctx, map[string]any{"type": "SHOW", "subtitles": v.Subtitles, "subtitle": v.Subtitle, "delay": t.Delay, "style": v.Style})
+	return conn.Say(ctx, map[string]any{"type": "SHOW", "subtitles": v.Subtitles, "subtitle": v.Subtitle, "style": v.Style})
 }
 
-// said takes in what seer's own player says: to go on with the next episode, or
-// that somebody doesn't want that yet.
+// fromTV are the buttons of seer's own player that seer has to do something for.
+// It pauses and jumps by itself.
+var fromTV = []string{"tracks", "style", "delay", "stop"}
+
+// said takes in what seer's own player says: to go on with the next episode, that
+// somebody doesn't want that yet, or what they chose with the remote of the TV.
 func (c *casting) said(b json.RawMessage) {
 	var m struct {
 		Type    string `json:"type"`
 		Content string `json:"content"`
+		Action  string `json:"action"`
+		Control
 	}
 	if json.Unmarshal(b, &m) != nil {
 		return
 	}
+	if m.Type == "KEY" { // the first time for each, to find out what a TV passes on
+		c.p.Log.Info("a button of the TV's remote", "tv", c.tv.Name, "key", fmt.Sprintf("%.40q", m.Key))
+		return
+	}
 	c.mu.Lock()
 	s, loading := c.s, c.loading
-	ok := s != nil && !loading && s.URL == m.Content && s.Next != nil
+	this := s != nil && s.URL == m.Content
+	if this && m.Type == "DO" && (!loading || m.Action == "stop") && slices.Contains(fromTV, m.Action) {
+		c.mu.Unlock()
+		// Not here: this is where the answers of the TV come in.
+		go func() {
+			if err := c.control(context.Background(), m.Action, m.Control); err != nil {
+				c.p.Log.Warn("a button on the TV failed", "tv", c.tv.Name, "button", m.Action, "err", err)
+			}
+		}()
+		return
+	}
+	ok := this && !loading && s.Next != nil
 	if ok && m.Type == "STAYED" {
 		c.stayed = s.ID
 	}
