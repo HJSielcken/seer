@@ -299,7 +299,7 @@ type Users struct {
 	// WeeklyLimit caps requests per user per 7 days; 0 = no limit. Users
 	// who can manage requests have no limit.
 	WeeklyLimit int `json:"weeklyLimit"`
-	// Allowed restricts sign-in to these Jellyfin user names; empty = all.
+	// Allowed restricts sign-in to these Jellyfin usernames; empty = all.
 	Allowed []string `json:"allowed"`
 }
 

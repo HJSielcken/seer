@@ -33,7 +33,7 @@ type Server struct {
 	Log *slog.Logger
 	// Base outlives a request, for what goes on after the answer.
 	Base context.Context
-	// SignIn checks a user name and password; with an error comes a status.
+	// SignIn checks a username and password; with an error comes a status.
 	SignIn func(r *http.Request, name, password string) (store.User, int, error)
 	// SignInPossible tells whether there is any account to sign in with.
 	SignInPossible func() bool

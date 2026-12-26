@@ -179,7 +179,7 @@ var troubles = []struct {
 	{regexp.MustCompile(`no such host|lookup .* on|dial tcp: lookup`), "The address doesn't exist, or seer can't find it."},
 	{regexp.MustCompile(`connection refused|connection reset|no route|unreachable|eof\b`), "seer can't connect."},
 	{regexp.MustCompile(`certificate|x509|tls`), "Invalid certificate."},
-	{regexp.MustCompile(`login failed`), "Wrong user name or password."},
+	{regexp.MustCompile(`login failed`), "Wrong username or password."},
 	{regexp.MustCompile(`\b(401|unauthori[sz]ed)\b|api ?key`), "The API key isn't accepted."},
 	{regexp.MustCompile(`\b(403|forbidden)\b|cloudflare|captcha`), "Blocks seer."},
 	{regexp.MustCompile(`\b429\b|too many requests`), "Too many searches. Usually works again later."},

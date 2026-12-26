@@ -319,7 +319,7 @@ func (s *Server) approve(w http.ResponseWriter, r *http.Request) {
 	d := pageData{App: in.App, Where: whereTo(in.Redirect), Form: r.PostFormValue("ask"), Name: strings.TrimSpace(r.PostFormValue("username"))}
 	password := r.PostFormValue("password")
 	if d.Name == "" || password == "" {
-		d.Error = "Enter a user name and password."
+		d.Error = "Enter a username and password."
 		s.showPage(w, http.StatusBadRequest, d)
 		return
 	}

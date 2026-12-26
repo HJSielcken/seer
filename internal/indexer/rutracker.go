@@ -80,7 +80,7 @@ func (t *RuTracker) url(path string) string {
 
 func (t *RuTracker) list(ctx context.Context, query, title string) ([]release.Release, error) {
 	if t.Username == "" || t.Password == "" {
-		return nil, errors.New("RuTracker login failed: it needs a user name and password")
+		return nil, errors.New("RuTracker login failed: it needs a username and password")
 	}
 	// One at a time: two that find out together that they have to sign in
 	// would get in each other's way.
@@ -155,7 +155,7 @@ func (t *RuTracker) signIn(ctx context.Context) error {
 		return err
 	}
 	if ruSignedOut.MatchString(page) {
-		t.refused, t.refusedT = errors.New("RuTracker login failed: wrong user name or password"), time.Now()
+		t.refused, t.refusedT = errors.New("RuTracker login failed: wrong username or password"), time.Now()
 		if ruCaptcha.MatchString(page) {
 			t.refused = errors.New("RuTracker wants a captcha: sign in there once with a browser on the same network, then save the settings here again")
 		}
