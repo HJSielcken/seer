@@ -124,6 +124,8 @@ type Request struct {
 	Position     *float64 `json:"position"` // seconds; without it where they left off
 	Paused       bool     `json:"paused"`
 	App          bool     `json:"app"` // the Android app asks, not a browser
+
+	like *Track // the subtitle of the episode before
 }
 
 // Track is a sound or subtitle track to choose.
@@ -556,7 +558,7 @@ func (p *Player) ask(ctx context.Context, s *session, r Request, q Quality) erro
 		}
 	}
 	subtitles := p.withFiles(ctx, s, src, tracks(src, "Subtitle"))
-	s.Subtitle = none
+	s.Subtitle, s.Source = none, src.ID
 	switch {
 	case r.Subtitle != nil:
 		if t, ok := byRequest(subtitles, *r.Subtitle); ok {
@@ -565,6 +567,13 @@ func (p *Player) ask(ctx context.Context, s *session, r Request, q Quality) erro
 	case r.SubtitleLang != nil:
 		if t, ok := byLang(subtitles, *r.SubtitleLang); ok && *r.SubtitleLang != "" {
 			s.Subtitle = t.Index
+		}
+		if r.like != nil {
+			if t, ok := alike(subtitles, *r.like); ok {
+				s.Subtitle = t.Index
+			}
+		} else if index, ok := p.chosen(ctx, s, subtitles); ok {
+			s.Subtitle = index
 		}
 	}
 	if t, ok := byIndex(subtitles, s.Subtitle); ok && t.Image {
@@ -721,6 +730,17 @@ func byIndex(l []Track, index int) (Track, bool) {
 	return l[i], true
 }
 
+// alike finds the same subtitle in the file of another episode.
+func alike(l []Track, was Track) (Track, bool) {
+	i := slices.IndexFunc(l, func(t Track) bool {
+		return t.Lang == was.Lang && t.Name == was.Name && t.Forced == was.Forced && t.Image == was.Image
+	})
+	if i < 0 {
+		return Track{}, false
+	}
+	return l[i], true
+}
+
 // byLang finds a track in a language, rather a whole one than one for only the
 // foreign parts, and rather text than pictures.
 func byLang(l []Track, lang string) (Track, bool) {
@@ -763,6 +783,8 @@ type Report struct {
 	Paused   bool    `json:"paused"`
 	// Bars are those in the video, once the browser has seen them.
 	Bars *Bars `json:"bars"`
+	// Subtitle is the one somebody just chose, -1 for none.
+	Subtitle *int `json:"subtitle"`
 }
 
 // Seen takes in where a browser is.
@@ -775,6 +797,9 @@ func (p *Player) Seen(ctx context.Context, u store.User, id string, r Report) er
 		p.mu.Lock()
 		p.bars[s.Item] = *r.Bars
 		p.mu.Unlock()
+	}
+	if r.Subtitle != nil {
+		p.choose(ctx, s, *r.Subtitle)
 	}
 	p.at(ctx, s, r.Position, r.Paused, false)
 	return nil
@@ -898,6 +923,45 @@ func (p *Player) delays(ctx context.Context, s *session) map[string]float64 {
 		p.Log.Warn("read the delays of subtitles", "err", err)
 	}
 	return out
+}
+
+// What somebody chose is of one file, like the delays. The language alone, which
+// a screen remembers, doesn't tell apart two subtitles in the same one.
+func chosenOf(s *session) string { return "subtitle:" + s.UserID + ":" + s.Item + ":" + s.Source }
+
+// choose remembers the subtitle somebody chose, for the next time they play this
+// file on any screen. -1 is none.
+func (p *Player) choose(ctx context.Context, s *session, index int) {
+	key := ""
+	if index >= 0 {
+		t, ok := byIndex(s.subtitles(), index)
+		if !ok {
+			return
+		}
+		key = delayKey(t)
+	}
+	if err := p.Store.KeepPlayState(ctx, chosenOf(s), key); err != nil {
+		p.Log.Warn("remember the subtitle", "err", err)
+	}
+}
+
+// chosen is the subtitle they chose before. One that is gone doesn't count.
+func (p *Player) chosen(ctx context.Context, s *session, list []Track) (int, bool) {
+	var key *string
+	if err := p.Store.PlayState(ctx, chosenOf(s), &key); err != nil {
+		p.Log.Warn("read which subtitle was chosen", "err", err)
+	}
+	if key == nil {
+		return 0, false
+	}
+	if *key == "" {
+		return -1, true
+	}
+	i := slices.IndexFunc(list, func(t Track) bool { return delayKey(t) == *key || trackDelayKey(t) == *key })
+	if i < 0 {
+		return 0, false
+	}
+	return list[i].Index, true
 }
 
 // Delay is how much later a subtitle has to come.

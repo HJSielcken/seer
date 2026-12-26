@@ -481,6 +481,7 @@ export function Player({ mediaId, season, episode, at }) {
     screen.current.querySelector('.player-panel')?.scrollTo(0, 0); // the list can be long, and its settings are at the top
     const to = list.find((t) => t.index === index), was = p.subtitles.find((t) => t.index === subtitle);
     remember('subtitles', to?.lang || '');
+    api.quiet('POST', `/play/${p.id}/progress`, { position: video.current.currentTime || p.position, paused: video.current.paused, subtitle: index }).catch(() => {}); // for the next time, on any screen
     if (to?.image || was?.image) { start({ subtitle: index }); return; }
     setSubtitle(index);
   };

@@ -84,6 +84,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
@@ -226,9 +227,12 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
     private fun stop(id: String, position: Double) = app.scope.launch { runCatching { app.client.quiet("POST", "/play/$id/stop", buildJsonObject { put("position", position) }) } }
 
     /** Tells seer where it is, so it goes on from there on any screen. */
-    fun tell(found: Bars? = null) {
+    fun tell(found: Bars? = null, chosen: Int? = null) {
         val id = p?.id ?: return
-        val body = progress().let { if (found == null) it else JsonObject(it + ("bars" to SeerJson.encodeToJsonElement(found))) }
+        val body = JsonObject(progress() + buildMap {
+            found?.let { put("bars", SeerJson.encodeToJsonElement(it)) }
+            chosen?.let { put("subtitle", JsonPrimitive(it)) } // the subtitle, for the next time on any screen
+        })
         app.scope.launch {
             try { app.client.quiet("POST", "/play/$id/progress", body) } catch (e: ApiError) {
                 if (gone || p?.id != id) return@launch
@@ -269,6 +273,7 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
     fun pick(index: Int) {
         val p = p ?: return
         app.remember(Remembered.SUBTITLES, p.subtitles.find { it.index == index }?.lang.orEmpty())
+        tell(chosen = index)
         // Pictures go into the video, which takes another one.
         if (index >= 0 && !p.isText(index) || subtitle >= 0 && !p.isText(subtitle)) start(subtitle = index) else show(index)
     }
