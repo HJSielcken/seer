@@ -58,6 +58,10 @@ class FakePlatform(private val server: HttpTransport, private val kept: MutableM
         Box(modifier.background(Color.hsl(hue.toFloat(), .35f, .42f)))
     }
 
+    /** The pictures it was asked to get ahead. */
+    val preloaded = mutableListOf<String>()
+    override fun preload(url: String) { preloaded += url }
+
     @Composable
     override fun Back(enabled: Boolean, onBack: () -> Unit) = Unit
 

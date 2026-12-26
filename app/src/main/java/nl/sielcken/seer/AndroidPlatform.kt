@@ -18,7 +18,9 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.core.content.edit
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
@@ -70,6 +72,8 @@ class AndroidPlatform(private val context: Context, private val http: OkHttpClie
     @Composable
     override fun Picture(url: String, description: String?, modifier: Modifier, scale: ContentScale, align: Alignment) =
         AsyncImage(url, description, modifier, contentScale = scale, alignment = align)
+
+    override fun preload(url: String) { SingletonImageLoader.get(context).enqueue(ImageRequest.Builder(context).data(url).build()) }
 
     @Composable
     override fun Back(enabled: Boolean, onBack: () -> Unit) = BackHandler(enabled, onBack)
