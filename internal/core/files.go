@@ -257,6 +257,10 @@ func (s *Service) torrentsOf(ctx context.Context, mediaID int64, files []store.F
 				}
 			}
 		}
+		// A season that still downloads has more to come than what is here.
+		mt.Shared = mt.Shared || slices.ContainsFunc(dls, func(d store.Download) bool {
+			return (d.Status == store.DownloadQueued || d.Status == store.DownloadDownloading) && slices.Contains(mt.ids, strings.ToLower(d.QbitID()))
+		})
 		if len(mt.FileIDs) == 0 {
 			// Copied instead of hardlinked, or a folder seer can't read.
 			for _, f := range files {

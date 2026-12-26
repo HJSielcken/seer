@@ -322,6 +322,7 @@ private fun PackEpisodes(d: Download) {
     }
     files.forEach { f ->
         val state = when {
+            f.ready -> Strings.Status.available
             f.progress >= 1 -> w.stateDownloaded
             f.priority == 0 -> w.skipped
             d.isPaused -> w.paused
@@ -330,7 +331,7 @@ private fun PackEpisodes(d: Download) {
         }
         Row(Modifier.fillMaxWidth().lineTop(colours.line).heightIn(min = Size.c2).padding(vertical = 5.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
             Head(numbers(f.episodes), Modifier.widthIn(min = 34.dp), weight = FontWeight.ExtraBold)
-            Track((f.progress * 100).toInt(), state == w.stateDownloaded || state == w.stateDownloading, state, episodeWords(f.episodes), Modifier.weight(1f), low = true)
+            Track((f.progress * 100).toInt(), f.ready || state == w.stateDownloaded || state == w.stateDownloading, state, episodeWords(f.episodes), Modifier.weight(1f), low = true)
         }
     }
     val without = d.episodes - files.flatMap { it.episodes }.toSet()

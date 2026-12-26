@@ -26,6 +26,10 @@ How seer finds a release, and what you can do when it finds the wrong one or non
    blocked files (exe, archives, iso…) or no video are removed and
    blocklisted as soon as their file list is known; torrents stalled for 3
    checks (5 min apart) or that fail to import 3 times are replaced.
+   A season pack doesn't wait for the last episode: it downloads from the first
+   episode on, and each one is in the library as soon as it is complete, with its
+   subtitles. A pack is imported at the end after all when the downloads and the
+   library are on different filesystems, or when it replaces files you have.
 6. Every few hours (configurable) everything with auto-download on that
    is missing is searched again. In between, every 30 minutes, seer reads the newest releases
    of each indexer that has such a list (not LimeTorrents) in one or two requests and
@@ -97,6 +101,7 @@ Both are off until you turn them on under Settings → **Indexers**.
 
 **Downloads** puts the downloads of one series together, by season, once there
 are two or more, or a season pack: open its season to see how far each episode is.
+An episode that says **Ready** can be watched while the rest of the pack comes in.
 Cancel an episode, a season or the whole series there. seer then
 either leaves those episodes alone (their auto-download goes off, the rest of the
 series stays as it is) or blocks these releases and looks for others. A season

@@ -133,9 +133,12 @@ func fileOf(files []store.DownloadFile, name string) int {
 	return slices.IndexFunc(files, func(f store.DownloadFile) bool { return f.Name == name || strings.HasSuffix(f.Name, "/"+name) })
 }
 
-// linkOrCopy hardlinks src to dst (replacing an older file), falling back to
-// a copy when they are on different filesystems.
-func linkOrCopy(src, dst string) (noLink, err error) {
+// partial is behind the name of a file until it is complete.
+const partial = ".seer-partial"
+
+// hardlink links src to dst, replacing an older file. noLink is why that can't
+// be done here, as on different filesystems.
+func hardlink(src, dst string) (noLink, err error) {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o775); err != nil {
 		return nil, err
 	}
@@ -145,11 +148,21 @@ func linkOrCopy(src, dst string) (noLink, err error) {
 		}
 	}
 	// An older file stays until the new one is complete.
-	tmp := dst + ".seer-partial"
+	tmp := dst + partial
 	_ = os.Remove(tmp)
-	if noLink = os.Link(src, tmp); noLink == nil {
-		return nil, os.Rename(tmp, dst)
+	if noLink = os.Link(src, tmp); noLink != nil {
+		return noLink, nil
 	}
+	return nil, os.Rename(tmp, dst)
+}
+
+// linkOrCopy hardlinks src to dst (replacing an older file), falling back to
+// a copy when they are on different filesystems.
+func linkOrCopy(src, dst string) (noLink, err error) {
+	if noLink, err = hardlink(src, dst); noLink == nil || err != nil {
+		return nil, err
+	}
+	tmp := dst + partial
 	in, err := os.Open(src)
 	if err != nil {
 		return noLink, err
@@ -183,6 +196,12 @@ func subtitleSuffix(name string) string {
 // ImportDownload hardlinks a finished download into the library and returns
 // the library paths it created.
 func (s *Service) ImportDownload(ctx context.Context, d store.Download) ([]string, error) {
+	return s.importFiles(ctx, d, nil)
+}
+
+// importFiles is ImportDownload, or with ready it imports only those videos, of
+// a season that still downloads. What arrived that way before is left alone.
+func (s *Service) importFiles(ctx context.Context, d store.Download, ready []string) ([]string, error) {
 	m, err := s.Store.Media(ctx, d.MediaID)
 	if err != nil {
 		return nil, err
@@ -238,7 +257,11 @@ func (s *Service) ImportDownload(ctx context.Context, d store.Download) ([]strin
 	}
 	added := map[string][]EpisodeKey{}
 	showDir := filepath.Join(st.Paths.TVLibrary, CleanName(m.Title))
+	early, single := ready != nil, ready == nil && len(videos) == 1
 	for _, v := range videos {
+		if early != hasFile(d, ready, v.rel) || hasFile(d, d.Arrived, v.rel) {
+			continue
+		}
 		in := release.Parse(filepath.Base(v.path))
 		season, chosen := 0, false
 		if len(d.Files) > 0 {
@@ -256,7 +279,7 @@ func (s *Service) ImportDownload(ctx context.Context, d store.Download) ([]strin
 		}
 		if len(in.Episodes) == 0 {
 			// A single-episode download whose file name has no SxxEyy.
-			if len(videos) == 1 && len(d.Episodes) == 1 && d.Season != nil {
+			if single && len(d.Episodes) == 1 && d.Season != nil {
 				season, in.Episodes = *d.Season, d.Episodes
 			} else {
 				s.Log.Warn("import: cannot tell episode", "file", v.rel)
@@ -278,11 +301,19 @@ func (s *Service) ImportDownload(ctx context.Context, d store.Download) ([]strin
 			}
 			dst = freePath(dir, episodeName(m, season, in.Episodes, first.Title, q), strings.ToLower(filepath.Ext(dst)), relInfo, d, others)
 		}
-		if err := s.putFile(v.path, dst); err != nil {
+		if early {
+			// The end of a copy could still be missing, as qBittorrent may not
+			// have written all of it. A link gets that by itself.
+			if noLink, err := hardlink(v.path, dst); err != nil {
+				return imported, err
+			} else if noLink != nil {
+				return imported, errNoLink
+			}
+		} else if err := s.putFile(v.path, dst); err != nil {
 			return imported, err
 		}
 		imported = append(imported, dst)
-		s.importSubs(subs, v, dst, st.Import.RenameFiles || chosen, len(videos) == 1)
+		s.importSubs(subs, v, dst, st.Import.RenameFiles || chosen, single)
 		for _, ep := range in.Episodes {
 			if _, ok := known[[2]int{season, ep}]; !ok {
 				continue
@@ -301,7 +332,7 @@ func (s *Service) ImportDownload(ctx context.Context, d store.Download) ([]strin
 			}
 		}
 	}
-	if len(imported) == 0 {
+	if len(imported) == 0 && len(d.Arrived) == 0 {
 		return nil, errors.New("no file matches an episode")
 	}
 	s.replaceFiles(ctx, d, before, eps, added)

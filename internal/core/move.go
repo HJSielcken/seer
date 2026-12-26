@@ -607,6 +607,9 @@ func (s *Service) MoveDownload(ctx context.Context, id int64, req Move, by strin
 	}
 	res.MediaID, res.Moved = to.ID, len(req.Files)
 	ctx = context.WithoutCancel(ctx)
+	if err := s.takeBack(ctx, from, d); err != nil {
+		return res, err
+	}
 	fromEps, err := s.Store.Episodes(ctx, from.ID)
 	if err != nil {
 		return res, err
