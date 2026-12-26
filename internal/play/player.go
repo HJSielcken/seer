@@ -210,6 +210,7 @@ type session struct {
 	paused bool
 	seen   time.Time
 	fetch  time.Time // the TV got a bit of the video
+	asked  int       // how many things the TV asked for
 	saved  time.Time
 	done   bool              // marked as watched
 	pieces map[string]string // of an HLS video, by the name seer gives them
