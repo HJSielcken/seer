@@ -8,7 +8,7 @@ import { Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { Choice } from './choice.jsx';
 import { choosePlayer, watchHref } from './play-on.jsx';
-import { Details, Slider, Subtitles } from './player.jsx';
+import { Details, Slider, Subtitles } from './player-parts.jsx';
 import { strings } from './strings.js';
 import { useSubtitleTools } from './subtitle-tools.jsx';
 import { clock, control, qualityNames, remember, skipAt, skipLabel, trackName, useNow, useTVs } from './playing.js';

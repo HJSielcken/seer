@@ -1,7 +1,8 @@
 // seer on an LG TV. The app on the TV (webos/) opens this web app, so it is the
 // same one with another player, bigger text (webos.css) and a remote instead of a
 // mouse (arrows.js). web/tv is something else: the player for a Chromecast.
-export const onTV = /Web0S|webOS/i.test(navigator.userAgent);
+// That player looks and works the same, so it is on a TV too (web/tv/index.html).
+export const onTV = !!window.seerCast || /Web0S|webOS/i.test(navigator.userAgent);
 
 if (onTV) document.documentElement.classList.add('on-tv');
 

@@ -655,6 +655,10 @@ func (p *Player) Control(ctx context.Context, device, action string, v Control) 
 	if c == nil {
 		return ErrNoPlay
 	}
+	return c.control(ctx, action, v)
+}
+
+func (c *casting) control(ctx context.Context, action string, v Control) error {
 	if action == "stop" {
 		return c.stop(ctx)
 	}
@@ -706,10 +710,10 @@ func (p *Player) Control(ctx context.Context, device, action string, v Control) 
 		if v.Delay == nil || v.Subtitle == nil {
 			return errControl
 		}
-		if err := p.setDelay(ctx, s, Delay{*v.Subtitle, *v.Delay}); err != nil {
+		if err := c.p.setDelay(ctx, s, Delay{*v.Subtitle, *v.Delay}); err != nil {
 			return err
 		}
-		p.keepCasts()
+		c.p.keepCasts()
 		return c.redraw(ctx)
 	}
 	return errControl

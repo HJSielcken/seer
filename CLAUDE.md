@@ -48,12 +48,14 @@ request the label `screenshots` does.
 ## The app for LG TVs
 
 `webos/` only asks for the address of seer and opens the web app there, so the TV shows the web app itself, with the class
-`on-tv` on `<html>` and `onTV` (`web/src/webos.js`) in the code. `web/tv` is something else: the player for a Chromecast.
+`on-tv` on `<html>` and `onTV` (`web/src/webos.js`) in the code. `web/tv` is something else: the player on a TV you cast to. It looks and works
+as the player of this app: what they share is in `web/src/player-parts.jsx`, `style.css` and `webos.css`, and a change to the controls in
+`player.jsx` goes in `web/tv/tv.jsx` too.
 
 - Everything has to work with the arrows, OK and Back alone. `arrows.js` finds the next button by where it is, so a new
   screen needs nothing, as long as what you press is a `button`, `a` or `input`. Holding OK is a long press.
 - The TV has a menu and Home of its own (`tvPages` in `main.jsx`, `tv-home.jsx`): you come to watch, so the rest is under More.
-- Something with a minus and a plus is a `Stepper` (`player.jsx`): one stop, where left and right change it.
+- Something with a minus and a plus is a `Stepper` (`player-parts.jsx`): one stop, where left and right change it.
 - A `<select>` opens as a dialog (`pick.jsx`). Nothing takes the focus into a text field by itself, as that opens the keyboard.
   The arrows stop at what is around a field (`stand` in `arrows.js`), and OK goes into it: a TV opens its keyboard for a
   read-only field too. Enter on that keyboard sends no form by itself.
