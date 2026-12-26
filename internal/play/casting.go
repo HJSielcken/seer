@@ -50,6 +50,8 @@ type Casts struct {
 	Casts   []Cast `json:"casts"`
 	// App is the ID of seer's own player, for who casts with Google's button.
 	App string `json:"app,omitempty"`
+	// Off is true when the settings don't allow TVs, so the apps don't offer them.
+	Off bool `json:"off,omitempty"`
 }
 
 // casting is a TV that plays something, from the moment somebody picks it.
@@ -105,6 +107,7 @@ func (c *casting) link() (screen, *session) {
 func (p *Player) TVs() Casts {
 	out := Casts{Devices: []TV{}, Casts: []Cast{}}
 	if st := p.Settings().Play; !st.Enabled || !st.Cast {
+		out.Off = true
 		return out
 	}
 	out.App = p.ownApp()

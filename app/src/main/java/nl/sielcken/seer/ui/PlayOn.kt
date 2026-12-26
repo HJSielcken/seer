@@ -96,12 +96,9 @@ fun App.choosePlayer(then: (() -> Unit)? = null) = show { sheet ->
     }
 }
 
-/** Whether there can be a TV to play on. */
+/** Whether somebody may play on a TV. It doesn't look for one: a button that comes and goes with the TV seems broken while the TV is off. */
 @Composable
-fun canCast(): Boolean {
-    val app = LocalApp.current
-    return app.can(Permission.CAST) && (tvs().devices.isNotEmpty() || app.player.tv != null)
-}
+fun canCast(): Boolean = LocalApp.current.can(Permission.CAST) && !tvs().off
 
 /** The button of the menu that asks where to play. [open] comes before the question. */
 @Composable

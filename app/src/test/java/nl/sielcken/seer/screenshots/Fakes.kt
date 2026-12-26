@@ -31,7 +31,7 @@ import nl.sielcken.seer.ui.VideoState
 private fun resource(name: String) = checkNotNull(object {}.javaClass.getResource("/fixtures/$name")) { name }.readText()
 
 /** A server with invented titles: `fixtures/server.json` has its answers by path. */
-class FakeServer(private val signedIn: Boolean, private val casting: Boolean, private val update: String? = null) : HttpTransport {
+class FakeServer(private val signedIn: Boolean, private val casting: Boolean, private val update: String? = null, private val noTV: Boolean = false) : HttpTransport {
     private val answers = Json.parseToJsonElement(resource("server.json")).jsonObject
 
     override suspend fun send(method: String, url: String, body: String?): HttpAnswer {
@@ -39,6 +39,7 @@ class FakeServer(private val signedIn: Boolean, private val casting: Boolean, pr
         val path = full.substringBefore('?')
         if (path == "/auth/me" && !signedIn) return HttpAnswer(200, """{"user":null,"needLogin":true,"loginRequired":true,"jellyfin":true}""")
         if (path == "/update") return HttpAnswer(200, update ?: "{}")
+        if (noTV && path == "/cast") return HttpAnswer(200, """{"devices":[],"casts":[]}""")
         if (path.endsWith(".vtt")) return HttpAnswer(200, resource("subtitles.vtt"))
         if (method != "GET" && path != "/play") return HttpAnswer(200, "{}")
         val answer = (if (casting && path == "/cast") answers["/cast playing"] else if (path == "/play" && body.orEmpty().contains("\"mediaId\":2")) answers[if (body.orEmpty().contains("\"episode\":1")) "/play intro" else "/play credits"] else null) ?: answers[full] ?: answers[path]

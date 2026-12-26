@@ -1396,7 +1396,7 @@
     "anotherTV": "Another TV",
     "chromeLooks": "Chrome looks for TVs near this device",
     "needsHTTPS": "Chrome can look for one when you open seer at an https address.",
-    "noTV": "No TV found.",
+    "noTV": "No TV found. Check that it is on, and in the same network as seer.",
     "noConnection": "The TV did not answer. Try again.",
     "noScreen": "{tv} has no screen.",
     "theTV": "the TV",

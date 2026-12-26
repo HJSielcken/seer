@@ -42,7 +42,7 @@ private const val HOLD = "hold: "
 /** What to draw: the page at [route], after tapping what is called [taps], one after the other. */
 data class Shot(
     val name: String, val route: String, val taps: List<String> = emptyList(), val dark: Boolean = false, val tall: Int = 0,
-    val signedIn: Boolean = true, val casting: Boolean = false, val wide: Boolean = false, val update: String? = null, val onTV: Boolean = false,
+    val signedIn: Boolean = true, val casting: Boolean = false, val wide: Boolean = false, val update: String? = null, val onTV: Boolean = false, val noTV: Boolean = false,
 ) {
     override fun toString() = name
 }
@@ -70,7 +70,7 @@ class ScreenshotTest(private val shot: Shot) {
         if (shot.wide) RuntimeEnvironment.setQualifiers("+w891dp-h411dp-land")
         val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
         val clock = object : Clock { override fun now() = Instant.parse("2026-12-24T09:12:00Z") }
-        val platform = FakePlatform(FakeServer(shot.signedIn, shot.casting, shot.update), mutableMapOf("server" to "https://seer.example.com"))
+        val platform = FakePlatform(FakeServer(shot.signedIn, shot.casting, shot.update, shot.noTV), mutableMapOf("server" to "https://seer.example.com"))
         if (shot.onTV) platform.write("player", SeerJson.encodeToString(ChosenTV("tv1", "Living room", clock.now().toEpochMilliseconds())))
         val app = App(platform, scope, Format(TimeZone.of("Europe/Amsterdam"), clock))
         app.use(if (shot.dark) ThemeChoice.DARK else ThemeChoice.LIGHT)
@@ -126,7 +126,7 @@ class ScreenshotTest(private val shot: Shot) {
             shot("31-series-episode-menu", "/media/2", Strings.Common.moreFor(Strings.Title.episode(2)), dark = true, tall = 2000),
             shot("31-series-episode-details", "/media/2", manage, Strings.Common.moreFor(Strings.Title.episode(2)), Strings.FileDetails.title, tall = 2000),
             shot("32-not-in-library", "/tmdb/movie/105", tall = 1300),
-            shot("33-play-on", "/", Strings.Play.choosePlayer), Shot("33-home-on-tv", "/", onTV = true), Shot("33-more-on-tv", "/", listOf(Strings.Pages.more), onTV = true), player("33-player-play-on", Strings.Play.playOn),
+            shot("33-play-on", "/", Strings.Play.choosePlayer), Shot("33-home-on-tv", "/", onTV = true), Shot("33-play-on-no-tv", "/", listOf(Strings.Play.choosePlayer), noTV = true), Shot("33-more-on-tv", "/", listOf(Strings.Pages.more), onTV = true), player("33-player-play-on", Strings.Play.playOn),
             shot("34-actor", "/person/301?show=acting", tall = 1300), shot("34-director", "/person/300?show=directing", dark = true, tall = 1300),
             shot("34-actor-from-title", "/media/1", "Mara Ellison", tall = 1800), shot("34-director-from-title", "/media/1", "Directed by Helena Voss, Ida Lund", tall = 1800),
             player("40-player"), player("41-player-filled", Strings.Play.fill), player("42-player-subtitles", Strings.Play.subtitles),

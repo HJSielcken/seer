@@ -604,6 +604,18 @@ func TestTVRefusesDolby(t *testing.T) {
 	}
 }
 
+func TestTVsOff(t *testing.T) {
+	t.Parallel()
+	l := newLab(t, nil)
+	if l.TVs().Off {
+		t.Error("TVs are off without a reason")
+	}
+	l.settings.Play.Cast = false
+	if !l.TVs().Off {
+		t.Error("TVs are offered while the settings don't allow them")
+	}
+}
+
 func TestTVAfterRestart(t *testing.T) {
 	t.Parallel()
 	l, ctx := newLab(t, nil), context.Background()
