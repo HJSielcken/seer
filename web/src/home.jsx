@@ -1,7 +1,7 @@
 // This week: what lands when, then Discover: what is popular to request.
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { api, can, img } from './api.js';
-import { useFetch, useList, useParam, usePatience } from './hooks.js';
+import { useFetch, useList, useParam, usePatience, usePhone } from './hooks.js';
 import { Badge, Error, HitCard, Scroller, Seg, Skeleton, Thumb } from './components.jsx';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
@@ -77,6 +77,8 @@ function Week({ tools, children }) {
   );
 }
 
+const FIRST = 10; // so many of the ranked titles show at first
+
 function Ranked({ row, reload }) {
   const [all, setAll] = useState(false);
   const [busy, setBusy] = useState(null);
@@ -93,7 +95,7 @@ function Ranked({ row, reload }) {
   return (
     <>
       <ol class="ranked">
-        {row.results.slice(0, all ? undefined : 10).map((r, i) => (
+        {row.results.slice(0, all ? undefined : FIRST).map((r, i) => (
           <li key={r.type + r.tmdbId}>
             <b class="rank">{i + 1}</b>
             <a class="rank-main" href={`#/tmdb/${r.type}/${r.tmdbId}`}>
@@ -106,9 +108,25 @@ function Ranked({ row, reload }) {
         ))}
       </ol>
       {series && <RequestSeries tmdbId={series.tmdbId} title={series.title} onClose={() => setSeries(null)} onDone={async (msg) => { await reload(); setSeries(null); toast(msg); }} />}
-      {row.results.length > 10 && <button class="plain" onClick={() => setAll(!all)}>{all ? 'Show the first 10' : `Show all ${row.results.length}`}</button>}
+      {row.results.length > FIRST && <button class="plain" onClick={() => setAll(!all)}>{all ? `Show the first ${FIRST}` : `Show all ${row.results.length}`}</button>}
     </>
   );
+}
+
+const popular = (type) => `/discover/home?type=${type}`;
+
+// usePreload has the other type at hand, with the posters you see first, so
+// switching to it shows it at once.
+function usePreload(type) {
+  const { data } = useFetch(type && popular(type), 300000);
+  const phone = usePhone();
+  useEffect(() => {
+    if (!data) return;
+    const [ranked, next] = data.map((row) => row.results);
+    const load = (hits, size) => hits?.forEach((r) => { if (r.posterPath) new Image().src = img(r.posterPath, size); });
+    load(ranked?.slice(0, FIRST), 'w92');
+    if (!phone) load(next?.slice(0, 8)); // on a phone it is further down
+  }, [data, phone]);
 }
 
 export function Home() {
@@ -122,7 +140,8 @@ export function Home() {
     localStorage.setItem('discoverType', t);
   };
   const going = useContinue();
-  const { data, error, reload } = useFetch(`/discover/home?type=${type}`, 300000, { keep: true });
+  const { data, error, reload } = useFetch(popular(type), 300000, { keep: true });
+  usePreload(data && (type === 'movie' ? 'tv' : 'movie')); // after what you look at
   return (
     <section class="full home">
       <ContinueWatching {...going} />
@@ -132,7 +151,7 @@ export function Home() {
           <Seg label="Type" value={type} onChange={pick} options={[['movie', 'Movies'], ['tv', 'Series']]} />
         </div>
         <Error error={error} />
-        {!data && !error && <><h3>&nbsp;</h3><Skeleton kind="ranked" n={10} /></>}
+        {!data && !error && <><h3>&nbsp;</h3><Skeleton kind="ranked" n={FIRST} /></>}
         {data?.map((row, i) => (
           <div class="row-section" key={row.key}>
             <h3>{row.title}</h3>

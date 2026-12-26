@@ -14,6 +14,9 @@ interface Platform {
     @Composable
     fun Picture(url: String, description: String?, modifier: Modifier, scale: ContentScale, align: Alignment)
 
+    /** Gets a picture ahead, so [Picture] shows it at once. */
+    fun preload(url: String)
+
     /** Runs [onBack] on the phone's own Back while [enabled]. */
     @Composable
     fun Back(enabled: Boolean, onBack: () -> Unit)

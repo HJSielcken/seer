@@ -365,6 +365,9 @@ fun ErrorBox(text: String, modifier: Modifier = Modifier) {
 /** TMDB's pictures, by the path the server gives. */
 fun tmdbPicture(path: String?, size: String = "w342"): String? = path?.takeIf { it.isNotEmpty() }?.let { "https://image.tmdb.org/t/p/$size$it" }
 
+/** The picture of a [Thumb]. */
+fun thumbPicture(path: String?) = tmdbPicture(path, "w92")
+
 @Composable
 fun Picture(url: String?, modifier: Modifier = Modifier, description: String? = null, scale: ContentScale = ContentScale.Crop, align: Alignment = Alignment.Center) =
     Box(modifier.background(colours.sunk)) {
@@ -381,7 +384,7 @@ fun Poster(path: String?, title: String, modifier: Modifier = Modifier, size: St
 
 @Composable
 fun Thumb(path: String?, modifier: Modifier = Modifier, width: Dp = 44.dp) =
-    Picture(tmdbPicture(path, "w92"), modifier.width(width).aspectRatio(2 / 3f).clip(RoundedCornerShape(2.dp)))
+    Picture(thumbPicture(path), modifier.width(width).aspectRatio(2 / 3f).clip(RoundedCornerShape(2.dp)))
 
 // ------------------------------------------------------------ fields
 

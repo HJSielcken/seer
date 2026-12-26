@@ -57,6 +57,9 @@ import nl.sielcken.seer.core.model.yearText
 
 private val words = Strings.Home
 private const val TYPE = "discoverType"
+private const val FIRST = 10 // so many of the ranked titles show at first
+
+private fun popularOf(type: String) = "/discover/home?type=$type"
 
 /** This week: what lands when, then Discover: what is popular to request. */
 @Composable
@@ -69,7 +72,10 @@ fun WeekPage() {
     val downloads = fetchList<Download>(if (busy) "/downloads?status=downloading,queued" else null, 10_000)
     // Without a choice on this page it is what you looked at last.
     var type by rememberSaveable { mutableStateOf(app.platform.read(TYPE) ?: MOVIE) }
-    val popular = fetchList<HomeRow>("/discover/home?type=$type", 300_000, keep = true)
+    val popular = fetchList<HomeRow>(popularOf(type), 300_000, keep = true)
+    // The other type is at hand after it, with the posters you see first, so switching to it shows it at once.
+    val other = fetchList<HomeRow>(if (popular.data == null) null else popularOf(if (type == MOVIE) SERIES else MOVIE), 300_000)
+    LaunchedEffect(other.data) { other.data?.firstOrNull()?.results?.take(FIRST)?.forEach { r -> thumbPicture(r.posterPath)?.let(app.platform::preload) } }
     val going = fetchList<Continuing>(if (app.can(Permission.WATCH)) "/play/continue" else null, 60_000, keep = true)
     // Everything appears at once, unless something takes too long.
     var patient by remember { mutableStateOf(true) }
@@ -102,7 +108,7 @@ fun WeekPage() {
             }
         }
         popular.error?.let { item { ErrorBox(it) } }
-        if (popular.waiting) item { SkeletonRows(10, 66.dp, 10.dp) }
+        if (popular.waiting) item { SkeletonRows(FIRST, 66.dp, 10.dp) }
         popular.data?.forEachIndexed { i, row ->
             item(row.key) {
                 Head(row.title, Modifier.padding(top = if (i == 0) 0.dp else 24.dp, bottom = 12.dp).semantics { heading() })
@@ -191,8 +197,8 @@ private fun Ranked(row: HomeRow) {
     val app = LocalApp.current
     var all by rememberSaveable { mutableStateOf(false) }
     Column {
-        (if (all) row.results else row.results.take(10)).forEachIndexed { i, r -> RankedRow(i + 1, r) { app.go("/tmdb/${r.type}/${r.tmdbId}") } }
-        if (row.results.size > 10) Btn(if (all) words.showFirst else words.showAll(row.results.size), Modifier.padding(top = 10.dp), Kind.PLAIN) { all = !all }
+        (if (all) row.results else row.results.take(FIRST)).forEachIndexed { i, r -> RankedRow(i + 1, r) { app.go("/tmdb/${r.type}/${r.tmdbId}") } }
+        if (row.results.size > FIRST) Btn(if (all) words.showFirst else words.showAll(row.results.size), Modifier.padding(top = 10.dp), Kind.PLAIN) { all = !all }
     }
 }
 
