@@ -42,7 +42,7 @@ button { width: 100%; height: 44px; margin-top: 20px; border: 0; border-radius: 
 {{- if .Form}}
 <form method="post" action="/mcp/oauth/authorize">
 <input type="hidden" name="ask" value="{{.Form}}">
-<label>User name<input name="username" value="{{.Name}}" autocomplete="username" autocapitalize="none" spellcheck="false" required{{if not .Name}} autofocus{{end}}></label>
+<label>Username<input name="username" value="{{.Name}}" autocomplete="username" autocapitalize="none" spellcheck="false" required{{if not .Name}} autofocus{{end}}></label>
 <label>Password<input name="password" type="password" autocomplete="current-password" required{{if .Name}} autofocus{{end}}></label>
 <button type="submit">Sign in and connect</button>
 </form>

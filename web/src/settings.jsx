@@ -565,7 +565,7 @@ function UsersSection() {
           </div>
           {v.some((x) => ['manage_settings', 'manage_users'].includes(x)) && <small class="warn"><Icon name="warn" size={16} />Every new user can then change {v.includes('manage_users') ? 'permissions' : 'these settings'}.</small>}
         </div>
-        <Tags path="users.allowed" label="Only these Jellyfin users may sign in" placeholder="User name" hint="Empty lets every Jellyfin user in. Jellyfin admins can always sign in." />
+        <Tags path="users.allowed" label="Only these Jellyfin users may sign in" placeholder="Username" hint="Empty lets every Jellyfin user in. Jellyfin admins can always sign in." />
       </Group>
       <Group title="Limits">
         <Field path="users.weeklyLimit" label="Requests per user per week" type="number" hint="0 = no limit" />

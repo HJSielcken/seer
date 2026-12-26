@@ -4,7 +4,7 @@ For everyone who uses seer.
 
 ## Signing in
 
-With your Jellyfin user name and password, or without typing a password:
+With your Jellyfin username and password, or without typing a password:
 
 - **QR code** on the sign-in page: scan it with the Android app where you are
   signed in, under My settings, Sign in a browser. The app asks before it does.

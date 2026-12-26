@@ -284,8 +284,8 @@ type User struct {
 	Admin bool
 }
 
-// ErrBadLogin means Jellyfin rejected the user name or password.
-var ErrBadLogin = errors.New("wrong user name or password")
+// ErrBadLogin means Jellyfin rejected the username or password.
+var ErrBadLogin = errors.New("wrong username or password")
 
 // signInClient names seer to Jellyfin while somebody signs in. Jellyfin shows
 // it to the person who enters a Quick Connect code.

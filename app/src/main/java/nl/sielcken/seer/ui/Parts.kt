@@ -46,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -64,6 +65,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -399,11 +401,14 @@ fun Field(
     label: String? = null,
     unit: String? = null,
     enabled: Boolean = true,
+    fill: ContentType? = null, // what a password manager may fill in
 ) {
     val c = colours
     val style = TextStyle(c.text, Size.t3, fontFamily = LocalFonts.current.body)
     BasicTextField(
-        value, onValue, modifier.fillMaxWidth().then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier),
+        value, onValue,
+        modifier.fillMaxWidth().then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
+            .then(if (fill != null) Modifier.semantics { contentType = fill } else Modifier),
         enabled = enabled,
         textStyle = style, singleLine = lines == 1, minLines = lines, cursorBrush = SolidColor(c.link),
         keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = if (lines > 1) ImeAction.Default else action),

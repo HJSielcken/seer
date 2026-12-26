@@ -120,7 +120,7 @@ func (s *Service) diagQbit(ctx context.Context, out *steps) {
 	if err != nil {
 		msg := err.Error()
 		if strings.Contains(msg, "403") || strings.Contains(strings.ToLower(msg), "fails") {
-			msg += " (wrong user name or password?)"
+			msg += " (wrong username or password?)"
 		}
 		out.fail("Connection", "%s: %s", q.URL, msg)
 		return
@@ -379,7 +379,7 @@ func (s *Service) diagSubtitles(ctx context.Context, out *steps) {
 	case osErr != nil:
 		out.fail(subs.NameOpenSubtitles, "%v", osErr)
 	case !acc.LoggedIn:
-		out.ok(subs.NameOpenSubtitles, "API key works. Without an account you get only a few downloads a day; add your user name and password for more.")
+		out.ok(subs.NameOpenSubtitles, "API key works. Without an account you get only a few downloads a day; add your username and password for more.")
 	default:
 		out.ok(subs.NameOpenSubtitles, "Signed in (%s): %d of %d downloads left today.", acc.Level, acc.Remaining, acc.Allowed)
 	}

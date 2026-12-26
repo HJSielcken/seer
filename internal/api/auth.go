@@ -236,7 +236,7 @@ func (s *Server) trustedProxy(a netip.Addr) bool {
 	return slices.ContainsFunc(s.Env.TrustedProxies, func(p netip.Prefix) bool { return p.Contains(a) })
 }
 
-// signIn checks a user name and password: those of the local account, or else
+// signIn checks a username and password: those of the local account, or else
 // of Jellyfin. With an error comes the status to answer with.
 func (s *Server) signIn(r *http.Request, name, password, via string) (store.User, int, error) {
 	ip := s.clientIP(r)
@@ -288,7 +288,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Username == "" {
-		writeErr(w, http.StatusBadRequest, errors.New("enter a user name and password"))
+		writeErr(w, http.StatusBadRequest, errors.New("enter a username and password"))
 		return
 	}
 	user, code, err := s.signIn(r, body.Username, body.Password, "sign-in page")
