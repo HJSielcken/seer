@@ -305,9 +305,9 @@ data class Cast(
     val stateText get() = error.ifEmpty { when (state) { "loading" -> w.starting(device.name); "buffering" -> w.loading(device.name); "paused" -> w.paused(device.name); else -> w.on(device.name) } }
 }
 
-/** `/api/cast`. [app] is the ID of seer's own player for the TV, or nothing for Google's. */
+/** `/api/cast`. [app] is the ID of seer's own player for the TV, or nothing for Google's. [off] is when the settings don't allow TVs. */
 @Serializable
-data class CastState(val devices: List<TV> = emptyList(), val casts: List<Cast> = emptyList(), val app: String = "")
+data class CastState(val devices: List<TV> = emptyList(), val casts: List<Cast> = emptyList(), val app: String = "", val off: Boolean = false)
 
 /** Who watches what, for whoever may change the settings. */
 @Serializable

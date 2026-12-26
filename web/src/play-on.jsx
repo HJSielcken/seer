@@ -51,11 +51,11 @@ function usePlayer() {
   return player();
 }
 
-// useCanCast tells whether there can be a TV to play on.
+// useCanCast tells whether somebody may play on a TV. It doesn't look for one:
+// a button that comes and goes with the TV seems broken while the TV is off.
 export function useCanCast() {
-  const { devices } = useTVs();
-  const chosen = usePlayer();
-  return can('cast') && !onTV && (devices.length > 0 || !!chosen || chrome());
+  const { off } = useTVs();
+  return can('cast') && !onTV && !off;
 }
 
 // ---------------------------------------------------------------- playing
@@ -120,7 +120,7 @@ export function Players({ tvsOnly, value, onPick, onBusy }) {
   return (
     <>
       {options.length > 0 && <Choice label={w.playOn} options={options} value={on} onPick={(id) => (id === 'chosen' ? onPick(value) : pick(id))} />}
-      {!devices.length && !value && !ready && <p class="muted">{w.noTV}{needsHTTPS() && ` ${w.needsHTTPS}`}</p>}
+      {!devices.length && !value && <p class="muted">{w.noTV}{needsHTTPS() && ` ${w.needsHTTPS}`}</p>}
     </>
   );
 }

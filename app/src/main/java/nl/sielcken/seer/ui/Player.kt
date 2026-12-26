@@ -450,7 +450,7 @@ private fun PlayerScreen(watch: Watch) {
                 }
                 fun open(to: PanelKind) { panel = if (panel == to) null else to; wake() }
                 if (p != null) IconBtn("info", w.details, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.DETAILS) }
-                if (devices.isNotEmpty()) IconBtn("cast", w.playOn, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.TV) }
+                if (canCast()) IconBtn("cast", w.playOn, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.TV) }
             }
         }
         // In the middle, where you touch the picture anyway. On a low screen a bit higher, above the subtitles.
@@ -517,7 +517,7 @@ private fun PlayerScreen(watch: Watch) {
                         w.ready to w.ahead((state.buffered - state.position).roundToInt().coerceAtLeast(0)),
                         if (state.shown > 0) w.frames to w.skipped(state.skipped, state.shown + state.skipped) else null,
                     ))
-                    PanelKind.TV -> Choices(devices.map { Triple(it.id, it.name, it.model) }, null) { id ->
+                    PanelKind.TV -> if (devices.isEmpty()) Txt(w.noTV, color = colours.muted) else Choices(devices.map { Triple(it.id, it.name, it.model) }, null) { id ->
                         panel = null
                         watch.video.pause()
                         app.launch {
