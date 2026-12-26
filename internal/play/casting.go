@@ -536,6 +536,8 @@ func (c *casting) toNext() {
 	r.Season, r.Episode, r.Position, r.Paused = s.Next.Season, s.Next.Episode, &zero, false
 	// The same languages. The tracks have other numbers in another file.
 	lang := func(l []Track, index int) *string { t, _ := byIndex(l, index); return &t.Lang }
+	was, _ := byIndex(s.subtitles(), s.Subtitle)
+	r.like = &was
 	r.AudioLang, r.SubtitleLang, r.Audio, r.Subtitle, r.Quality = lang(s.AudioTracks, s.Audio), lang(s.subtitles(), s.Subtitle), nil, nil, s.Quality
 	c.ask, c.loading = r, true
 	c.mu.Unlock()
@@ -717,6 +719,9 @@ func (p *Player) Control(ctx context.Context, device, action string, v Control) 
 // goes without loading the video again.
 func (c *casting) tracks(ctx context.Context, v Control) error {
 	conn, s := c.link()
+	if v.Subtitle != nil {
+		c.p.choose(ctx, s, *v.Subtitle)
+	}
 	if v.Audio != nil && *v.Audio != s.Audio || v.Quality != nil && *v.Quality != s.Quality {
 		c.again(func(r *Request) {
 			if v.Audio != nil {

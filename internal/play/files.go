@@ -198,6 +198,9 @@ func (p *Player) changed(ctx context.Context, s *session, c Changed) (Subtitles,
 		}
 	}
 	s.mu.Unlock()
+	if out.Subtitle != c.Subtitle {
+		p.choose(ctx, s, out.Subtitle)
+	}
 	if now, ok := byIndex(list, out.Subtitle); ok && c.Same && !now.Image && now.Delay != was.Delay {
 		if err := p.setDelay(ctx, s, Delay{now.Index, was.Delay}); err != nil {
 			return out, err
