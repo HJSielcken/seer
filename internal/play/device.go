@@ -22,6 +22,9 @@ type Device struct {
 	// itself, without the cookie of the page. The address is the key then, as it
 	// is for a TV seer casts to.
 	OpenLink bool `json:"openLink"`
+	// pieces is for a TV that takes long to open a file: it gets the same picture
+	// and sound in pieces, see opensSlowly.
+	pieces bool
 }
 
 // name is that of the device on one line, not too long to read.
@@ -90,6 +93,12 @@ func (d Device) profile(q Quality) map[string]any {
 		height = q.height
 	}
 	names := map[string]string{"mp4": "mp4,m4v,mov", "webm": "webm", "mkv": "mkv", "ts": "ts,mpegts", "avi": "avi"}
+	if d.pieces {
+		// Only the kind of file is wrong then, so Jellyfin converts nothing.
+		for c := range names {
+			names[c] = "none"
+		}
+	}
 	direct := []map[string]any{}
 	for _, c := range d.Containers {
 		video, audio := d.Video, d.Audio
@@ -155,10 +164,28 @@ func (d Device) profile(q Quality) map[string]any {
 // The ways to send something to a TV, each for when the one before failed.
 const (
 	sendBest   = iota // everything its model should play
+	sendFile          // the same as a whole file, for a TV that got it in pieces
 	sendStereo        // the same picture, without Dolby sound
 	sendSafe          // what every Chromecast plays
 	sendWays
 )
+
+// opensSlowly tells whether a TV may take long to open a file. LG's take over 20
+// seconds for a film in 4K, with Google's player as well, and 2 for pieces. A TV
+// that seer has by its address often doesn't tell its model, so only Google's own
+// devices, which are quick, get the file.
+func opensSlowly(model string) bool {
+	m := strings.ToLower(model)
+	return !slices.ContainsFunc([]string{"chromecast", "google", "nest"}, func(w string) bool { return strings.Contains(m, w) })
+}
+
+// nextWay is what to try after a way failed on s.
+func nextWay(way int, s *session) int {
+	if way == sendBest && !slices.ContainsFunc(s.Details.Reasons, func(r Reason) bool { return r.Code == startsFaster }) {
+		return sendStereo // it had the file, or can't have it
+	}
+	return way + 1
+}
 
 // tvDevice is what a TV plays, going by its model and Google's list
 // (developers.google.com/cast/docs/media). That list leaves out TVs with Google
@@ -183,6 +210,7 @@ func tvDevice(model string, way int) Device {
 		uhd.DolbyVision = true
 		uhd.Video = append(uhd.Video, "av1")
 	}
+	uhd.pieces = way != sendFile && opensSlowly(model)
 	if way == sendStereo {
 		uhd.Audio, uhd.Channels = hd.Audio, 2
 	}

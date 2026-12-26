@@ -625,6 +625,9 @@ func (p *Player) ask(ctx context.Context, s *session, r Request, q Quality) erro
 	}
 	s.Converts = converts(src.TranscodingURL, codec)
 	s.Details = details(src, s.Audio, src.TranscodingURL, s.Converts, s.On)
+	if r.Device.pieces && s.Converts == "container" && s.Details.File.Container == "MP4" {
+		s.Details.Reasons = inPieces(s.Details.Reasons, s.On)
+	}
 	p.Log.Debug("converting", "title", s.Title, "address", s.Upstream)
 	return nil
 }

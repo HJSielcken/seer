@@ -7,14 +7,17 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/HJSielcken/seer/internal/cast"
 	"github.com/HJSielcken/seer/internal/cast/fakecast"
 	"github.com/HJSielcken/seer/internal/config"
 	"github.com/HJSielcken/seer/internal/jellyfin"
@@ -30,6 +33,7 @@ type fakeJellyfin struct {
 	mu    sync.Mutex
 	calls []string // what changes something, and what was asked of the video
 	lost  bool     // it forgot the series
+	mp4   bool     // its files are MP4, which every TV plays
 }
 
 func (f *fakeJellyfin) forget() { f.mu.Lock(); f.lost = true; f.mu.Unlock() }
@@ -92,6 +96,7 @@ func newJellyfin(t *testing.T) *fakeJellyfin {
 			Audio   *int   `json:"AudioStreamIndex"`
 			Profile struct {
 				Transcoding []struct{ AudioCodec string } `json:"TranscodingProfiles"`
+				Direct      []struct{ Container string }  `json:"DirectPlayProfiles"`
 			} `json:"DeviceProfile"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&ask)
@@ -107,14 +112,21 @@ func newJellyfin(t *testing.T) *fakeJellyfin {
 		if id == "film" {
 			length *= 100
 		}
-		fmt.Fprintf(w, `{"PlaySessionId":"ps","MediaSources":[{"Id":"src","Path":"/media/film.mkv","Container":"mkv","Bitrate":5000000,"RunTimeTicks":%d,"DefaultAudioStreamIndex":1,
-			"TranscodingUrl":"/videos/%s/master.m3u8?AudioCodec=%s&AudioStreamIndex=%d&SegmentContainer=mp4&ApiKey=%s&TranscodeReasons=ContainerNotSupported,AudioCodecNotSupported",
+		kind, direct, why := "mkv", false, "ContainerNotSupported,AudioCodecNotSupported"
+		if f.mp4 {
+			kind, direct, why = "mp4", strings.Contains(ask.Profile.Direct[0].Container, "mp4"), "ContainerNotSupported"
+		}
+		fmt.Fprintf(w, `{"PlaySessionId":"ps","MediaSources":[{"Id":"src","Path":"/media/film.mkv","Container":"%s","SupportsDirectPlay":%t,"Bitrate":5000000,"RunTimeTicks":%d,"DefaultAudioStreamIndex":1,
+			"TranscodingUrl":"/videos/%s/master.m3u8?AudioCodec=%s&AudioStreamIndex=%d&SegmentContainer=mp4&ApiKey=%s&TranscodeReasons=%s",
 			"MediaStreams":[
 				{"Index":0,"Type":"Video","Codec":"h264","Width":1920,"Height":800,"VideoRangeType":"SDR","RealFrameRate":23.976024,"BitRate":4000000},
 				{"Index":1,"Type":"Audio","Codec":"eac3","Language":"eng","Channels":6,"DisplayTitle":"English - Dolby Digital+ - 5.1 - Default"},
 				{"Index":2,"Type":"Audio","Codec":"eac3","Language":"fre","Channels":6,"DisplayTitle":"French"},
 				{"Index":3,"Type":"Subtitle","Codec":"subrip","Language":"eng","DisplayTitle":"English - SUBRIP","IsTextSubtitleStream":true},
-				{"Index":4,"Type":"Subtitle","Codec":"pgssub","Language":"dut","DisplayTitle":"Dutch - PGSSUB"}]}]}`, length, id, ask.Profile.Transcoding[0].AudioCodec, audio, secret)
+				{"Index":4,"Type":"Subtitle","Codec":"pgssub","Language":"dut","DisplayTitle":"Dutch - PGSSUB"}]}]}`, kind, direct, length, id, ask.Profile.Transcoding[0].AudioCodec, audio, secret, why)
+	})
+	mux.HandleFunc("GET /Videos/{id}/stream.mp4", func(w http.ResponseWriter, r *http.Request) {
+		http.ServeContent(w, r, "", time.Time{}, strings.NewReader("the whole file"))
 	})
 	mux.HandleFunc("GET /videos/{id}/master.m3u8", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "#EXTM3U\n#EXT-X-MEDIA:TYPE=SUBTITLES,URI=\"subs.m3u8?ApiKey=%s\"\n#EXT-X-STREAM-INF:CODECS=\"avc1,%s\"\nmain.m3u8?x=1&ApiKey=%s\n#EXT-X-STREAM-INF:CODECS=\"sdr\"\nother.m3u8?ApiKey=%s\n", secret, r.URL.Query().Get("AudioCodec"), secret, secret)
@@ -602,6 +614,54 @@ func TestTVRefusesDolby(t *testing.T) {
 	if r := l.cast().Playback.Details.Reasons; len(tv.Loads()) != 2 || r[0].Code != "TVRefused" {
 		t.Errorf("loads %d, reasons %+v", len(tv.Loads()), r)
 	}
+}
+
+// A TV may take long to open a file, so it gets pieces, and the file when it
+// doesn't play those.
+func TestTVGetsPieces(t *testing.T) {
+	t.Parallel()
+	for _, x := range []struct {
+		model, part, reason string
+		refuses             bool
+		loads               int
+	}{
+		{"", "/master.m3u8", startsFaster, false, 1},
+		{"OLED55B56LA", "/video.mp4", "", true, 2},
+		{"Chromecast Ultra", "/video.mp4", "", false, 1},
+	} {
+		l, ctx := newLab(t, nil), context.Background()
+		l.jf.mp4 = true
+		tv, id := l.newTV(t)
+		tv.Refuses = func(string) bool { return x.refuses }
+		c := l.newCasting(cast.Device{ID: id, Name: "TV", Model: x.model}.At("127.0.0.1", portOf(t, tv.Address())), kid, Request{MediaID: l.film})
+		if err := c.connect(ctx); err != nil {
+			t.Fatal(err)
+		}
+		c.load(ctx, true)
+		s := c.current()
+		if len(tv.Loads()) != x.loads || !strings.HasSuffix(tv.Content(), x.part) || c.state().State != "playing" {
+			t.Errorf("%q: %d loads, the last of %s, %+v", x.model, len(tv.Loads()), tv.Content(), c.state())
+		}
+		if r := s.Details.Reasons; x.reason == "" && len(r) > 0 || x.reason != "" && (len(r) != 1 || r[0].Code != x.reason) {
+			t.Errorf("%q: reasons %+v", x.model, r)
+		}
+		if err := c.stop(ctx); err != nil {
+			t.Error(err)
+		}
+	}
+	if w := nextWay(sendBest, &session{}); w != sendStereo {
+		t.Errorf("after the file comes %d", w)
+	}
+}
+
+func portOf(t *testing.T, address string) int {
+	t.Helper()
+	_, p, err := net.SplitHostPort(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, _ := strconv.Atoi(p)
+	return n
 }
 
 func TestTVsOff(t *testing.T) {
