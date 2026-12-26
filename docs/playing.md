@@ -141,7 +141,9 @@ seer also asks it not to).
 
 seer first sends the original, with HDR and Dolby sound where the model should play
 that, and a simpler version when the TV can't. What the player can show depends on
-the TV.
+the TV. TVs that aren't Google's own, such as LG's, get an MP4 in pieces that Jellyfin
+makes, with the same picture and sound: LG's take over 20 seconds to open a large file, and
+2 for pieces. When the TV can't play the pieces, it gets the file.
 
 ### seer's own player on the TV
 

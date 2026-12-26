@@ -340,9 +340,9 @@ func (c *casting) load(ctx context.Context, save bool) {
 			}
 			old = s
 			err = c.send(ctx, conn, s, r.Paused)
-			if errors.Is(err, cast.ErrLoad) && way+1 < sendWays {
+			if errors.Is(err, cast.ErrLoad) && nextWay(way, s) < sendWays {
 				c.p.Log.Warn("the TV can't play this, trying a simpler version", "tv", c.tv.Name, "model", c.tv.Model, "title", s.Title, "way", way, "err", err)
-				c.next(way)
+				c.next(way, s)
 				at := s.where()
 				r.Position = &at
 				continue
@@ -360,7 +360,11 @@ func (c *casting) load(ctx context.Context, save bool) {
 	}
 }
 
-func (c *casting) next(way int) { c.mu.Lock(); c.way = way + 1; c.mu.Unlock() }
+func (c *casting) next(way int, s *session) {
+	c.mu.Lock()
+	c.way = nextWay(way, s)
+	c.mu.Unlock()
+}
 
 func (c *casting) send(ctx context.Context, conn screen, s *session, paused bool) error {
 	v := cast.Video{URL: s.URL, Type: s.Type, Title: s.Title, Subtitle: s.Line, Start: s.Position, Duration: s.Duration, Paused: paused, Style: s.Style.tvStyle()}
@@ -483,9 +487,9 @@ func (c *casting) changed() {
 	switch st.Ended {
 	case "ERROR":
 		// It began, and then came something the TV can't play.
-		if way+1 < sendWays {
+		if nextWay(way, s) < sendWays {
 			c.p.Log.Warn("the TV stopped with an error, trying a simpler version", "tv", c.tv.Name, "title", s.Title, "way", way)
-			c.next(way)
+			c.next(way, s)
 			c.again(nil)
 			return
 		}

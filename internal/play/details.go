@@ -27,13 +27,22 @@ type Format struct {
 
 // Reason is why Jellyfin doesn't send the file as it is.
 type Reason struct {
-	Code string `json:"code"` // Jellyfin's name for it, or "TVRefused"
+	Code string `json:"code"` // Jellyfin's name for it, "TVRefused" or startsFaster
 	Text string `json:"text"`
 }
 
 // tvRefused is seer's own reason: the TV failed on a better version.
 func tvRefused(on string) Reason {
 	return Reason{"TVRefused", named("%s did not play a better version", on)}
+}
+
+// startsFaster is seer's own reason too: the TV plays the file, but opens it
+// slowly. Nothing is wrong with the kind of file then.
+const startsFaster = "StartsFaster"
+
+func inPieces(l []Reason, on string) []Reason {
+	out := slices.DeleteFunc(slices.Clone(l), func(r Reason) bool { return r.Code == "ContainerNotSupported" })
+	return append(out, Reason{startsFaster, named("%s starts sooner when it gets the video in pieces", on)})
 }
 
 // named puts the name of the device in a text, or "this screen" without one.
