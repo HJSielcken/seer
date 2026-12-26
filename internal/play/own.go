@@ -119,12 +119,20 @@ func (c *casting) said(b json.RawMessage) {
 		Content string `json:"content"`
 		Action  string `json:"action"`
 		Control
+		// How far the TV is off, see Times.
+		Times
+		Says  float64 `json:"says"`
+		Shift float64 `json:"shift"`
 	}
 	if json.Unmarshal(b, &m) != nil {
 		return
 	}
 	if m.Type == "KEY" { // the first time for each, to find out what a TV passes on
 		c.p.Log.Info("a button of the TV's remote", "tv", c.tv.Name, "key", fmt.Sprintf("%.40q", m.Key))
+		return
+	}
+	if m.Type == "SHIFT" {
+		c.p.Log.Info("where the video on the TV really is", "tv", c.tv.Name, "piece", fmt.Sprintf("%.40q", m.Piece), "says", m.Says, "planned", m.Planned, "real", m.Real, "shift", m.Shift)
 		return
 	}
 	c.mu.Lock()

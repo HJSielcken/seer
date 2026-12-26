@@ -36,6 +36,35 @@ let playing = ''; // the address of the video, by which seer knows it
 const ask = (action, control) => say('DO', { content: playing, action, ...control });
 const holding = {}; // what you are still changing, by the action
 
+// Google's player believes the playlist about where a piece of the video starts, and
+// that can be off (internal/play/times.go). shift is how much later the video really
+// is than video.currentTime says, for the subtitles. It is another one after every
+// jump, and seer knows where the piece starts that the TV jumped to.
+let shift = 0;
+let from = ''; // the folder of the video, when it comes in pieces
+async function lookAtTime() {
+  const folder = from;
+  if (!folder) return;
+  try {
+    const r = await fetch(`${folder}times`);
+    if (r.status !== 200) return;
+    const t = await r.json();
+    if (folder !== from) return;
+    const now = video.currentTime, { buffered } = video;
+    for (let i = 0; i < buffered.length; i += 1) {
+      const says = buffered.start(i);
+      if (now < says - .5 || now > buffered.end(i) + .5) continue;
+      // It starts somewhere else when the TV has let go of the first pieces.
+      if (Math.min(Math.abs(says - t.planned), Math.abs(says - t.real)) > 1) return;
+      const next = t.real - says;
+      if (Math.abs(next - shift) > .005 || !shift) say('SHIFT', { content: playing, ...t, says, shift: next });
+      shift = next;
+      return;
+    }
+  } catch { /* the subtitles stay as they were */ }
+}
+for (const e of ['loadeddata', 'seeked', 'playing']) video.addEventListener(e, lookAtTime);
+
 // reachable gives the address of the video that works from here. A page with
 // https may not be allowed to open the plain address of seer in the same
 // network. Then the video comes from where this page came from.
@@ -66,6 +95,8 @@ function start() {
     const own = media.customData || {};
     loaded = false;
     playing = media.contentId;
+    shift = 0;
+    from = /\.m3u8$/.test(playing) ? media.contentUrl.replace(/[^/]*$/, '') : '';
     Object.keys(holding).forEach((k) => { holding[k].stop(); delete holding[k]; });
     show({
       ...own, content: media.contentId, origin, title: media.metadata?.title || '', line: media.metadata?.subtitle || '',
@@ -123,7 +154,7 @@ function Subtitle({ p, lift, example }) {
   const [height, setHeight] = useState(0);
   const delay = p.subtitles?.find((t) => t.index === p.subtitle)?.delay || 0;
   const said = useVideo((v) => {
-    const now = v.currentTime - delay;
+    const now = v.currentTime + shift - delay;
     return cues.filter((c) => now >= c.from && now < c.to).map((c) => c.text).join('\n');
   }, [cues, delay]);
   const text = said || (example ? words.example : '');

@@ -217,6 +217,13 @@ type session struct {
 	done   bool              // marked as watched
 	pieces map[string]string // of an HLS video, by the name seer gives them
 	cues   map[int][]cue
+
+	// What a TV got of an HLS video, see Times.
+	planned map[string]float64 // where the playlist has each piece start
+	scales  map[uint32]trackTime
+	first   string       // the piece it jumped to last
+	began   []trackStart // of that piece
+	last    int          // the number of the last piece it got
 }
 
 func (s *session) lastSeen() time.Time { s.mu.Lock(); defer s.mu.Unlock(); return s.seen }
