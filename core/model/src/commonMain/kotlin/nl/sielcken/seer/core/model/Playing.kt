@@ -290,7 +290,11 @@ class BarFinder {
 // ------------------------------------------------------------ on a TV
 
 @Serializable
-data class TV(val id: String, val name: String = "", val model: String = "")
+data class TV(
+    val id: String, val name: String = "", val model: String = "",
+    /** Its address in the network, by which a TV that the phone found too is known. */
+    val host: String = "",
+)
 
 @Serializable
 data class Cast(
@@ -299,10 +303,12 @@ data class Cast(
     val counting: Boolean = false,
     /** The TV can't change its volume, as with an amplifier behind it. */
     val fixedVolume: Boolean = false,
+    /** The TV asks whether seer may open its app there. */
+    val allow: Boolean = false,
 ) {
     val isReady get() = state != "loading" && error.isEmpty() && play != null
     val isPaused get() = state == "paused"
-    val stateText get() = error.ifEmpty { when (state) { "loading" -> w.starting(device.name); "buffering" -> w.loading(device.name); "paused" -> w.paused(device.name); else -> w.on(device.name) } }
+    val stateText get() = error.ifEmpty { when (state) { "loading" -> if (allow) w.allow(device.name) else w.starting(device.name); "buffering" -> w.loading(device.name); "paused" -> w.paused(device.name); else -> w.on(device.name) } }
 }
 
 /** `/api/cast`. [app] is the ID of seer's own player for the TV, or nothing for Google's. [off] is when the settings don't allow TVs. */

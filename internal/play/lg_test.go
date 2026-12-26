@@ -1,0 +1,207 @@
+package play
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/HJSielcken/seer/internal/store"
+	"github.com/HJSielcken/seer/internal/webos/fakewebos"
+)
+
+var tvUser = store.User{ID: "family", Name: "family"} // who is signed in on the TV
+
+// lgLab is a lab with an LG TV, and seer's app on it.
+type lgLab struct {
+	*lab
+	tv      *fakewebos.TV
+	watcher atomic.Pointer[ownTV] // what the app plays
+}
+
+const lgID = "abcdefgh12345678"
+
+func newLG(t *testing.T) *lgLab {
+	l := &lgLab{lab: newLab(t, nil), tv: fakewebos.Start()}
+	t.Cleanup(l.tv.Close)
+	l.lg.port = l.tv.Address()[strings.LastIndex(l.tv.Address(), ":")+1:]
+	return l
+}
+
+func (l *lgLab) wait(ctx context.Context) (string, error) {
+	return l.AppOpen(ctx, tvUser, AppOnTV{ID: lgID, Addresses: []string{"", "127.0.0.1"},
+		Device: Device{Containers: []string{"mp4", "mkv"}, Video: []string{"h264"}, Audio: []string{"aac", "eac3"}}}, "")
+}
+
+// open is the app on the TV until ctx is over: it waits, and plays what it gets.
+func (l *lgLab) open(t *testing.T, ctx context.Context) {
+	go func() {
+		for ctx.Err() == nil {
+			key, err := l.wait(ctx)
+			if err != nil || key == "" {
+				continue
+			}
+			o := &ownTV{t: t, l: l.lab, key: key, user: tvUser, takesAll: true}
+			l.watcher.Store(o)
+			o.listen(ctx)
+		}
+	}()
+}
+
+func TestAppOnLGThatIsOpen(t *testing.T) {
+	t.Parallel()
+	l := newLG(t)
+	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
+	l.open(t, ctx)
+	until(t, "the TV in the list", func() bool { return len(l.TVs().Devices) == 1 })
+	id := l.TVs().Devices[0].ID
+	if err := l.Cast(ctx, kid, id, Request{MediaID: l.shown, Season: 1, Episode: 2}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "playing", func() bool { return l.cast().State == "playing" })
+	c := l.cast()
+	if c.User != "kid" || !c.Playback.Direct && c.Playback.Converts == "picture" || !c.Fixed {
+		t.Errorf("cast = %+v %+v", c, c.Playback)
+	}
+	if o := l.watcher.Load(); !strings.HasPrefix(o.content(), "/play/") {
+		t.Errorf("the page plays %q", o.content())
+	}
+	if n := len(l.TVs().Devices); n != 1 {
+		t.Errorf("%d TVs while one plays", n)
+	}
+	if l.tv.Asked() != 0 || len(l.tv.Calls()) != 0 {
+		t.Error("an app that is open needs no permission")
+	}
+	if _, err := l.Orders(ctx, kid, l.watcher.Load().key, 0); err == nil {
+		t.Error("only who is signed in on the TV gets the orders")
+	}
+	if err := l.Control(ctx, id, "stop", Control{}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "stopped", func() bool { return len(l.TVs().Casts) == 0 })
+}
+
+func TestOpensAppOnLG(t *testing.T) {
+	t.Parallel()
+	l, all := newLG(t), context.Background()
+	// The app was open once, so seer knows the TV has it.
+	first, leave := context.WithCancel(all)
+	time.AfterFunc(50*time.Millisecond, leave)
+	_, _ = l.wait(first)
+	l.run(t)
+	until(t, "the TV in the list", func() bool { return len(l.TVs().Devices) == 1 })
+	id := l.TVs().Devices[0].ID
+	open, closeApp := context.WithCancel(all)
+	l.tv.Off = true
+	l.tv.OnLaunch = func(app string) {
+		if app == lgApp {
+			l.open(t, open)
+		}
+	}
+	if err := l.Cast(all, kid, id, Request{MediaID: l.film}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "playing", func() bool { return l.cast().State == "playing" })
+	if !slices.Contains(l.tv.Calls(), "ssap://system/turnOn") {
+		t.Errorf("the TV was off: %v", l.tv.Calls())
+	}
+	until(t, "the volume of the TV", func() bool { c := l.cast(); return c.Volume == .2 && !c.Fixed })
+	loud := .5
+	if err := l.Control(all, id, "volume", Control{Volume: &loud}); err != nil || l.cast().Volume != .5 {
+		t.Errorf("volume = %+v, %v", l.cast().Volume, err)
+	}
+
+	// Another app comes in front of it, and Play on the phone brings it back.
+	o := l.watcher.Load()
+	o.mu.Lock()
+	o.st.Player, o.st.Hidden, o.st.Position = "PAUSED", true, 1500
+	o.mu.Unlock()
+	o.tell(Answer{})
+	until(t, "paused", func() bool { return l.cast().State == "paused" })
+	closeApp()
+	open, closeApp = context.WithCancel(all)
+	defer closeApp()
+	if err := l.Control(all, id, "play", Control{}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "playing again", func() bool { return l.cast().State == "playing" })
+	if at := l.cast().Position; at < 1500 || at > 1510 || l.tv.Asked() != 1 {
+		t.Errorf("goes on at %v, asked %d times", at, l.tv.Asked())
+	}
+
+	// Somebody presses Back on the TV.
+	l.watcher.Load().tell(Answer{Gone: true})
+	until(t, "gone", func() bool { return len(l.TVs().Casts) == 0 })
+	if !l.jf.has("150") {
+		t.Errorf("Jellyfin doesn't know where it was: %v", l.jf.calls)
+	}
+}
+
+// A TV with Google Cast is there once, and casting is what is left when the app
+// can't open.
+func TestLGIsOneTV(t *testing.T) {
+	t.Parallel()
+	for name, set := range map[string]func(*lgLab){
+		"not installed": func(l *lgLab) { l.tv.Installed = false },
+		"refused":       func(l *lgLab) { l.tv.Allow = false },
+	} {
+		t.Run(name, func(t *testing.T) {
+			l, ctx := newLG(t), context.Background()
+			set(l)
+			tv, id := l.newTV(t)
+			first, leave := context.WithTimeout(ctx, 50*time.Millisecond)
+			defer leave()
+			_, _ = l.wait(first)
+			if d := l.TVs().Devices; len(d) != 1 || d[0].ID != id {
+				t.Fatalf("devices = %+v", d)
+			}
+			for range 2 {
+				if err := l.Cast(ctx, kid, id, Request{MediaID: l.film}); err != nil {
+					t.Fatal(err)
+				}
+				until(t, "casting", func() bool { return l.cast().State == "playing" })
+				_ = l.Control(ctx, id, "stop", Control{})
+				until(t, "stopped", func() bool { return len(l.TVs().Casts) == 0 })
+			}
+			if l.tv.Asked() != 1 {
+				t.Errorf("asked %d times", l.tv.Asked())
+			}
+			_ = tv
+		})
+	}
+}
+
+func TestLGAfterRestart(t *testing.T) {
+	t.Parallel()
+	l := newLG(t)
+	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
+	l.open(t, ctx)
+	until(t, "the TV in the list", func() bool { return len(l.TVs().Devices) == 1 })
+	if err := l.Cast(ctx, kid, l.TVs().Devices[0].ID, Request{MediaID: l.film}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "playing", func() bool { return l.cast().State == "playing" })
+	again := newLab(t, l.Store)
+	again.run(t)
+	until(t, "kept", func() bool { return again.cast().Playback != nil })
+	o := &ownTV{t: t, l: again, key: l.watcher.Load().key, user: tvUser, takesAll: true, st: l.watcher.Load().st}
+	go o.listen(ctx)
+	o.tell(Answer{})
+	until(t, "playing after a restart", func() bool { return again.cast().State == "playing" })
+	if n := len(again.TVs().Devices); n != 1 {
+		t.Errorf("%d TVs", n)
+	}
+}
+
+func TestAppNeedsAnAddress(t *testing.T) {
+	l := newLab(t, nil)
+	for _, a := range []AppOnTV{{ID: lgID}, {ID: lgID, Addresses: []string{"8.8.8.8", "x"}}, {ID: "../x", Addresses: []string{"192.168.1.2"}}} {
+		if _, err := l.AppOpen(context.Background(), tvUser, a, "172.17.0.1"); err == nil {
+			t.Errorf("%+v is taken", a)
+		}
+	}
+}

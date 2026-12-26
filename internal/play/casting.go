@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -20,11 +21,13 @@ var (
 	ErrCastOff = errors.New("playing on a TV is turned off in the settings")
 )
 
-// TV is a Chromecast to choose.
+// TV is a TV to choose: a Chromecast, or an LG TV with seer's app.
 type TV struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
 	Model string `json:"model"`
+	// Host is its address, by which the app knows a TV that it found itself.
+	Host string `json:"host,omitempty"`
 }
 
 // Cast is what is on a TV.
@@ -38,6 +41,8 @@ type Cast struct {
 	User     string    `json:"user"` // who started it
 	Error    string    `json:"error"`
 	Playback *Playback `json:"play"`
+	// Allow is true while the TV asks whether seer may open its app there.
+	Allow bool `json:"allow,omitempty"`
 	// Counting is true while seer's own player counts down to the next episode.
 	Counting bool `json:"counting,omitempty"`
 	// Fixed is true when the volume can't change, as with an amplifier behind the TV.
@@ -71,6 +76,7 @@ type casting struct {
 	ask     Request
 	way     int // see sendBest
 	loading bool
+	allow   bool // the TV asks for permission
 	error   string
 	loaded  Style           // the style its subtitle files were made for
 	heights int             // the subtitle it has for every height, see tvTracks
@@ -92,7 +98,8 @@ type keptCast struct {
 	Session               *session
 	// Of a TV that a browser or app casts to.
 	Key, Owner, Base string
-	Own              bool // it runs seer's own player
+	Own              bool   // it runs seer's own player
+	LG               string // the ID of the LG TV whose app plays
 }
 
 func (c *casting) current() *session { c.mu.Lock(); defer c.mu.Unlock(); return c.s }
@@ -111,9 +118,7 @@ func (p *Player) TVs() Casts {
 		return out
 	}
 	out.App = p.ownApp()
-	for _, d := range p.Finder.Devices() {
-		out.Devices = append(out.Devices, TV{d.ID, d.Name, d.Model})
-	}
+	out.Devices = p.devices()
 	p.mu.Lock()
 	list := make([]*casting, 0, len(p.casts))
 	for _, c := range p.casts {
@@ -123,8 +128,11 @@ func (p *Player) TVs() Casts {
 	for _, c := range list {
 		st := c.state()
 		out.Casts = append(out.Casts, st)
-		if conn, _ := c.link(); isRelay(conn) {
-			out.Devices = append(out.Devices, st.TV) // to choose while it is on
+		if conn, _ := c.link(); relayOf(conn) != nil {
+			// To choose while it is on, in the place of the same TV.
+			out.Devices = append(slices.DeleteFunc(out.Devices, func(d TV) bool {
+				return d.ID == st.TV.ID || d.Host != "" && d.Host == st.TV.Host || st.TV.Host == "" && d.Name == st.TV.Name
+			}), st.TV)
 		}
 	}
 	return out
@@ -133,7 +141,7 @@ func (p *Player) TVs() Casts {
 func (c *casting) state() Cast {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	out := Cast{TV: TV{c.tv.ID, c.tv.Name, c.tv.Model}, State: "loading", User: c.user.Name, Error: c.error}
+	out := Cast{TV: TV{c.tv.ID, c.tv.Name, c.tv.Model, c.tv.Host()}, State: "loading", User: c.user.Name, Error: c.error, Allow: c.allow}
 	if c.s != nil {
 		c.s.mu.Lock()
 		pb := c.s.Playback
@@ -181,6 +189,14 @@ func (p *Player) Cast(ctx context.Context, u store.User, device string, r Reques
 	c := p.casts[device]
 	p.mu.Unlock()
 	if c != nil {
+		if conn, _ := c.link(); conn != nil {
+			if s, ok := conn.(*lgScreen); ok && s.away() { // the app has to open again
+				c.finish()
+				c = nil
+			}
+		}
+	}
+	if c != nil {
 		// The TV is on already: this takes the place of what it plays.
 		c.mu.Lock()
 		c.user, c.ask, c.way, c.error = u, r, sendBest, ""
@@ -188,7 +204,7 @@ func (p *Player) Cast(ctx context.Context, u store.User, device string, r Reques
 		go c.load(context.WithoutCancel(ctx), true)
 		return nil
 	}
-	d, ok := p.Finder.Device(device)
+	d, ok := p.device(device)
 	if !ok {
 		return ErrNoTV
 	}
@@ -263,9 +279,20 @@ func (c *casting) happened() {
 	}
 }
 
-func isRelay(s screen) bool { _, ok := s.(*relay); return ok }
-
 func (c *casting) connect(ctx context.Context) error {
+	if tv, ok := c.p.lg.at(c.tv.Host(), ""); ok {
+		alive, cancel := c.alive(ctx)
+		defer cancel()
+		conn, err := c.inApp(alive, tv)
+		switch {
+		case err == nil:
+			c.p.Log.Info("seer's app on the TV plays", "tv", c.tv.Name, "opened", conn.(*lgScreen).remote() != nil)
+			return nil
+		case alive.Err() != nil || c.tv.Port() == 0:
+			return err
+		}
+		c.p.Log.Warn("seer's app on the TV can't play this, so it goes over Google Cast", "tv", c.tv.Name, "err", err)
+	}
 	conn, err := c.launch(ctx)
 	if err != nil {
 		return err
@@ -311,7 +338,9 @@ func (c *casting) load(ctx context.Context, save bool) {
 		c.p.at(ctx, old, position(conn.Status()), true, true)
 	}
 	base, err := c.p.address(c.tv.Host())
-	if r, ok := conn.(*relay); ok && err != nil && r.base != "" {
+	if _, ok := conn.(*lgScreen); ok {
+		base, err = "", nil // the page is from seer
+	} else if r := relayOf(conn); r != nil && err != nil && r.base != "" {
 		base, err = r.base, nil
 	}
 	if err != nil {
@@ -322,7 +351,7 @@ func (c *casting) load(ctx context.Context, save bool) {
 		c.mu.Lock()
 		way := c.way
 		c.mu.Unlock()
-		r.Device = tvDevice(c.tv.Model, way)
+		r.Device = c.playable(way)
 		s, err := c.p.start(ctx, u, r, c.tv.Name, base)
 		if err == nil {
 			if way > sendBest && s.Converts != "" {
@@ -332,14 +361,14 @@ func (c *casting) load(ctx context.Context, save bool) {
 			c.mu.Lock()
 			c.s = s
 			c.mu.Unlock()
-			if r, ok := conn.(*relay); ok {
+			if r := relayOf(conn); r != nil {
 				r.s.Store(s)
 			}
 			if old != nil {
 				c.p.drop(old)
 			}
 			old = s
-			err = c.send(ctx, conn, s, r.Paused)
+			err = c.send(ctx, conn, s, r.Paused, way)
 			if errors.Is(err, cast.ErrLoad) && nextWay(way, s) < sendWays {
 				c.p.Log.Warn("the TV can't play this, trying a simpler version", "tv", c.tv.Name, "model", c.tv.Model, "title", s.Title, "way", way, "err", err)
 				c.next(way, s)
@@ -366,13 +395,15 @@ func (c *casting) next(way int, s *session) {
 	c.mu.Unlock()
 }
 
-func (c *casting) send(ctx context.Context, conn screen, s *session, paused bool) error {
+func (c *casting) send(ctx context.Context, conn screen, s *session, paused bool, way int) error {
 	v := cast.Video{URL: s.URL, Type: s.Type, Title: s.Title, Subtitle: s.Line, Start: s.Position, Duration: s.Duration, Paused: paused, Style: s.Style.tvStyle()}
 	if s.Poster != "" {
 		v.Image = "https://image.tmdb.org/t/p/w500" + s.Poster
 	}
 	if conn.Own() {
-		v.Own = s.own()
+		own := s.own()
+		own.ByPage = way == sendSafe
+		v.Own = own
 		return conn.Load(ctx, v)
 	}
 	v.Tracks = tvTracks(s, s.Style)
@@ -458,6 +489,11 @@ func (c *casting) follow() {
 			cancel()
 			c.changed()
 		case <-conn.Done():
+			if st := conn.Status(); relayOf(conn) != nil && errors.Is(conn.Err(), cast.ErrGone) && (st.Player == "PLAYING" || st.Player == "PAUSED") {
+				if s := c.current(); s != nil && st.Content == s.URL {
+					c.p.at(context.Background(), s, position(st), true, true)
+				}
+			}
 			if errors.Is(conn.Err(), cast.ErrGone) || !c.reconnect() {
 				c.finish()
 				return
@@ -509,9 +545,19 @@ func (c *casting) changed() {
 // again loads the same title where it is now, with other choices.
 func (c *casting) again(change func(*Request)) {
 	c.mu.Lock()
-	s := c.s
+	r := c.fromHere()
+	if change != nil {
+		change(&r)
+	}
+	c.ask, c.loading = r, true
+	c.mu.Unlock()
+	go c.load(context.Background(), false)
+}
+
+// fromHere asks for what plays now, from where it is. The caller has c.mu.
+func (c *casting) fromHere() Request {
+	s, r := c.s, c.ask
 	st := c.conn.Status()
-	r := c.ask
 	at := position(st)
 	if st.Player == "IDLE" || c.loading {
 		at = s.where()
@@ -521,12 +567,7 @@ func (c *casting) again(change func(*Request)) {
 		r.Audio = nil
 	}
 	r.Paused = st.Player == "PAUSED"
-	if change != nil {
-		change(&r)
-	}
-	c.ask, c.loading = r, true
-	c.mu.Unlock()
-	go c.load(context.Background(), false)
+	return r
 }
 
 func (c *casting) toNext() {
@@ -547,7 +588,7 @@ func (c *casting) toNext() {
 // reconnect finds the TV again after the connection broke. What plays goes on
 // without seer.
 func (c *casting) reconnect() bool {
-	if conn, _ := c.link(); isRelay(conn) {
+	if conn, _ := c.link(); relayOf(conn) != nil {
 		return false
 	}
 	for _, wait := range []time.Duration{0, 2, 5, 10, 20, 30} {
@@ -668,6 +709,9 @@ func (c *casting) control(ctx context.Context, action string, v Control) error {
 	}
 	switch action {
 	case "play":
+		if lg, ok := conn.(*lgScreen); ok && lg.away() {
+			return c.reopen(ctx)
+		}
 		return conn.Play(ctx)
 	case "pause":
 		return conn.Pause(ctx)
@@ -831,7 +875,10 @@ func (p *Player) keepCasts() {
 		if c.s != nil && !c.loading {
 			k := keptCast{ID: c.tv.ID, Name: c.tv.Name, Model: c.tv.Model, Host: c.tv.Host(), Port: c.tv.Port(), User: c.user, Ask: c.ask,
 				Way: c.way, Loaded: c.loaded, Heights: c.heights, Delays: c.delays, Session: c.s.kept()}
-			if r, ok := c.conn.(*relay); ok {
+			if lg, ok := c.conn.(*lgScreen); ok {
+				k.LG = lg.id
+			}
+			if r := relayOf(c.conn); r != nil {
 				k.Key, k.Owner, k.Base, k.Own = r.key, r.owner, r.base, r.own
 			}
 			list = append(list, k)
@@ -867,6 +914,13 @@ func (p *Player) resume(ctx context.Context) {
 			r.status = cast.Status{Player: "PLAYING", Position: k.Session.Position, At: time.Now(), Content: k.Session.URL}
 			r.s.Store(k.Session)
 			c.conn = r
+			if k.LG != "" {
+				s := &lgScreen{relay: r, id: k.LG}
+				c.conn = s
+				if tv, ok := p.lg.at("", k.LG); ok && tv.Key != "" {
+					go c.followLG(s, tv)
+				}
+			}
 		}
 		p.mu.Lock()
 		p.casts[k.ID], p.sessions[k.Session.ID] = c, k.Session

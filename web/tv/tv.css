@@ -1,6 +1,5 @@
 /* What only seer's player on a TV you cast to has. The controls are those of the
-   app for LG TVs (style.css and webos.css). The rest is in parts of the height of
-   the screen. */
+   app for LG TVs (style.css, webos.css and tv-player.css). */
 html { font-size: 2.6vh; background: #000; }
 body { overflow: hidden; background: #000; color: #fff; font: 400 1rem/1.35 Inter, system-ui, sans-serif; cursor: none; }
 /* What Google's library adds to the page, such as its own controls. */
@@ -8,23 +7,5 @@ html > :not(head):not(body), body > :not(#video):not(#app) { display: none !impo
 #video { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
 #video, .player { cursor: none; }
 .player { background: none; font-size: 23px; } /* --t3 on a TV */
-.tv-over { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
 /* A TV has no mouse to tell a browser about. */
 .player-buttons .icon { display: inline-flex; }
-
-.tv-nothing { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.tv-nothing img { width: 9rem; margin-bottom: 1rem; }
-.tv-nothing strong { font: 700 3rem/1.1 var(--head); }
-
-.tv-mark { position: absolute; top: 7vh; right: 5vw; width: 2.6rem; }
-.tv-loading, .tv-loading > img:first-child, .tv-shade { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
-.tv-loading { background: #171a22; }
-.tv-loading > img:not(.tv-mark) { object-fit: cover; }
-.tv-shade { background: linear-gradient(90deg, rgba(0, 0, 0, .86), rgba(0, 0, 0, .45) 60%, rgba(0, 0, 0, .2)), linear-gradient(transparent 50%, rgba(0, 0, 0, .6)); }
-.tv-about { position: absolute; left: 5vw; bottom: 10vh; width: 55vw; }
-.tv-about strong { display: block; font: 700 4.6rem/1 var(--head); }
-.tv-about span { display: block; margin-top: .7rem; color: #dfe3ea; }
-.tv-about strong + span { font-size: 1.15rem; }
-.tv-about i { display: block; width: 22rem; height: .25rem; margin-top: 1.8rem; border-radius: 3px; background: rgba(255, 255, 255, .28); overflow: hidden; }
-.tv-about b { display: block; width: 38%; height: 100%; border-radius: 3px; background: #ffe24a; animation: tv-along 1.8s ease-in-out infinite; }
-@keyframes tv-along { from { transform: translateX(-100%); } to { transform: translateX(264%); } }

@@ -9,11 +9,13 @@ import { Icon } from './icons.jsx';
 import { Choice } from './choice.jsx';
 import { choosePlayer, watchHref } from './play-on.jsx';
 import { Details, Slider, Subtitles } from './player-parts.jsx';
-import { strings } from './strings.js';
+import { fill, strings } from './strings.js';
 import { useSubtitleTools } from './subtitle-tools.jsx';
 import { clock, control, qualityNames, remember, skipAt, skipLabel, trackName, useNow, useTVs } from './playing.js';
 
-const states = { loading: 'Starting on', buffering: 'Loading on', playing: 'On', paused: 'Paused on' };
+const w = strings.play;
+const states = { loading: w.starting, buffering: w.loading, playing: w.on, paused: w.paused };
+const stateText = (c) => c.error || fill(c.allow ? w.allow : states[c.state], { tv: c.device.name });
 
 function useRemote(cast, reload) {
   const now = useNow(cast);
@@ -56,7 +58,7 @@ function CastBar({ cast, reload }) {
           {p?.poster ? <img src={img(p.poster, 'w92')} alt="" /> : <Icon name="cast" size={24} />}
           <span class="grow">
             <strong>{p ? [p.title, p.line].filter(Boolean).join(' ') : cast.device.name}</strong>
-            <span class="small">{cast.error || `${states[cast.state]} ${cast.device.name}`}</span>
+            <span class="small">{stateText(cast)}</span>
           </span>
         </button>
         {r.ready && (
@@ -99,7 +101,7 @@ function Remote({ cast, r, onClose }) {
     <>
     <Modal title={cast.device.name} about={p ? [p.title, p.line].filter(Boolean).join(' ') : ''} class="ask remote" onClose={onClose}>
       {cast.error && <p class="error">{cast.error}</p>}
-      {!r.ready && !cast.error && <p class="muted">Starting…</p>}
+      {!r.ready && !cast.error && <p class="muted">{cast.allow ? fill(w.allowHint, { tv: cast.device.name }) : w.startingNow}</p>}
       {r.ready && (
         <>
           <Slider value={r.now} max={p.duration} onChange={r.seek} />

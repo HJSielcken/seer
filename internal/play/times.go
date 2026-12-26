@@ -13,7 +13,7 @@ import (
 // seconds anyway, and Google's player on a TV believes that. So what it says about
 // where the video is can be off, another bit after every jump, and the subtitles
 // with it. The pieces themselves tell the right time. seer reads it as they pass,
-// and its player on the TV asks for it (see tv.jsx).
+// and its player on the TV asks for it (see tv-player.jsx).
 
 // timesPart is the name under which the player asks for them.
 const timesPart = "times"

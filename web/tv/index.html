@@ -8,7 +8,7 @@
       window.seerCast = true;
       // Google's library has controls of its own that come up at the buttons of the
       // TV's remote. Who listens first can keep a button from the rest, so this
-      // stands before it. tv.jsx says what each does.
+      // stands before it. tv-player.jsx says what each does.
       ['keydown', 'keypress', 'keyup'].forEach(function (type) {
         window.addEventListener(type, function (e) {
           e.preventDefault();

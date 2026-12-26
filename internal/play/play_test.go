@@ -761,9 +761,12 @@ type ownTV struct {
 	t   *testing.T
 	l   *lab
 	key string
-	mu  sync.Mutex
-	st  RelayStatus
-	got []map[string]any
+	// user is who is signed in there, and takesAll a TV that plays the first version.
+	user     store.User
+	takesAll bool
+	mu       sync.Mutex
+	st       RelayStatus
+	got      []map[string]any
 }
 
 func (o *ownTV) tell(a Answer) {
@@ -771,14 +774,23 @@ func (o *ownTV) tell(a Answer) {
 	st := o.st
 	o.mu.Unlock()
 	a.Status = &st
-	_ = o.l.Answered(kid, o.key, a)
+	_ = o.l.Answered(o.who(), o.key, a)
 }
+
+func (o *ownTV) who() store.User {
+	if o.user.ID == "" {
+		return kid
+	}
+	return o.user
+}
+
+func (o *ownTV) content() string { o.mu.Lock(); defer o.mu.Unlock(); return o.st.Content }
 
 // listen does what seer says, until ctx is over.
 func (o *ownTV) listen(ctx context.Context) {
 	var last int64
 	for {
-		list, err := o.l.Orders(ctx, kid, o.key, last)
+		list, err := o.l.Orders(ctx, o.who(), o.key, last)
 		if err != nil {
 			return
 		}
@@ -790,7 +802,7 @@ func (o *ownTV) listen(ctx context.Context) {
 			switch x.Message["type"] {
 			case "LOAD":
 				url := x.Message["media"].(map[string]any)["contentId"].(string)
-				if len(o.got) == 1 { // it only takes the second version
+				if len(o.got) == 1 && !o.takesAll { // it only takes the second version
 					why = "load_media_failed"
 				} else {
 					o.st = RelayStatus{Player: "PLAYING", Position: x.Message["currentTime"].(float64), Content: url}

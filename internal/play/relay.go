@@ -74,6 +74,7 @@ type RelayStatus struct {
 	Content  string  `json:"content"` // the address of what plays
 	Volume   float64 `json:"volume"`
 	Muted    bool    `json:"muted"`
+	Hidden   bool    `json:"hidden"` // another app is in front of it
 }
 
 // relay is a TV that a browser or app casts to with Google's own button. That
@@ -94,6 +95,7 @@ type relay struct {
 	polls   int
 	heard   time.Time
 	status  cast.Status
+	hidden  bool
 	err     error
 	done    chan struct{}
 }
@@ -267,6 +269,7 @@ func (r *relay) hear(a Answer) {
 	r.mu.Lock()
 	r.heard = time.Now()
 	if s := a.Status; s != nil {
+		r.hidden = s.Hidden
 		r.status = cast.Status{Player: s.Player, Ended: s.Ended, Position: max(s.Position, 0), At: time.Now(), Content: s.Content, Volume: s.Volume, Muted: s.Muted}
 	}
 	if ch := r.waiting[a.Done]; ch != nil {
@@ -348,7 +351,7 @@ func (p *Player) relay(u store.User, key string) (*relay, error) {
 	defer p.mu.Unlock()
 	for _, c := range p.casts {
 		conn, _ := c.link()
-		if r, ok := conn.(*relay); ok && r.key == key && r.owner == u.ID {
+		if r := relayOf(conn); r != nil && r.key == key && r.owner == u.ID {
 			return r, nil
 		}
 	}

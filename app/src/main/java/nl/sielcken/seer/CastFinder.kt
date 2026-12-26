@@ -122,7 +122,11 @@ class CastFinder(private val context: Context) : TVFinder {
     private fun routes() = router.routes.filter { !it.isDefault && it.matchesSelector(selector) }
         .mapNotNull { route -> CastDevice.getFromBundle(route.extras)?.takeIf { it.hasCapability(CastDevice.CAPABILITY_VIDEO_OUT) }?.let { route to it } }
     private fun list() { nearby.value = routes().map { (_, d) -> tvOf(d) }.distinctBy { it.id } }
-    private fun tvOf(d: CastDevice) = NearbyTV(d.deviceId, d.friendlyName.orEmpty(), d.modelName.orEmpty())
+    private fun tvOf(d: CastDevice) = NearbyTV(d.deviceId, d.friendlyName.orEmpty(), d.modelName.orEmpty(), hostOf(d))
+
+    // Google says a TV always has an address, but it is null when that could not be read.
+    @Suppress("UNNECESSARY_SAFE_CALL")
+    private fun hostOf(d: CastDevice) = d.inetAddress?.hostAddress.orEmpty()
 
     override suspend fun connect(id: String): TVLink? {
         link.value?.takeIf { it.tv.id == id && !it.over.value }?.let { return it }
@@ -139,10 +143,7 @@ class CastFinder(private val context: Context) : TVFinder {
     private fun use(session: CastSession) {
         val device = session.castDevice ?: return
         drop()
-        // Google says a TV always has an address, but it is null when that could not be read.
-        @Suppress("UNNECESSARY_SAFE_CALL")
-        val host = device.inetAddress?.hostAddress.orEmpty()
-        link.value = CastLink(session, tvOf(device), host)
+        link.value = CastLink(session, tvOf(device), hostOf(device))
         connecting?.complete(session)
     }
 

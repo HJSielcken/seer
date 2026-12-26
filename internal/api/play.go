@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -45,6 +46,10 @@ func (s *Server) playRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/cast/links", s.linkCast)
 	mux.HandleFunc("GET /api/cast/links/{key}", s.castOrders)
 	mux.HandleFunc("POST /api/cast/links/{key}", s.castAnswer)
+	// For seer's app on an LG TV, see play.AppOpen.
+	mux.HandleFunc("POST /api/tv/app", s.appOnTV)
+	mux.HandleFunc("GET /api/tv/links/{key}", s.castOrders)
+	mux.HandleFunc("POST /api/tv/links/{key}", s.castAnswer)
 	// Outside /api: a TV can't sign in, the address itself is the key.
 	tv := func(w http.ResponseWriter, r *http.Request) {
 		s.Play.ServeTV(w, r, r.PathValue("id"), r.PathValue("part"))
@@ -74,7 +79,7 @@ func (s *Server) tvPlayer(w http.ResponseWriter, r *http.Request) {
 // isPlaying tells the calls apart that a player makes all the time.
 func isPlaying(r *http.Request) bool {
 	p := r.URL.Path
-	return strings.HasPrefix(p, "/api/cast/links/") || strings.HasPrefix(p, "/api/play/") && (r.Method == http.MethodGet || strings.HasSuffix(p, "/progress"))
+	return strings.HasPrefix(p, "/api/cast/links/") || strings.HasPrefix(p, "/api/tv/") || strings.HasPrefix(p, "/api/play/") && (r.Method == http.MethodGet || strings.HasSuffix(p, "/progress"))
 }
 
 func readBody(w http.ResponseWriter, r *http.Request, v any) bool {
@@ -287,6 +292,20 @@ func (s *Server) linkCast(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, l)
+}
+
+func (s *Server) appOnTV(w http.ResponseWriter, r *http.Request) {
+	var a play.AppOnTV
+	if !readBody(w, r, &a) {
+		return
+	}
+	from, _, _ := net.SplitHostPort(r.RemoteAddr)
+	key, err := s.Play.AppOpen(r.Context(), currentUser(r), a, from)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]string{"key": key})
 }
 
 func (s *Server) castOrders(w http.ResponseWriter, r *http.Request) {

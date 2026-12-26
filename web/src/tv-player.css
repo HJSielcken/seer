@@ -1,0 +1,26 @@
+/* What only a TV has that somebody plays on from another device (tv-player.jsx): the
+   screen while a video loads. Sizes are in parts of the height of the screen. */
+.tv-over { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+
+.tv-nothing { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.tv-nothing img { width: 23.4vh; margin-bottom: 2.6vh; }
+.tv-nothing strong { font: 700 7.8vh/1.1 var(--head); }
+
+.tv-mark { position: absolute; top: 7vh; right: 5vw; width: 6.76vh; }
+.tv-loading, .tv-loading > img:first-child, .tv-shade { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.tv-loading { background: #171a22; }
+.tv-loading > img:not(.tv-mark) { object-fit: cover; }
+.tv-shade { background: linear-gradient(90deg, rgba(0, 0, 0, .86), rgba(0, 0, 0, .45) 60%, rgba(0, 0, 0, .2)), linear-gradient(transparent 50%, rgba(0, 0, 0, .6)); }
+.tv-about { position: absolute; left: 5vw; bottom: 10vh; width: 55vw; }
+.tv-about strong { display: block; font: 700 11.96vh/1 var(--head); }
+.tv-about span { display: block; margin-top: 1.82vh; color: #dfe3ea; }
+.tv-about strong + span { font-size: 2.99vh; }
+.tv-about i { display: block; width: 57.2vh; height: 0.65vh; margin-top: 4.68vh; border-radius: 3px; background: rgba(255, 255, 255, .28); overflow: hidden; }
+.tv-about b { display: block; width: 38%; height: 100%; border-radius: 3px; background: #ffe24a; animation: tv-along 1.8s ease-in-out infinite; }
+@keyframes tv-along { from { transform: translateX(-100%); } to { transform: translateX(264%); } }
+
+/* In the app on an LG TV, where it is over the web app (from-phone.jsx). */
+.from-phone { position: fixed; inset: 0; z-index: 30; background: #000; color: #fff; font-size: 2.6vh; line-height: 1.35; overflow: hidden; }
+.from-phone > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.from-phone .player { background: none; font-size: var(--t3); }
+.from-phone .player-buttons .icon { display: inline-flex; }
