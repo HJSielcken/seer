@@ -12,6 +12,7 @@ import { History, historyFilters } from './history.jsx';
 import { Icon } from './icons.jsx';
 import { Menu } from './menu.jsx';
 import { MoveDownload } from './move.jsx';
+import { fill, strings } from './strings.js';
 import { clock, dateTime, dlEpisodes, epNumbers, finish, finishAt, finishLabel, finishText, inTrouble, isPack, isPaused, isRunning, plural, seasonName } from './format.js';
 
 const speed = (b) => (b ? `${bytes(b)}/s` : '0 B/s');
@@ -22,7 +23,6 @@ const stateLabels = {
   stoppedUP: 'Done', queuedUP: 'Done', forcedUP: 'Seeding', error: 'Error', missingFiles: 'Missing files',
 };
 const statusLabels = { queued: 'Queued', downloading: 'Downloading', completed: 'Downloaded' };
-const kindLabels = { sample: 'sample, skipped', blocked: 'blocked' };
 
 const byName = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 
@@ -48,20 +48,24 @@ function sortFiles(d, files) {
 }
 
 function TorrentFile({ f }) {
+  const w = strings.downloads;
+  const skipped = f.priority === 0;
+  const scarce = f.availability >= 0 && f.availability < 1 && f.progress < 1;
+  const kind = f.kind === 'sample' ? (skipped ? w.sampleSkipped : w.sample) : f.kind === 'blocked' ? w.blockedFile : '';
   return (
-    <div class={`tfile ${f.priority === 0 ? 'skipped' : ''}`}>
+    <div class={`tfile ${skipped ? 'skipped' : ''}`}>
       <div class="tfile-line small">
         <span class="wrap">{f.name.split('/').at(-1).match(/[^._]*[._]?/g).map((part) => <>{part}<wbr /></>)}</span>
         <span class="muted">{bytes(f.size) || '0 B'}</span>
-        <span class="tfile-pct">{f.priority === 0 ? '' : f.progress >= 1 ? <><Icon name="check" size={16} /><span class="sr">Downloaded</span></> : `${Math.floor(f.progress * 100)}%`}</span>
+        <span class="tfile-pct">{skipped ? '' : f.progress >= 1 ? <><Icon name="check" size={16} /><span class="sr">{w.downloaded}</span></> : `${Math.floor(f.progress * 100)}%`}</span>
       </div>
-      {(kindLabels[f.kind] || f.priority === 0 || (f.availability >= 0 && f.availability < 1 && f.progress < 1)) && (
+      {(kind || skipped || scarce) && (
         <div class="muted small stats">
-          {kindLabels[f.kind] && <span class={`kind ${f.kind}`}>{kindLabels[f.kind]}</span>}
-          {f.priority === 0 ? <span>not downloading</span> : f.availability >= 0 && f.availability < 1 && f.progress < 1 && <span>{Math.floor(f.availability * 100)}% available</span>}
+          {kind && <span class={`kind ${f.kind}`}>{kind}</span>}
+          {skipped ? f.kind !== 'sample' && <span>{w.notDownloading}</span> : scarce && <span>{fill(w.available, { pct: Math.floor(f.availability * 100) })}</span>}
         </div>
       )}
-      {f.priority !== 0 && f.progress < 1 && <Progress value={f.progress} />}
+      {!skipped && f.progress < 1 && <Progress value={f.progress} />}
     </div>
   );
 }

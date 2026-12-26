@@ -64,7 +64,8 @@ func (f *mcpTorrent) Delete(_ context.Context, _ bool, hashes ...string) error {
 	f.deleted = append(f.deleted, hashes...)
 	return nil
 }
-func (f *mcpTorrent) Files(context.Context, string) ([]qbit.File, error) { return nil, nil }
+func (f *mcpTorrent) Files(context.Context, string) ([]qbit.File, error)         { return nil, nil }
+func (f *mcpTorrent) SetFilePriority(context.Context, string, int, ...int) error { return nil }
 
 func fakeTMDB(t *testing.T) string {
 	alien := `{"id":348,"title":"Alien","release_date":"1979-05-25","original_title":"Alien","original_language":"en","runtime":117,"poster_path":"/a.jpg","vote_average":8.1,"imdb_id":"tt0078748"}`

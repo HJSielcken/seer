@@ -8,7 +8,7 @@ import (
 )
 
 func TestClient(t *testing.T) {
-	var added string
+	var added, prio string
 	logins := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -30,6 +30,8 @@ func TestClient(t *testing.T) {
 		case "/api/v2/torrents/add":
 			added = r.FormValue("urls") + "|" + r.FormValue("category") + "|" + r.FormValue("tags")
 			w.Write([]byte("Ok."))
+		case "/api/v2/torrents/filePrio":
+			prio = r.FormValue("hash") + " " + r.FormValue("id") + " " + r.FormValue("priority")
 		case "/api/v2/torrents/info":
 			if r.URL.Query().Get("hashes") != "aa|bb" {
 				t.Errorf("hashes = %q", r.URL.Query().Get("hashes"))
@@ -53,6 +55,9 @@ func TestClient(t *testing.T) {
 	}
 	if len(ts) != 2 || ts[0].Progress != 0.5 || !ts[1].Errored() {
 		t.Errorf("torrents = %+v", ts)
+	}
+	if err := c.SetFilePriority(ctx, "aa", 0, 2, 5); err != nil || prio != "aa 2|5 0" {
+		t.Errorf("priority = %q, %v", prio, err)
 	}
 	if logins != 1 {
 		t.Errorf("logins = %d, want 1", logins)
