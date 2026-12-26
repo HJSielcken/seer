@@ -67,6 +67,12 @@ function start() {
   });
   const options = new framework.CastReceiverOptions();
   options.customNamespaces = { [space]: framework.system.MessageType.JSON };
+  // An LG TV asked for three pieces of six seconds before it started, which for a film
+  // in 4K is 70 MB. Two are enough to go on without a stop. A TV on which Google
+  // plays HLS another way counts in seconds instead, 10 by itself.
+  options.playbackConfig = new framework.PlaybackConfig();
+  options.playbackConfig.autoResumeNumberOfSegments = 2;
+  options.playbackConfig.autoResumeDuration = 5;
   context.start(options);
 }
 
