@@ -65,6 +65,8 @@ data class TorrentFile(
     val availability: Double = 0.0,
     val kind: String = "",
     val episodes: List<Int> = emptyList(),
+    /** In the library already, while the rest downloads. */
+    val ready: Boolean = false,
 )
 
 @Serializable

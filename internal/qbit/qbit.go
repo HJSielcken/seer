@@ -257,6 +257,12 @@ type File struct {
 	Availability float64 `json:"availability"`
 }
 
+// How early qBittorrent downloads a file.
+const (
+	PriorityHigh = 6 // normal is 1
+	PriorityMax  = 7
+)
+
 // Files lists the files of a torrent. It is empty until metadata is known.
 func (c *Client) Files(ctx context.Context, hash string) ([]File, error) {
 	b, err := c.do(ctx, http.MethodGet, "/api/v2/torrents/files", url.Values{"hash": {hash}})
@@ -268,7 +274,7 @@ func (c *Client) Files(ctx context.Context, hash string) ([]File, error) {
 }
 
 // SetFilePriority sets how soon files of a torrent are downloaded, by their
-// place in what Files returns: 0 is not at all, 1 normal, 6 high, 7 highest.
+// place in what Files returns: 0 is not at all, or one of the priorities above.
 func (c *Client) SetFilePriority(ctx context.Context, hash string, priority int, files ...int) error {
 	ids := make([]string, len(files))
 	for i, f := range files {

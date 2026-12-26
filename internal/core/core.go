@@ -1535,6 +1535,9 @@ func (s *Service) PollDownloads(ctx context.Context) error {
 				s.importOrStrike(ctx, &d, now)
 				break
 			}
+			if d.FilesChecked && d.Season != nil {
+				s.oneByOne(ctx, &d, t, strikeDue)
+			}
 			if strikeDue {
 				limit := s.Settings().Import.StrikeLimit
 				if t.Stalled() && t.Progress <= d.StrikeProgress {
@@ -1588,7 +1591,12 @@ func (s *Service) importOrStrike(ctx context.Context, d *store.Download, now tim
 	d.Status, d.Error, d.Strikes = store.DownloadImported, "", 0
 	s.Log.Info("imported", "release", d.Title, "files", len(paths), "seconds", inSeconds(time.Since(start)))
 	s.mediaEvent(ctx, kind, d.MediaID, epLabel(d.Season, d.Episodes)+d.Title, downloadPart(d.Season, d.Episodes, d.Title))
-	s.afterImport(ctx, *d, paths)
+	s.showInJellyfin(ctx, *d, paths)
+	if s.Settings().Import.RemoveAfterImport {
+		if err := s.Torrent().Delete(ctx, true, d.QbitID()); err != nil {
+			s.Log.Warn("remove torrent after import", "err", err)
+		}
+	}
 	s.kickSubtitles()
 }
 
@@ -1604,10 +1612,10 @@ func (s *Service) bringsNew(ctx context.Context, d store.Download) bool {
 	})
 }
 
-// afterImport refreshes Jellyfin and removes the torrent if configured.
-func (s *Service) afterImport(ctx context.Context, d store.Download, paths []string) {
+// showInJellyfin lets Jellyfin look at files that came in.
+func (s *Service) showInJellyfin(ctx context.Context, d store.Download, paths []string) {
 	st := s.Settings()
-	if j := s.Jellyfin(); j.Configured() {
+	if j := s.Jellyfin(); j.Configured() && len(paths) > 0 {
 		dirs := map[string]bool{}
 		var mapped []string
 		for _, p := range paths {
@@ -1628,11 +1636,6 @@ func (s *Service) afterImport(ctx context.Context, d store.Download, paths []str
 			if err := j.Refresh(ctx); err != nil {
 				s.Log.Warn("jellyfin refresh", "err", err)
 			}
-		}
-	}
-	if st.Import.RemoveAfterImport {
-		if err := s.Torrent().Delete(ctx, true, d.QbitID()); err != nil {
-			s.Log.Warn("remove torrent after import", "err", err)
 		}
 	}
 }
@@ -1678,6 +1681,10 @@ type TorrentFile struct {
 	Kind string `json:"kind"` // video, sample, subtitle, blocked, other
 	// Episodes are the ones a video holds, of the season that was downloaded.
 	Episodes []int `json:"episodes,omitempty"`
+	// Ready means it is in the library already, while the rest downloads.
+	Ready bool `json:"ready,omitempty"`
+
+	at int // its place in the torrent
 }
 
 // DownloadFiles lists the files of a download as qBittorrent reports them.
@@ -1695,7 +1702,7 @@ func (s *Service) DownloadFiles(ctx context.Context, d store.Download) ([]Torren
 		blocked[e] = true
 	}
 	out := make([]TorrentFile, 0, len(files))
-	for _, f := range files {
+	for i, f := range files {
 		ext := strings.ToLower(filepath.Ext(f.Name))
 		kind := "other"
 		switch {
@@ -1708,7 +1715,7 @@ func (s *Service) DownloadFiles(ctx context.Context, d store.Download) ([]Torren
 		case ext == ".srt" || ext == ".ass" || ext == ".sub" || ext == ".idx":
 			kind = "subtitle"
 		}
-		tf := TorrentFile{File: f, Kind: kind}
+		tf := TorrentFile{File: f, Kind: kind, Ready: slices.Contains(d.Arrived, f.Name), at: i}
 		if i := fileOf(d.Files, f.Name); i >= 0 && d.Season != nil && d.Files[i].Season == *d.Season {
 			tf.Episodes = d.Files[i].Episodes
 		} else if kind == "video" && d.Season != nil && len(d.Files) == 0 {

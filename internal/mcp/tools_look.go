@@ -211,7 +211,7 @@ func (s *Server) lookTools(srv *sdk.Server) {
 		DownloadID int64  `json:"downloadId,omitempty" jsonschema:"id of one of seer's downloads"`
 		Hash       string `json:"hash,omitempty" jsonschema:"or the hash of a torrent"`
 	}
-	tool(s, srv, "torrent_files", "Files in a torrent", reads, "The files inside a torrent in qBittorrent: size, progress, whether it is skipped, and what seer makes of each (video, sample, subtitle, blocked, and which episodes).",
+	tool(s, srv, "torrent_files", "Files in a torrent", reads, "The files inside a torrent in qBittorrent: size, progress, whether it is skipped, and what seer makes of each (video, sample, subtitle, blocked, which episodes, and ready when it is in the library while the rest downloads).",
 		func(ctx context.Context, in filesIn) (any, error) {
 			d := store.Download{InfoHash: strings.ToLower(in.Hash)}
 			if in.DownloadID > 0 {

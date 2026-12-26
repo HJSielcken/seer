@@ -250,11 +250,12 @@ function PackEpisodes({ d }) {
   return (
     <>
       {files.map((f) => {
-        const label = f.progress >= 1 ? 'Downloaded' : f.priority === 0 ? 'Skipped' : isPaused(d) ? 'Paused' : f.progress > 0 ? 'Downloading' : 'Waiting';
+        const w = strings.downloads;
+        const label = f.ready ? strings.status.available : f.progress >= 1 ? w.stateDownloaded : f.priority === 0 ? w.skipped : isPaused(d) ? w.paused : f.progress > 0 ? w.stateDownloading : strings.home.waiting;
         return (
           <div class="group-row pack-row" key={f.name} title={f.name}>
             <span class="ep-num">{epNumbers(f)}</span>
-            <Track low pct={Math.floor(f.progress * 100)} end={label === 'Downloaded' || label === 'Downloading'} label={label} name={`${d.season ? '' : 'Special, '}${epName(f)}`} span={0} />
+            <Track low pct={Math.floor(f.progress * 100)} end={f.ready || label === w.stateDownloaded || label === w.stateDownloading} label={label} name={`${d.season ? '' : 'Special, '}${epName(f)}`} span={0} />
           </div>
         );
       })}

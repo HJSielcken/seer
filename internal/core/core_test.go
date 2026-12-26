@@ -57,12 +57,15 @@ func (f *fakeTorrent) Delete(_ context.Context, _ bool, hashes ...string) error 
 func (f *fakeTorrent) Files(_ context.Context, hash string) ([]qbit.File, error) {
 	return f.files[hash], nil
 }
-func (f *fakeTorrent) SetFilePriority(_ context.Context, _ string, priority int, files ...int) error {
+func (f *fakeTorrent) SetFilePriority(_ context.Context, hash string, priority int, files ...int) error {
 	if f.skipErr != nil {
 		return f.skipErr
 	}
 	if priority == 0 {
 		f.skipped = append(f.skipped, files...)
+	}
+	for _, i := range files {
+		f.files[hash][i].Priority = priority
 	}
 	return nil
 }

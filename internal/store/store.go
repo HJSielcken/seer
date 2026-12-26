@@ -406,6 +406,8 @@ var migrations = []string{
 		tmdb_id INTEGER NOT NULL,
 		PRIMARY KEY (type, tmdb_id)
 	);`,
+	// The files of a season that went to the library before the rest was in.
+	`ALTER TABLE downloads ADD COLUMN arrived TEXT NOT NULL DEFAULT '[]';`,
 }
 
 // perHour turns a size limit in the settings into one per hour.
@@ -1258,6 +1260,9 @@ type Download struct {
 	// Files says which episodes the files hold, when someone chose that. Files
 	// that are not in it are not used. Without it their names tell.
 	Files []DownloadFile `json:"-"`
+	// Arrived are the videos, as qBittorrent names them, that are in the
+	// library while the rest still downloads.
+	Arrived []string `json:"-"`
 }
 
 // DownloadFile is a video of a download with its episodes.
@@ -1277,16 +1282,16 @@ func (d Download) QbitID() string {
 
 const downloadCols = `id, media_id, season, episodes, title, indexer, info_hash, size, resolution, score, status,
 	progress, eta, save_path, content_path, error, added_at, updated_at, files_checked, strikes, strike_progress,
-	strike_checked_at, client_hash, upgrade, file_map`
+	strike_checked_at, client_hash, upgrade, file_map, arrived`
 
 func scanDownload(r scanner) (Download, error) {
 	var d Download
 	var season sql.NullInt64
-	var eps, files string
+	var eps, files, arrived string
 	var checked sql.NullTime
 	err := r.Scan(&d.ID, &d.MediaID, &season, &eps, &d.Title, &d.Indexer, &d.InfoHash, &d.Size, &d.Resolution,
 		&d.Score, &d.Status, &d.Progress, &d.ETA, &d.SavePath, &d.ContentPath, &d.Error, &d.AddedAt, &d.UpdatedAt,
-		&d.FilesChecked, &d.Strikes, &d.StrikeProgress, &checked, &d.ClientHash, &d.Upgrade, &files)
+		&d.FilesChecked, &d.Strikes, &d.StrikeProgress, &checked, &d.ClientHash, &d.Upgrade, &files, &arrived)
 	if checked.Valid {
 		d.StrikeCheckedAt = &checked.Time
 	}
@@ -1295,6 +1300,7 @@ func scanDownload(r scanner) (Download, error) {
 		d.Season = &v
 	}
 	_ = json.Unmarshal([]byte(files), &d.Files)
+	_ = json.Unmarshal([]byte(arrived), &d.Arrived)
 	_ = json.Unmarshal([]byte(eps), &d.Episodes)
 	if d.Episodes == nil {
 		d.Episodes = []int{}
@@ -1317,18 +1323,22 @@ func (s *Store) AddDownload(ctx context.Context, d *Download) error {
 
 func (s *Store) UpdateDownload(ctx context.Context, d *Download) error {
 	d.UpdatedAt = time.Now().UTC()
+	if d.Arrived == nil {
+		d.Arrived = []string{}
+	}
+	arrived, _ := json.Marshal(d.Arrived)
 	_, err := s.db.ExecContext(ctx, `UPDATE downloads SET status = ?, progress = ?, eta = ?, save_path = ?,
 		content_path = ?, error = ?, updated_at = ?, files_checked = ?, strikes = ?, strike_progress = ?,
-		strike_checked_at = ?, client_hash = ? WHERE id = ?`,
+		strike_checked_at = ?, client_hash = ?, arrived = ? WHERE id = ?`,
 		d.Status, d.Progress, d.ETA, d.SavePath, d.ContentPath, d.Error, d.UpdatedAt, d.FilesChecked, d.Strikes,
-		d.StrikeProgress, d.StrikeCheckedAt, d.ClientHash, d.ID)
+		d.StrikeProgress, d.StrikeCheckedAt, d.ClientHash, string(arrived), d.ID)
 	return err
 }
 
 // MoveDownload stores what a download is for, with a clean slate for its
 // import.
 func (s *Store) MoveDownload(ctx context.Context, d *Download) error {
-	d.Error, d.Strikes, d.StrikeCheckedAt = "", 0, nil
+	d.Error, d.Strikes, d.StrikeCheckedAt, d.Arrived = "", 0, nil, nil
 	d.UpdatedAt = time.Now().UTC()
 	if d.Episodes == nil {
 		d.Episodes = []int{}
@@ -1336,7 +1346,7 @@ func (s *Store) MoveDownload(ctx context.Context, d *Download) error {
 	eps, _ := json.Marshal(d.Episodes)
 	files, _ := json.Marshal(d.Files)
 	_, err := s.db.ExecContext(ctx, `UPDATE downloads SET media_id = ?, season = ?, episodes = ?, upgrade = ?, file_map = ?,
-		error = '', strikes = 0, strike_checked_at = NULL, updated_at = ? WHERE id = ?`,
+		arrived = '[]', error = '', strikes = 0, strike_checked_at = NULL, updated_at = ? WHERE id = ?`,
 		d.MediaID, d.Season, string(eps), d.Upgrade, string(files), d.UpdatedAt, d.ID)
 	return err
 }
