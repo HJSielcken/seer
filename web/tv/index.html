@@ -4,7 +4,19 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>seer</title>
-    <script>window.seerCast = true;</script>
+    <script>
+      window.seerCast = true;
+      // Google's library has controls of its own that come up at the buttons of the
+      // TV's remote. Who listens first can keep a button from the rest, so this
+      // stands before it. tv.jsx says what each does.
+      ['keydown', 'keypress', 'keyup'].forEach(function (type) {
+        window.addEventListener(type, function (e) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          if (type === 'keydown' && window.seerKey) window.seerKey(e);
+        }, true);
+      });
+    </script>
     <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
   </head>
   <body>

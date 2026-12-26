@@ -6,7 +6,7 @@
 // changes, and does what this page can't (internal/play/own.go).
 import { render } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { onKey as onArrow, startArrows } from '../src/arrows.js';
+import { move, startArrows } from '../src/arrows.js';
 import { Choice } from '../src/choice.jsx';
 import { Spinner } from '../src/components.jsx';
 import { Details, Slider, Subtitles, useAim } from '../src/player-parts.jsx';
@@ -110,6 +110,8 @@ function start() {
     });
     if (data.type === 'STAY') show((p) => p && { ...p, stayed: true });
   });
+  // seer has its own controls: none of Google's.
+  try { framework.ui.Controls.getInstance().clearDefaultSlotAssignments(); } catch { /* an older library */ }
   const options = new framework.CastReceiverOptions();
   options.customNamespaces = { [space]: framework.system.MessageType.JSON };
   // An LG TV asked for three pieces of six seconds before it started, which for a film
@@ -197,14 +199,15 @@ const isOK = (e) => e.key === 'Enter' || e.key === 'Select' || e.keyCode === 23;
 const isBack = (e) => remoteKey(e) === 'Back' || ['Escape', 'Backspace', 'BrowserBack'].includes(e.key);
 
 let onRemote = () => false; // set by Playing: whether it did something with a button
-addEventListener('keydown', (e) => {
+window.seerKey = (e) => { // from index.html, which gets them before Google's library
   const name = `${e.key} ${e.keyCode}`;
   if (!told.has(name) && told.size < 40) { told.add(name); say('KEY', { key: name }); }
-  // Google's library does things with buttons too, but not what this page shows.
-  if (onRemote(e)) { e.preventDefault(); e.stopImmediatePropagation(); }
-}, true);
-// What is left goes from button to button, as in the app for LG TVs.
-document.body.addEventListener('keydown', (e) => { if (/^Arrow/.test(e.key)) { onArrow(e); e.stopPropagation(); } });
+  if (onRemote(e) || !/^Arrow/.test(e.key)) return;
+  // What is left changes the Stepper you are at, or goes from button to button as
+  // in the app for LG TVs.
+  const steps = document.activeElement?.closest('.stepper');
+  if (steps && /Left|Right/.test(e.key)) steps.querySelectorAll('button')[e.key === 'ArrowLeft' ? 0 : 1]?.click(); else move(e.key);
+};
 
 // Loading is there until the first picture of the video, which can take a while.
 function Loading({ p }) {
