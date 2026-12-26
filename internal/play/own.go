@@ -71,12 +71,18 @@ type ownVideo struct {
 	Bars      Bars    `json:"bars"`
 	Skips     []Skip  `json:"skips"`
 	Next      *Next   `json:"next"`
+	// Backdrop is the address of the picture to show while the video loads.
+	Backdrop string `json:"backdrop,omitempty"`
 }
 
 func (s *session) own() ownVideo {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return ownVideo{s.Subtitles, s.Subtitle, s.Style, s.Bars, s.Skips, s.Next}
+	v := ownVideo{Subtitles: s.Subtitles, Subtitle: s.Subtitle, Style: s.Style, Bars: s.Bars, Skips: s.Skips, Next: s.Next}
+	if s.Backdrop != "" {
+		v.Backdrop = "https://image.tmdb.org/t/p/w1280" + s.Backdrop
+	}
+	return v
 }
 
 // show has seer's own player draw the subtitle as it should be now.

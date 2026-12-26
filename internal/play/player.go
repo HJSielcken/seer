@@ -197,6 +197,7 @@ type session struct {
 	UserName string `json:"userName"`
 	Viewer   string `json:"viewer"` // the Jellyfin account it plays with
 	Own      bool   `json:"own"`    // which is their own, so it remembers where they are
+	Backdrop string `json:"backdrop"`
 	Item     string `json:"item"`
 	Source   string `json:"source"`
 	Encoding string `json:"encoding"` // Jellyfin's id of the conversion
@@ -444,7 +445,7 @@ func (p *Player) start(ctx context.Context, u store.User, r Request, tv, base st
 	}
 	it := items[i]
 	s := &session{UserID: u.ID, UserName: u.Name, Viewer: viewer, Own: own, Item: it.ID, TV: tv, Screen: r.Device, App: r.App, seen: time.Now()}
-	s.ID, s.MediaID, s.Title, s.Poster = newID(), m.ID, m.Title, m.PosterPath
+	s.ID, s.MediaID, s.Title, s.Poster, s.Backdrop = newID(), m.ID, m.Title, m.PosterPath, m.BackdropPath
 	s.On = cmp.Or(tv, r.Device.name())
 	if m.Type == "tv" {
 		names := p.episodeNames(ctx, m.ID)

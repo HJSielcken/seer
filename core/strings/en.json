@@ -1507,6 +1507,7 @@
     "ahead": "{n} seconds ahead",
     "frames": "Frames",
     "skipped": "{n} of {all} skipped",
+    "endsAt": "Ends at {time}",
     "nextIn": "Next in {n}",
     "playNow": "Play now",
     "notNow": "Not now",
