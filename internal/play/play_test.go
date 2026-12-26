@@ -183,7 +183,7 @@ func newLab(t *testing.T, st *store.Store) *lab {
 		t.Cleanup(func() { st.Close() })
 	}
 	film := &store.Media{Type: "movie", TMDBID: 1, Title: "Film", HasFile: true}
-	show := &store.Media{Type: "tv", TMDBID: 2, Title: "Show"}
+	show := &store.Media{Type: "tv", TMDBID: 2, Title: "Show", BackdropPath: "/wide.jpg"}
 	for _, m := range []*store.Media{film, show} {
 		if err := st.UpsertMedia(ctx, m); err != nil {
 			t.Fatal(err)

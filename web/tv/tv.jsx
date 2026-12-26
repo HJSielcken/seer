@@ -5,6 +5,7 @@
 // (internal/play/own.go).
 import { render } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { clock as timeOfDay } from '../src/format.js';
 import { clock, parseVTT, placeSubtitle, screenBars, skipAt, skipLabel, skipShows, styled } from '../src/screen.jsx';
 import { fill, strings } from '../src/strings.js';
 import { Icon } from '../src/icons.jsx';
@@ -19,6 +20,8 @@ const video = document.getElementById('video');
 
 let show = () => {}; // set by the page below
 let players;
+let loaded = false; // whether there is a picture of the video that was asked for last
+video.addEventListener('loadeddata', () => { loaded = true; });
 
 const say = (type, content) => window.cast.framework.CastReceiverContext.getInstance().sendCustomMessage(space, undefined, { type, content });
 
@@ -51,9 +54,10 @@ function start() {
     media.contentUrl = at(origin, media.contentId);
     const own = media.customData || {};
     const track = (own.subtitles || []).find((t) => t.index === own.subtitle);
+    loaded = false;
     show({
       ...own, content: media.contentId, origin, title: media.metadata?.title || '', line: media.metadata?.subtitle || '',
-      image: media.metadata?.images?.[0]?.url, duration: media.duration || 0, delay: track?.delay || 0, stayed: false,
+      duration: media.duration || 0, delay: track?.delay || 0, stayed: false,
     });
     return request;
   });
@@ -153,11 +157,30 @@ function useKeys(shown) {
   }, [shown]);
 }
 
-function Watching({ p }) {
+// Loading is there until the first picture of the video, which can take a while.
+function Loading({ p }) {
+  const [failed, setFailed] = useState('');
+  return (
+    <div class="loading">
+      {p.backdrop && failed !== p.backdrop && <img src={p.backdrop} alt="" onError={() => setFailed(p.backdrop)} />}
+      <div class="shade" />
+      <img class="mark" src={logo} alt="" />
+      <div class="about">
+        <strong>{p.title}</strong>{p.line && <span>{p.line}</span>}
+        <i><b /></i><span>{words.startingNow}</span>
+      </div>
+    </div>
+  );
+}
+
+const Watching = ({ p }) => (useVideo(() => loaded, [p.content]) ? <Playing p={p} /> : <Loading p={p} />);
+
+function Playing({ p }) {
   const paused = useVideo((v) => v.paused, []);
   const waiting = useVideo((v) => v.readyState < 3 && !v.ended, []);
   const now = useVideo((v) => Math.floor(v.currentTime), []);
   const ended = useVideo((v) => v.ended, []);
+  const ends = useVideo((v) => (p.duration ? timeOfDay(new Date(Date.now() + Math.max(0, p.duration - v.currentTime) * 1000)) : ''), [p.duration]);
   // Shown while paused, and for a moment at the start and after a jump.
   const [recent, setRecent] = useState(true);
   useEffect(() => {
@@ -170,6 +193,7 @@ function Watching({ p }) {
   const skip = ended ? null : skipAt(p, now);
   const next = skip?.last && !p.stayed;
   const info = recent || paused;
+  const far = `${p.duration ? Math.min(100, (now / p.duration) * 100) : 0}%`;
   // The button to skip something goes after a moment, and then shows along with the rest.
   const [past, setPast] = useState(false);
   useEffect(() => { setPast(false); }, [skip?.start]);
@@ -182,13 +206,15 @@ function Watching({ p }) {
   useKeys(next ? 'next' : skips ? skip.type : '');
   return (
     <>
-      {p.style && <Subtitle p={p} lift={info ? 22 : 0} />}
+      {p.style && <Subtitle p={p} lift={info ? 30 : 0} />}
       {waiting && <div class="wait" />}
+      <div class={`pausing ${paused ? '' : 'away'}`}><img class="mark" src={logo} alt="" /></div>
       <div class={`info ${info ? '' : 'away'}`}>
-        <strong>{p.title}</strong>{p.line && <span>{p.line}</span>}
+        <strong>{p.title}</strong>
+        <div class="under"><span>{p.line}</span>{ends && <span>{fill(words.endsAt, { time: ends })}</span>}</div>
         <div class="line">
           {paused && !waiting && <Icon name="pause" size={28} />}
-          <span>{clock(now)}</span><i><b style={{ width: `${p.duration ? Math.min(100, (now / p.duration) * 100) : 0}%` }} /></i><span>{clock(p.duration)}</span>
+          <span>{clock(now)}</span><i><b style={{ width: far }} /><u style={{ left: far }} /></i><span>{clock(p.duration)}</span>
         </div>
       </div>
       <div class={`corner ${info ? 'up' : ''}`}>

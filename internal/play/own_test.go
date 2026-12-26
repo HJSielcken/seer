@@ -27,7 +27,7 @@ func TestOwnPlayer(t *testing.T) {
 	until(t, "playing", func() bool { return l.cast().State == "playing" })
 	media := tv.Loads()[0]["media"].(map[string]any)
 	own, _ := media["customData"].(map[string]any)
-	if own == nil || own["subtitle"] != 3.0 || own["next"] == nil || len(own["skips"].([]any)) != 2 || media["tracks"] != nil {
+	if own == nil || own["subtitle"] != 3.0 || own["next"] == nil || len(own["skips"].([]any)) != 2 || own["backdrop"] != "https://image.tmdb.org/t/p/w1280/wide.jpg" || media["tracks"] != nil {
 		t.Fatalf("got %v", media)
 	}
 	do := func(action string, v Control) {
