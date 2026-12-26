@@ -124,6 +124,10 @@ func (p *Player) serve(w http.ResponseWriter, r *http.Request, s *session, part 
 		p.pass(w, r, s, s.Upstream, s.Type)
 		return
 	}
+	if part == timesPart && s.TV != "" {
+		s.serveTimes(w)
+		return
+	}
 	address, err := p.piece(r.Context(), s, part)
 	switch {
 	case err != nil:
@@ -138,6 +142,10 @@ func (p *Player) serve(w http.ResponseWriter, r *http.Request, s *session, part 
 		}
 		w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
 		_, _ = io.WriteString(w, text)
+	case s.TV != "" && r.Method == http.MethodGet:
+		h := &heading{ResponseWriter: w, s: s, part: part}
+		p.pass(h, r, s, address, "video/mp4")
+		h.read()
 	default:
 		p.pass(w, r, s, address, "video/mp4")
 	}
@@ -221,6 +229,7 @@ func (p *Player) playlist(ctx context.Context, s *session, address string) (stri
 		s.mu.Unlock()
 	}
 	found := map[string]string{}
+	planned, at, long := map[string]float64{}, 0.0, 0.0
 	name := func(uri string, kind string) (string, error) {
 		u, err := base.Parse(uri)
 		if err != nil {
@@ -253,6 +262,9 @@ func (p *Player) playlist(ctx context.Context, s *session, address string) (stri
 			break
 		}
 		switch {
+		case strings.HasPrefix(l, "#EXTINF:"):
+			length, _, _ := strings.Cut(strings.TrimPrefix(l, "#EXTINF:"), ",")
+			long, _ = strconv.ParseFloat(length, 64)
 		case l == "" || strings.HasPrefix(l, "#") && !strings.Contains(l, `URI="`):
 		case strings.HasPrefix(l, "#EXT-X-MAP:"):
 			m := uriAttribute.FindStringSubmatch(l)
@@ -269,6 +281,8 @@ func (p *Player) playlist(ctx context.Context, s *session, address string) (stri
 			if l, err = name(l, ""); err != nil {
 				return "", err
 			}
+			planned[l] = at
+			at, long = at+long, 0
 		}
 		out.WriteString(l + "\n")
 	}
@@ -281,6 +295,9 @@ func (p *Player) playlist(ctx context.Context, s *session, address string) (stri
 	}
 	for n, a := range found {
 		s.pieces[n] = a
+	}
+	if !master {
+		s.planned = planned
 	}
 	s.mu.Unlock()
 	return out.String(), nil
