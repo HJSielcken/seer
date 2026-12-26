@@ -89,7 +89,7 @@ function twin(el, way) {
 
 let inMain = null; // where you were on the page when you went to the menu
 
-function move(way) {
+export function move(way) {
   const top = layer(), list = all(top), now = here();
   if (!list.includes(now)) { const first = start(top, list); if (first) go(first); return; }
   const other = twin(now, way);
@@ -250,7 +250,7 @@ function ok(e) {
   }, 600) };
 }
 
-export function onKey(e) {
+function onKey(e) {
   if (remoteKey(e) === 'Back') { e.preventDefault(); if (!e.repeat) back(); return; }
   if (e.defaultPrevented || e.isComposing) return;
   const el = here();
@@ -270,7 +270,7 @@ export function onKey(e) {
 
 export function startArrows() {
   if (!onTV) return;
-  if (!window.seerCast) addEventListener('keydown', onKey); // web/tv passes them on itself
+  if (!window.seerCast) addEventListener('keydown', onKey); // web/tv calls move itself
   addEventListener('keyup', (e) => {
     if (e.key !== 'Enter' || !held) return;
     const { el, timer } = held;
