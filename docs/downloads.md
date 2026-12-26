@@ -19,7 +19,7 @@ How seer finds a release, and what you can do when it finds the wrong one or non
 4. The best release is sent to **qBittorrent** (category `movies` or
    `series`, so qBittorrent's category save paths apply; tag `seer-<id>`), and progress is polled every 10 seconds. Torrents that error
    are blocklisted and searched again.
-5. When it finishes, the video files (samples ignored) and matching `.srt`
+5. When it finishes, the video files (samples are left out, and not downloaded either) and matching `.srt`
    sidecars are **hardlinked** into the library (copied if on another
    filesystem), Jellyfin is asked to rescan just those folders, and the
    torrent and its data are removed from qBittorrent. Torrents that contain

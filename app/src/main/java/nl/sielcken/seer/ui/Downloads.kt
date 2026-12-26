@@ -168,10 +168,10 @@ private fun FileRow(f: TorrentFile, first: Boolean) {
                 if (!skipped) if (f.progress >= 1) Icon("check", 16.dp, label = w.downloaded) else Txt("${(f.progress * 100).toInt()}%", size = Size.t2, weight = FontWeight.SemiBold, lines = 1)
             }
         }
-        val kind = when (f.kind) { "sample" -> w.sample; "blocked" -> w.blockedFile; else -> "" }
+        val kind = when (f.kind) { "sample" -> if (skipped) w.sampleSkipped else w.sample; "blocked" -> w.blockedFile; else -> "" }
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             if (kind.isNotEmpty()) Small(kind, color = if (f.kind == "blocked") colours.bad else colours.muted)
-            if (skipped) Small(w.notDownloading) else if (scarce) Small(w.available((f.availability * 100).toInt()))
+            if (skipped) { if (f.kind != "sample") Small(w.notDownloading) } else if (scarce) Small(w.available((f.availability * 100).toInt()))
         }
         if (!skipped && f.progress < 1) Progress(f.progress, Modifier.padding(top = 6.dp))
     }

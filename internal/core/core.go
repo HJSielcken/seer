@@ -33,6 +33,7 @@ type TorrentClient interface {
 	Torrents(ctx context.Context, category string, hashes ...string) ([]qbit.Torrent, error)
 	Delete(ctx context.Context, deleteFiles bool, hashes ...string) error
 	Files(ctx context.Context, hash string) ([]qbit.File, error)
+	SetFilePriority(ctx context.Context, hash string, priority int, files ...int) error
 }
 
 // Service is seer's application layer.
@@ -1525,7 +1526,7 @@ func (s *Service) PollDownloads(ctx context.Context) error {
 					s.fail(ctx, &d, reason)
 					break
 				}
-				d.FilesChecked = s.hasMetadata(ctx, d.QbitID())
+				d.FilesChecked = s.skipSamples(ctx, d)
 			}
 			if t.Done() {
 				d.Status = store.DownloadCompleted
@@ -1702,7 +1703,7 @@ func (s *Service) DownloadFiles(ctx context.Context, d store.Download) ([]Torren
 			kind = "blocked"
 		case isVideo(f.Name, f.Size):
 			kind = "video"
-		case videoExts[ext]:
+		case isSample(f.Name, f.Size):
 			kind = "sample"
 		case ext == ".srt" || ext == ".ass" || ext == ".sub" || ext == ".idx":
 			kind = "subtitle"
@@ -1721,10 +1722,34 @@ func (s *Service) DownloadFiles(ctx context.Context, d store.Download) ([]Torren
 	return out, nil
 }
 
-// hasMetadata reports whether qBittorrent knows the torrent's file list.
-func (s *Service) hasMetadata(ctx context.Context, hash string) bool {
-	files, err := s.Torrent().Files(ctx, hash)
-	return err == nil && len(files) > 0
+// isSample reports whether name is a video that seer leaves out as a sample.
+func isSample(name string, size int64) bool {
+	return videoExts[strings.ToLower(filepath.Ext(name))] && !isVideo(name, size)
+}
+
+// skipSamples has qBittorrent leave out the samples of a download, which would
+// not be imported. It reports false when it has to be tried again, such as
+// while the file list is not known yet.
+func (s *Service) skipSamples(ctx context.Context, d store.Download) bool {
+	files, err := s.Torrent().Files(ctx, d.QbitID())
+	if err != nil || len(files) == 0 {
+		return false
+	}
+	var samples []int
+	for i, f := range files {
+		if f.Priority != 0 && f.Progress < 1 && isSample(f.Name, f.Size) {
+			samples = append(samples, i)
+		}
+	}
+	if len(samples) == 0 {
+		return true
+	}
+	if err := s.Torrent().SetFilePriority(ctx, d.QbitID(), 0, samples...); err != nil {
+		s.Log.Warn("skip the samples of a download", "release", d.Title, "err", err)
+		return false
+	}
+	s.Log.Info("skipped samples", "release", d.Title, "files", len(samples))
+	return true
 }
 
 // checkContent returns a reason to reject the torrent based on its file

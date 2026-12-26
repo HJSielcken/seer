@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -264,6 +265,18 @@ func (c *Client) Files(ctx context.Context, hash string) ([]File, error) {
 	}
 	var out []File
 	return out, json.Unmarshal(b, &out)
+}
+
+// SetFilePriority sets how soon files of a torrent are downloaded, by their
+// place in what Files returns: 0 is not at all, 1 normal, 6 high, 7 highest.
+func (c *Client) SetFilePriority(ctx context.Context, hash string, priority int, files ...int) error {
+	ids := make([]string, len(files))
+	for i, f := range files {
+		ids[i] = strconv.Itoa(f)
+	}
+	_, err := c.do(ctx, http.MethodPost, "/api/v2/torrents/filePrio", url.Values{
+		"hash": {hash}, "id": {strings.Join(ids, "|")}, "priority": {strconv.Itoa(priority)}})
+	return err
 }
 
 // Stalled reports torrents that are stuck fetching metadata or peers.

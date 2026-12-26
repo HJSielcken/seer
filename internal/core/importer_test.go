@@ -2,8 +2,10 @@ package core
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -127,6 +129,43 @@ func TestImportSeasonPackRenamed(t *testing.T) {
 	if sum.Status != StatusAvailable || sum.EpisodeFiles != 3 {
 		t.Fatalf("summary = %+v", sum)
 	}
+}
+
+func TestSkipsSamples(t *testing.T) {
+	svc, ft := newService(t, []release.Release{rel("Dune.2021.1080p.BluRay.x264", 9, 80)})
+	ctx := context.Background()
+	m := store.Media{Type: "movie", TMDBID: 438631, Title: "Dune", Year: 2021, ReleaseDate: "2021-09-15", Monitored: true}
+	_ = svc.Store.UpsertMedia(ctx, &m)
+	_ = svc.SearchMedia(ctx, m.ID)
+	dls, _ := svc.Store.Downloads(ctx, m.ID)
+	h := dls[0].InfoHash
+	ft.torrents = []qbit.Torrent{{Hash: h, State: "downloading", Progress: 0.1}}
+	poll := func(want []int, checked bool) {
+		t.Helper()
+		if err := svc.PollDownloads(ctx); err != nil {
+			t.Fatal(err)
+		}
+		d, _ := svc.Store.Download(ctx, dls[0].ID)
+		if !slices.Equal(ft.skipped, want) || d.FilesChecked != checked {
+			t.Fatalf("skipped = %v, checked = %v, want %v, %v", ft.skipped, d.FilesChecked, want, checked)
+		}
+	}
+	poll(nil, false) // no file list yet
+
+	ft.files = map[string][]qbit.File{h: {
+		{Name: "Dune/Dune.nfo", Size: 1000, Priority: 1},
+		{Name: "Dune/Dune.mkv", Size: 9 << 30, Priority: 1},
+		{Name: "Dune/Sample.mkv", Size: 354 << 20, Priority: 1},
+		{Name: "Dune/Sample/dune.mkv", Size: 50 << 20, Priority: 1},
+		{Name: "Dune/Extra/sample.mkv", Size: 50 << 20, Priority: 0},      // skipped already
+		{Name: "Dune/Old/sample.mkv", Size: 50, Priority: 1, Progress: 1}, // here already
+		{Name: "Dune/The.Sample.mkv", Size: 2 << 30, Priority: 1},         // too big for one
+	}}
+	ft.skipErr = errors.New("no answer")
+	poll(nil, false) // tried again the next time
+	ft.skipErr = nil
+	poll([]int{2, 3}, true)
+	poll([]int{2, 3}, true) // once, so that someone can turn one on in qBittorrent
 }
 
 func TestContentBlockingAndStrikes(t *testing.T) {
