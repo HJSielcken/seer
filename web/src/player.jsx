@@ -38,7 +38,7 @@ function thisDevice() {
 // attach gives a video to the element and returns how to take it away.
 // failed(message) is called when it can't go on. own is for a browser that reads
 // playlists itself: LG's player does, and hls.js is what is left when that fails.
-async function attach(video, p, failed, own) {
+export async function attach(video, p, failed, own) {
   const native = () => {
     video.src = p.url;
     const at = () => { video.currentTime = p.position; };

@@ -103,9 +103,27 @@ is under **More**.
 
 DTS sound is converted, as most LG TVs can't play it.
 
+### Playing on it from a phone or browser
+
+An LG TV with this app is in the list of TVs, and Play there goes to the app: LG's own
+player plays the original file, instead of what Google Cast can take. The remote, the
+subtitles, the next episode and the buttons on the TV are the same as for any TV.
+
+- Open seer once on the TV after you installed or updated it, with somebody signed in who has the
+  permission **Watch**. From then on seer knows that the TV has the app.
+- While seer is open on the TV, the video starts there right away. Otherwise seer opens it, and turns
+  the TV on when that is off but still in the network. The first time the TV asks whether seer may
+  connect: say yes with its remote. After a no, seer asks again after a month.
+- seer has to reach the TV on port 3001 for that, and for the volume. Without it the app still
+  plays what you send while it is open.
+- A TV that has Google Cast as well is in the list once. When the app doesn't open, seer casts to
+  the TV as before, and tries the app again after 5 minutes.
+- Where you were is kept for who pressed Play, not for who is signed in on the TV.
+
 ## On a TV
 
-This works with a Chromecast and with TVs that have Google Cast, from every browser,
+An LG TV with seer's app plays [with that](#playing-on-it-from-a-phone-or-browser). The rest of
+this is about Google Cast: a Chromecast and TVs that have it, from every browser,
 also Firefox and Safari: seer talks to the TV itself. seer has to reach the TV on
 port 8009, and the TV has to reach seer. There are two ways to run it in a container:
 

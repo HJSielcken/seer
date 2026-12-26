@@ -87,6 +87,9 @@ type ownVideo struct {
 	Details     Details  `json:"details"`
 	// Backdrop is the address of the picture to show while the video loads.
 	Backdrop string `json:"backdrop,omitempty"`
+	// ByPage has the page on an LG TV put the pieces together itself, for when
+	// LG's own player could not play them.
+	ByPage bool `json:"byPage,omitempty"`
 }
 
 func (s *session) own() ownVideo {

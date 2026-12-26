@@ -19,17 +19,25 @@ export const leave = () => { if (system()?.platformBack) system().platformBack()
 // right before seer's own first page, which navigation counts from.
 export const otherAddress = () => history.go(-1 - (window.navigation?.currentEntry?.index ?? history.length - 2));
 
-// config asks the TV what it is.
-function config(names) {
+// luna asks one of the TV's own services something. It gives {} when there is no answer.
+function luna(uri, question) {
   const Bridge = window.WebOSServiceBridge || window.PalmServiceBridge;
   if (!Bridge) return Promise.resolve({});
   return new Promise((resolve) => {
     const bridge = new Bridge();
-    const done = (answer) => { try { resolve(JSON.parse(answer).configs || {}); } catch { resolve({}); } };
-    bridge.onservicecallback = done;
+    bridge.onservicecallback = (answer) => { try { resolve(JSON.parse(answer) || {}); } catch { resolve({}); } };
     setTimeout(() => resolve({}), 1500);
-    bridge.call('luna://com.webos.service.config/getConfigs', JSON.stringify({ configNames: names }));
+    bridge.call(`luna://${uri}`, JSON.stringify(question));
   });
+}
+
+// config asks the TV what it is.
+const config = async (configNames) => (await luna('com.webos.service.config/getConfigs', { configNames })).configs || {};
+
+// addresses are those of the TV in its network, by which seer knows which TV this is.
+export async function addresses() {
+  const { wired, wifi } = await luna('com.webos.service.connectionmanager/getStatus', {});
+  return [wired, wifi].filter((x) => x?.state === 'connected' && x.ipAddress).map((x) => x.ipAddress);
 }
 
 let asked;

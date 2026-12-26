@@ -22,6 +22,7 @@ import (
 	"github.com/HJSielcken/seer/internal/jellyfin"
 	"github.com/HJSielcken/seer/internal/store"
 	"github.com/HJSielcken/seer/internal/subs"
+	"github.com/HJSielcken/seer/internal/webos"
 )
 
 var (
@@ -51,6 +52,7 @@ type Player struct {
 	// Listen is the address seer listens on, for its port.
 	Listen string
 	Finder *cast.Finder
+	lg     lgTVs
 
 	mu       sync.Mutex
 	sessions map[string]*session
@@ -68,13 +70,16 @@ func New(st *store.Store, log *slog.Logger, settings func() config.Settings, jf 
 		sessions: map[string]*session{}, stopped: map[string]time.Time{}, casts: map[string]*casting{}, bars: map[string]Bars{}, noOwn: map[string]time.Time{}}
 	p.Finder = &cast.Finder{Log: log,
 		Enabled:   func() bool { s := settings().Play; return s.Enabled && s.Cast },
-		Addresses: func() []string { return settings().Play.Chromecasts }}
+		Addresses: func() []string { return append(slices.Clone(settings().Play.Chromecasts), p.lg.hosts()...) }}
+	p.lg.port = webos.Port
 	return p
 }
 
 // Run looks for TVs and forgets browsers that are gone.
 func (p *Player) Run(ctx context.Context) {
+	p.readLGs(ctx)
 	p.resume(ctx)
+	go p.watchLGs(ctx)
 	go p.Finder.Run(ctx)
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()

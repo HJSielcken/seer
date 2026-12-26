@@ -48,9 +48,10 @@ request the label `screenshots` does.
 ## The app for LG TVs
 
 `webos/` only asks for the address of seer and opens the web app there, so the TV shows the web app itself, with the class
-`on-tv` on `<html>` and `onTV` (`web/src/webos.js`) in the code. `web/tv` is something else: the player on a TV you cast to. It looks and works
+`on-tv` on `<html>` and `onTV` (`web/src/webos.js`) in the code. What somebody sends to a TV has a screen of its own, `web/src/tv-player.jsx`: in this app
+`from-phone.jsx` plays it with LG's player, and on a Chromecast `web/tv` does with Google's. It looks and works
 as the player of this app: what they share is in `web/src/player-parts.jsx`, `style.css` and `webos.css`, and a change to the controls in
-`player.jsx` goes in `web/tv/tv.jsx` too.
+`player.jsx` goes in `tv-player.jsx` too.
 
 - Everything has to work with the arrows, OK and Back alone. `arrows.js` finds the next button by where it is, so a new
   screen needs nothing, as long as what you press is a `button`, `a` or `input`. Holding OK is a long press.
@@ -61,6 +62,8 @@ as the player of this app: what they share is in `web/src/player-parts.jsx`, `st
   read-only field too. Enter on that keyboard sends no form by itself.
 - LG's own player plays the video. It doesn't send cookies, so it gets `/play/<id>` addresses (`openLink`).
 - webOS 24 is Chrome 108, 25 is 120 and 26 is 132: don't use what is newer.
+- A TV is in the list of TVs once. seer knows an LG TV with the app and the Chromecast in it by their address (`devices` in
+  `internal/play/lg.go`), and so does the phone (`CastState.with`). seer opens the app over the network (`internal/webos`) and casts when that fails.
 - What is only for a TV and its remote has no counterpart in the Android app.
 
 ## Errors in Sentry

@@ -37,7 +37,7 @@ import nl.sielcken.seer.core.model.on
 import nl.sielcken.seer.core.model.with
 
 /** A TV the phone found itself. */
-data class NearbyTV(val id: String, val name: String, val model: String)
+data class NearbyTV(val id: String, val name: String, val model: String, val host: String = "")
 
 /** What a TV says of itself, as seer wants to hear it. Times are in seconds, the volume is 0 to 1. */
 @Serializable
@@ -80,10 +80,15 @@ interface TVFinder {
 
 private const val OWN = "own:"
 
-/** What somebody can play on: the server's TVs, and those only the phone finds. When both find one the server casts, as that goes on without the app. */
+/** The ID of an LG TV with seer's app that seer knows no Google Cast of. */
+private const val LG = "lg-"
+
+/** What somebody can play on: the server's TVs, and those only the phone finds. When both find one the server casts, as that goes on without the app. A TV is
+ * in the list once: an LG TV with seer's app is a Chromecast too, and only the phone may know what that is called. */
 internal fun CastState.with(nearby: List<NearbyTV>): List<TV> {
-    fun known(tv: NearbyTV) = devices.any { it.id.replace("-", "") == tv.id.replace("-", "") || it.name.equals(tv.name, ignoreCase = true) }
-    return devices + nearby.filterNot(::known).map { TV(OWN + it.id, it.name, it.model) }
+    fun same(tv: TV, near: NearbyTV) = tv.id.replace("-", "") == near.id.replace("-", "") || tv.name.equals(near.name, ignoreCase = true) || tv.host.isNotEmpty() && tv.host == near.host
+    val named = devices.map { tv -> nearby.takeIf { tv.id.startsWith(LG) }?.find { same(tv, it) }?.let { tv.copy(name = it.name) } ?: tv }
+    return named + nearby.filterNot { near -> devices.any { same(it, near) } }.map { TV(OWN + it.id, it.name, it.model, it.host) }
 }
 
 /**

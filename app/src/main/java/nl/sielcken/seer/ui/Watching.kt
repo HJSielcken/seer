@@ -452,7 +452,7 @@ private fun Remote(sheet: Sheet, cast: Cast) {
     }
     SheetFrame(sheet, cast.device.name, p?.name) {
         if (cast.error.isNotEmpty()) ErrorBox(cast.error)
-        else if (!cast.isReady || p == null) Txt(w.startingNow, color = colours.muted)
+        else if (!cast.isReady || p == null) Txt(if (cast.allow) w.allowHint(cast.device.name) else w.startingNow, color = colours.muted)
         if (!cast.isReady || p == null) return@SheetFrame
         TimeLine(now, p.duration) { control.seek(it) }
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
