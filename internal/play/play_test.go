@@ -654,6 +654,23 @@ func TestTVGetsPieces(t *testing.T) {
 	}
 }
 
+// The log tells what a TV asked for first and how long that took, not every
+// piece of a whole film.
+func TestLogsWhatTVAsksFor(t *testing.T) {
+	t.Parallel()
+	var out strings.Builder
+	l := newLab(t, nil)
+	l.Log = slog.New(slog.NewTextHandler(&out, nil))
+	l.sessions["x"] = &session{Playback: Playback{ID: "x"}, TV: "TV"}
+	for range logAsked + 5 {
+		w := httptest.NewRecorder()
+		l.ServeTV(w, httptest.NewRequest("GET", "/", nil), "x", "nothing")
+	}
+	if n := strings.Count(out.String(), "the TV asked for"); n != logAsked || !strings.Contains(out.String(), "part=nothing") {
+		t.Errorf("%d lines: %s", n, out.String())
+	}
+}
+
 func portOf(t *testing.T, address string) int {
 	t.Helper()
 	_, p, err := net.SplitHostPort(address)
