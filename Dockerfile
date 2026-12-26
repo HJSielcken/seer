@@ -14,13 +14,18 @@ RUN --mount=type=secret,id=sentry_auth_token \
 # --- backend
 FROM golang:1.26-alpine AS build
 WORKDIR /src
+ENV CGO_ENABLED=0 GOFLAGS=-trimpath
 COPY go.mod go.sum ./
 RUN go mod download
-COPY . .
+COPY internal/ ./internal/
+# Compiles all but the frontend's part, side by side with the build of the frontend.
+RUN go build ./internal/...
+COPY cmd/ ./cmd/
+COPY web/embed.go ./web/
 COPY --from=web /src/web/dist ./web/dist
 # What seer calls itself under System.
 ARG VERSION=dev
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X github.com/HJSielcken/seer/internal/core.Version=$VERSION" -o /out/seer ./cmd/seer
+RUN go build -ldflags="-s -w -X github.com/HJSielcken/seer/internal/core.Version=$VERSION" -o /out/seer ./cmd/seer
 
 # --- runtime: static binary, CA certs and tzdata only
 FROM gcr.io/distroless/static-debian12:nonroot
