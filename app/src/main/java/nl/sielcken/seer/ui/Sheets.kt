@@ -219,20 +219,21 @@ fun <T> Select(label: String, options: List<Pair<T, String>>, value: T, modifier
 // ------------------------------------------------------------ toasts
 
 @Composable
-fun Toasts(app: App) {
+fun Toasts(app: App, modifier: Modifier = Modifier) {
     val c = colours
-    Column(Modifier.statusBarsPadding().padding(horizontal = 18.dp, vertical = 12.dp).widthIn(max = 520.dp), Arrangement.spacedBy(8.dp)) {
+    Column(modifier.statusBarsPadding().padding(horizontal = 18.dp, vertical = 12.dp).widthIn(max = 520.dp), Arrangement.spacedBy(8.dp)) {
         app.toasts.toList().forEach { t ->
             key(t.key) {
                 Ink(if (t.bad) c.bad else c.onSolid) {
                     Row(
                         Modifier.fillMaxWidth().clip(rounded).background(if (t.bad) c.badSoft else c.solid)
                             .then(if (t.bad) Modifier.frame(c.bad) else Modifier).tap(role = null) { app.toasts -= t }
-                            .padding(horizontal = 16.dp, vertical = 14.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                        Arrangement.spacedBy(12.dp),
+                            .padding(4.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     ) {
-                        Icon(if (t.bad) "warn" else "check", modifier = Modifier.padding(top = 2.dp))
-                        Txt(t.text, Modifier.weight(1f), weight = FontWeight.SemiBold)
+                        // As far from the edge as the cross of the button.
+                        Icon(if (t.bad) "warn" else "check", modifier = Modifier.padding(13.dp))
+                        Txt(t.text, Modifier.weight(1f).padding(vertical = 11.dp), weight = FontWeight.SemiBold)
+                        IconBtn("x", Strings.Common.close, kind = Kind.PLAIN) { app.toasts -= t }
                     }
                 }
             }
