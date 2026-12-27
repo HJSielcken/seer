@@ -77,6 +77,9 @@
 .on-tv .picker { width: 1180px; }
 .on-tv .item-menu, .on-tv .menu > .menu-items { min-width: 460px; }
 .on-tv .toasts { right: 48px; bottom: 48px; font-size: var(--t3); }
+/* It goes by itself, and the arrows shouldn't lead to what is about to go. */
+.on-tv .toast { padding-right: 17px; }
+.on-tv .toast button { display: none; }
 .on-tv .login-box.wide { width: 1360px; padding: 56px 64px 48px; gap: 44px; }
 .on-tv .login-ways { min-height: 500px; }
 .on-tv .login-ways section { gap: 24px; }

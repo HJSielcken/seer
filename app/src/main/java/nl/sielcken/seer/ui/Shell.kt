@@ -70,7 +70,7 @@ fun Seer(app: App, fonts: Fonts) {
                 Stage.IN -> Pages(app)
             }
             Sheets(app)
-            Toasts(app)
+            Toasts(app, Modifier.align(Alignment.TopCenter))
         }
     }
     val visible by app.platform.visible

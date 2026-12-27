@@ -2,6 +2,7 @@
 // toast() instead of alert(); <Overlays /> in main.jsx draws them.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from './icons.jsx';
+import { strings } from './strings.js';
 
 let show = () => {};
 let notify = () => {};
@@ -65,7 +66,10 @@ export function Overlays() {
       )}
       <div class="toasts" role="status">
         {notes.map((n) => (
-          <div key={n.id} class={`toast ${n.bad ? 'bad' : ''}`}><Icon name={n.bad ? 'warn' : 'check'} /><span>{n.text}</span></div>
+          <div key={n.id} class={`toast ${n.bad ? 'bad' : ''}`}>
+            <Icon name={n.bad ? 'warn' : 'check'} /><span class="grow">{n.text}</span>
+            <button type="button" class="icon plain" aria-label={strings.common.close} title={strings.common.close} onClick={() => setNotes((l) => l.filter((x) => x.id !== n.id))}><Icon name="x" /></button>
+          </div>
         ))}
       </div>
     </>
