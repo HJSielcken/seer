@@ -126,3 +126,26 @@ func TestLocalLoginLimitWithoutJellyfin(t *testing.T) {
 		}
 	}
 }
+
+func TestFrom(t *testing.T) {
+	proxies, err := config.ParseProxies("172.20.0.5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{Env: config.Env{TrustedProxies: proxies}}
+	for _, c := range []struct{ remote, forwarded, want string }{
+		{"192.168.1.20:1234", "", "192.168.1.20"},
+		{"172.20.0.5:1234", "192.168.1.20", "192.168.1.20"},
+		{"172.20.0.6:1234", "192.168.1.20", ""}, // it is the address of a proxy
+	} {
+		r := httptest.NewRequest("GET", "/api/playing", nil)
+		r.RemoteAddr = c.remote
+		if c.forwarded != "" {
+			r.Header.Set("X-Forwarded-For", c.forwarded)
+		}
+		r.AddCookie(&http.Cookie{Name: sessionCookie, Value: "x"})
+		if got := s.from(r); got.Address != c.want || got.Session != "x" {
+			t.Errorf("%s for %q = %+v", c.remote, c.forwarded, got)
+		}
+	}
+}

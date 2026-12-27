@@ -26,6 +26,7 @@ type TV struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
 	Model string `json:"model"`
+	Kind  string `json:"kind"` // what plays there: webos or chromecast
 	// Host is its address, by which the app knows a TV that it found itself.
 	Host string `json:"host,omitempty"`
 }
@@ -141,7 +142,7 @@ func (p *Player) TVs() Casts {
 func (c *casting) state() Cast {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	out := Cast{TV: TV{c.tv.ID, c.tv.Name, c.tv.Model, c.tv.Host()}, State: "loading", User: c.user.Name, Error: c.error, Allow: c.allow}
+	out := Cast{TV: TV{c.tv.ID, c.tv.Name, c.p.modelOf(c.tv), c.kind(), c.tv.Host()}, State: "loading", User: c.user.Name, Error: c.error, Allow: c.allow}
 	if c.s != nil {
 		c.s.mu.Lock()
 		pb := c.s.Playback
@@ -169,6 +170,17 @@ func (c *casting) state() Cast {
 		}
 	}
 	return out
+}
+
+// kind is what plays on the TV. c is locked.
+func (c *casting) kind() string {
+	if _, ok := c.conn.(*lgScreen); ok {
+		return WebOS
+	}
+	if c.conn == nil {
+		return c.p.kindOf(c.tv.Host())
+	}
+	return Chromecast
 }
 
 // position is where the video is now. The TV only says it now and then.

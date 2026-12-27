@@ -31,7 +31,7 @@ func newLG(t *testing.T) *lgLab {
 }
 
 func (l *lgLab) wait(ctx context.Context) (string, error) {
-	return l.AppOpen(ctx, tvUser, AppOnTV{ID: lgID, Addresses: []string{"", "127.0.0.1"},
+	return l.AppOpen(ctx, tvUser, AppOnTV{ID: lgID, Addresses: []string{"", "127.0.0.1"}, Model: "OLED55C34LA",
 		Device: Device{Containers: []string{"mp4", "mkv"}, Video: []string{"h264"}, Audio: []string{"aac", "eac3"}}}, "")
 }
 
@@ -63,6 +63,9 @@ func TestAppOnLGThatIsOpen(t *testing.T) {
 	}
 	until(t, "playing", func() bool { return l.cast().State == "playing" })
 	c := l.cast()
+	if w := l.Watching(From{}); len(w) != 1 || w[0].Kind != WebOS || w[0].On != lgName || c.TV.Kind != WebOS || c.TV.Model != "OLED55C34LA" {
+		t.Errorf("watching = %+v on %+v", w, c.TV)
+	}
 	if c.User != "kid" || !c.Playback.Direct && c.Playback.Converts == "picture" || !c.Fixed {
 		t.Errorf("cast = %+v %+v", c, c.Playback)
 	}

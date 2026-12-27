@@ -87,7 +87,7 @@ private const val LG = "lg-"
  * in the list once: an LG TV with seer's app is a Chromecast too, and only the phone may know what that is called. */
 internal fun CastState.with(nearby: List<NearbyTV>): List<TV> {
     fun same(tv: TV, near: NearbyTV) = tv.id.replace("-", "") == near.id.replace("-", "") || tv.name.equals(near.name, ignoreCase = true) || tv.host.isNotEmpty() && tv.host == near.host
-    val named = devices.map { tv -> nearby.takeIf { tv.id.startsWith(LG) }?.find { same(tv, it) }?.let { tv.copy(name = it.name) } ?: tv }
+    val named = devices.map { tv -> nearby.takeIf { tv.id.startsWith(LG) }?.find { same(tv, it) }?.let { tv.copy(name = it.name, model = tv.model.ifEmpty { it.model }) } ?: tv }
     return named + nearby.filterNot { near -> devices.any { same(it, near) } }.map { TV(OWN + it.id, it.name, it.model, it.host) }
 }
 

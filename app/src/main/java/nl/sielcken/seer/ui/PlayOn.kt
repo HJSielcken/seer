@@ -80,10 +80,10 @@ fun App.choosePlayer(then: (() -> Unit)? = null) = show { sheet ->
     val chosen = player.tv
     val there = chosen?.among(devices)
     val options = buildList {
-        if (can(Permission.WATCH)) add(Triple("", w.thisDevice, null as String?))
+        if (can(Permission.WATCH)) add(Triple("", w.thisDevice, w.android as String?))
         // One that isn't in the list now is still what Play goes to.
         if (chosen != null && there == null) add(Triple(chosen.id, chosen.name, null))
-        devices.forEach { add(Triple(it.id, it.name, it.model)) }
+        devices.forEach { add(Triple(it.id, it.name, it.about)) }
     }
     SheetFrame(sheet, w.choosePlayer) {
         Choices(options, (there?.id ?: chosen?.id).orEmpty()) { id ->

@@ -5,6 +5,7 @@ import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { api, can } from './api.js';
 import { useFetch, useRefresh } from './hooks.js';
 import { Check, Error, SaveBar, Skeleton } from './components.jsx';
+import { tvLine } from './device.js';
 import { useCommands } from './commands.js';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
@@ -498,7 +499,7 @@ function Playing() {
         {s.play.enabled && s.play.cast && data && (
           <div class="wide">
             <strong>{data.devices.length ? f.found : f.noTV}</strong>
-            {data.devices.map((d) => <p key={d.id} class="inline found-tv"><Icon name="cast" />{d.name}{d.model && d.model !== d.name && <span class="muted small">{d.model}</span>}</p>)}
+            {data.devices.map((d) => <p key={d.id} class="inline found-tv"><Icon name="cast" />{d.name}<span class="muted small">{tvLine(d)}</span></p>)}
             <p class="muted small">{dirty ? f.saveToLook : f.looks}</p>
           </div>
         )}

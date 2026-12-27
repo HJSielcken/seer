@@ -715,7 +715,7 @@ private fun Playing() {
             Strong(if (cast.devices.isEmpty()) f.noTV else f.found)
             cast.devices.forEach { tv ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon("cast"); Txt(tv.name, Modifier.weight(1f, false)); if (tv.model.isNotEmpty() && tv.model != tv.name) Small(tv.model)
+                    Icon("cast"); Txt(tv.name, Modifier.weight(1f, false)); Small(tv.about)
                 }
             }
             Small(if (d.dirty) f.saveToLook else f.looks)

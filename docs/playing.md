@@ -120,6 +120,16 @@ subtitles, the next episode and the buttons on the TV are the same as for any TV
   the TV as before, and tries the app again after 5 minutes.
 - Where you were is kept for who pressed Play, not for who is signed in on the TV.
 
+## Who watches what
+
+**Playing now**, under System, tells what each device plays with, and on which one: Browser on
+harmen-pc, Android on Pixel 9, webOS on Living room. A page can't see what its computer is
+called, so seer asks the DNS server of its network, which at home mostly is the router, for the
+name that goes with the address. Without a name it says the system: Browser on Windows.
+
+That needs the address of the computer itself. Behind a reverse proxy, fill in
+`SEER_TRUSTED_PROXY`. Who comes from outside your network has no name there.
+
 ## On a TV
 
 An LG TV with seer's app plays [with that](#playing-on-it-from-a-phone-or-browser). The rest of
@@ -140,7 +150,9 @@ The cast button at the top right of Home, or Connect to TV in the menu, chooses 
 play: on this device or on a TV. Play, Resume and Play from the start then go there,
 everywhere in seer. The button is filled while a TV is chosen, and it is there without a
 TV too: it then says that none was found. Each browser and phone has its own choice, and
-forgets a TV six hours after you last chose it or started something on it. The player has
+forgets a TV six hours after you last chose it or started something on it. Under a TV
+stands what plays there and its model: webOS is seer's app on an LG TV, Chromecast is
+Google Cast. The player has
 a cast button too, which moves what you are watching to a TV. Devices without a screen,
 such as a Chromecast Audio, a speaker or a group of them, are left out.
 

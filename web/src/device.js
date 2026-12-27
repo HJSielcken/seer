@@ -1,3 +1,4 @@
+import { fill, strings } from './strings.js';
 import { onTV } from './webos.js';
 
 // What this device is. A page can't see the name of the computer or phone.
@@ -12,3 +13,14 @@ export function deviceName() {
   const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
   return os ? `${browser} on ${os}` : browser;
 }
+
+// deviceLine tells what a device plays with, and on what: "Browser on harmen-pc". kind
+// is android, browser, webos or chromecast. The same as deviceLine in Devices.kt.
+export function deviceLine(kind, on = '') {
+  const word = strings.play[kind] || strings.play.chromecast;
+  if (!on.toLowerCase().includes(word.toLowerCase())) return on ? fill(strings.play.kindOn, { kind: word, name: on }) : word;
+  return kind === 'webos' ? word : on; // "webOS TV" says no more, "Chromecast Ultra" does
+}
+
+// tvLine is that of a TV, under its name.
+export const tvLine = (tv) => deviceLine(tv.kind, tv.model === tv.name ? '' : tv.model);

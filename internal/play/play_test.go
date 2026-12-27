@@ -369,10 +369,10 @@ func TestPlayInBrowser(t *testing.T) {
 
 	// Somebody who manages seer ends it.
 	p, _ = l.Start(ctx, kid, Request{MediaID: l.film})
-	if w := l.Watching(); len(w) != 1 || w[0].User != "kid" || w[0].Position != 1200 {
+	if w := l.Watching(From{}); len(w) != 1 || w[0].User != "kid" || w[0].Position != 1200 {
 		t.Errorf("watching = %+v", w)
 	}
-	if err := l.End(ctx, l.Watching()[0].ID); err != nil {
+	if err := l.End(ctx, l.Watching(From{})[0].ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := l.Seen(ctx, kid, p.ID, Report{}); !errors.Is(err, ErrStopped) {
@@ -879,7 +879,7 @@ func TestWatchingInTheApp(t *testing.T) {
 	if _, err := l.Start(context.Background(), kid, Request{MediaID: l.film, App: true}); err != nil {
 		t.Fatal(err)
 	}
-	if w := l.Watching(); len(w) != 1 || !w[0].App {
+	if w := l.Watching(From{}); len(w) != 1 || !w[0].App {
 		t.Errorf("watching = %+v", w)
 	}
 }

@@ -40,6 +40,13 @@ export async function addresses() {
   return [wired, wifi].filter((x) => x?.state === 'connected' && x.ipAddress).map((x) => x.ipAddress);
 }
 
+// model is such as "OLED55C34LA", or "" when the TV doesn't say.
+export async function model() {
+  named ||= luna('com.webos.service.tv.systemproperty/getSystemInfo', { keys: ['modelName'] });
+  return (await named).modelName || '';
+}
+let named;
+
 let asked;
 
 // tvPlayer is what LG's own player takes (webostv.developer.lge.com, AV Format).

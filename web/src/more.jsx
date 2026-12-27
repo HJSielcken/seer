@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { api, bytes, can } from './api.js';
 import { useFetch, useList, useParam } from './hooks.js';
 import { Badge, Error, Filters, Progress, SearchField, Skeleton, Switch, Thumb } from './components.jsx';
+import { deviceLine } from './device.js';
 import { useCommands } from './commands.js';
 import { ask, toast } from './dialog.jsx';
 import { entryLabel } from './home.jsx';
@@ -221,7 +222,7 @@ function PlayingNow() {
             <Icon name={x.tv ? 'cast' : 'screen'} size={22} />
             <span class="grow">
               <strong>{x.user}: <a href={`#/media/${x.mediaId}`}>{x.title}</a> {x.line}</strong>
-              <span class="muted small block">{x.tv ? `On ${x.tv}` : x.app ? 'In the app' : 'In the browser'}, {x.paused ? 'paused at' : 'at'} {clock(x.position)} of {clock(x.duration)}. {x.quality}{x.converts ? `, ${{ container: 'repacked', sound: 'sound converted', picture: 'converted' }[x.converts]}` : ', as it is'}.</span>
+              <span class="muted small block">{deviceLine(x.kind, x.here ? '' : x.on)}, {x.paused ? 'paused at' : 'at'} {clock(x.position)} of {clock(x.duration)}. {x.quality}{x.converts ? `, ${{ container: 'repacked', sound: 'sound converted', picture: 'converted' }[x.converts]}` : ', as it is'}.</span>
             </span>
             <button class="small" onClick={() => stop(x)}>Stop</button>
           </div>

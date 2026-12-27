@@ -45,6 +45,25 @@ class PlayingTest {
         assertEquals("Repacked for this screen. Picture and sound stay the original, 1080p.", p.copy(on = "").howSent)
     }
 
+    @Test fun `a device says what it plays with, and on what`() {
+        assertEquals("Android", deviceLine(DeviceKind.ANDROID))
+        assertEquals("Browser on harmen-pc", deviceLine(DeviceKind.BROWSER, "harmen-pc"))
+        fun tv(kind: String, model: String) = TV("1", "Living room", model, kind = kind).about
+        assertEquals("webOS on OLED55C34LA", tv("webos", "OLED55C34LA"))
+        assertEquals("webOS", tv("webos", "webOS TV"))
+        assertEquals("webOS", tv("webos", ""))
+        assertEquals("Chromecast on Google TV Streamer", tv("chromecast", "Google TV Streamer"))
+        assertEquals("Chromecast Ultra", tv("chromecast", "Chromecast Ultra"))
+        assertEquals("a TV without a model has its name there", "Chromecast", tv("", "Living room"))
+    }
+
+    @Test fun `playing now names every device but this one`() {
+        val x = Watching("1", kind = "browser", on = "harmen-pc", quality = "1080p")
+        assertEquals("Browser on harmen-pc, at 0:00 of 0:00. 1080p, as it is.", x.about)
+        assertEquals("Browser, at 0:00 of 0:00. 1080p, as it is.", x.copy(here = true).about)
+        assertEquals("an older server", "Chromecast on Living room", Watching("1", tv = "Living room").about.substringBefore(","))
+    }
+
     @Test fun `a wide film has bars on a screen, and its own come on top`() {
         assertEquals(Bars(12.5, 12.5), screenBars(1600.0, 1200.0, 1600, 900, Bars()))
         assertEquals(Bars(10.0, 0.0), screenBars(1600.0, 900.0, 1600, 900, Bars(10.0, 0.0)))
