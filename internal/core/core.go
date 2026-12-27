@@ -65,6 +65,7 @@ type Service struct {
 	Logs *LogBuffer
 
 	update    updateCheck
+	checks    videoChecks
 	skips     skipBook
 	outcomes  outcomeBook
 	searchMu  sync.Mutex // one automatic search at a time keeps grabs consistent

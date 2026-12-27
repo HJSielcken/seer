@@ -9,7 +9,7 @@ go test ./...
 Layout: `cmd/seer` (main), `internal/core` (requests, search, grab, poll),
 `internal/release` (name parsing + scoring), `internal/indexer`,
 `internal/qbit`, `internal/arr` (reads Sonarr and Radarr), `internal/tmdb`, `internal/jellyfin`, `internal/store`
-(SQLite), `internal/webpush` (notifications to browsers), `internal/play` (playing in the browser and on a TV), `internal/cast` (finds and steers Chromecasts), `internal/webos` (opens the app on an LG TV and sets its volume), `internal/api` (HTTP), `internal/mcp` (the MCP server, its sign-in and the components it shows, in `ui/`), `web/` (Preact UI, embedded in the binary).
+(SQLite), `internal/webpush` (notifications to browsers), `internal/play` (playing in the browser and on a TV), `internal/cast` (finds and steers Chromecasts), `internal/webos` (opens the app on an LG TV and sets its volume), `internal/videocheck` (looks for damage in video files, with ffmpeg from the image; for its tests and for running seer without Docker, install ffmpeg), `internal/api` (HTTP), `internal/mcp` (the MCP server, its sign-in and the components it shows, in `ui/`), `web/` (Preact UI, embedded in the binary).
 
 ## The Android app
 
