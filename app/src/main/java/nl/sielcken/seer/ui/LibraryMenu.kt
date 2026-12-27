@@ -141,7 +141,7 @@ fun BulkBar(titles: List<Media>, total: Int, step: String, onAll: () -> Unit, on
     @Composable fun button(icon: String, label: String, enabled: Boolean, onTap: () -> Unit) = IconBtn(icon, label, kind = Kind.PLAIN, size = 20.dp, enabled = enabled, onTap = onTap)
     Ink(c.sideText) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = Size.page, vertical = 8.dp).clip(rounded).background(c.side).frame(c.sideLine, 1.dp).padding(horizontal = 8.dp, vertical = 6.dp),
+            Modifier.underToasts().fillMaxWidth().padding(horizontal = Size.page, vertical = 8.dp).clip(rounded).background(c.side).frame(c.sideLine, 1.dp).padding(horizontal = 8.dp, vertical = 6.dp),
             Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
         ) {
             button("x", w.stopSelecting, still, onStop)

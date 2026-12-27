@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -37,8 +38,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -218,15 +221,24 @@ fun <T> Select(label: String, options: List<Pair<T, String>>, value: T, modifier
 
 // ------------------------------------------------------------ toasts
 
+/** For a bar at the bottom of a page: toasts stay above it. */
+@Composable
+internal fun Modifier.underToasts(): Modifier {
+    val app = LocalApp.current
+    DisposableEffect(app) { onDispose { app.barHeight = 0 } }
+    return onSizeChanged { app.barHeight = it.height }
+}
+
+/** Short messages. They are wider than the page, so they don't line up with it. */
 @Composable
 fun Toasts(app: App, modifier: Modifier = Modifier) {
     val c = colours
-    Column(modifier.statusBarsPadding().padding(horizontal = 18.dp, vertical = 12.dp).widthIn(max = 520.dp), Arrangement.spacedBy(8.dp)) {
+    Column(modifier.padding(8.dp).widthIn(max = 520.dp), Arrangement.spacedBy(8.dp)) {
         app.toasts.toList().forEach { t ->
             key(t.key) {
                 Ink(if (t.bad) c.bad else c.onSolid) {
                     Row(
-                        Modifier.fillMaxWidth().clip(rounded).background(if (t.bad) c.badSoft else c.solid)
+                        Modifier.fillMaxWidth().shadow(8.dp, rounded).clip(rounded).background(if (t.bad) c.badSoft else c.solid)
                             .then(if (t.bad) Modifier.frame(c.bad) else Modifier).tap(role = null) { app.toasts -= t }
                             .padding(4.dp).semantics { liveRegion = LiveRegionMode.Polite },
                     ) {

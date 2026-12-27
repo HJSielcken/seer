@@ -87,7 +87,7 @@ fun SaveBar(busy: Boolean, onUndo: () -> Unit, onSave: () -> Unit) {
     val c = colours
     Ink(c.sideText) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = Size.page, vertical = 12.dp).clip(rounded).background(c.side).frame(c.sideLine, 1.dp)
+            Modifier.underToasts().fillMaxWidth().padding(horizontal = Size.page, vertical = 12.dp).clip(rounded).background(c.side).frame(c.sideLine, 1.dp)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             Arrangement.spacedBy(10.dp, Alignment.End), Alignment.CenterVertically,
         ) {

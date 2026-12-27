@@ -7,6 +7,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -93,6 +94,9 @@ class App(val platform: Platform, val scope: CoroutineScope, val format: Format 
     val pages = mutableStateListOf(Entry(Page.WEEK.path))
     val sheets = mutableStateListOf<Sheet>()
     val toasts = mutableStateListOf<Toast>()
+
+    /** How much of the bottom of the page a bar takes, such as the one that saves. Toasts stay above it. */
+    internal var barHeight by mutableIntStateOf(0)
 
     /** Counts the taps on Search, which put the cursor in its field. */
     var searchTaps by mutableStateOf(0)
