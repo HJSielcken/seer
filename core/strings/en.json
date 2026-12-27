@@ -1392,6 +1392,7 @@
     "choosePlayer": "Connect to TV",
     "connectedTo": "Connected to {tv}",
     "playsOnTV": "Videos play on {tv}.",
+    "stuck": "The TV can't play this part of the video.",
     "playsHere": "Videos play on this device.",
     "findTV": "Find a TV",
     "anotherTV": "Another TV",

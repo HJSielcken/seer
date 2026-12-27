@@ -4,6 +4,7 @@
 // it does to a browser that casts, and this page says how the video is doing.
 import { useEffect, useRef } from 'preact/hooks';
 import { attach } from './player.jsx';
+import { follow } from './stuck.js';
 import { begin, connect, hear, onKey, Screen } from './tv-player.jsx';
 import { addresses, model, tvPlayer } from './webos.js';
 import './tv-player.css';
@@ -82,14 +83,16 @@ function play(video, id) {
   let over = false;
   let content = ''; // the address of what plays, as seer knows it
   let ready = false; // it has begun
+  let place = 0; // where it begins, until it has
   let broken = ''; // why it ended by itself
   let detach = () => {};
+  let reload = () => {}; // loads it again from where it is
   let instead = () => {}; // ends the wait for a video that another one takes the place of
 
   const status = () => {
     const ended = broken || (video.ended && 'FINISHED') || '';
     const player = !content || ended ? 'IDLE' : !ready ? 'LOADING' : video.paused ? 'PAUSED' : video.readyState < 3 ? 'BUFFERING' : 'PLAYING';
-    return { player, ended, position: video.currentTime || 0, content, hidden: document.hidden };
+    return { player, ended, position: (ready ? video.currentTime : place) || 0, content, hidden: document.hidden };
   };
 
   // One after the other, or an old state could come last.
@@ -120,30 +123,44 @@ function play(video, id) {
     play: () => video.play().catch(() => {}), pause: () => video.pause(), seek: (t) => { video.currentTime = t; },
   } });
 
+  // Before the keys below, which stop everything after them.
+  const watch = follow(video, { tell: (what) => say('HAPPENED', { what }), again: (simpler) => reload(simpler) });
+
   const load = async ({ media, currentTime, autoplay }) => {
     detach(); instead();
-    ready = false; broken = '';
+    ready = false; broken = ''; place = currentTime || 0;
     content = media.contentId;
     begin(media, location.origin);
     const mine = content;
-    let gone = () => {};
+    let gone = () => {}, was = false; // whether it played before
     await new Promise((resolve, reject) => {
       instead = () => reject(new Error('something else plays'));
       const failed = (why) => {
         if (over || content !== mine) return;
-        if (!ready) { reject(new Error(why)); return; }
+        if (!ready && !was) { reject(new Error(why)); return; }
         broken = 'ERROR'; // it began, and then came something the TV can't play
         changed();
       };
-      const begun = () => { ready = true; resolve(); };
-      video.addEventListener('loadeddata', begun, { once: true });
-      gone = () => video.removeEventListener('loadeddata', begun);
-      const p = { url: mine, position: currentTime, direct: !/\.m3u8$/.test(mine) };
-      attach(video, p, failed, !media.customData?.byPage).then((d) => {
-        detach = () => { detach = () => {}; gone(); d(); };
-        if (over || content !== mine) { d(); return; }
-        if (autoplay && !document.hidden) video.play().catch(() => {});
-      }, () => failed('The player did not load.'));
+      const begun = () => { ready = true; was = true; resolve(); };
+      const put = (starts) => {
+        video.addEventListener('loadeddata', begun, { once: true });
+        gone = () => video.removeEventListener('loadeddata', begun);
+        const p = { url: mine, position: place, direct: !/\.m3u8$/.test(mine) };
+        attach(video, p, failed, !media.customData?.byPage).then((d) => {
+          detach = () => { detach = () => {}; gone(); d(); };
+          if (over || content !== mine) { d(); return; }
+          if (starts && !document.hidden) video.play().catch(() => {});
+        }, () => failed('The player did not load.'));
+      };
+      reload = (simpler) => {
+        if (over || broken || content !== mine || !ready) return;
+        if (simpler) { failed('stuck'); return; } // seer sends another version
+        place = video.currentTime;
+        ready = false;
+        detach();
+        put(true);
+      };
+      put(autoplay);
     });
   };
 
@@ -152,8 +169,8 @@ function play(video, id) {
     try {
       switch (message.type) {
         case 'LOAD': await load(message); break;
-        case 'PLAY': video.play().catch(() => {}); break;
-        case 'PAUSE': video.pause(); break;
+        case 'PLAY': watch.by('the phone'); video.play().catch(() => {}); break;
+        case 'PAUSE': watch.by('the phone'); video.pause(); break;
         case 'SEEK': video.currentTime = message.currentTime; break;
         case 'SEER': hear(message.message); break;
         case 'STOP': break;
@@ -191,6 +208,7 @@ function play(video, id) {
   document.body.classList.add('playing');
   return () => {
     end();
+    watch.stop();
     detach();
     clearInterval(beat);
     document.removeEventListener('visibilitychange', hide);

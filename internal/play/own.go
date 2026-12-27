@@ -125,6 +125,7 @@ func (c *casting) said(b json.RawMessage) {
 		// How far the TV is off, see Times.
 		Times
 		Says  float64 `json:"says"`
+		What  string  `json:"what"`
 		Shift float64 `json:"shift"`
 	}
 	if json.Unmarshal(b, &m) != nil {
@@ -136,6 +137,14 @@ func (c *casting) said(b json.RawMessage) {
 	}
 	if m.Type == "SHIFT" {
 		c.p.Log.Info("where the video on the TV really is", "tv", c.tv.Name, "piece", fmt.Sprintf("%.40q", m.Piece), "says", m.Says, "planned", m.Planned, "real", m.Real, "shift", m.Shift)
+		return
+	}
+	if m.Type == "HAPPENED" {
+		title := ""
+		if s := c.current(); s != nil {
+			title = s.Title
+		}
+		c.p.happened(c.tv.Name, title, m.What)
 		return
 	}
 	c.mu.Lock()
@@ -159,6 +168,12 @@ func (c *casting) said(b json.RawMessage) {
 	if ok && m.Type == "NEXT" {
 		go c.goOn(context.Background())
 	}
+}
+
+// happened logs a pause or a stop on a TV with what the page there knows of it
+// (web/src/stuck.js), as nothing else tells why a video stands still.
+func (p *Player) happened(tv, title, what string) {
+	p.Log.Info("the video on the TV", "tv", tv, "title", title, "what", fmt.Sprintf("%.200q", what))
 }
 
 // goOn starts the next episode before this one is over.

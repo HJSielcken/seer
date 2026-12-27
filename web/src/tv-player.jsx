@@ -230,7 +230,8 @@ function Playing({ p }) {
     clearTimeout(hiding.current);
     hiding.current = setTimeout(() => { if (!video.paused) setActive(false); }, 5000);
   };
-  const putAway = () => { clearTimeout(hiding.current); setActive(false); setAway(true); };
+  const awayAt = useRef(0); // pressing Back moves the pointer, which shouldn't bring them back at once
+  const putAway = () => { clearTimeout(hiding.current); awayAt.current = Date.now(); setActive(false); setAway(true); };
   useEffect(() => { wake(); return () => clearTimeout(hiding.current); }, [paused, panel, p.content]);
   useEffect(() => { video.addEventListener('seeked', wake); return () => video.removeEventListener('seeked', wake); }, []);
   useEffect(() => { setPanel(''); }, [p.content]);
@@ -303,8 +304,15 @@ function Playing({ p }) {
   const opens = (icon, which) => button(names[which], icon, () => { setTab('choose'); setPanel(panel === which ? '' : which); });
   const frames = panel === 'details' && video.getVideoPlaybackQuality?.();
 
+  // The pointer of an LG remote does the same as in player.jsx.
+  const tap = (e) => {
+    if (e.target.closest('button, input, .player-top, .player-foot, .player-panel, .up-next')) return;
+    if (panel && panel !== 'details') setPanel(''); else { wake(); toggle(); }
+  };
+  const point = () => { if (Date.now() - awayAt.current > 1500) wake(); };
+
   return (
-    <div class={`player ${shown ? '' : 'idle'}`}>
+    <div class={`player ${shown ? '' : 'idle'}`} onClick={tap} onPointerMove={point}>
       {p.style && <Subtitle p={p} lift={shown && panel !== 'subtitles' ? (240 / page) * 100 : 0} example={panel === 'subtitles' && (canMove(track) || (!track && tab !== 'choose'))} />}
       <div class="tv-over" style={{ zoom: innerHeight / page }}>
         {waiting && <div class="player-wait"><Spinner /></div>}

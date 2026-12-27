@@ -500,7 +500,7 @@ func (p *Player) start(ctx context.Context, u store.User, r Request, tv, base st
 	if s.kind() == Browser {
 		go p.nameHost(s)
 	}
-	p.Log.Info("playing", "title", s.Title, "episode", s.Line, "user", u.Name, "on", cmp.Or(tv, "browser"), "converts", s.Converts, "quality", s.Quality)
+	p.Log.Info("playing", "title", s.Title, "episode", s.Line, "user", u.Name, "on", cmp.Or(tv, s.kind()), "converts", s.Converts, "quality", s.Quality)
 	return s, nil
 }
 
@@ -801,6 +801,8 @@ type Report struct {
 	Paused   bool    `json:"paused"`
 	// Bars are those in the video, once the browser has seen them.
 	Bars *Bars `json:"bars"`
+	// Happened is why the video on a TV paused or stood still, for the log.
+	Happened string `json:"happened"`
 	// Subtitle is the one somebody just chose, -1 for none.
 	Subtitle *int `json:"subtitle"`
 }
@@ -815,6 +817,9 @@ func (p *Player) Seen(ctx context.Context, u store.User, id string, r Report) er
 		p.mu.Lock()
 		p.bars[s.Item] = *r.Bars
 		p.mu.Unlock()
+	}
+	if r.Happened != "" {
+		p.happened(s.On, s.Title, r.Happened)
 	}
 	if r.Subtitle != nil {
 		p.choose(ctx, s, *r.Subtitle)
