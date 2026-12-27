@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -70,7 +71,7 @@ fun Seer(app: App, fonts: Fonts) {
                 Stage.IN -> Pages(app)
             }
             Sheets(app)
-            Toasts(app, Modifier.align(Alignment.TopCenter))
+            if (!app.toastsLow) Toasts(app, Modifier.align(Alignment.TopCenter).statusBarsPadding())
         }
     }
     val visible by app.platform.visible
@@ -99,10 +100,14 @@ private fun Pages(app: App) {
             saved.SaveableStateProvider(entry.key) { CompositionLocalProvider(LocalEntry provides entry) { Screen(entry.route) } }
             // The page scrolls under the clock and the battery, so those keep a ground of their own.
             Box(Modifier.fillMaxWidth().statusBarGround())
+            if (app.toastsLow) Toasts(app, Modifier.align(Alignment.BottomCenter).padding(bottom = with(LocalDensity.current) { app.barHeight.toDp() }))
         }
         if (!typing) { CastBars(); TabBar(app) }
     }
 }
+
+/** Whether toasts are above the menu. Over a sheet, which is at the bottom itself, and where there is no menu they are at the top. */
+private val App.toastsLow get() = stage == Stage.IN && !page.route.startsWith("/watch/") && sheets.none { it.open }
 
 @Composable
 private fun Modifier.statusBarGround(): Modifier =

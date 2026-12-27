@@ -831,7 +831,9 @@ html:has(dialog[open]) { overflow: hidden; }
   .every-nav nav:not(.finding) { display: none; }
   .every-body > h2 { font-size: var(--h2); margin-bottom: 14px; }
   .savebar { bottom: calc(76px + var(--under)); }
-  .toasts { left: 18px; top: calc(12px + env(safe-area-inset-top)); bottom: auto; max-width: none; }
+  /* Wider than the page, so they don't line up with it. */
+  .toasts { left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-top)); bottom: auto; max-width: none; }
+  .toast { filter: drop-shadow(0 4px 8px rgb(0 0 0 / .4)); }
   .palette { margin-top: 12px; }
   .palette kbd { display: none; }
   /* A table becomes a list of labelled lines, so no column is dropped. */
@@ -1269,6 +1271,12 @@ html:has(.playing) { overflow: hidden; scrollbar-gutter: auto; }
   .castbar { padding: 4px 8px 4px 6px; }
   .castbar .wide-only { display: none; }
   .shell:has(.castbars) ~ .toasts { bottom: auto; }
+  /* Above the menu and what lies on it. Over a drawer, which is at the bottom itself, and in the player they are at the top. */
+  body:not(:has(dialog[open])) .shell ~ .toasts { top: auto; bottom: calc(var(--bars) + var(--save) + 8px + var(--under)); }
+  .shell ~ .toasts { --bars: 66px; --save: 0px; }
+  .shell:has(.castbars) ~ .toasts { --bars: 138px; }
+  .shell.typing ~ .toasts, .shell.typing:has(.castbars) ~ .toasts { --bars: 0px; }
+  .shell:has(.savebar) ~ .toasts { --save: 80px; }
 }
 
 /* ---- playing on a title ---- */
