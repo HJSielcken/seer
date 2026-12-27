@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -37,7 +38,7 @@ func (s *Server) playRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/play/{id}/{part...}", func(w http.ResponseWriter, r *http.Request) {
 		s.Play.Serve(w, r, currentUser(r), r.PathValue("id"), r.PathValue("part"))
 	})
-	mux.HandleFunc("GET /api/playing", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.Play.Watching()) })
+	mux.HandleFunc("GET /api/playing", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.Play.Watching(s.from(r))) })
 	mux.HandleFunc("DELETE /api/playing/{id}", s.endPlaying)
 	mux.HandleFunc("GET /api/cast", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.Play.TVs()) })
 	mux.HandleFunc("POST /api/cast", s.startCast)
@@ -172,11 +173,25 @@ func (s *Server) putPlayStyle(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, st)
 }
 
+// from tells which device a call comes from. Its address stays unknown when it is
+// that of a proxy that isn't in SEER_TRUSTED_PROXY.
+func (s *Server) from(r *http.Request) play.From {
+	var f play.From
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		f.Session = c.Value
+	}
+	if a, err := netip.ParseAddrPort(r.RemoteAddr); err == nil && (r.Header.Get("X-Forwarded-For") == "" || s.trustedProxy(a.Addr().Unmap())) {
+		f.Address = s.clientIP(r)
+	}
+	return f
+}
+
 func (s *Server) startPlay(w http.ResponseWriter, r *http.Request) {
 	var req play.Request
 	if !readBody(w, r, &req) {
 		return
 	}
+	req.From = s.from(r)
 	p, err := s.Play.Start(r.Context(), currentUser(r), req)
 	if err != nil {
 		fail(w, err)

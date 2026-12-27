@@ -129,6 +129,7 @@ type Request struct {
 	Position     *float64 `json:"position"` // seconds; without it where they left off
 	Paused       bool     `json:"paused"`
 	App          bool     `json:"app"` // the Android app asks, not a browser
+	From         From     `json:"-"`
 
 	like *Track // the subtitle of the episode before
 }
@@ -212,6 +213,8 @@ type session struct {
 	TV       string `json:"tv"`       // its name, "" in a browser
 	Screen   Device `json:"screen"`
 	App      bool   `json:"app"`
+	from     From
+	host     string // the name of the computer, when the network knows it
 
 	mu     sync.Mutex
 	paused bool
@@ -459,7 +462,7 @@ func (p *Player) start(ctx context.Context, u store.User, r Request, tv, base st
 		return nil, ErrNoFile
 	}
 	it := items[i]
-	s := &session{UserID: u.ID, UserName: u.Name, Viewer: viewer, Own: own, Item: it.ID, TV: tv, Screen: r.Device, App: r.App, seen: time.Now()}
+	s := &session{UserID: u.ID, UserName: u.Name, Viewer: viewer, Own: own, Item: it.ID, TV: tv, Screen: r.Device, App: r.App, from: r.From, seen: time.Now()}
 	s.ID, s.MediaID, s.Title, s.Poster, s.Backdrop = newID(), m.ID, m.Title, m.PosterPath, m.BackdropPath
 	s.On = cmp.Or(tv, r.Device.name())
 	if m.Type == "tv" {
@@ -494,6 +497,9 @@ func (p *Player) start(ctx context.Context, u store.User, r Request, tv, base st
 	p.mu.Lock()
 	p.sessions[s.ID] = s
 	p.mu.Unlock()
+	if s.kind() == Browser {
+		go p.nameHost(s)
+	}
 	p.Log.Info("playing", "title", s.Title, "episode", s.Line, "user", u.Name, "on", cmp.Or(tv, "browser"), "converts", s.Converts, "quality", s.Quality)
 	return s, nil
 }
@@ -1019,8 +1025,11 @@ func (p *Player) setDelay(ctx context.Context, s *session, d Delay) error {
 type Watching struct {
 	ID       string  `json:"id"`
 	User     string  `json:"user"`
-	TV       string  `json:"tv"`  // "" for a browser or the app
-	App      bool    `json:"app"` // the Android app
+	TV       string  `json:"tv"`   // "" for a browser or the app
+	App      bool    `json:"app"`  // the Android app
+	Kind     string  `json:"kind"` // android, browser, webos or chromecast
+	On       string  `json:"on"`   // the name of the device, "" when nobody knows
+	Here     bool    `json:"here"` // it is the device that asks
 	MediaID  int64   `json:"mediaId"`
 	Title    string  `json:"title"`
 	Line     string  `json:"line"`
@@ -1033,14 +1042,25 @@ type Watching struct {
 }
 
 // Watching lists what everybody plays now.
-func (p *Player) Watching() []Watching {
+// asks is who wants to know, which can be one of them.
+func (p *Player) Watching(asks From) []Watching {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	onTV := map[*session]string{}
+	for _, c := range p.casts {
+		c.mu.Lock()
+		if c.s != nil {
+			onTV[c.s] = c.kind()
+		}
+		c.mu.Unlock()
+	}
 	out := []Watching{}
 	for _, s := range p.sessions {
 		s.mu.Lock()
 		if s.TV != "" || time.Since(s.seen) < showIdle {
-			out = append(out, Watching{s.ID[:16], s.UserName, s.TV, s.App, s.MediaID, s.Title, s.Line, s.Poster, s.Position, s.Duration, s.paused, s.Converts, cmp.Or(s.Resolution, s.Quality)})
+			kind, on := cmp.Or(onTV[s], s.kind()), cmp.Or(s.TV, p.screenName(s))
+			here := s.TV == "" && s.from.Session != "" && s.from.Session == asks.Session
+			out = append(out, Watching{s.ID[:16], s.UserName, s.TV, s.App, kind, on, here, s.MediaID, s.Title, s.Line, s.Poster, s.Position, s.Duration, s.paused, s.Converts, cmp.Or(s.Resolution, s.Quality)})
 			if s.Quality != qualities[0].Name {
 				out[len(out)-1].Quality = s.Quality
 			}

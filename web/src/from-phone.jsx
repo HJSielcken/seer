@@ -5,7 +5,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { attach } from './player.jsx';
 import { begin, connect, hear, onKey, Screen } from './tv-player.jsx';
-import { addresses, tvPlayer } from './webos.js';
+import { addresses, model, tvPlayer } from './webos.js';
 import './tv-player.css';
 
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -50,7 +50,7 @@ export function useWaitForPhone(on) {
         const late = setTimeout(stop, 40000);
         try {
           const [device, less] = await Promise.all([tvPlayer(false), tvPlayer(true)]);
-          const { key } = await call('app', { id: myID(), addresses: await addresses(), device, less }, { signal: asking.signal });
+          const { key } = await call('app', { id: myID(), addresses: await addresses(), model: await model(), device, less }, { signal: asking.signal });
           if (key && !over) {
             const to = `#/from-phone/${key}`;
             // The player that is open makes room, as a TV plays one video at a time.

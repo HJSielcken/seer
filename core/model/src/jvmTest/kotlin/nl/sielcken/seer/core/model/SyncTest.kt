@@ -76,6 +76,12 @@ class SyncTest {
         assertEquals(ChosenTV.HOURS, theirs?.groupValues?.get(1)?.toInt())
     }
 
+    @Test fun `a device has the same line`() {
+        val js = web.resolve("device.js").readText()
+        assertTrue(js.contains("kind === 'webos' ? word : on;"))
+        assertTrue(js.contains("strings.play[kind] || strings.play.chromecast"))
+    }
+
     @Test fun `subtitles look the same`() {
         val js = web.resolve("subtitle-look.js").readText()
         fun theirs(name: String) = Regex("""^  (\w+): \{ label: words\.\w+, (.+) },$""", RegexOption.MULTILINE).findAll(js.substringAfter("const $name = {").substringBefore("\n};"))

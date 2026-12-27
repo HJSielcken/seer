@@ -294,7 +294,11 @@ data class TV(
     val id: String, val name: String = "", val model: String = "",
     /** Its address in the network, by which a TV that the phone found too is known. */
     val host: String = "",
-)
+    val kind: String = "",
+) {
+    /** What stands under its name. */
+    val about get() = deviceLine(DeviceKind.of(kind), model.takeIf { it != name }.orEmpty())
+}
 
 @Serializable
 data class Cast(
@@ -320,10 +324,15 @@ data class CastState(val devices: List<TV> = emptyList(), val casts: List<Cast> 
 data class Watching(
     val id: String, val user: String = "", val tv: String = "", val mediaId: Long = 0, val title: String = "", val line: String = "", val position: Double = 0.0, val duration: Double = 0.0,
     val paused: Boolean = false, val converts: String = "", val quality: String = "", val app: Boolean = false,
+    val kind: String = "", val on: String = "",
+    /** It is this phone. */
+    val here: Boolean = false,
 ) {
     val about: String get() {
         val how = when (converts) { "container" -> w.shortRepackaged; "sound" -> w.shortSound; "picture" -> w.shortConverted; else -> w.shortAsIs }
-        val where = if (tv.isNotEmpty()) w.on(tv) else if (app) w.inApp else w.inBrowser
+        // An older server only tells the TV, and whether it is the app.
+        val by = if (kind.isNotEmpty()) DeviceKind.of(kind) else if (tv.isNotEmpty()) DeviceKind.CHROMECAST else if (app) DeviceKind.ANDROID else DeviceKind.BROWSER
+        val where = deviceLine(by, if (here) "" else on.ifEmpty { tv })
         return "$where, ${if (paused) w.pausedAt(clock(position), clock(duration)) else w.at(clock(position), clock(duration))}. $quality, $how."
     }
 }

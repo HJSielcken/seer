@@ -41,6 +41,7 @@ type AppOnTV struct {
 	ID        string   `json:"id"`        // it made this up, to know it by at another address
 	Addresses []string `json:"addresses"` // of the TV in its network
 	Device    Device   `json:"device"`
+	Model     string   `json:"model"`
 	Less      Device   `json:"less"` // what surely plays, for a video that didn't start
 }
 
@@ -48,6 +49,7 @@ type AppOnTV struct {
 type lgTV struct {
 	ID, Host     string
 	Key          string // from the TV, for opening the app
+	Model        string
 	Device, Less Device
 	Seen         time.Time // the app was open
 	Refused      time.Time
@@ -108,7 +110,7 @@ func (p *Player) keepLGs() {
 	p.lg.mu.Lock()
 	list := []lgTV{}
 	for _, t := range p.lg.list {
-		list = append(list, lgTV{ID: t.ID, Host: t.Host, Key: t.Key, Device: t.Device, Less: t.Less, Seen: t.Seen, Refused: t.Refused})
+		list = append(list, lgTV{ID: t.ID, Host: t.Host, Key: t.Key, Model: t.Model, Device: t.Device, Less: t.Less, Seen: t.Seen, Refused: t.Refused})
 	}
 	p.lg.mu.Unlock()
 	if err := p.Store.KeepPlayState(context.Background(), "lg", list); err != nil {
@@ -169,12 +171,29 @@ func (p *Player) castAt(host string) (cast.Device, bool) {
 	return cast.Device{}, false
 }
 
+// kindOf is what would play on the TV at an address.
+func (p *Player) kindOf(host string) string {
+	if _, ok := p.lg.at(host, ""); ok {
+		return WebOS
+	}
+	return Chromecast
+}
+
+// modelOf is the model of a TV, which one that seer has by its address often only
+// tells its app.
+func (p *Player) modelOf(d cast.Device) string {
+	if t, ok := p.lg.at(d.Host(), ""); ok && t.Model != "" {
+		return t.Model
+	}
+	return d.Model
+}
+
 // devices are the TVs to choose from, each once: the Chromecasts, and the LG TVs
 // with seer's app that aren't one.
 func (p *Player) devices() []TV {
 	out := []TV{}
 	for _, d := range p.Finder.Devices() {
-		tv := TV{d.ID, d.Name, d.Model, d.Host()}
+		tv := TV{d.ID, d.Name, p.modelOf(d), p.kindOf(d.Host()), d.Host()}
 		if _, ok := p.lg.at(d.Host(), ""); ok && d.Name == d.Host() {
 			tv.Name = lgName // it only took a connection
 		}
@@ -185,7 +204,7 @@ func (p *Player) devices() []TV {
 	for _, t := range p.lg.list {
 		on := len(t.open) > 0 || time.Since(t.heard) < betweens || time.Since(t.answers) < 100*time.Second
 		if on && !slices.ContainsFunc(out, func(d TV) bool { return d.Host == t.Host }) {
-			out = append(out, TV{lgPrefix + t.ID, lgName, "", t.Host})
+			out = append(out, TV{lgPrefix + t.ID, lgName, t.Model, WebOS, t.Host})
 		}
 	}
 	return out
@@ -262,8 +281,9 @@ func (p *Player) AppOpen(ctx context.Context, u store.User, a AppOnTV, from stri
 			return t != tv && t.Host == host
 		})
 	}
-	keep := moved || time.Since(tv.Seen) > 24*time.Hour
-	tv.Host, tv.Device, tv.Less, tv.failed = host, a.Device, a.Less, time.Time{}
+	model := Device{Name: a.Model}.name()
+	keep := moved || model != tv.Model || time.Since(tv.Seen) > 24*time.Hour
+	tv.Model, tv.Host, tv.Device, tv.Less, tv.failed = model, host, a.Device, a.Less, time.Time{}
 	if keep {
 		tv.Seen = time.Now()
 	}

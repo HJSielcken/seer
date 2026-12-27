@@ -4,6 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { api, can } from './api.js';
 import { castHere, chrome, connectHere, letGo, load, needsHTTPS } from './chromecast.js';
 import { Choice } from './choice.jsx';
+import { tvLine } from './device.js';
 import { Modal, toast } from './dialog.jsx';
 import { useRefresh } from './hooks.js';
 import { Icon } from './icons.jsx';
@@ -111,10 +112,10 @@ export function Players({ tvsOnly, value, onPick, onBusy }) {
     } catch (e) { toast(e.message, true); }
   };
   const chosen = value && (devices.find((d) => d.id === value.id) || devices.find((d) => d.name === value.name));
-  const options = devices.map((d) => [d.id, d.name, d.model]);
+  const options = devices.map((d) => [d.id, d.name, tvLine(d)]);
   // One that isn't in the list now is still what Play goes to.
   if (value && !chosen) options.unshift([value.id === fromChrome ? 'chosen' : value.id, value.name]);
-  if (!tvsOnly) options.unshift(['', w.thisDevice]);
+  if (!tvsOnly) options.unshift(['', w.thisDevice, w.browser]);
   if (ready) options.push([fromChrome, devices.length ? w.anotherTV : w.findTV, w.chromeLooks]);
   const on = !value ? '' : chosen ? chosen.id : value.id === fromChrome ? 'chosen' : value.id;
   return (

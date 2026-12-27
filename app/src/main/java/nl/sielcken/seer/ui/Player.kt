@@ -522,7 +522,7 @@ private fun PlayerScreen(watch: Watch) {
                         w.ready to w.ahead((state.buffered - state.position).roundToInt().coerceAtLeast(0)),
                         if (state.shown > 0) w.frames to w.skipped(state.skipped, state.shown + state.skipped) else null,
                     ))
-                    PanelKind.TV -> if (devices.isEmpty()) Txt(w.noTV, color = colours.muted) else Choices(devices.map { Triple(it.id, it.name, it.model) }, null) { id ->
+                    PanelKind.TV -> if (devices.isEmpty()) Txt(w.noTV, color = colours.muted) else Choices(devices.map { Triple(it.id, it.name, it.about) }, null) { id ->
                         panel = null
                         watch.video.pause()
                         app.launch {
