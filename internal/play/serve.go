@@ -64,7 +64,7 @@ func (p *Player) ServeTV(w http.ResponseWriter, r *http.Request, id, part string
 		f := &fetching{ResponseWriter: w, s: s}
 		asked := time.Now()
 		p.serve(f, r, s, part)
-		if first {
+		if first || f.slow(asked) && r.Context().Err() == nil {
 			f.log(p.Log, r, part, asked)
 		}
 	}
@@ -73,6 +73,9 @@ func (p *Player) ServeTV(w http.ResponseWriter, r *http.Request, id, part string
 // logAsked is how many of the things a TV asks for are in the log: enough to see
 // what a slow start waits for.
 const logAsked = 16
+
+// slowPart is how long a TV may wait for a part before that is in the log as well.
+var slowPart = 3 * time.Second
 
 // fetching notes when a TV gets a bit of the video.
 type fetching struct {
@@ -95,6 +98,15 @@ func (f *fetching) Write(b []byte) (int, error) {
 	return n, err
 }
 
+// slow tells whether the TV had to wait for a part, also long after the start.
+func (f *fetching) slow(asked time.Time) bool {
+	first := f.first
+	if first.IsZero() {
+		first = time.Now()
+	}
+	return first.Sub(asked) >= slowPart
+}
+
 // log tells how long the TV waited for the first bit of a part and for all of it.
 func (f *fetching) log(log *slog.Logger, r *http.Request, part string, asked time.Time) {
 	seconds := func(t time.Time) float64 { return math.Round(t.Sub(asked).Seconds()*100) / 100 }
@@ -102,7 +114,7 @@ func (f *fetching) log(log *slog.Logger, r *http.Request, part string, asked tim
 	if !f.first.IsZero() {
 		wait = seconds(f.first)
 	}
-	log.Info("the TV asked for", "tv", f.s.TV, "part", part, "range", r.Header.Get("Range"), "at", asked.UTC().Format("15:04:05.0"),
+	log.Info("the TV asked for", "tv", f.s.On, "part", part, "range", r.Header.Get("Range"), "at", asked.UTC().Format("15:04:05.0"),
 		"wait", wait, "seconds", seconds(time.Now()), "bytes", f.bytes, "stopped", r.Context().Err() != nil)
 }
 

@@ -669,6 +669,31 @@ func TestLogsWhatTVAsksFor(t *testing.T) {
 	if n := strings.Count(out.String(), "the TV asked for"); n != logAsked || !strings.Contains(out.String(), "part=nothing") {
 		t.Errorf("%d lines: %s", n, out.String())
 	}
+	if f := (&fetching{}); f.slow(time.Now()) || !f.slow(time.Now().Add(-slowPart)) {
+		t.Error("only a part that takes long is slow")
+	}
+}
+
+// A page on a TV tells why its video stopped, for the log.
+func TestLogsWhatHappens(t *testing.T) {
+	t.Parallel()
+	var out strings.Builder
+	l, ctx := newLab(t, nil), context.Background()
+	l.Log = slog.New(slog.NewTextHandler(&out, nil))
+	pb, err := l.Start(ctx, kid, Request{MediaID: l.film, Device: Device{Name: "LG TV", OpenLink: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Seen(ctx, kid, pb.ID, Report{Position: 5, Happened: "stands still\nat 0:05"}); err != nil {
+		t.Fatal(err)
+	}
+	c := l.newCasting(cast.Device{Name: "Living room"}, kid, Request{})
+	c.said(json.RawMessage(`{"type":"HAPPENED","what":"paused by the phone"}`))
+	for _, want := range []string{"on=webos", `tv="LG TV"`, "stands still", `tv="Living room"`, "paused by the phone"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %s in %s", want, out.String())
+		}
+	}
 }
 
 func portOf(t *testing.T, address string) int {

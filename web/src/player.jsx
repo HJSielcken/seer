@@ -11,6 +11,7 @@ import { parseVTT, positionAt, screenBars, skipShows, styled } from './screen.js
 import { Spinner } from './components.jsx';
 import { Details, Slider, Subtitles, useAim } from './player-parts.jsx';
 import { lookOf } from './subtitle-look.js';
+import { follow } from './stuck.js';
 import { useSubtitleTools } from './subtitle-tools.jsx';
 import { deviceName } from './device.js';
 import { fill as fillIn, strings } from './strings.js';
@@ -214,6 +215,15 @@ export function Player({ mediaId, season, episode, at }) {
     attach(video.current, p, failed, onTV && less.current < 2).then((d) => { if (done) d(); else { detach = d; video.current.play().catch(() => {}); } }, () => failed('The player did not load. Check your connection.'));
     return () => { done = true; detach?.(); };
   }, [p?.id]);
+
+  // LG's player can get stuck without an error: seer logs that.
+  useEffect(() => {
+    if (!onTV) return undefined;
+    return follow(video.current, {
+      tell: (happened) => { const { p } = now.current, v = video.current; if (p && v?.readyState) api.quiet('POST', `/play/${p.id}/progress`, { position: v.currentTime, paused: v.paused, happened }).catch(() => {}); },
+      again: () => start(),
+    }).stop;
+  }, []);
 
   // Telling seer where it is, so it goes on from there on any screen.
   const tell = (stop, keepalive) => {
