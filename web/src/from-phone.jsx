@@ -124,7 +124,7 @@ function play(video, id) {
   } });
 
   // Before the keys below, which stop everything after them.
-  const watch = follow(video, { tell: (what) => say('HAPPENED', { what }), again: (simpler) => reload(simpler) });
+  const watch = follow(video, { tell: (what) => say('HAPPENED', { what }), again: () => reload() });
 
   const load = async ({ media, currentTime, autoplay }) => {
     detach(); instead();
@@ -152,9 +152,8 @@ function play(video, id) {
           if (starts && !document.hidden) video.play().catch(() => {});
         }, () => failed('The player did not load.'));
       };
-      reload = (simpler) => {
+      reload = () => {
         if (over || broken || content !== mine || !ready) return;
-        if (simpler) { failed('stuck'); return; } // seer sends another version
         place = video.currentTime;
         ready = false;
         detach();

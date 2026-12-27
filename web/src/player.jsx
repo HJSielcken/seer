@@ -216,16 +216,12 @@ export function Player({ mediaId, season, episode, at }) {
     return () => { done = true; detach?.(); };
   }, [p?.id]);
 
-  // LG's player can get stuck without an error.
+  // LG's player can get stuck without an error: seer logs that.
   useEffect(() => {
     if (!onTV) return undefined;
     return follow(video.current, {
       tell: (happened) => { const { p } = now.current, v = video.current; if (p && v?.readyState) api.quiet('POST', `/play/${p.id}/progress`, { position: v.currentTime, paused: v.paused, happened }).catch(() => {}); },
-      again: (simpler) => {
-        if (simpler && less.current >= 2) { video.current.pause(); setError(strings.play.stuck); return; }
-        if (simpler) less.current++;
-        start();
-      },
+      again: () => start(),
     }).stop;
   }, []);
 

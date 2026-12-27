@@ -62,8 +62,8 @@ as the player of this app: what they share is in `web/src/player-parts.jsx`, `st
   The arrows stop at what is around a field (`stand` in `arrows.js`), and OK goes into it: a TV opens its keyboard for a
   read-only field too. Enter on that keyboard sends no form by itself.
 - LG's own player plays the video. It doesn't send cookies, so it gets `/play/<id>` addresses (`openLink`).
-- LG's player can get stuck without an error. `stuck.js` notices it in both players, loads the video again from there and, when the same place
-  gets it stuck again, asks for a simpler version. It also has seer log each pause and stop ("the video on the TV").
+- LG's player can get stuck without an error. `stuck.js` has seer log each pause and stop of both players, with the cause ("the video
+  on the TV"). It never picks a simpler version, and loads the video again only when somebody pressed Play and nothing happens.
 - webOS 24 is Chrome 108, 25 is 120 and 26 is 132: don't use what is newer.
 - A TV is in the list of TVs once. seer knows an LG TV with the app and the Chromecast in it by their address (`devices` in
   `internal/play/lg.go`), and so does the phone (`CastState.with`). seer opens the app over the network (`internal/webos`) and casts when that fails.
