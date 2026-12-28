@@ -134,8 +134,8 @@ val Download.episodeLabel: String
         else -> Strings.Downloads.packLabel(episodeCode(season), episodes.size)
     }
 
-/** The download of another version of just this, which is in the library already. */
-fun CalendarEntry.nextVersion(downloads: List<Download>): Download? = if (!hasFile) null else downloads.firstOrNull { d ->
+/** The download of just this: the first one, or another version of what is in the library already. */
+fun CalendarEntry.downloadIn(downloads: List<Download>): Download? = downloads.firstOrNull { d ->
     d.mediaId == mediaId && when {
         kind != "episode" -> d.season == null
         episodes > 1 -> d.season == season && d.episodes.size > 1
@@ -143,9 +143,10 @@ fun CalendarEntry.nextVersion(downloads: List<Download>): Download? = if (!hasFi
     }
 }
 
-/** "4K version 64%", of a download of something that is in the library already. */
-val Download.versionLabel: String
-    get() = (progress * 100).toInt().let { if (resolution.isEmpty()) Strings.Home.newVersion(it) else Strings.Home.version(qualityName(resolution), it) }
+/** What the bar of [d] says: "64%", or "4K version 64%" when this is in the library already. */
+fun CalendarEntry.progressLabel(d: Download): String = with(d) {
+    (progress * 100).toInt().let { if (!hasFile) "$it%" else if (resolution.isEmpty()) Strings.Home.newVersion(it) else Strings.Home.version(qualityName(resolution), it) }
+}
 
 /** "You have it in 1080p", while another version downloads. */
 val CalendarEntry.haveLabel: String get() = if (resolution.isEmpty()) Strings.Home.have else Strings.Home.haveIn(qualityName(resolution))

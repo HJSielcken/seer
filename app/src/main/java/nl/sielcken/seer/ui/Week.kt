@@ -49,14 +49,14 @@ import nl.sielcken.seer.core.model.Permission
 import nl.sielcken.seer.core.model.SERIES
 import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.dotted
+import nl.sielcken.seer.core.model.downloadIn
 import nl.sielcken.seer.core.model.episodeLabel
 import nl.sielcken.seer.core.model.haveLabel
 import nl.sielcken.seer.core.model.inTrouble
 import nl.sielcken.seer.core.model.isPaused
 import nl.sielcken.seer.core.model.label
-import nl.sielcken.seer.core.model.nextVersion
+import nl.sielcken.seer.core.model.progressLabel
 import nl.sielcken.seer.core.model.stars
-import nl.sielcken.seer.core.model.versionLabel
 import nl.sielcken.seer.core.model.yearText
 
 private val words = Strings.Home
@@ -85,10 +85,10 @@ fun WeekPage() {
     var patient by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { delay(1200); patient = false }
     val ready = !patient || (!week.waiting && (!busy || !downloads.waiting))
-    // What came today and downloads again in another version is one card.
-    val next = week.data?.entries.orEmpty().filter { it.date == "${days.first()}" }
-        .mapNotNull { e -> e.nextVersion(downloads.data.orEmpty())?.let { e to it } }.toMap()
-    val running = downloads.data.orEmpty().filter { it !in next.values }.map { it to format.finish(it) }
+    // What comes today and downloads now is one card.
+    val coming = week.data?.entries.orEmpty().filter { it.date == "${days.first()}" }
+        .mapNotNull { e -> e.downloadIn(downloads.data.orEmpty())?.let { e to it } }.toMap()
+    val running = downloads.data.orEmpty().filter { it !in coming.values }.map { it to format.finish(it) }
 
     // The icon of the cast button is as far from the top as from the side.
     PageList(top = 5.dp) {
@@ -103,7 +103,7 @@ fun WeekPage() {
             val live = if (!ready) emptyList() else running
                 .filter { (_, at) -> if (at == null) i == 0 else format.dateOf("$at") == day }.sortedBy { (_, at) -> at?.epochSeconds ?: Long.MAX_VALUE }.map { it.first }
             val entries = if (!ready) emptyList() else week.data?.entries.orEmpty().filter { it.date == "$day" }
-            if (i == 0 || live.isNotEmpty() || entries.isNotEmpty()) Day(day, i == 0, live, entries, next, ready, week.data != null)
+            if (i == 0 || live.isNotEmpty() || entries.isNotEmpty()) Day(day, i == 0, live, entries, coming, ready, week.data != null)
         }
         if (!ready) return@PageList
         item("discover") {
@@ -126,7 +126,7 @@ fun WeekPage() {
 }
 
 @Composable
-private fun Day(day: LocalDate, today: Boolean, live: List<Download>, entries: List<CalendarEntry>, next: Map<CalendarEntry, Download>, ready: Boolean, known: Boolean) {
+private fun Day(day: LocalDate, today: Boolean, live: List<Download>, entries: List<CalendarEntry>, coming: Map<CalendarEntry, Download>, ready: Boolean, known: Boolean) {
     val app = LocalApp.current
     val c = colours
     // Today comes in full; each day after it keeps to a few lines.
@@ -151,8 +151,8 @@ private fun Day(day: LocalDate, today: Boolean, live: List<Download>, entries: L
         }
         if (live.size > 4) LinkBtn(words.moreInDownloads(live.size - 4), size = Size.t2) { app.go("/downloads") }
         shown.forEach { e ->
-            Slot(e.posterPath, e.title, e.label, today = today, next = next[e], state = {
-                if (e in next) Small(e.haveLabel, color = c.text) else if (e.hasFile) Badge("available") else if (!e.monitored) Small(Strings.Status.autoOff)
+            Slot(e.posterPath, e.title, e.label, today = today, bar = coming[e]?.let { it to e.progressLabel(it) }, state = {
+                if (e.hasFile && e in coming) Small(e.haveLabel, color = c.text) else if (e.hasFile) Badge("available") else if (!e.monitored && e !in coming) Small(Strings.Status.autoOff)
             }) { app.go("/media/${e.mediaId}") }
         }
         if (shown.size < entries.size) LinkBtn(words.moreInCalendar(entries.size - shown.size), size = Size.t2) { app.go("/calendar") }
@@ -168,11 +168,11 @@ private fun Day(day: LocalDate, today: Boolean, live: List<Download>, entries: L
     }
 }
 
-/** A title of a day: a block today, a line on the days after it. Along the bottom is how far another version ([next]) is. */
+/** A title of a day: a block today, a line on the days after it. Along the bottom is the [bar] of its download. */
 @Composable
 private fun Slot(
     poster: String, title: String, sub: String, time: String? = null, today: Boolean, live: Boolean = false, held: Boolean = false,
-    next: Download? = null, state: @Composable () -> Unit = {}, onTap: () -> Unit,
+    bar: Pair<Download, String>? = null, state: @Composable () -> Unit = {}, onTap: () -> Unit,
 ) {
     val c = colours
     val bright = today && live && !held
@@ -197,7 +197,7 @@ private fun Slot(
                 }
                 if (time != null) Head(time, Modifier.width(if (today) 106.dp else 76.dp).padding(end = if (today) 14.dp else 0.dp), if (today) Size.h3 else Size.h4, align = TextAlign.End)
             }
-            if (next != null) TrackOf(next, text = next.versionLabel, shape = RectangleShape)
+            bar?.let { (d, text) -> TrackOf(d, text = text, shape = RectangleShape) }
         }
     }
 }

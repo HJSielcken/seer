@@ -36,21 +36,23 @@ class FormatTest {
         assertEquals(null, format.finish(d.copy(eta = 8_640_000)))
     }
 
-    @Test fun `another version of what is ready goes with it`() {
+    @Test fun `a download goes with its card of the calendar`() {
         val movie = CalendarEntry(kind = "digital", mediaId = 1, hasFile = true)
         val better = Download(id = 1, mediaId = 1, resolution = "2160p", progress = .649)
-        assertEquals(better, movie.nextVersion(listOf(better.copy(mediaId = 2), better)))
-        assertEquals("4K version 64%", better.versionLabel)
-        assertEquals("New version 64%", better.copy(resolution = "").versionLabel)
+        assertEquals(better, movie.downloadIn(listOf(better.copy(mediaId = 2), better)))
+        assertEquals("4K version 64%", movie.progressLabel(better))
+        assertEquals("New version 64%", movie.progressLabel(better.copy(resolution = "")))
         assertEquals("You have it already", movie.haveLabel)
         assertEquals("You have it in 1080p", movie.copy(resolution = "1080p").haveLabel)
-        assertEquals(null, movie.copy(hasFile = false).nextVersion(listOf(better)))
+        val first = movie.copy(hasFile = false)
+        assertEquals(better, first.downloadIn(listOf(better)))
+        assertEquals("64%", first.progressLabel(better))
 
         val episode = CalendarEntry(kind = "episode", mediaId = 1, season = 2, episode = 4, hasFile = true)
         val one = better.copy(season = 2, episodes = listOf(4))
         val pack = better.copy(season = 2, episodes = listOf(3, 4))
-        assertEquals(one, episode.nextVersion(listOf(pack, one.copy(episodes = listOf(5)), one)))
-        assertEquals(pack, episode.copy(episodes = 2).nextVersion(listOf(one, pack)))
+        assertEquals(one, episode.downloadIn(listOf(pack, one.copy(episodes = listOf(5)), one)))
+        assertEquals(pack, episode.copy(episodes = 2).downloadIn(listOf(one, pack)))
     }
 
     @Test fun `sizes and lengths`() {

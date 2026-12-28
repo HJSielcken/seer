@@ -10,24 +10,24 @@ import { PlayerButton } from './play-on.jsx';
 import { ContinueWatching, useContinue } from './watching.jsx';
 import { requested, RequestSeries } from './monitor.jsx';
 import { strings } from './strings.js';
-import { addDays, clock, dlEpisodes, epCode, finish, finishText, haveLabel, inTrouble, iso, isPaused, nextVersion, versionLabel } from './format.js';
+import { addDays, clock, dlEpisodes, downloadOf, epCode, finish, finishText, haveLabel, inTrouble, iso, isPaused, progressLabel } from './format.js';
 
 export const entryLabel = (e) => e.kind === 'episode'
   ? (e.episodes > 1 ? `${epCode(e.season)} · ${e.episodes} episodes` : `${epCode(e.season, e.episode)}${e.episodeTitle ? ` · ${e.episodeTitle}` : ''}`)
   : e.kind === 'digital' ? 'Digital / Blu-ray release' : 'In cinemas';
 
-// NextVersion is how far another version is of what you have, along the bottom
-// of its card. In a column of the week there is only room for short words.
-function NextVersion({ d }) {
+// Coming is how far the download d of an entry is, along the bottom of its
+// card. In a column of the week there is only room for short words.
+function Coming({ e, d }) {
   const list = useList();
   const t = finish(d);
   const label = !list && t && iso(t) !== iso(new Date()) && !isPaused(d) ? `${t.toLocaleDateString('en-GB', { weekday: 'short' })} ${clock(t)}` : finishText(d);
-  return <Track {...trackOf(d)} label={label} text={versionLabel(d, !list)} />;
+  return <Track {...trackOf(d)} label={label} text={progressLabel(e, d, !list)} />;
 }
 
-function Slot({ href, poster, time, title, sub, live, held, state, next }) {
+function Slot({ href, poster, time, title, sub, live, held, state, bar }) {
   return (
-    <a class={`slot ${live ? 'live' : ''} ${held ? 'held' : ''} ${next ? 'next' : ''}`} href={href}>
+    <a class={`slot ${live ? 'live' : ''} ${held ? 'held' : ''} ${bar ? 'with-bar' : ''}`} href={href}>
       {poster && <img src={img(poster)} alt="" loading="lazy" />}
       <span class="slot-text">
         {time && <b class="slot-time">{time}</b>}
@@ -35,7 +35,7 @@ function Slot({ href, poster, time, title, sub, live, held, state, next }) {
         <span class="small muted">{sub}</span>
         {state}
       </span>
-      {next && <NextVersion d={next} />}
+      {bar}
     </a>
   );
 }
@@ -49,9 +49,9 @@ function Week({ tools, children }) {
   const { data, error } = useFetch(`/calendar?from=${first}&to=${iso(days[6])}`, 60000, { keep: true });
   const { data: dls, error: dlError } = useFetch(can('manage_downloads') ? '/downloads?status=downloading,queued' : null, 10000);
   const entries = data?.entries || [];
-  // What came today and downloads again in another version is one card.
-  const next = new Map(entries.filter((e) => e.date === first).map((e) => [e, nextVersion(e, dls || [])]));
-  const running = (dls || []).filter((d) => ![...next.values()].includes(d)).map((d) => ({ d, t: finish(d) }));
+  // What comes today and downloads now is one card.
+  const coming = new Map(entries.filter((e) => e.date === first).map((e) => [e, downloadOf(e, dls || [])]));
+  const running = (dls || []).filter((d) => ![...coming.values()].includes(d)).map((d) => ({ d, t: finish(d) }));
   const on = (k) => running.filter(({ t }) => (t ? iso(t) === k : k === first)).sort((a, b) => (a.t || Infinity) - (b.t || Infinity));
   const ready = usePatience() || ((data || error) && (dls || dlError || !can('manage_downloads')));
   // In a list, today comes in full and each day after it keeps to a few lines.
@@ -75,8 +75,8 @@ function Week({ tools, children }) {
               ))}
               {live.length > 4 && <a class="small" href="#/downloads">{live.length - 4} more in Downloads</a>}
               {shown.map((e, j) => (
-                <Slot key={j} href={`#/media/${e.mediaId}`} poster={e.posterPath} title={e.title} sub={entryLabel(e)} next={next.get(e)}
-                  state={next.get(e) ? <span class="small">{haveLabel(e)}</span> : e.hasFile ? <Badge status="available" /> : !e.monitored ? <span class="small muted">Auto-download off</span> : null} />
+                <Slot key={j} href={`#/media/${e.mediaId}`} poster={e.posterPath} title={e.title} sub={entryLabel(e)} bar={coming.get(e) && <Coming e={e} d={coming.get(e)} />}
+                  state={e.hasFile && coming.get(e) ? <span class="small">{haveLabel(e)}</span> : e.hasFile ? <Badge status="available" /> : !e.monitored && !coming.get(e) ? <span class="small muted">Auto-download off</span> : null} />
               ))}
               {shown.length < items.length && <a class="small" href="#/calendar">{items.length - shown.length} more in the calendar</a>}
               {!ready && <span class="slot skel" />}

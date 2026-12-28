@@ -37,14 +37,16 @@ export const fileTitle = (title, f) => (f.episodes.length ? `${title} ${f.episod
 export const dlEpisodes = (d) => d.season == null ? '' :
   d.episodes?.length === 1 ? epCode(d.season, d.episodes[0]) : `${epCode(d.season)} (${d.episodes?.length || 0} ep)`;
 
-// nextVersion is the download of another version of just this entry of the
-// calendar, which is in the library already.
-export const nextVersion = (e, downloads) => (e.hasFile && downloads.find((d) => d.mediaId === e.mediaId && (
+// downloadOf is the download of just this entry of the calendar: the first one,
+// or another version of what is in the library already.
+export const downloadOf = (e, downloads) => downloads.find((d) => d.mediaId === e.mediaId && (
   e.kind !== 'episode' ? d.season == null
-    : d.season === e.season && (e.episodes > 1 ? d.episodes?.length > 1 : d.episodes?.length === 1 && d.episodes[0] === e.episode)))) || null;
-// versionLabel is "4K version 64%", of such a download, or "4K 64%" where there is little room.
-export const versionLabel = (d, short) => {
+    : d.season === e.season && (e.episodes > 1 ? d.episodes?.length > 1 : d.episodes?.length === 1 && d.episodes[0] === e.episode)));
+// progressLabel is what the bar of such a download says: "64%", or "4K version
+// 64%" when e is in the library already ("4K 64%" where there is little room).
+export const progressLabel = (e, d, short) => {
   const w = strings.home;
+  if (!e.hasFile) return `${Math.floor(d.progress * 100)}%`;
   return fill(d.resolution ? (short ? w.versionShort : w.version) : (short ? w.newVersionShort : w.newVersion), { quality: qualityName(d), pct: Math.floor(d.progress * 100) });
 };
 // haveLabel is "You have it in 1080p", while another version downloads.

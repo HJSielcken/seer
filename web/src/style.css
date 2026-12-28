@@ -753,7 +753,7 @@ html:has(dialog[open]) { overflow: hidden; }
   .day { min-height: 0; padding-bottom: 0; }
   .day.empty:not(.today), .week-day.empty:not(.today) { display: none; }
   .slot { display: flex; }
-  .slot.next { flex-wrap: wrap; }
+  .slot.with-bar { flex-wrap: wrap; }
   .slot > .track { flex: 0 0 100%; }
   .slot .bar b { font-size: var(--h3); }
   .slot .bar .pct { left: 8px; font-size: var(--t3); }
