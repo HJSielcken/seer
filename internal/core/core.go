@@ -1104,6 +1104,7 @@ func (s *Service) grab(ctx context.Context, m store.Media, r release.Release, sc
 		return d, nil
 	}
 	s.space.forget(m.ID)
+	s.pickedNew(ctx, m)
 	s.event(ctx, EventGrabbed, m, detail, downloadPart(season, episodes, r.Title))
 	return d, nil
 }

@@ -408,6 +408,9 @@ var migrations = []string{
 	);`,
 	// The files of a season that went to the library before the rest was in.
 	`ALTER TABLE downloads ADD COLUMN arrived TEXT NOT NULL DEFAULT '[]';`,
+	// Whether better versions may replace the files of a title. What was in the
+	// library before this is left alone until somebody picks it.
+	`ALTER TABLE media ADD COLUMN upgrades INTEGER NOT NULL DEFAULT 0;`,
 }
 
 // perHour turns a size limit in the settings into one per hour.
@@ -509,6 +512,9 @@ type Media struct {
 	Resolutions []string `json:"resolutions"`
 	// NewEpisodes says which episodes that appear later are monitored too.
 	NewEpisodes string `json:"newEpisodes"`
+	// Upgrades says that better versions may replace its files, when the
+	// quality settings have that on.
+	Upgrades bool `json:"upgrades"`
 	// AltTitles are other titles in English-speaking countries and where it is
 	// from, and AltTitlesAt is when TMDB was asked for them.
 	AltTitles   []string   `json:"-"`
@@ -524,7 +530,7 @@ const (
 
 const mediaCols = `id, type, tmdb_id, imdb_id, tvdb_id, title, original_title, year, overview,
 	poster_path, backdrop_path, release_date, monitored, has_file, jellyfin_id, added_at, last_search_at,
-	resolutions, new_episodes, original_language, runtime, alt_titles, alt_titles_at`
+	resolutions, new_episodes, original_language, runtime, alt_titles, alt_titles_at, upgrades`
 
 type scanner interface{ Scan(...any) error }
 
@@ -534,7 +540,7 @@ func scanMedia(r scanner) (Media, error) {
 	var resolutions, alt string
 	err := r.Scan(&m.ID, &m.Type, &m.TMDBID, &m.IMDBID, &m.TVDBID, &m.Title, &m.OriginalTitle, &m.Year,
 		&m.Overview, &m.PosterPath, &m.BackdropPath, &m.ReleaseDate, &m.Monitored, &m.HasFile,
-		&m.JellyfinID, &m.AddedAt, &last, &resolutions, &m.NewEpisodes, &m.OriginalLanguage, &m.Runtime, &alt, &altAt)
+		&m.JellyfinID, &m.AddedAt, &last, &resolutions, &m.NewEpisodes, &m.OriginalLanguage, &m.Runtime, &alt, &altAt, &m.Upgrades)
 	_ = json.Unmarshal([]byte(alt), &m.AltTitles)
 	if altAt.Valid {
 		m.AltTitlesAt = &altAt.Time

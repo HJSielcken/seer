@@ -459,4 +459,38 @@ func (s *Server) changeTools(srv *sdk.Server) {
 			}
 			return titlesOut{Heading: "Changed", Titles: []card{s.card(ctx, m)}, Done: done}, nil
 		})
+
+	type qualityIn struct {
+		MediaIDs    []int64  `json:"mediaIds"`
+		Resolutions []string `json:"resolutions,omitempty" jsonschema:"of 2160p, 1080p, 720p, 576p and 480p, best first; leave out to follow the quality settings"`
+	}
+	type qualityWas struct {
+		MediaID     int64    `json:"mediaId"`
+		Title       string   `json:"title"`
+		Resolutions []string `json:"resolutions"`
+	}
+	tool(s, srv, "set_quality", "Choose the quality", changes, "Sets in which resolutions titles in the library are wanted, or has them follow the quality settings. Files stay as they are, except of titles that are picked under Titles to upgrade in Settings. Answers what each title had before, to undo it.",
+		func(ctx context.Context, in qualityIn) (any, error) {
+			if len(in.MediaIDs) == 0 {
+				return nil, errors.New("need mediaIds")
+			}
+			if err := core.CheckResolutions(in.Resolutions); err != nil {
+				return nil, err
+			}
+			// All of them exist, or nothing changes.
+			before := []qualityWas{}
+			for _, id := range in.MediaIDs {
+				m, err := s.Svc.Store.Media(ctx, id)
+				if err != nil {
+					return nil, fmt.Errorf("title %d: %w", id, err)
+				}
+				before = append(before, qualityWas{m.ID, m.Title, m.Resolutions})
+			}
+			for _, b := range before {
+				if err := s.Svc.Store.SetResolutions(ctx, b.MediaID, in.Resolutions); err != nil {
+					return nil, err
+				}
+			}
+			return map[string]any{"changed": len(before), "before": before, "done": fmt.Sprintf("Changed %d.", len(before))}, nil
+		})
 }

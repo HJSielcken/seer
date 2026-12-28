@@ -16,6 +16,7 @@ import { GROUPS, SECTIONS } from './settings-sections.js';
 import { allLanguages } from './subtitle.jsx';
 import { languageName } from './format.js';
 import { fill, strings } from './strings.js';
+import { Upgrades } from './upgrades.jsx';
 import { last, limit, place, size, text as sizes } from './size-range.js';
 
 const w = strings.settings;
@@ -336,10 +337,10 @@ function Quality() {
       <Group title="Language">
         <Languages path="profile.languages" label="Accepted languages" special={{ original: 'Original language', multi: 'Several audio tracks' }} hint="Empty accepts all." />
       </Group>
-      <Group title="Better versions">
-        <Toggle path="profile.upgrades" label="Replace files with better versions"
-          hint={`For titles with auto-download on${s.profile?.upgrades ? ', until they reach this quality:' : ''}`} />
-        {s.profile?.upgrades && <Select path="profile.upgradeUntil" label="Quality" options={[['webdl', 'Your first resolution, from WEB-DL or better'], ['any', 'Your first resolution, from any source'], ['bluray', 'Your first resolution, from Blu-ray'], ['remux', 'Your first resolution, as a remux']]} />}
+      <Group title={f.better}>
+        <Toggle path="profile.upgrades" label={f.upgrades} hint={s.profile?.upgrades ? f.upgradesOn : f.upgradesOff} />
+        {s.profile?.upgrades && <Select path="profile.upgradeUntil" label={strings.quality.title} options={[['webdl', f.upgradeWebdl], ['any', f.upgradeAny], ['bluray', f.upgradeBluray], ['remux', f.upgradeRemux]]} />}
+        {s.profile?.upgrades && <Upgrades />}
       </Group>
       <Group title={f.more}>
         <Fold label={f.taste} hint={f.tasteHint} path={['minSeeders', 'preferX265', 'preferredWords', 'blockedWords'].map((k) => `profile.${k}`)}>

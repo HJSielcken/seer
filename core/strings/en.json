@@ -1117,6 +1117,17 @@
     "playBoth": "On your own screen and on TVs",
     "playOwn": "On your own screen"
   },
+  "upgrades": {
+    "title": "Titles to upgrade",
+    "about": "seer replaces their files when it finds a better version, and never with a lower resolution. Titles you download from now on are selected by themselves.",
+    "choose": "Choose titles",
+    "count": "{on} of {all} selected",
+    "movieLine": "Now {have}, could be {want}",
+    "seriesLine": "{episodes} could be {want}",
+    "listed": "These are the titles with auto-download on that aren't yet as good as their quality asks. A title can have a quality of its own, which you change in the Library.",
+    "nothing": "Every title with auto-download on is as good as its quality asks.",
+    "saved": "Titles to upgrade saved."
+  },
   "form": {
     "address": "Address",
     "publicUrl": "Public URL",
@@ -1153,8 +1164,8 @@
     "multi": "Several audio tracks",
     "better": "Better versions",
     "upgrades": "Replace files with better versions",
-    "upgradesOff": "For titles with auto-download on",
-    "upgradesOn": "For titles with auto-download on, until they reach this quality:",
+    "upgradesOff": "For titles you download from now on, and those you choose",
+    "upgradesOn": "For titles you download from now on and those you choose, until they reach this quality:",
     "upgradeWebdl": "Your first resolution, from WEB-DL or better",
     "upgradeAny": "Your first resolution, from any source",
     "upgradeBluray": "Your first resolution, from Blu-ray",

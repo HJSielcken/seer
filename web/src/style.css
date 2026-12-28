@@ -876,6 +876,7 @@ legend + .steps { clear: both; }
 .manage-season button { flex: 1; min-width: 0; border: 0; padding: 6px 0; justify-content: flex-start; text-align: left; min-height: var(--c3); }
 .manage-season strong { font: 700 var(--h4)/1 var(--head); }
 .manage-file { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; }
+.upgrade-head { border-top: 2px solid var(--edge); }
 .manage-file strong, .manage-file .small { display: block; }
 .manage-row { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--line); }
 .manage-row > .manage-file { flex: 1; min-width: 0; border-top: 0; }

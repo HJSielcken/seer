@@ -368,5 +368,5 @@ inline fun <reified T : Any> fetchOrNull(path: String?, every: Long = 0): Fetche
     fetch(path, remember { serializer<T?>() }, every)
 
 @Composable
-inline fun <reified T : Any> fetchList(path: String?, every: Long = 0, keep: Boolean = false): Fetched<List<T>> =
-    fetch(path, remember { Lists(serializer<T>()) }, every, keep)
+inline fun <reified T : Any> fetchList(path: String?, every: Long = 0, keep: Boolean = false, fresh: Boolean = false): Fetched<List<T>> =
+    fetch(path, remember { Lists(serializer<T>()) }, every, keep, fresh)

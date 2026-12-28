@@ -579,6 +579,7 @@ private fun QualitySection() {
     Group(f.better) {
         Toggle("profile.upgrades", f.upgrades, if (upgrades) f.upgradesOn else f.upgradesOff)
         if (upgrades) Pick("profile.upgradeUntil", Strings.Quality.title, listOf("webdl" to f.upgradeWebdl, "any" to f.upgradeAny, "bluray" to f.upgradeBluray, "remux" to f.upgradeRemux))
+        if (upgrades) UpgradesSetting()
     }
     Group(f.more) { Folds {
         Fold(f.taste, f.tasteHint, listOf("minSeeders", "preferX265", "preferredWords", "blockedWords").map { "profile.$it" }) {

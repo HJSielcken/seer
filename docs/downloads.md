@@ -84,8 +84,11 @@ Both are off until you turn them on under Settings → **Indexers**.
   a better release appears, until it has the quality you choose. Better means a
   higher resolution on your list, then a better source, then a proper or repack
   of the same release. The old file is only replaced once the new one is
-  imported. Turning it on also counts for what you already have, so it can
-  download a lot over time.
+  imported, and never by one with a lower resolution, also when a title has a
+  list of its own that puts that first. It counts for titles seer downloads for
+  the first time from then on. What was in the library stays as it is, new
+  episodes of a series included, until you select the title under **Titles to
+  upgrade**, which lists what could be better.
 - **Pick download** on a title's page, a season or an episode asks what to do when there is a file already: replace it, or
   keep both. With several versions of a movie seer names them the way Jellyfin
   groups them, such as `Heat (1995) - WEBDL-1080p.mkv`, also the one that was

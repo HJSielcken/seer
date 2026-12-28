@@ -84,10 +84,22 @@ func (s *Store) UnblockMedia(ctx context.Context, mediaID int64) error {
 
 // ---- upgrades ----
 
-// UpgradesDue lists monitored titles that seer didn't look for a better
+// SetUpgrades says for some titles whether better versions may replace their
+// files. Those switched on are looked at in the next round.
+func (s *Store) SetUpgrades(ctx context.Context, ids []int64, on bool) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	b, _ := json.Marshal(ids)
+	_, err := s.db.ExecContext(ctx, `UPDATE media SET upgrades = ?, upgrade_checked_at = NULL
+		WHERE upgrades <> ? AND id IN (SELECT value FROM json_each(?))`, on, on, string(b))
+	return err
+}
+
+// UpgradesDue lists monitored titles that may be upgraded and that seer didn't look for a better
 // version of since the given time, the longest ago first.
 func (s *Store) UpgradesDue(ctx context.Context, before time.Time) ([]Media, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+mediaCols+` FROM media WHERE monitored = 1
+	rows, err := s.db.QueryContext(ctx, `SELECT `+mediaCols+` FROM media WHERE monitored = 1 AND upgrades = 1
 		AND (upgrade_checked_at IS NULL OR upgrade_checked_at < ?)
 		AND EXISTS (SELECT 1 FROM files f WHERE f.media_id = media.id)
 		ORDER BY upgrade_checked_at IS NOT NULL, upgrade_checked_at, id`, before.UTC())

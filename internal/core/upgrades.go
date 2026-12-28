@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -51,6 +52,99 @@ func (s *Service) SearchUpgrades(ctx context.Context) {
 	}
 }
 
+// pickedNew has a title upgraded from its first download on, when upgrades are
+// on by then. Titles that already have files are only upgraded when somebody
+// picks them in Settings.
+func (s *Service) pickedNew(ctx context.Context, m store.Media) {
+	if !s.Settings().Profile.Upgrades || m.Upgrades || m.HasFile {
+		return
+	}
+	files, err := s.Store.Files(ctx, m.ID)
+	if err == nil && len(files) == 0 {
+		err = s.Store.SetUpgrades(ctx, []int64{m.ID}, true)
+	}
+	if err != nil {
+		s.Log.Warn("upgrades of a new title", "media", m.Title, "err", err)
+	}
+}
+
+// Upgradable is a title of which files aren't as good as its quality asks for.
+type Upgradable struct {
+	ID         int64  `json:"id"`
+	Type       string `json:"type"`
+	Title      string `json:"title"`
+	Year       int    `json:"year"`
+	PosterPath string `json:"posterPath"`
+	On         bool   `json:"on"` // its files may be replaced
+	// Resolution and Source are what the file of a movie is now.
+	Resolution string `json:"resolution"`
+	Source     string `json:"source"`
+	Episodes   int    `json:"episodes"` // of a series, that could be better
+	// What seer looks for. Without a source any will do.
+	WantResolution string `json:"wantResolution"`
+	WantSource     string `json:"wantSource"`
+}
+
+// Upgradables lists the titles that upgrades can do something for, by title:
+// those with auto-download on and files seer may replace.
+func (s *Service) Upgradables(ctx context.Context) ([]Upgradable, error) {
+	media, err := s.Store.ListMedia(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p := s.Settings().Profile
+	out := []Upgradable{}
+	for _, m := range media {
+		if !m.Monitored {
+			continue
+		}
+		files, err := s.filesOnDisk(ctx, m.ID)
+		if err != nil {
+			return nil, err
+		}
+		t := s.target(m, 0, 0)
+		u := Upgradable{ID: m.ID, Type: m.Type, Title: m.Title, Year: m.Year, PosterPath: m.PosterPath, On: m.Upgrades}
+		u.WantResolution, u.WantSource = release.Wanted(t, p)
+		if m.Type == "movie" {
+			if len(files) != 1 || files[0].Found {
+				continue
+			}
+			have := fileQuality(files[0])
+			if release.GoodEnough(have, t, p) {
+				continue
+			}
+			u.Resolution, u.Source = have.Resolution, have.Source
+		} else {
+			eps, err := s.Store.Episodes(ctx, m.ID)
+			if err != nil {
+				return nil, err
+			}
+			seasons, _ := s.upgradableEpisodes(files, eps, nil)
+			for _, items := range seasons {
+				for _, it := range items {
+					if !release.GoodEnough(it.have, t, p) {
+						u.Episodes += len(it.episodes)
+					}
+				}
+			}
+			if u.Episodes == 0 {
+				continue
+			}
+		}
+		out = append(out, u)
+	}
+	slices.SortFunc(out, func(a, b Upgradable) int {
+		return cmp.Or(strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)), a.Year-b.Year, cmp.Compare(a.ID, b.ID))
+	})
+	return out, nil
+}
+
+// filesOnDisk are the files of a title that are still there.
+func (s *Service) filesOnDisk(ctx context.Context, mediaID int64) ([]store.File, error) {
+	files, err := s.Store.Files(ctx, mediaID)
+	return slices.DeleteFunc(files, func(f store.File) bool { _, err := os.Stat(f.Path); return err != nil }), err
+}
+
 // upgradeSlots is how many more upgrades may download now.
 func (s *Service) upgradeSlots(ctx context.Context) int {
 	dls, err := s.Store.Downloads(ctx, 0, activeStatuses...)
@@ -98,16 +192,12 @@ func fileQuality(f store.File) release.Info {
 func (s *Service) upgradeMedia(ctx context.Context, m store.Media, found []release.Release) (asked bool, err error) {
 	p := s.Settings().Profile
 	slots := s.upgradeSlots(ctx)
-	if !p.Upgrades || !m.Monitored || slots == 0 || s.checkSpace(ctx, m.Type, 0) != nil {
+	if !p.Upgrades || !m.Upgrades || !m.Monitored || slots == 0 || s.checkSpace(ctx, m.Type, 0) != nil {
 		return false, nil
 	}
-	files, err := s.Store.Files(ctx, m.ID)
-	if err != nil {
+	files, err := s.filesOnDisk(ctx, m.ID)
+	if err != nil || len(files) == 0 {
 		return false, err
-	}
-	files = slices.DeleteFunc(files, func(f store.File) bool { _, err := os.Stat(f.Path); return err != nil })
-	if len(files) == 0 {
-		return false, nil
 	}
 	active, err := s.Store.Downloads(ctx, m.ID, activeStatuses...)
 	if err != nil {

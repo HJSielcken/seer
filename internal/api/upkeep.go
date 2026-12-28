@@ -2,6 +2,7 @@ package api
 
 import (
 	"archive/zip"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -200,4 +201,35 @@ func ApplyRestore(dataDir string) (bool, error) {
 		}
 	}
 	return true, os.Rename(from, db)
+}
+
+// upgrades lists the titles that better versions could replace files of.
+func (s *Server) upgrades(w http.ResponseWriter, r *http.Request) {
+	list, err := s.Svc.Upgradables(r.Context())
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, list)
+}
+
+// putUpgrades picks titles to be upgraded, or stops that. Others stay as they are.
+func (s *Server) putUpgrades(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		On  []int64 `json:"on"`
+		Off []int64 `json:"off"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeErr(w, http.StatusBadRequest, err)
+		return
+	}
+	err := s.Svc.Store.SetUpgrades(r.Context(), body.On, true)
+	if err == nil {
+		err = s.Svc.Store.SetUpgrades(r.Context(), body.Off, false)
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

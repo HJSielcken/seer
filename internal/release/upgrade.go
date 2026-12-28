@@ -17,6 +17,18 @@ func wanted(t Target, p config.Profile) []string {
 	return p.Resolutions
 }
 
+// Wanted is the resolution and the source at which files of a title are good
+// enough. The source is empty when any will do.
+func Wanted(t Target, p config.Profile) (resolution, source string) {
+	if list := wanted(t, p); len(list) > 0 {
+		resolution = list[0]
+	}
+	if rank(p.UpgradeUntil, p) > 0 {
+		source = p.UpgradeUntil
+	}
+	return resolution, source
+}
+
 // place is the index of a resolution in a list, or -1.
 func place(resolutions []string, res string) int {
 	for i, r := range resolutions {
@@ -37,7 +49,8 @@ func rank(source string, p config.Profile) int {
 }
 
 // GoodEnough reports whether a file needs no better release any more: it has
-// the first resolution, from the source the profile looks for or a better one.
+// the first resolution, from the source the profile looks for or a better one,
+// or a higher resolution than that.
 // A file of which the quality isn't known is left alone too.
 func GoodEnough(have Info, t Target, p config.Profile) bool {
 	if have.Resolution == "" {
@@ -48,17 +61,21 @@ func GoodEnough(have Info, t Target, p config.Profile) bool {
 	if len(list) == 0 || at < 0 && !lower(have.Resolution, list[0]) {
 		return true // higher than you want it, on purpose
 	}
+	if at > 0 && !lower(have.Resolution, list[0]) {
+		return true // the first one would be a step down
+	}
 	return at == 0 && (have.Source == "" || rank(have.Source, p) >= rank(p.UpgradeUntil, p))
 }
 
 // Better reports whether a release is clearly better than a file: a resolution
 // you like more, or else a better source, or else the repaired version of the
-// same release. Once a file is good enough only that last one counts. It never
+// same release. A lower resolution is never better, whatever the order of the
+// list. Once a file is good enough only that last one counts. It never
 // holds both ways round, so replacing files comes to an end.
 func Better(offer, have Info, t Target, p config.Profile) bool {
 	list := wanted(t, p)
 	to, from := place(list, offer.Resolution), place(list, have.Resolution)
-	if have.Resolution == "" || to < 0 {
+	if have.Resolution == "" || to < 0 || lower(offer.Resolution, have.Resolution) {
 		return false
 	}
 	if to == from && offer.Source == have.Source && offer.Source != "" && offer.Proper && !have.Proper {

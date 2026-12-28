@@ -123,6 +123,12 @@ export const finishText = (d) => {
 export const qualityName = (r) => (r.resolution === '2160p' ? '4K' : r.resolution);
 const sources = { bluray: 'Blu-ray', webdl: 'WEB-DL', webrip: 'WEBRip', remux: 'Remux', hdtv: 'HDTV', dvd: 'DVD' };
 export const sourceName = (r) => sources[r.source] || r.source;
+// upgradeLine tells what a title that could be better has, and what seer looks for.
+export const upgradeLine = (u) => {
+  const want = [qualityName({ resolution: u.wantResolution }), sourceName({ source: u.wantSource })].filter(Boolean).join(' ');
+  return u.type === 'tv' ? fill(strings.upgrades.seriesLine, { episodes: plural(u.episodes, 'episode'), want })
+    : fill(strings.upgrades.movieLine, { have: [qualityName(u), sourceName(u)].filter(Boolean).join(' '), want });
+};
 export const releaseKind = (r) => [sourceName(r), r.codec === 'av1' ? 'AV1' : r.codec].filter(Boolean).join(', ');
 
 // bitRate turns bits per second into "8.2 Mb/s", or '' when unknown.

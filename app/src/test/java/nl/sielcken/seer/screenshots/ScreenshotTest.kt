@@ -136,6 +136,7 @@ class ScreenshotTest(private val shot: Shot) {
             player("43-player-options", Strings.Play.options), player("44-player-details", Strings.Play.details),
             Shot("45-player-intro", "/watch/2/2/1", dark = true, wide = true), Shot("46-player-next", "/watch/2/2/2", dark = true, wide = true),
             shot("50-settings", "/settings", tall = 1500), shot("52-settings-indexer-open", "/settings/indexers", Strings.Form.needsSolverAccount, dark = true, tall = 1500),
+            shot("53-settings-upgrades", "/settings/quality", Strings.Upgrades.choose, tall = 2400),
         ) + listOf("quality", "indexers", "qbittorrent", "import", "jellyfin", "play", "subtitles", "tmdb", "users", "email", "webhooks", "arr", "claude")
             .map { shot("51-settings-$it", "/settings/$it", tall = 1500) }
 

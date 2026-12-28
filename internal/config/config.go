@@ -175,7 +175,7 @@ type Profile struct {
 	// title was made in and "multi" for several audio tracks. Empty accepts
 	// every language. A name without a language is always accepted.
 	Languages []string `json:"languages"`
-	// Upgrades replaces files when a better release appears, until they are
+	// Upgrades replaces files of the titles picked for it (Media.Upgrades) when a better release appears, until they are
 	// in the first resolution from UpgradeUntil ("any", "webdl", "bluray" or
 	// "remux") or a better source.
 	Upgrades     bool   `json:"upgrades"`

@@ -178,6 +178,24 @@ func TestBlurayAndWebDLAreEqual(t *testing.T) {
 	}
 }
 
+func TestNeverALowerResolution(t *testing.T) {
+	p := config.Profile{Upgrades: true, UpgradeUntil: "remux"}
+	for _, list := range [][]string{{"1080p", "2160p"}, {"720p", "1080p", "2160p"}, {"2160p", "720p", "1080p"}, {"2160p", "1080p", "720p"}} {
+		tg := Target{Type: "movie", Resolutions: list}
+		for _, from := range Resolutions {
+			for _, to := range Resolutions {
+				if Better(Info{Resolution: to, Source: "remux", Proper: true, Group: "G"}, Info{Resolution: from, Source: "hdtv", Group: "G"}, tg, p) && lower(to, from) {
+					t.Errorf("list %v: %s replaces %s", list, to, from)
+				}
+			}
+		}
+	}
+	tg := Target{Type: "movie", Resolutions: []string{"1080p", "2160p"}}
+	if !GoodEnough(Info{Resolution: "2160p", Source: "webdl"}, tg, p) {
+		t.Error("a higher resolution than asked for should be good enough")
+	}
+}
+
 func TestSmallReleasesLosePoints(t *testing.T) {
 	p := config.Default().Profile
 	movie := Target{Type: "movie", Titles: []string{"Heat"}, Year: 1995, Runtime: 120}
