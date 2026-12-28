@@ -9,17 +9,18 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.serializer
-import nl.sielcken.seer.core.model.Download
 import nl.sielcken.seer.core.model.SeerJson
 import nl.sielcken.seer.core.model.Session
 import nl.sielcken.seer.core.model.Strings
-import nl.sielcken.seer.core.model.isLive
 
 /**
  * seer's API at [base] (https://seer.example.com). Paths are those of the server, without `/api`.
@@ -88,13 +89,10 @@ class SeerClient(val base: String, private val http: HttpTransport) {
         forget()
     }
 
-    /** Pauses or resumes every download of a list; returns how many failed. */
-    suspend fun eachDownload(list: List<Download>, action: String): Int =
-        list.count { d -> runCatching { post("/downloads/${d.id}/$action") }.isFailure }
-
-    /** What "all downloads" means to the pause and resume commands. */
-    suspend fun runningDownloads(): List<Download> =
-        list<Download>("/downloads").filter { it.isLive && it.status != "completed" }
+    /** Pauses or resumes the downloads with these [ids] in one go, or without any all that aren't finished. Returns how many. */
+    suspend fun pauseDownloads(resume: Boolean, ids: List<Long> = emptyList()): Int =
+        post("/downloads/${if (resume) "resume" else "pause"}", buildJsonObject { putJsonArray("ids") { ids.forEach { add(it) } } })
+            .jsonObject["changed"]?.jsonPrimitive?.intOrNull ?: 0
 
     private fun url(path: String) = "$base/api$path"
 

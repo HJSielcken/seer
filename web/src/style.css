@@ -131,6 +131,9 @@ button.plain { border-color: transparent; }
 button.small { min-height: var(--c1); padding: 0 12px; }
 button.icon, .button.icon { width: 44px; padding: 0; flex: none; }
 button:disabled { opacity: .45; cursor: default; }
+/* What it does is being done. */
+button.busy:disabled { opacity: 1; }
+button.busy > .spinner { flex: none; width: 16px; height: 16px; margin: 0; border: 2px solid var(--line); border-top-color: currentcolor; animation: spin .8s linear infinite; }
 .link { border: 0; padding: 0; min-height: 32px; font-size: inherit; }
 .link:hover { background: none; text-decoration: underline; }
 

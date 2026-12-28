@@ -41,6 +41,18 @@ class SeerClientTest {
         assertEquals(500, e.status)
     }
 
+    @Test fun `pauses many downloads in one call`() = runTest {
+        answer("""{"changed":2}""")
+        assertEquals(2, client.pauseDownloads(false, listOf(3, 5)))
+        server.takeRequest().let {
+            assertEquals("/api/downloads/pause", it.path)
+            assertEquals("""{"ids":[3,5]}""", it.body.readUtf8())
+        }
+        answer("""{"changed":0}""")
+        assertEquals(0, client.pauseDownloads(true))
+        assertEquals("/api/downloads/resume", server.takeRequest().path)
+    }
+
     @Test fun `a session that is over tells the app`() = runTest {
         var over = false
         client.onUnauthorized = { over = true }

@@ -34,7 +34,7 @@ function CancelDownloads({ items, title, about, onClose, reload }) {
       {auto && <Switch label={n > 1 ? w.others : w.another} hint={fill(w.ifOff, { what })} checked={another} onChange={setAnother} />}
       <div class="actions">
         <button class="plain" disabled={busy} onClick={onClose}>{w.keep}</button>
-        <button class="delete" disabled={busy} onClick={go}>{n > 1 ? fill(w.goMany, { n }) : pack ? w.goPack : w.go}</button>
+        <button class={`delete ${busy ? 'busy' : ''}`} disabled={busy} onClick={go}>{busy ? <><i class="spinner" />{w.busy}</> : n > 1 ? fill(w.goMany, { n }) : pack ? w.goPack : w.go}</button>
       </div>
     </Modal>
   );
