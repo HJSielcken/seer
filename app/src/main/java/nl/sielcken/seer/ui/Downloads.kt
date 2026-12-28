@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -120,19 +121,22 @@ fun App.cancel(what: Cancelling) = show { sheet ->
 
 // ------------------------------------------------------------ the bar
 
-/** How far something is, with when it is ready at the right. Without an end the bar is grey. */
+/** How far something is, with [text] at the left and when it is ready at the right. Without an end the bar is grey. */
 @Composable
-fun Track(pct: Int, ends: Boolean, label: String, name: String, modifier: Modifier = Modifier, low: Boolean = false) {
+fun Track(
+    pct: Int, ends: Boolean, label: String, name: String, modifier: Modifier = Modifier, low: Boolean = false,
+    text: String = "$pct%", shape: Shape = rounded,
+) {
     val c = colours
     Box(
-        modifier.fillMaxWidth().height(if (low) 34.dp else 46.dp).clip(rounded).background(if (ends) c.track else c.card)
+        modifier.fillMaxWidth().height(if (low) 34.dp else 46.dp).clip(shape).background(if (ends) c.track else c.card)
             .semantics { contentDescription = "$name, $pct%, $label" },
         Alignment.CenterStart,
     ) {
         Box(Modifier.fillMaxHeight().fillMaxWidth((pct / 100f).coerceIn(0f, 1f)).background(if (ends) c.blue else c.track))
         if (!ends) Box(Modifier.matchParentSize().frame(c.line))
         Txt(
-            "$pct%", Modifier.padding(start = 8.dp).clip(RoundedCornerShape(2.dp)).background(if (ends) c.blue else c.solid).padding(horizontal = 6.dp, vertical = 3.dp),
+            text, Modifier.padding(start = 8.dp).clip(RoundedCornerShape(2.dp)).background(if (ends) c.blue else c.solid).padding(horizontal = 6.dp, vertical = 3.dp),
             weight = FontWeight.Bold, color = if (ends) c.onBlue else c.onSolid, leading = 1.2f, lines = 1,
         )
         Head(
@@ -145,9 +149,9 @@ fun Track(pct: Int, ends: Boolean, label: String, name: String, modifier: Modifi
 }
 
 @Composable
-private fun TrackOf(d: Download, modifier: Modifier = Modifier, low: Boolean = false) {
+fun TrackOf(d: Download, modifier: Modifier = Modifier, low: Boolean = false, text: String? = null, shape: Shape = rounded) {
     val format = LocalApp.current.format
-    Track((d.progress * 100).toInt(), !d.isPaused && format.finish(d) != null, format.finishText(d), "${d.mediaTitle.ifEmpty { d.title }} ${d.episodeLabel}", modifier, low)
+    Track((d.progress * 100).toInt(), !d.isPaused && format.finish(d) != null, format.finishText(d), "${d.mediaTitle.ifEmpty { d.title }} ${d.episodeLabel}", modifier, low, text ?: "${(d.progress * 100).toInt()}%", shape)
 }
 
 // ------------------------------------------------------------ what is in one

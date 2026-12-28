@@ -1,4 +1,6 @@
 // Dates, times and episode labels as people read them.
+import { fill, strings } from './strings.js';
+
 const pad = (n) => String(n).padStart(2, '0');
 
 export const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -34,6 +36,21 @@ export const fileTitle = (title, f) => (f.episodes.length ? `${title} ${f.episod
 // dlEpisodes names what a download contains: " S01E08" or " S01 (10 ep)".
 export const dlEpisodes = (d) => d.season == null ? '' :
   d.episodes?.length === 1 ? epCode(d.season, d.episodes[0]) : `${epCode(d.season)} (${d.episodes?.length || 0} ep)`;
+
+// downloadOf is the download of just this entry of the calendar: the first one,
+// or another version of what is in the library already.
+export const downloadOf = (e, downloads) => downloads.find((d) => d.mediaId === e.mediaId && (
+  e.kind !== 'episode' ? d.season == null
+    : d.season === e.season && (e.episodes > 1 ? d.episodes?.length > 1 : d.episodes?.length === 1 && d.episodes[0] === e.episode)));
+// progressLabel is what the bar of such a download says: "64%", or "4K version
+// 64%" when e is in the library already ("4K 64%" where there is little room).
+export const progressLabel = (e, d, short) => {
+  const w = strings.home;
+  if (!e.hasFile) return `${Math.floor(d.progress * 100)}%`;
+  return fill(d.resolution ? (short ? w.versionShort : w.version) : (short ? w.newVersionShort : w.newVersion), { quality: qualityName(d), pct: Math.floor(d.progress * 100) });
+};
+// haveLabel is "You have it in 1080p", while another version downloads.
+export const haveLabel = (e) => (e.resolution ? fill(strings.home.haveIn, { quality: qualityName(e) }) : strings.home.have);
 
 // isPack is a whole season in one download, not a double episode.
 export const isPack = (d) => d.season != null && d.episodes?.length !== 1 && !/s\d+[ ._-]*e\d+/i.test(d.title);

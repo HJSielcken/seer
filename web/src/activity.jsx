@@ -126,11 +126,11 @@ function TorrentDetails({ d, rest }) {
 
 // Track draws progress on the time axis: filled to pct, ending where it
 // finishes. Without an axis (span 0) or an end it takes the whole width. The
-// label stands beside a bar that is too short for it.
-function Track({ pct, end, label, name, span, low }) {
+// label stands beside a bar that is too short for it. text is what it says at the left.
+export function Track({ pct, end, label, name, span, low, text: said = `${pct}%` }) {
   const width = span && end ? Math.max(0.5, Math.min(100, ((end - Date.now()) / span) * 100)) : 100;
   const short = width < 30;
-  const text = <><span class="pct">{pct}%</span><b>{label}</b></>;
+  const text = <><span class="pct">{said}</span><b>{label}</b></>;
   return (
     <div class={`track ${short ? 'short' : ''} ${low ? 'low' : ''}`}>
       <div class={`bar ${end ? '' : 'waiting'}`} style={{ width: `${width}%` }} role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${name}, ${label}`}>
@@ -141,7 +141,7 @@ function Track({ pct, end, label, name, span, low }) {
     </div>
   );
 }
-const trackOf = (d) => ({ pct: Math.floor(d.progress * 100), end: isPaused(d) ? null : finish(d), label: finishText(d), name: `${d.mediaTitle || d.title}${dlEpisodes(d) ? ` ${dlEpisodes(d)}` : ''}` });
+export const trackOf = (d) => ({ pct: Math.floor(d.progress * 100), end: isPaused(d) ? null : finish(d), label: finishText(d), name: `${d.mediaTitle || d.title}${dlEpisodes(d) ? ` ${dlEpisodes(d)}` : ''}` });
 
 // Download is one download. In a group, inGroup leaves out what its row says.
 function Download({ d, reload, cancel, compact, inGroup, span = 0 }) {

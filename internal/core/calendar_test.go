@@ -48,3 +48,50 @@ func TestReleaseDatesSayWhenSearchingStarts(t *testing.T) {
 		t.Errorf("not waiting: %+v", got)
 	}
 }
+
+func TestCalendarSaysWhatYouHaveItIn(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := newService(t, nil)
+	movie := store.Media{Type: "movie", TMDBID: 1, Title: "Digger", ReleaseDate: "2010-07-15"}
+	show := store.Media{Type: "tv", TMDBID: 2, Title: "Show"}
+	for _, m := range []*store.Media{&movie, &show} {
+		if err := svc.Store.UpsertMedia(ctx, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := svc.Store.SetMediaFile(ctx, movie.ID, true, ""); err != nil {
+		t.Fatal(err)
+	}
+	season, day := 1, "2010-07-16"
+	add := func(mediaID int64, season, episode *int, path, resolution string) {
+		t.Helper()
+		if err := svc.Store.AddFile(ctx, &store.File{MediaID: mediaID, Season: season, Episode: episode, Path: path, Resolution: resolution}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(movie.ID, nil, nil, "/m.mkv", "1080p")
+	for ep, resolution := range map[int]string{1: "1080p", 2: "720p"} {
+		date := day
+		if ep == 2 {
+			date = "2010-07-17"
+		}
+		if err := svc.Store.UpsertEpisode(ctx, &store.Episode{MediaID: show.ID, Season: season, Episode: ep, AirDate: date}); err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.Store.SetEpisodeFile(ctx, show.ID, season, ep, true); err != nil {
+			t.Fatal(err)
+		}
+		add(show.ID, &season, &ep, "/"+resolution+".mkv", resolution)
+	}
+	got, err := svc.Calendar(ctx, "2010-07-15", "2010-07-17")
+	if err != nil {
+		t.Fatal(err)
+	}
+	have := map[string]string{}
+	for _, e := range got {
+		have[e.Date] = e.Resolution
+	}
+	if len(got) != 3 || have["2010-07-15"] != "1080p" || have[day] != "1080p" || have["2010-07-17"] != "720p" {
+		t.Errorf("got %+v", got)
+	}
+}

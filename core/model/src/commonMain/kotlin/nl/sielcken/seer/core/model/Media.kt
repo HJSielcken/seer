@@ -285,6 +285,7 @@ data class CalendarEntry(
     val episodeTitle: String = "",
     val posterPath: String = "",
     val hasFile: Boolean = false,
+    val resolution: String = "",
     val monitored: Boolean = false,
 )
 

@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -23,6 +24,8 @@ type CalendarEntry struct {
 	EpTitle    string `json:"episodeTitle,omitempty"`
 	PosterPath string `json:"posterPath"`
 	HasFile    bool   `json:"hasFile"`
+	// Resolution is what its files have, or empty when that differs or nobody knows.
+	Resolution string `json:"resolution,omitempty"`
 	Monitored  bool   `json:"monitored"`
 }
 
@@ -167,6 +170,9 @@ func (s *Service) Calendar(ctx context.Context, from, to string) ([]CalendarEntr
 					ce.HasFile = ce.HasFile && e.HasFile
 					ce.Monitored = ce.Monitored || e.Monitored
 				}
+				if ce.HasFile {
+					ce.Resolution = s.haveIn(ctx, m.ID, g)
+				}
 				if len(g) > 1 {
 					ce.Episodes, ce.EpTitle = len(g), ""
 				}
@@ -177,6 +183,9 @@ func (s *Service) Calendar(ctx context.Context, from, to string) ([]CalendarEntr
 				HasFile: m.HasFile, Monitored: m.Monitored}
 			if in(m.ReleaseDate) {
 				e := base
+				if e.HasFile {
+					e.Resolution = s.haveIn(ctx, m.ID, nil)
+				}
 				e.Date, e.Kind = m.ReleaseDate[:10], "cinema"
 				out = append(out, e)
 			}
@@ -191,6 +200,9 @@ func (s *Service) Calendar(ctx context.Context, from, to string) ([]CalendarEntr
 					if in(d) {
 						e := base
 						e.Date, e.Kind = d, "digital"
+						if e.HasFile {
+							e.Resolution = s.haveIn(ctx, m.ID, nil)
+						}
 						mu.Lock()
 						digital = append(digital, e)
 						mu.Unlock()
@@ -208,4 +220,26 @@ func (s *Service) Calendar(ctx context.Context, from, to string) ([]CalendarEntr
 		return out[i].Title < out[j].Title
 	})
 	return out, nil
+}
+
+// haveIn returns the resolution of the files of a movie, or of these episodes
+// of a series. It is empty when they differ or when nobody knows.
+func (s *Service) haveIn(ctx context.Context, mediaID int64, eps []store.Episode) string {
+	files, err := s.Store.Files(ctx, mediaID)
+	if err != nil {
+		return ""
+	}
+	have, found := "", false
+	for _, f := range files {
+		if eps != nil && !slices.ContainsFunc(eps, func(e store.Episode) bool {
+			return f.Season != nil && f.Episode != nil && *f.Season == e.Season && *f.Episode == e.Episode
+		}) {
+			continue
+		}
+		if found && f.Resolution != have {
+			return ""
+		}
+		have, found = f.Resolution, true
+	}
+	return have
 }
