@@ -61,7 +61,7 @@ const matches = (f, words) => (m) => (!onlyPlayable(f) || isPlayable(m))
   && (!f.better || (m.upgrades || 'settings') === f.better)
   && (!f.from || m.year >= Number(f.from))
   && (!f.to || (m.year > 0 && m.year <= Number(f.to)))
-  && (!f.monitor || !m.monitored)
+  && (!f.monitor || !!m.monitored === (f.monitor === 'on'))
   && (!f.subtitles || m.missingSubtitles)
   && (!f.letter || letterOf(m.title) === f.letter)
   && (!words || `${m.title}\n${m.originalTitle}`.toLowerCase().includes(words));
@@ -72,8 +72,8 @@ const describe = (f) => [
   f.genre,
   f.quality && qualityWords(f.quality),
   f.better && betterChoices[f.better === 'settings' ? '' : f.better]?.[2],
+  f.monitor && (f.monitor === 'on' ? strings.status.autoOn : strings.status.autoOff),
   f.from && f.to ? (f.from === f.to ? f.from : `${f.from} to ${f.to}`) : f.from ? `From ${f.from}` : f.to ? `Until ${f.to}` : '',
-  f.monitor && 'Auto-download off',
   f.subtitles && 'Missing subtitles',
 ].filter(Boolean);
 
@@ -103,11 +103,11 @@ function FilterDialog({ items, value, onApply, onClose }) {
             {qualities.map((q) => <option key={q} value={q}>{qualityLabel(q)}</option>)}
           </>)}
           {pick('better', strings.better.title, w.any, Object.entries(betterChoices).map(([k, [label]]) => <option key={k} value={k || 'settings'}>{label}</option>))}
+          {pick('monitor', strings.title.autoDownload, w.any, <><option value="on">{strings.better.on}</option><option value="off">{strings.better.off}</option></>)}
           <div class="library-years">
             {pick('from', 'From year', 'Any', options(years.map(String), f.from))}
             {pick('to', 'Until year', 'Any', options(years.map(String), f.to))}
           </div>
-          <Switch label="Only with auto-download off" checked={f.monitor} onChange={(on) => set('monitor', on ? 'off' : '')} />
           <Switch label="Only with missing subtitles" checked={f.subtitles} onChange={(on) => set('subtitles', on ? 'missing' : '')} />
         </div>
         <div class="actions">
@@ -138,6 +138,7 @@ export function Library() {
 
   const filter = Object.fromEntries(names.map((k) => [k, param(k)]));
   if (!statuses[filter.status]) filter.status = '';
+  if (!['on', 'off'].includes(filter.monitor)) filter.monitor = '';
   filter.show = param('show');
   // The menu of a TV has a page for series and one for movies.
   const simple = onTV && !!filter.type;

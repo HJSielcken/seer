@@ -21,7 +21,7 @@ class LibraryFilterTest {
     @Test fun `filters add up`() {
         assertEquals(listOf(1, 3), ids(LibraryFilter(type = MOVIE, everything = true)))
         assertEquals(listOf(1), ids(LibraryFilter(type = MOVIE, genre = "Drama")))
-        assertEquals(listOf(2), ids(LibraryFilter(onlyOff = true, onlyMissingSubtitles = true)))
+        assertEquals(listOf(2), ids(LibraryFilter(auto = false, onlyMissingSubtitles = true)))
     }
 
     @Test fun `only shows what can be played, unless asked for more`() {
@@ -52,6 +52,13 @@ class LibraryFilterTest {
         val all = listOf(lantern, station.copy(upgrades = "on"), unknown.copy(upgrades = "off"))
         assertEquals(listOf(1, 2, 3), Better.entries.map { b -> all.shown(LibraryFilter(everything = true, better = b), "", LibrarySort.NEWEST).single().id.toInt() })
         assertEquals(listOf("Better versions on"), LibraryFilter(better = Better.ON).words)
+    }
+
+    @Test fun `finds titles by whether auto-download is on`() {
+        assertEquals(listOf(1, 3), ids(LibraryFilter(auto = true, everything = true)))
+        assertEquals(listOf(2), ids(LibraryFilter(auto = false, everything = true)))
+        assertEquals(listOf("Auto-download on"), LibraryFilter(auto = true).words)
+        assertEquals(listOf("Auto-download off"), LibraryFilter(auto = false).words)
     }
 
     @Test fun `says what is chosen`() {

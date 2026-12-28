@@ -245,7 +245,6 @@
     "years": "{from} to {to}",
     "from": "From {year}",
     "until": "Until {year}",
-    "onlyOff": "Only with auto-download off",
     "onlySubtitles": "Only with missing subtitles",
     "missingSubtitles": "Missing subtitles",
     "showTitles": "Show {titles}",

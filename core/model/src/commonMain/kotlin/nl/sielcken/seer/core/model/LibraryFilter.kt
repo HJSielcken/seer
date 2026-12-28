@@ -60,7 +60,8 @@ data class LibraryFilter(
     val genre: String = "",
     val from: Int? = null,
     val to: Int? = null,
-    val onlyOff: Boolean = false,
+    /** Whether auto-download is on, or null for any. */
+    val auto: Boolean? = null,
     val onlyMissingSubtitles: Boolean = false,
     /** Also the titles there is nothing to play of. */
     val everything: Boolean = false,
@@ -78,19 +79,19 @@ data class LibraryFilter(
 
     fun fits(m: Media): Boolean = (!onlyPlayable || m.isPlayable) && (type.isEmpty() || m.type == type) && (status == null || status.fits(m)) &&
         (genre.isEmpty() || genre in m.genres) && (from == null || m.year >= from) && (to == null || m.year in 1..to) &&
-        (!onlyOff || !m.monitored) && (!onlyMissingSubtitles || m.missingSubtitles) && QualityFilter.fits(quality, m) && (better == null || Better.of(m) == better)
+        (auto == null || m.monitored == auto) && (!onlyMissingSubtitles || m.missingSubtitles) && QualityFilter.fits(quality, m) && (better == null || Better.of(m) == better)
 
     /** What is chosen besides the type, which has a switch of its own on the page. */
     val more: List<String>
         get() = listOfNotNull(
             status?.label, genre.ifEmpty { null }, if (quality.isEmpty()) null else QualityFilter.words(quality), better?.words,
+            auto?.let { if (it) Strings.Status.autoOn else Strings.Status.autoOff },
             when {
                 from != null && to != null -> if (from == to) "$from" else w.years(from, to)
                 from != null -> w.from(from)
                 to != null -> w.until(to)
                 else -> null
             },
-            if (onlyOff) Strings.Status.autoOff else null,
             if (onlyMissingSubtitles) w.missingSubtitles else null,
         )
 
