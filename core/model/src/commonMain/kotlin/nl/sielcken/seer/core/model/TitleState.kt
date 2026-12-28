@@ -74,13 +74,13 @@ class TitleState(private val page: MediaPage, private val today: String) {
         return Count.episodes(eps.size) + if (seen.isEmpty()) "" else ", $seen"
     }
 
-    /** "8 of 10 episodes, 2 not out yet, auto-download on". */
+    /** "8 of 10 · 2 not out yet · auto-download on". */
     fun line(season: Int): String {
         val eps = of(season)
         val unaired = eps.count { it.airDate.isEmpty() || it.airDate > today }
         val on = eps.count(::isOn)
         val w = Strings.Title
-        return w.seasonState(eps.count { it.hasFile }, Count.episodes(eps.size)) + (if (unaired > 0) w.notOutYet(unaired) else "") +
+        return w.seasonState(eps.count { it.hasFile }, eps.size) + (if (unaired > 0) w.notOutYet(unaired) else "") +
             if (on > 0 && eps.any { !it.hasFile && !isOn(it) }) w.autoOnFor(on) else if (on > 0) w.autoOn else w.autoOff
     }
 
@@ -104,7 +104,7 @@ class TitleState(private val page: MediaPage, private val today: String) {
         return listOf(
             if (media.episodeFiles > 0 || (media.monitored && media.episodeCount > 0)) w.have(media.episodeFiles, Count.episodes(media.episodeCount)) else "",
             next?.let { w.nextReadyAt(format.finishAt(it)) }.orEmpty(),
-        ).filter { it.isNotEmpty() }.joinToString(" ")
+        ).filter { it.isNotEmpty() }.joinToString(" · ").replaceFirstChar { it.uppercase() }
     }
 
     /** There is anything here to have a problem with, or to delete. */

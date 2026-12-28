@@ -1019,6 +1019,8 @@ tr.picking { cursor: pointer; }
 @media (pointer: coarse) { .pressable { user-select: none; -webkit-user-select: none; } }
 .bulkbar { gap: 2px; padding: 6px 8px; }
 .bulkbar button { border: 0; }
+/* A word under the icon, as in the bar with the pages. */
+.bulkbar button.icon:has(span) { flex-direction: column; gap: 4px; width: auto; padding: 0 6px; font-size: var(--t1); white-space: nowrap; }
 .bulkbar .menu-items button { color: var(--text); }
 .bulkbar .menu-items button:hover { background: var(--sunk); }
 

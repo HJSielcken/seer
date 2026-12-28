@@ -102,8 +102,7 @@ class Format(private val zone: TimeZone = TimeZone.currentSystemDefault(), priva
         d.status == "completed" -> Strings.Home.importing
         d.isPaused -> Strings.Home.paused
         else -> finish(d)?.let(::finishLabel)
-            ?: if (d.live?.state == "stalledDL") Strings.Home.stalled
-            else if (d.inTrouble) Strings.Home.stuck
+            ?: if (d.inTrouble) Strings.Home.stuck
             else Strings.Home.waiting
     }
 

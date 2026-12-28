@@ -122,7 +122,7 @@ service. Coming from Sonarr and Radarr? seer
 [takes over](docs/install.md#moving-from-sonarr-and-radarr) your titles, quality and
 blocklist.
 
-To watch, people need the permission **Watch**, and **Cast** for a TV. For TVs, see
+To watch, people need the permission **Watch**, and **Play on TV** for a TV. For TVs, see
 [On a TV](docs/playing.md#on-a-tv).
 
 ## Documentation

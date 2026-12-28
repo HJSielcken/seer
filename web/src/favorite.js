@@ -3,14 +3,14 @@
 import { api } from './api.js';
 import { toast } from './dialog.jsx';
 import { useFetch } from './hooks.js';
-import { fill, strings } from './strings.js';
+import { strings } from './strings.js';
 
 const w = strings.favorites;
 
 export async function setFavorite(m, on) {
   try {
     await (on ? api.put(`/favorites/${m.id}`, {}) : api.del(`/favorites/${m.id}`));
-    toast(fill(on ? w.added : w.removed, { title: m.title }));
+    toast(on ? w.added : w.removed);
   } catch (e) { toast(e.message, true); }
 }
 

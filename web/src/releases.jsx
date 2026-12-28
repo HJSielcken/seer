@@ -5,6 +5,7 @@ import { Fragment } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import { api, bytes } from './api.js';
 import { Error, SearchStatus, Seg, Site } from './components.jsx';
+import { strings } from './strings.js';
 import { ask, Modal, toast } from './dialog.jsx';
 import { epCode, plural, qualityName, releaseKind } from './format.js';
 import { useFetch, useSearch } from './hooks.js';
@@ -109,12 +110,14 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
     const unfit = r.rejected.length ? `It doesn't fit your settings: ${r.rejected.map(inWords).filter((w, i, l) => l.indexOf(w) === i).join(', ')}.` : '';
     let replace = false;
     if (current) {
-      replace = await ask({
-        title: `Replace the ${current > 1 ? `${current} files` : 'file'} you have?`,
+      const keep = await ask({
+        title: strings.releases.thisVersion,
         text: unfit,
-        options: [{ label: 'Replace', value: true, kind: 'primary' }, { label: 'Keep both', value: false }],
+        toggle: current > 1 ? { label: strings.move.keepAll, hint: strings.move.ifOffMany } : { label: strings.move.keepBoth, hint: strings.move.ifOffOne },
+        options: [{ label: strings.releases.download, kind: 'primary' }],
       });
-      if (replace === null) return;
+      if (keep === null) return;
+      replace = !keep;
     } else if (unfit && !await ask({ title: 'Download this anyway?', text: unfit, options: [{ label: 'Download anyway', value: true, kind: 'primary' }] })) return;
     setErr(null);
     setBusy(true);
@@ -142,7 +145,7 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
 
   return (
     <Modal title="Pick download" about={`${title}${label}`} class="picker releases-picker" onClose={onClose}
-      tools={<button ref={toggle} type="button" class="icon plain" aria-label="Search with other words" title="Search with other words" aria-expanded={searching} onClick={() => setSearching(!searching)}><Icon name="search" /></button>}>
+      tools={<button ref={toggle} type="button" class="plain" title={strings.releases.otherWords} aria-expanded={searching} onClick={() => setSearching(!searching)}><Icon name="search" size={16} />{strings.releases.search}</button>}>
       {searching && (
         <form class="picker-bar release-search" onSubmit={(e) => { e.preventDefault(); search(text.trim()); }}>
           <label for="release-words">Search with other words</label>

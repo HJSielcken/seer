@@ -29,7 +29,7 @@ const Rows = ({ items, onPick }) => items.map((it) => {
 // items: {label, icon?, hint?, danger?, disabled?, run} or {label, href}.
 // Falsy items are left out; without any there is no button. icon is what the
 // button shows, with its label as name.
-export function Menu({ label, items, small, icon = 'more', disabled }) {
+export function Menu({ label, text, items, small, icon = 'more', disabled }) {
   const list = usable(items);
   const phone = usePhone();
   const [open, setOpen] = useState(false);
@@ -73,7 +73,7 @@ export function Menu({ label, items, small, icon = 'more', disabled }) {
   return (
     <div class="menu" ref={root}>
       <button ref={button} type="button" class={`icon ${small ? 'plain' : ''}`} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} disabled={disabled}
-        onClick={() => setOpen(!open)}><Icon name={icon} size={20} /></button>
+        onClick={() => setOpen(!open)}><Icon name={icon} size={20} />{text && <span>{text}</span>}</button>
       {open && (phone ? (
         <Modal title={label} class="menu-sheet" onClose={close}>
           {body}

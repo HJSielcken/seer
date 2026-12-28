@@ -44,7 +44,7 @@ enum class NotifyInfo(val key: String, val label: String, val hint: String = "",
         val forWebhooks: List<Pair<String, String>> = with(Strings.Notify) {
             listOf(
                 "requested" to requested, "approved" to approved, "declined" to declined, "withdrawn" to withdrawn, "grabbed" to grabbed, "imported" to imported, "failed" to failed,
-                "removed" to removed, "subtitle" to subtitle, "deleted" to deleted, "upgraded" to upgraded, "broken" to brokenBoth, "problem" to problem, "answered" to problemAnswered,
+                "removed" to removed, "subtitle" to subtitle, "deleted" to deleted, "upgraded" to upgraded, "broken" to brokenBoth, "problem" to problem, "answered" to answered,
             )
         }
     }

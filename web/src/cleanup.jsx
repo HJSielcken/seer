@@ -7,12 +7,15 @@ import { toast } from './dialog.jsx';
 import { ManageFiles } from './files.jsx';
 import { Icon } from './icons.jsx';
 import { day, isLive } from './format.js';
+import { fill, strings } from './strings.js';
+
+const w = strings.cleanup;
 
 const names = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0]);
 
 function why(s) {
-  if (s.reason === 'watched') return `Watched by ${names(s.watchedBy)}${s.lastWatched ? `, last on ${day(s.lastWatched)}` : ''}.`;
-  return s.lastWatched ? `Last watched on ${day(s.lastWatched)}.` : `Nobody watched it since it came on ${day(s.since)}.`;
+  if (s.reason === 'watched') return fill(s.lastWatched ? w.watchedByLast : w.watchedBy, { names: names(s.watchedBy), day: day(s.lastWatched) });
+  return s.lastWatched ? fill(w.lastWatched, { day: day(s.lastWatched) }) : fill(w.nobody, { day: day(s.since) });
 }
 
 export function Cleanup() {
@@ -40,7 +43,7 @@ export function Cleanup() {
   };
   return (
     <section class="with-side">
-      <div class="page-head"><h1>Clean up</h1>{size > 0 && <p class="lead">{bytes(size)} you could free.</p>}</div>
+      <div class="page-head"><h1>Clean up</h1>{size > 0 && <p class="lead">{fill(w.couldFree, { size: bytes(size) })}</p>}</div>
       <aside class="side-col" aria-label="Summary and filters">
         <Filters label="Show" value={show} onChange={setShow} options={[['all', 'All suggestions', n('all')], ['watched', 'Watched', n('watched')], ['unused', 'Not watched in a year', n('unused')], ['kept', 'Kept', n('kept')]]} />
         <div class="actions"><button disabled={busy} onClick={again}><Icon name="refresh" size={16} />{busy ? 'Checking…' : 'Check again'}</button></div>
@@ -55,8 +58,8 @@ export function Cleanup() {
               <Thumb path={s.media.posterPath} />
               <div class="grow">
                 <div><a href={`#/media/${s.media.id}`}><strong>{s.media.title}</strong></a> <span class="muted">{s.media.year || ''}</span></div>
-                <div class="muted small">{why(s)}{s.keptBy ? ` Kept by ${s.keptBy}.` : ''}</div>
-                {s.waiting.length > 0 && <div class="small warn"><Icon name="warn" size={16} /><span>Requested by {names(s.waiting)}, who {s.waiting.length > 1 ? 'haven\'t' : 'hasn\'t'} started it.</span></div>}
+                <div class="muted small">{why(s)}{s.keptBy ? fill(w.keptBy, { name: s.keptBy }) : ''}</div>
+                {s.waiting.length > 0 && <div class="small warn"><Icon name="warn" size={16} /><span>{fill(w.requested, { names: names(s.waiting) })}</span></div>}
                 {!s.files && <div class="muted small">Can only be deleted in Jellyfin.</div>}
               </div>
               {s.size > 0 && <b class="cleanup-size">{bytes(s.size)}</b>}

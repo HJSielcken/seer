@@ -211,6 +211,16 @@ fun BtnBox(
 fun IconBtn(icon: String, label: String, modifier: Modifier = Modifier, kind: Kind = Kind.EDGE, size: Dp = 18.dp, enabled: Boolean = true, busy: Boolean = false, onTap: () -> Unit) =
     BtnBox(modifier.width(44.dp), kind, enabled, padding = 0.dp, label = label, busy = busy, onTap = onTap) { if (busy) SmallSpinner(size) else Icon(icon, size) }
 
+/** An icon with a word under it, as in the bar with the pages. [label] says more to who can't see it. */
+@Composable
+fun WordBtn(icon: String, word: String, label: String = word, enabled: Boolean = true, onTap: () -> Unit) =
+    BtnBox(Modifier, Kind.PLAIN, enabled, padding = 6.dp, label = label, onTap = onTap) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, 20.dp)
+            Txt(word, size = Size.t1, weight = FontWeight.SemiBold, leading = 1.2f, lines = 1)
+        }
+    }
+
 /** A button that looks like a link. */
 @Composable
 fun LinkBtn(text: String, modifier: Modifier = Modifier, icon: String? = null, color: Color = colours.link, size: TextUnit = Size.t3, enabled: Boolean = true, onTap: () -> Unit) =

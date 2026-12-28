@@ -5,6 +5,7 @@ import { useFetch } from './hooks.js';
 import { ask, toast } from './dialog.jsx';
 import { monitorName } from './monitor.jsx';
 import { plural } from './format.js';
+import { fill, strings } from './strings.js';
 
 export const seasonNames = (list) => `season${list.length > 1 ? 's' : ''} ${list.join(', ')}`;
 // requestPart names what of a series a request is about, or ''.
@@ -21,15 +22,15 @@ export async function withdraw(r) {
   try {
     const plan = await api.get(`/requests/${r.id}/withdraw`);
     const title = r.media?.title || 'this title';
-    const v = await ask({
+    const cancelToo = await ask({
       title: `Withdraw the request for ${r.seasons?.length ? `${seasonNames(r.seasons)} of ` : ''}${title}?`,
       text: plan.others.length > 0 && `Searching goes on for what ${plan.others.join(' and ')} requested too.`,
-      options: plan.downloads ? [{ label: `Withdraw and cancel ${plural(plan.downloads, 'download')}`, value: 'delete', kind: 'delete' }, { label: 'Only withdraw', value: 'keep' }]
-        : [{ label: 'Withdraw', value: 'keep', kind: 'delete' }],
+      toggle: plan.downloads > 0 && { label: fill(strings.requests.cancelToo, { downloads: plural(plan.downloads, 'download') }) },
+      options: [{ label: strings.requests.withdraw, value: false, kind: 'delete' }],
     });
-    if (!v) return;
-    await api.post(`/requests/${r.id}/withdraw${v === 'delete' ? '?deleteDownloads=1' : ''}`);
-    toast(`The request for ${title} is withdrawn.`);
+    if (cancelToo === null) return;
+    await api.post(`/requests/${r.id}/withdraw${cancelToo ? '?deleteDownloads=1' : ''}`);
+    toast(strings.requests.withdrawnToast);
   } catch (e) { toast(e.message, true); }
 }
 

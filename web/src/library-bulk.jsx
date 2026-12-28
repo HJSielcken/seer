@@ -100,21 +100,23 @@ export function useChange(onDone) {
 // the order of the menu of one title.
 export function BulkBar({ titles, total, step, onAll, onNone, onStop, onAct }) {
   const none = !titles.length || !!step;
-  const button = (icon, label, run, disabled) => <button type="button" class="icon plain" aria-label={label} title={label} disabled={disabled} onClick={run}><Icon name={icon} size={20} /></button>;
+  const button = (icon, label, run, disabled, text) => <button type="button" class="icon plain" aria-label={label} title={label} disabled={disabled} onClick={run}><Icon name={icon} size={20} />{text && <span>{text}</span>}</button>;
   return (
     <div class="savebar bulkbar" role="region" aria-label={w.selection}>
       {button('x', w.stopSelecting, onStop, !!step)}
-      <span class="grow" role="status">{step || (titles.length ? fill(w.chosen, { n: titles.length }) : w.noneChosen)}</span>
-      {titles.length < total ? button('all', w.selectAll, onAll, !!step) : button('select', w.selectNone, onNone, none)}
-      <Menu small icon="activity" label={strings.title.autoDownload} disabled={none} items={[
+      <span class="grow" role="status">{step || <><span aria-hidden="true">{titles.length}</span><span class="sr">{titles.length ? fill(w.chosen, { n: titles.length }) : w.noneChosen}</span></>}</span>
+      {!step && <>
+      {titles.length < total ? button('all', w.selectAll, onAll, false, strings.common.all) : button('select', w.selectNone, onNone, none, strings.common.none)}
+      <Menu small icon="activity" label={strings.title.autoDownload} text={strings.title.autoDownload} disabled={none} items={[
         { label: strings.title.turnOn, icon: 'activity', run: () => onAct('on') },
         { label: strings.title.turnOff, icon: 'activity', run: () => onAct('off') },
       ]} />
-      <Menu small icon="settings" label={strings.quality.short} disabled={none} items={[
+      <Menu small icon="settings" label={strings.quality.short} text={strings.quality.short} disabled={none} items={[
         { label: strings.quality.title, icon: 'settings', run: () => onAct('quality') },
         { label: strings.better.title, icon: 'up', run: () => onAct('better') },
       ]} />
-      {button('trash', strings.common.remove, () => onAct('remove'), none)}
+      {button('trash', strings.common.remove, () => onAct('remove'), none, strings.common.remove)}
+      </>}
     </div>
   );
 }

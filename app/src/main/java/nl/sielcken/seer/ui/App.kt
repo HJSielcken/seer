@@ -264,6 +264,23 @@ class App(val platform: Platform, val scope: CoroutineScope, val format: Format 
         return answer.await()
     }
 
+    /** Asks a question with a switch in it, which starts off. Whether that was on, or null when it was dismissed. */
+    suspend fun askWith(title: String, text: String?, toggle: String, go: String, kind: Kind, hint: String? = null): Boolean? {
+        val answer = CompletableDeferred<Boolean?>()
+        show(onClosed = { answer.complete(null) }) { sheet ->
+            var on by remember { mutableStateOf(false) }
+            SheetFrame(sheet, title) {
+                if (!text.isNullOrEmpty()) Txt(text)
+                SwitchRow(toggle, on, hint = hint) { on = it }
+                SheetActions {
+                    Btn(Strings.Common.cancel, Modifier.weight(1f), Kind.PLAIN) { sheet.close() }
+                    Btn(go, Modifier.weight(1f), kind) { answer.complete(on); sheet.close() }
+                }
+            }
+        }
+        return answer.await()
+    }
+
     fun toast(text: String, bad: Boolean = false) {
         val t = Toast(text, bad)
         toasts += t

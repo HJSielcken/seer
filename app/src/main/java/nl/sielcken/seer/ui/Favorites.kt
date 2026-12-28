@@ -27,7 +27,7 @@ private val w = Strings.Favorites
 fun App.setFavorite(m: Media, on: Boolean) = launch {
     val path = "/favorites/${m.id}"
     if (on) client.put(path) else client.delete(path)
-    toast(if (on) w.added(m.title) else w.removed(m.title))
+    toast(if (on) w.added else w.removed)
 }
 
 /** The item of a menu about a favorite. Whether it is one isn't [known] at once. */

@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -76,7 +77,7 @@ fun App.libraryMenu(m: Media, onSelect: (() -> Unit)?, onChange: (Change) -> Uni
             if (canWatch && (wait || play?.own == true)) {
                 val seen = play?.allSeen == true
                 add(MenuItem(if (seen) p.markUnseen else if (movie) p.markSeen else p.markAllSeen, if (seen) "x" else "check", enabled = !wait) {
-                    launch { markWatched(m.id, !seen); toast(if (seen) p.markedUnseen(m.title) else p.markedSeen(m.title)) }
+                    launch { markWatched(m.id, !seen); toast(if (seen) p.markedUnseen else p.markedSeen) }
                 })
             }
         }
@@ -141,24 +142,25 @@ fun BulkBar(titles: List<Media>, total: Int, step: String, onAll: () -> Unit, on
     val c = colours
     val still = step.isEmpty()
     val ready = titles.isNotEmpty() && still
-    @Composable fun button(icon: String, label: String, enabled: Boolean, onTap: () -> Unit) = IconBtn(icon, label, kind = Kind.PLAIN, size = 20.dp, enabled = enabled, onTap = onTap)
     Ink(c.sideText) {
         Row(
             Modifier.underToasts().fillMaxWidth().padding(horizontal = Size.page, vertical = 8.dp).clip(rounded).background(c.side).frame(c.sideLine, 1.dp).padding(horizontal = 8.dp, vertical = 6.dp),
             Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
         ) {
-            button("x", w.stopSelecting, still, onStop)
-            Strong(step.ifEmpty { if (titles.isEmpty()) w.noneChosen else w.chosen(titles.size) }, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, lines = 1)
-            if (titles.size < total) button("all", w.selectAll, still, onAll) else button("select", w.selectNone, ready, onNone)
+            IconBtn("x", w.stopSelecting, kind = Kind.PLAIN, size = 20.dp, enabled = still, onTap = onStop)
+            val said = step.ifEmpty { if (titles.isEmpty()) w.noneChosen else w.chosen(titles.size) }
+            Strong(step.ifEmpty { "${titles.size}" }, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite; contentDescription = said }, lines = 1)
+            if (!still) return@Row
+            if (titles.size < total) WordBtn("all", Strings.Common.all, w.selectAll, onTap = onAll) else WordBtn("select", Strings.Common.none, w.selectNone, ready, onNone)
             MenuBtn(Strings.Title.autoDownload, listOf(
                 MenuItem(Strings.Title.turnOn, "activity") { onChange(Change.ON) },
                 MenuItem(Strings.Title.turnOff, "activity") { onChange(Change.OFF) },
-            ), small = true, enabled = ready, icon = "activity")
+            ), enabled = ready, icon = "activity", word = Strings.Title.autoDownload)
             MenuBtn(Strings.Quality.short, listOf(
                 MenuItem(Strings.Quality.title, "settings") { onChange(Change.QUALITY) },
                 MenuItem(Strings.Better.title, "up") { onChange(Change.BETTER) },
-            ), small = true, enabled = ready, icon = "settings")
-            button("trash", Strings.Common.remove, ready) { onChange(Change.REMOVE) }
+            ), enabled = ready, icon = "settings", word = Strings.Quality.short)
+            WordBtn("trash", Strings.Common.remove, enabled = ready) { onChange(Change.REMOVE) }
         }
     }
 }

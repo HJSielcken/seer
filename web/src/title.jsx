@@ -155,14 +155,15 @@ function summary(m, active, releases) {
   if (['pending', 'declined'].includes(m.status)) return '';
   const next = active.map(finish).filter(Boolean).sort((a, b) => a - b)[0];
   if (m.type === 'movie') {
-    if (active.length) return next ? `Ready ${finishAt(next, 'around')}.` : '';
+    if (active.length) return next ? fill(strings.title.readyAt, { time: finishAt(next, 'around') }) : '';
     if (m.status === 'available' || !m.monitored || !releases?.searchFrom) return '';
-    return `Searching starts on ${day(releases.searchFrom)}${releases.estimated ? ' at the latest' : ''}.`;
+    return fill(releases.estimated ? strings.title.searchStartsLatest : strings.title.searchStarts, { day: day(releases.searchFrom) });
   }
-  return [
-    m.episodeFiles || (m.monitored && m.episodeCount) ? `${m.episodeFiles} of ${plural(m.episodeCount, 'episode')}.` : null,
-    next ? `Next one ready ${finishAt(next)}.` : null,
-  ].filter(Boolean).join(' ');
+  const text = [
+    m.episodeFiles || (m.monitored && m.episodeCount) ? fill(strings.title.have, { have: m.episodeFiles, episodes: plural(m.episodeCount, 'episode') }) : null,
+    next ? fill(strings.title.nextReadyAt, { time: finishAt(next) }) : null,
+  ].filter(Boolean).join(' · ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 // useTitle loads both halves of a title: media is what seer has of it (null
@@ -396,7 +397,7 @@ export function Title({ from, ...at }) {
   const seasonState = (eps) => {
     const on = eps.filter(isOn).length;
     const part = on > 0 && eps.some((e) => !e.hasFile && !isOn(e));
-    return `, auto-download ${part ? `on for ${on}` : on ? 'on' : 'off'}`;
+    return part ? fill(strings.title.autoOnFor, { n: on }) : on ? strings.title.autoOn : strings.title.autoOff;
   };
   const fileActions = (e) => fileDetails(files.filter((f) => f.episodes.some((x) => x.season === e.season && x.episode === e.episode)));
   const episodeActions = (e) => (toManage ? monitorActions(e) : [
@@ -498,7 +499,7 @@ export function Title({ from, ...at }) {
                 <Icon name={isOpen ? 'open' : 'right'} />
                 <span class="season-title"><strong>{name}</strong>
                   <span class="muted small">{toWatch ? [plural(listed.length, 'episode'), watchedOf(listed, progress)].filter(Boolean).join(', ')
-                    : `${have} of ${plural(eps.length, 'episode')}${unaired ? `, ${unaired} not out yet` : ''}${seasonState(eps)}`}</span></span>
+                    : `${fill(strings.title.seasonState, { have, all: eps.length })}${unaired ? fill(strings.title.notOutYet, { n: unaired }) : ''}${seasonState(eps)}`}</span></span>
  {toManage && <span class="strip" aria-hidden="true">{eps.map((e) => <i key={e.id} class={`cell ${epState(e)}`} />)}</span>}
                 {!waits && label && (toManage || label !== 'have') && <span class={`tag ${label}`}>{epLabels[label]}</span>}
               </button>

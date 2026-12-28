@@ -47,7 +47,7 @@ function CastBar({ cast, reload }) {
   const r = useRemote(cast, reload);
   const p = cast.play;
   useCommands([
-    r.ready && { group: 'On the TV', label: r.paused ? 'Go on on the TV' : 'Pause the TV', icon: r.paused ? 'play' : 'pause', run: r.toggle },
+    r.ready && { group: 'On the TV', label: r.paused ? 'Resume on the TV' : 'Pause the TV', icon: r.paused ? 'play' : 'pause', run: r.toggle },
     { group: 'On the TV', label: `Stop ${cast.device.name}`, icon: 'stop', words: 'cast tv', run: () => r.press('stop') },
   ]);
   return (
@@ -65,7 +65,7 @@ function CastBar({ cast, reload }) {
           <>
             <button type="button" class="icon plain wide-only" aria-label="Back 10 seconds" title="Back 10 seconds" onClick={() => r.seek(r.now - 10)}><Icon name="back10" size={24} /></button>
             <button type="button" class="icon plain" aria-label={r.paused ? 'Play' : 'Pause'} title={r.paused ? 'Play' : 'Pause'} onClick={r.toggle}><Icon name={r.paused ? 'play' : 'pause'} size={24} /></button>
-            <button type="button" class="icon plain wide-only" aria-label="On 30 seconds" title="On 30 seconds" onClick={() => r.seek(r.now + 30)}><Icon name="on30" size={24} /></button>
+            <button type="button" class="icon plain wide-only" aria-label={strings.play.on30} title={strings.play.on30} onClick={() => r.seek(r.now + 30)}><Icon name="on30" size={24} /></button>
             <span class="small wide-only">{clock(r.now)} of {clock(p.duration)}</span>
           </>
         )}
@@ -108,7 +108,7 @@ function Remote({ cast, r, onClose }) {
           <div class="remote-buttons">
             <button type="button" class="icon plain" aria-label="Back 10 seconds" title="Back 10 seconds" onClick={() => r.seek(r.now - 10)}><Icon name="back10" size={28} /></button>
             <button type="button" class="icon primary" aria-label={r.paused ? 'Play' : 'Pause'} title={r.paused ? 'Play' : 'Pause'} onClick={r.toggle}><Icon name={r.paused ? 'play' : 'pause'} size={30} /></button>
-            <button type="button" class="icon plain" aria-label="On 30 seconds" title="On 30 seconds" onClick={() => r.seek(r.now + 30)}><Icon name="on30" size={28} /></button>
+            <button type="button" class="icon plain" aria-label={strings.play.on30} title={strings.play.on30} onClick={() => r.seek(r.now + 30)}><Icon name="on30" size={28} /></button>
             {p.next && <button type="button" class="icon plain" aria-label={`Next: ${p.next.title}`} title={`Next: ${p.next.title}`} onClick={() => r.press('next')}><Icon name="skip" size={26} /></button>}
           </div>
           {skip && <button type="button" class="remote-skip" onClick={() => (skip.last ? r.press('next') : r.seek(skip.end))}><Icon name="skip" size={16} />{skip.last ? strings.play.nextEpisode : skipLabel(skip)}</button>}

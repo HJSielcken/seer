@@ -306,7 +306,7 @@ fun DownloadItem(d: Download, compact: Boolean = false, inGroup: Boolean = false
                 Strings.Common.moreFor(d.mediaTitle.ifEmpty { d.title }),
                 listOf(
                     if (app.can(Permission.LIBRARY)) MenuItem(w.move, "out") { app.moveDownload(d) } else null,
-                    if (!active) null else if (t?.force_start == true) MenuItem(w.unforce, "fast") { act("unforce", w.unforcing) } else MenuItem(w.force, "fast", w.forceHint) { act("force", w.forcing) },
+                    if (!active) null else if (t?.force_start == true) MenuItem(w.unforce, "fast") { act("unforce", w.unforcing) } else MenuItem(w.force, "fast") { act("force", w.forcing) },
                     if (active) MenuItem(w.top, "top") { act("top", w.topping, w.topped) } else null,
                     if (active) MenuItem(w.peers, "refresh") { act("reannounce", w.findingPeers, w.askedPeers) } else null,
                     MenuItem(w.check, "check") { act("recheck", w.startingCheck, w.checkStarted) },
@@ -483,14 +483,15 @@ fun DownloadsPage(route: String) {
         }
         item {
             transfer.data?.takeIf { it.connection_status.isNotEmpty() }?.let { t ->
-                val near = list.orEmpty().filter { !it.isPaused }.mapNotNull { format.finish(it) }.filter { (it - format.now()).inWholeHours < 24 }
+                val running = list.orEmpty().filter { !it.isPaused && it.status != "completed" }
+                val times = running.mapNotNull { format.finish(it) }
                 Column(Modifier.padding(bottom = 16.dp)) {
                     val down = w.down(speed(t.dl_info_speed))
                     val up = w.up(speed(t.up_info_speed))
                     Txt(emphasised(down + (if (t.dl_rate_limit > 0) w.limit(speed(t.dl_rate_limit)) else "") + w.across(Count.downloads(counts.getValue(DownloadFilter.RUNNING))), down))
                     Txt(emphasised(up + if (t.up_rate_limit > 0) w.limit(speed(t.up_rate_limit)) else "", up))
                     if (t.connection_status == "disconnected") Txt(w.noConnection, color = colours.bad)
-                    if (near.size > 1) format.finishAt(near.max()).let { Txt(emphasised(w.lastReady(it), it)) }
+                    if (times.size > 1 && times.size == running.size) format.finishAt(times.max()).let { Txt(emphasised(w.lastReady(it), it)) }
                 }
             }
             val active = list.orEmpty().filter { it.status != "completed" }

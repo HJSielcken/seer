@@ -62,7 +62,7 @@ private suspend fun App.decide(route: String) {
     val title = (r.media?.title ?: w.thisTitle).let { t -> r.media?.year?.takeIf { it > 0 }?.let { "$t ($it)" } ?: t }
     if (ask(w.approveSure(title), dotted(w.by(r.by), r.part, format.ago(r.createdAt)), Choice(w.approve, true, Kind.PRIMARY)) != true) return
     client.post("/requests/$id/approve")
-    toast(w.approvedToast(title))
+    toast(w.approvedToast)
 }
 
 /** Asks why, which the person who asked for it gets to see. */

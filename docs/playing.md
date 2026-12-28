@@ -10,7 +10,7 @@ remembers nothing.
 Whoever manages the library can switch a title between **Watch** and **Manage**.
 Everybody else only sees what there is to watch or request.
 
-- People need the permission **Watch** to play in the browser and **Cast** to play on
+- People need the permission **Watch** to play in the browser and **Play on TV** to play on
   a TV. Administrators have both. Give them under Users, or to everybody new under
   Settings → Users.
 - Jellyfin sends the video, and converts only what the screen can't play. **Playback

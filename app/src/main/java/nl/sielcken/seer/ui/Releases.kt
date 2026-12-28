@@ -92,7 +92,10 @@ private fun PickDownload(sheet: Sheet, mediaId: Long, title: String, season: Int
         val has = data?.current ?: 0
         val unfit = if (r.rejected.isEmpty()) null else w.doesNotFit(Reasons.of(r.rejected))
         val replace = when {
-            has > 0 -> app.ask(if (has > 1) w.replaceMany(has) else w.replaceOne, unfit, Choice(w.replace, true, Kind.PRIMARY), Choice(w.keepBoth, false))
+            has > 0 -> {
+                val m = Strings.Move
+                app.askWith(w.thisVersion, unfit, if (has > 1) m.keepAll else m.keepBoth, w.download, Kind.PRIMARY, if (has > 1) m.ifOffMany else m.ifOffOne)?.not()
+            }
             unfit != null -> app.ask(w.anyway, unfit, Choice(w.anywayYes, false, Kind.PRIMARY))
             else -> false
         } ?: return@launch
@@ -125,7 +128,7 @@ private fun PickDownload(sheet: Sheet, mediaId: Long, title: String, season: Int
 
     SheetFrame(
         sheet, w.title, if (part.isNotEmpty()) w.part(title, part) else if (season > 0) w.season(title, season) else title, fill = true,
-        tools = { IconBtn("search", w.otherWords, kind = Kind.PLAIN) { searching = !searching } },
+        tools = { Btn(w.search, kind = Kind.PLAIN, icon = "search", padding = 10.dp) { searching = !searching } },
         bar = {
             if (searching) {
                 OtherWords(text, "$title 1080p", { text = it }) { search(text.trim()) }

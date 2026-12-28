@@ -144,7 +144,7 @@ private fun SubtitlesSheet(sheet: Sheet, f: MediaFile, wanted: List<String>, can
     fun words(text: String) { typed = text; words = text; searching = false }
     SheetFrame(
         sheet, w.title, f.path.substringAfterLast('/'), fill = true,
-        tools = { if (tab == "search" && canFind) IconBtn("search", Strings.Releases.otherWords, kind = Kind.PLAIN) { searching = !searching } },
+        tools = { if (tab == "search" && canFind) Btn(Strings.Releases.search, kind = Kind.PLAIN, icon = "search", padding = 10.dp) { searching = !searching } },
         bar = {
             Seg(listOf("manage" to w.manage, "search" to w.search), tab, Modifier.fillMaxWidth(), fill = true) { tab = it; searching = false }
             if (tab == "search" && canFind) {
@@ -215,11 +215,11 @@ private fun ManageTab(sheet: Sheet, f: MediaFile, wanted: List<String>) {
     if (answer.waiting) Spinner()
     val data = answer.data ?: return
     fun remove(s: SubtitleItem) = app.launch {
-        val delete = Choice(Strings.Common.delete, "delete", Kind.DELETE)
         val title = if (s.lang.isEmpty()) w.deleteSure else w.deleteSureIn(nameOf(s.lang))
-        val how = (if (s.downloaded) app.ask(title, s.name, Choice(w.deleteBlock, "block", Kind.DELETE), delete) else app.ask(title, s.name, delete)) ?: return@launch
-        app.client.delete(subtitlePath(f, s.key) + if (how == "block") "&block=1" else "")
-        app.toast(if (how == "block") w.deletedBlocked else w.deleted)
+        val delete = Strings.Common.delete
+        val block = (if (s.downloaded) app.askWith(title, s.name, w.blockToo, delete, Kind.DELETE) else app.ask(title, s.name, Choice(delete, false, Kind.DELETE))) ?: return@launch
+        app.client.delete(subtitlePath(f, s.key) + if (block) "&block=1" else "")
+        app.toast(if (block) w.deletedBlocked else w.deleted)
     }
     val (yours, others) = data.items.partition { s -> s.lang.isEmpty() || wanted.isEmpty() || wanted.any { sameLanguage(it, s.lang) } }
     val row: @Composable (SubtitleItem) -> Unit = { s ->
