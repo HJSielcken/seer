@@ -148,7 +148,7 @@ function Facts({ item, type, dates, episodes }) {
   );
 }
 
-const epLabels = { have: 'Ready', downloading: 'Downloading', future: 'Not out yet', tba: 'No date yet', searching: 'Searching', notfound: 'Not found yet', skipped: 'Not downloaded', partial: 'Not complete' };
+const epLabels = { have: 'Ready', downloading: 'Downloading', future: 'Not out yet', tba: 'No date yet', searching: 'Searching', notfound: 'Not found yet', skipped: 'Not downloaded', partial: strings.status.partial };
 
 // summary says what the badge and the seasons don't, or nothing.
 function summary(m, active, releases) {
@@ -239,7 +239,7 @@ export function Title({ from, ...at }) {
   });
   const monitorSeason = (sn, monitored) => run(async () => { await api.patch(`/media/${id}/seasons/${sn}`, { monitored }); });
   const monitorEpisode = (e, monitored) => run(async () => { await api.patch(`/media/${id}/episodes/${e.id}`, { monitored }); });
-  const setQuality = (resolutions) => run(async () => { await api.patch(`/media/${id}`, { resolutions }); return 'Quality saved.'; });
+  const setQuality = (resolutions) => run(async () => { await api.patch(`/media/${id}`, { resolutions }); return strings.quality.saved; });
   const setBetter = (upgrades) => run(async () => { await api.patch(`/media/${id}`, { upgrades }); return strings.better.saved; });
   const remove = async () => {
     const w = strings.title;
@@ -338,7 +338,7 @@ export function Title({ from, ...at }) {
     !m && manage && { label: 'Add to library', icon: 'library', words: 'track', lead: true, calm: true, run: addOnly },
     (toWatch || !split) && rich.trailer && { label: 'Trailer', icon: 'play', lead: true, calm: true, trailer: true },
     searchable && toManage && { label: 'Download now', icon: 'search', words: 'search find missing', run: search },
-    m && manage && toManage && { label: 'Quality', icon: 'settings', hint: m.resolutions?.length ? qualityName(m.resolutions) : asInSettings(data.defaultResolutions), words: 'resolution', run: () => setSettingQuality(true) },
+    m && manage && toManage && { label: strings.quality.title, icon: 'settings', hint: m.resolutions?.length ? qualityName(m.resolutions) : asInSettings(data.defaultResolutions), words: 'resolution', run: () => setSettingQuality(true) },
     m && manage && toManage && { label: strings.better.title, icon: 'up', hint: betterChoices[m.upgrades || ''][0], words: 'upgrade replace', run: () => setSettingBetter(true) },
     ...(type === 'movie' ? fileDetails(files) : []),
     m && canReport(m, episodes) && { label: 'Report a problem', icon: 'warn', words: 'audio subtitles video broken', run: () => setReporting(true) },

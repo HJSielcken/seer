@@ -63,13 +63,16 @@ import nl.sielcken.seer.core.model.yearText
 private val w = Strings.Library
 private const val VIEW = "libraryView"
 
+/** Whether auto-download is on, as the address has it. */
+private val AUTO = mapOf("on" to true, "off" to false)
+
 /** The value of [name] in the query of an address of the app. */
 fun param(route: String, name: String): String =
     route.substringAfter('?', "").split('&').firstOrNull { it.startsWith("$name=") }?.substringAfter('=').orEmpty()
 
 private fun filterOf(route: String) = LibraryFilter(
     param(route, "type"), LibraryStatus.entries.find { it.key == param(route, "status") }, param(route, "genre"), param(route, "from").toIntOrNull(), param(route, "to").toIntOrNull(),
-    param(route, "monitor").isNotEmpty(), param(route, "subtitles").isNotEmpty(), param(route, "show").isNotEmpty(), param(route, "quality"),
+    AUTO[param(route, "monitor")], param(route, "subtitles").isNotEmpty(), param(route, "show").isNotEmpty(), param(route, "quality"),
     QualityFilter.better(param(route, "better")),
 )
 
@@ -147,8 +150,8 @@ fun LibraryPage(route: String) {
 }
 
 private val filterSaver = listSaver<LibraryFilter, Any>(
-    { listOf(it.type, it.status?.key.orEmpty(), it.genre, it.from ?: 0, it.to ?: 0, it.onlyOff, it.onlyMissingSubtitles, it.everything, it.quality, it.better?.name.orEmpty()) },
-    { l -> LibraryFilter(l[0] as String, LibraryStatus.entries.find { it.key == l[1] }, l[2] as String, (l[3] as Int).takeIf { it > 0 }, (l[4] as Int).takeIf { it > 0 }, l[5] as Boolean, l[6] as Boolean, l[7] as Boolean, l[8] as String, Better.entries.find { it.name == l[9] }) },
+    { listOf(it.type, it.status?.key.orEmpty(), it.genre, it.from ?: 0, it.to ?: 0, it.auto?.toString().orEmpty(), it.onlyMissingSubtitles, it.everything, it.quality, it.better?.name.orEmpty()) },
+    { l -> LibraryFilter(l[0] as String, LibraryStatus.entries.find { it.key == l[1] }, l[2] as String, (l[3] as Int).takeIf { it > 0 }, (l[4] as Int).takeIf { it > 0 }, (l[5] as String).toBooleanStrictOrNull(), l[6] as Boolean, l[7] as Boolean, l[8] as String, Better.entries.find { it.name == l[9] }) },
 )
 
 /** A row of the page's head, which gets the width of one of the three posters below it, so both line up. */
@@ -223,11 +226,11 @@ private fun App.filterLibrary(items: List<Media>, now: LibraryFilter, onApply: (
             Labelled(w.genre) { Select(w.genre, listOf("" to w.any) + genres.map { it to it }, f.genre) { f = f.copy(genre = it) } }
             Labelled(Strings.Quality.title) { Select(Strings.Quality.title, qualities, f.quality) { f = f.copy(quality = it) } }
             Labelled(Strings.Better.title) { Select(Strings.Better.title, listOf<Pair<Better?, String>>(null to w.any) + Better.entries.map { it to it.label }, f.better) { f = f.copy(better = it) } }
+            Labelled(Strings.Title.autoDownload) { Select(Strings.Title.autoDownload, listOf(null to w.any, true to Strings.Better.on, false to Strings.Better.off), f.auto) { f = f.copy(auto = it) } }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Labelled(w.fromYear, Modifier.weight(1f)) { Select(w.fromYear, anyYear, f.from) { f = f.copy(from = it) } }
                 Labelled(w.untilYear, Modifier.weight(1f)) { Select(w.untilYear, anyYear, f.to) { f = f.copy(to = it) } }
             }
-            SwitchRow(w.onlyOff, f.onlyOff) { f = f.copy(onlyOff = it) }
             SwitchRow(w.onlySubtitles, f.onlyMissingSubtitles) { f = f.copy(onlyMissingSubtitles = it) }
         }
     }

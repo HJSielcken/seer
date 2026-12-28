@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { Drawer, Error, Progress, QualitySelect, Spinner } from './components.jsx';
 import { Icon } from './icons.jsx';
 import { plural } from './format.js';
+import { strings } from './strings.js';
 
 const APPS = [['sonarr', 'Sonarr', 'http://sonarr:8989'], ['radarr', 'Radarr', 'http://radarr:7878']];
 const kind = (app) => (app.type === 'tv' ? 'series' : app.titles === 1 ? 'movie' : 'movies');
@@ -30,7 +31,7 @@ function Found({ app, qualities, setQuality, defaults }) {
         {app.notFound.length > 0 && <Line icon="warn" status="warn"><strong>{app.notFound.length} not on TMDB</strong> these are left out</Line>}
       </ul>
       {app.notFound.length > 0 && <Drawer small title="Titles not on TMDB" open={open} onToggle={() => setOpen(!open)}><Titles list={app.notFound} /></Drawer>}
-      {app.profiles.length > 0 && <h3>Quality</h3>}
+      {app.profiles.length > 0 && <h3>{strings.quality.title}</h3>}
       <div class="fields">
         {app.profiles.map((p) => (
           <label class="field" key={p.key}>

@@ -338,7 +338,7 @@ function Quality() {
       </Group>
       <Group title={f.better}>
         <Toggle path="profile.upgrades" label={f.upgrades} hint={s.profile?.upgrades ? f.upgradesOn : f.upgradesOff} />
-        {s.profile?.upgrades && <Select path="profile.upgradeUntil" label={strings.quality.title} options={[['webdl', f.upgradeWebdl], ['any', f.upgradeAny], ['bluray', f.upgradeBluray], ['remux', f.upgradeRemux]]} />}
+        {s.profile?.upgrades && <Select path="profile.upgradeUntil" label={f.upgradeUntil} options={[['webdl', f.upgradeWebdl], ['any', f.upgradeAny], ['bluray', f.upgradeBluray], ['remux', f.upgradeRemux]]} />}
       </Group>
       <Group title={f.more}>
         <Fold label={f.taste} hint={f.tasteHint} path={['minSeeders', 'preferX265', 'preferredWords', 'blockedWords'].map((k) => `profile.${k}`)}>

@@ -6,7 +6,7 @@ import { Icon } from './icons.jsx';
 import { fill, strings } from './strings.js';
 
 const labels = {
-  available: 'Ready', partial: 'Not complete', downloading: 'Downloading',
+  available: 'Ready', partial: strings.status.partial, downloading: 'Downloading',
   wanted: 'Searching', notfound: 'Not found yet', space: 'No disk space', waiting: 'Waiting for release', unmonitored: 'Not downloaded', pending: 'Waiting for approval', declined: 'Declined',
 };
 
@@ -191,7 +191,7 @@ const qualities = [['2160p'], ['2160p', '1080p'], ['1080p'], ['1080p', '720p'], 
 
 export const qualityName = (list) => list.join(', then ');
 // asInSettings names the choice to follow Settings, with what that is now.
-export const asInSettings = (list) => `As in Settings${list?.length ? ` (${qualityName(list)})` : ''}`;
+export const asInSettings = (list) => (list?.length ? fill(strings.quality.asInSettingsNow, { quality: qualityName(list) }) : strings.quality.asInSettings);
 
 // qualitiesWith lists the choices, with cur among them when it is one of its own.
 const qualitiesWith = (cur) => (!cur.length || qualities.some((l) => qualityName(l) === qualityName(cur)) ? qualities : [cur, ...qualities]);

@@ -154,7 +154,7 @@ fun BulkBar(titles: List<Media>, total: Int, step: String, onAll: () -> Unit, on
                 MenuItem(Strings.Title.turnOn, "activity") { onChange(Change.ON) },
                 MenuItem(Strings.Title.turnOff, "activity") { onChange(Change.OFF) },
             ), small = true, enabled = ready, icon = "activity")
-            MenuBtn(Strings.Quality.title, listOf(
+            MenuBtn(Strings.Quality.short, listOf(
                 MenuItem(Strings.Quality.title, "settings") { onChange(Change.QUALITY) },
                 MenuItem(Strings.Better.title, "up") { onChange(Change.BETTER) },
             ), small = true, enabled = ready, icon = "settings")
