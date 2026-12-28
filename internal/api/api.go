@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -100,6 +101,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/files/{id}/subtitle/restore", s.restoreSubtitle)
 	mux.HandleFunc("GET /api/downloads", s.downloads)
 	mux.HandleFunc("POST /api/downloads/cancel", s.cancelDownloads)
+	mux.HandleFunc("POST /api/downloads/pause", s.pauseDownloads(true))
+	mux.HandleFunc("POST /api/downloads/resume", s.pauseDownloads(false))
 	mux.HandleFunc("POST /api/downloads/{id}/move", s.moveDownload)
 	mux.HandleFunc("GET /api/downloads/attention", s.attention)
 	mux.HandleFunc("POST /api/downloads/dismiss", s.dismissDownloads)
@@ -1183,6 +1186,73 @@ func subtitleFail(w http.ResponseWriter, err error) {
 	}
 }
 
+// showTimeout is how long an action waits for qBittorrent to show its result.
+const showTimeout = 3 * time.Second
+
+func running(t qbit.Torrent) bool { return !t.Paused() }
+
+// untilShown waits until qBittorrent tells the new state of these torrents. It
+// takes an action at once, but goes on telling the old state until it looks
+// again, every 1.5 seconds. A page that loads in between shows that nothing
+// happened. Some never get there, such as one with an error that is paused.
+func untilShown(ctx context.Context, qc qbitControls, shown func(qbit.Torrent) bool, hashes ...string) {
+	ctx, cancel := context.WithTimeout(ctx, showTimeout)
+	defer cancel()
+	for {
+		ts, err := qc.Torrents(ctx, "", hashes...)
+		if err != nil || !slices.ContainsFunc(ts, func(t qbit.Torrent) bool { return !shown(t) }) {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
+// pauseDownloads pauses or resumes the downloads with these ids in one go, or
+// every one that isn't finished when there are none.
+func (s *Server) pauseDownloads(pause bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			IDs []int64 `json:"ids"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeErr(w, http.StatusBadRequest, err)
+			return
+		}
+		qc, ok := s.Svc.Torrent().(qbitControls)
+		if !ok {
+			writeErr(w, http.StatusNotImplemented, errors.New("this torrent client can't do that"))
+			return
+		}
+		dls, err := s.Svc.Store.Downloads(r.Context(), 0, store.DownloadQueued, store.DownloadDownloading)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		var hashes []string
+		for _, d := range dls {
+			if len(body.IDs) == 0 || slices.Contains(body.IDs, d.ID) {
+				hashes = append(hashes, d.QbitID())
+			}
+		}
+		if len(hashes) > 0 { // without any, qBittorrent would be asked for all it has
+			do, shown := qc.Resume, running
+			if pause {
+				do, shown = qc.Pause, qbit.Torrent.Paused
+			}
+			if err := do(r.Context(), hashes...); err != nil {
+				fail(w, err)
+				return
+			}
+			untilShown(r.Context(), qc, shown, hashes...)
+		}
+		writeJSON(w, map[string]int{"changed": len(hashes)})
+	}
+}
+
 func (s *Server) downloadAction(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -1200,15 +1270,16 @@ func (s *Server) downloadAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h := d.QbitID()
+	shown := func(qbit.Torrent) bool { return true }
 	switch r.PathValue("action") {
 	case "pause":
-		err = qc.Pause(r.Context(), h)
+		err, shown = qc.Pause(r.Context(), h), qbit.Torrent.Paused
 	case "resume":
-		err = qc.Resume(r.Context(), h)
+		err, shown = qc.Resume(r.Context(), h), running
 	case "force":
-		err = qc.ForceStart(r.Context(), true, h)
+		err, shown = qc.ForceStart(r.Context(), true, h), func(t qbit.Torrent) bool { return t.ForceStart }
 	case "unforce":
-		err = qc.ForceStart(r.Context(), false, h)
+		err, shown = qc.ForceStart(r.Context(), false, h), func(t qbit.Torrent) bool { return !t.ForceStart }
 	case "recheck":
 		err = qc.Recheck(r.Context(), h)
 	case "reannounce":
@@ -1234,6 +1305,7 @@ func (s *Server) downloadAction(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
+	untilShown(r.Context(), qc, shown, h)
 	w.WriteHeader(http.StatusNoContent)
 }
 

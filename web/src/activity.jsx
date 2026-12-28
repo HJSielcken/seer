@@ -6,8 +6,8 @@ import { useFetch, useList, useParam, usePatience, useWide } from './hooks.js';
 import { Drawer, Error, Facts, Filters, Progress, Skeleton, Spinner, Thumb } from './components.jsx';
 import { Attention } from './attention.jsx';
 import { useCancel } from './cancel.jsx';
-import { allDownloads, eachDownload } from './commands.js';
 import { toast } from './dialog.jsx';
+import { act, pauseMany, useDoing } from './downloading.js';
 import { History, historyFilters } from './history.jsx';
 import { Icon } from './icons.jsx';
 import { Menu } from './menu.jsx';
@@ -15,6 +15,7 @@ import { MoveDownload } from './move.jsx';
 import { fill, strings } from './strings.js';
 import { clock, dateTime, dlEpisodes, epNumbers, finish, finishAt, finishLabel, finishText, inTrouble, isPack, isPaused, isRunning, plural, seasonName } from './format.js';
 
+const w = strings.downloads;
 const speed = (b) => (b ? `${bytes(b)}/s` : '0 B/s');
 const stateLabels = {
   downloading: 'Downloading', forcedDL: 'Forced', metaDL: 'Fetching metadata', forcedMetaDL: 'Fetching metadata',
@@ -48,7 +49,6 @@ function sortFiles(d, files) {
 }
 
 function TorrentFile({ f }) {
-  const w = strings.downloads;
   const skipped = f.priority === 0;
   const scarce = f.availability >= 0 && f.availability < 1 && f.progress < 1;
   const kind = f.kind === 'sample' ? (skipped ? w.sampleSkipped : w.sample) : f.kind === 'blocked' ? w.blockedFile : '';
@@ -143,22 +143,23 @@ export function Track({ pct, end, label, name, span, low, text: said = `${pct}%`
 }
 export const trackOf = (d) => ({ pct: Math.floor(d.progress * 100), end: isPaused(d) ? null : finish(d), label: finishText(d), name: `${d.mediaTitle || d.title}${dlEpisodes(d) ? ` ${dlEpisodes(d)}` : ''}` });
 
+// Busy stands in place of a button while what it does is being done.
+const Busy = ({ words }) => <button class="busy" disabled><i class="spinner" /><span role="status">{words}</span></button>;
+
 // Download is one download. In a group, inGroup leaves out what its row says.
 function Download({ d, reload, cancel, compact, inGroup, span = 0 }) {
-  const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
   const [moving, setMoving] = useState(false);
-  const act = async (action) => {
-    setBusy(true);
-    try { await api.post(`/downloads/${d.id}/${action}`); } catch (e) { toast(e.message, true); }
-    setBusy(false);
-    reload();
-  };
+  const doing = useDoing()(d);
+  const run = (action, words, done) => act([d.id], words, reload, async () => {
+    await api.post(`/downloads/${d.id}/${action}`);
+    if (done) toast(done);
+  });
   const t = d.live;
   const active = d.status === 'downloading' || d.status === 'queued';
   // The bar says it all while it just downloads; the line names other states.
   const plain = active && t?.state === 'downloading' && !inTrouble(d);
-  const btn = (action, icon, label) => <button disabled={busy} onClick={() => act(action)}><Icon name={icon} size={16} />{label}</button>;
+  const btn = (action, icon, label, words) => <button onClick={() => run(action, words)}><Icon name={icon} size={16} />{label}</button>;
   return (
     <article class={`download ${compact || inGroup ? 'compact' : ''} ${inTrouble(d) && !inGroup ? 'trouble' : ''}`}>
       {!compact && !inGroup && (
@@ -186,16 +187,17 @@ function Download({ d, reload, cancel, compact, inGroup, span = 0 }) {
         </button>
         {open && <TorrentDetails d={d} rest={inGroup && isPack(d)} />}
         <div class="controls">
-          {active && (isPaused(d) ? btn('resume', 'play', 'Resume') : btn('pause', 'pause', 'Pause'))}
-          {d.status === 'completed' && btn('import', 'down', 'Import now')}
+          {doing ? <Busy words={doing} />
+            : d.status === 'completed' ? btn('import', 'down', w.importNow, w.importing)
+              : active && (isPaused(d) ? btn('resume', 'play', w.resume, w.resuming) : btn('pause', 'pause', w.pause, w.pausing))}
           {!inGroup && <button class="danger" onClick={() => cancel(one(d))}><Icon name="x" size={16} />Cancel</button>}
-          <Menu small label={`More for ${d.mediaTitle || d.title}`} items={[
+          <Menu small disabled={!!doing} label={`More for ${d.mediaTitle || d.title}`} items={[
             can('manage_library') && { label: 'Move to another title', icon: 'out', run: () => setMoving(true) },
-            active && (t?.force_start ? { label: 'Stop forcing', icon: 'fast', run: () => act('unforce') }
-              : { label: 'Force start', icon: 'fast', hint: 'Skips the queue', run: () => act('force') }),
-            active && { label: 'Top of queue', icon: 'top', run: () => act('top') },
-            active && { label: 'Find more peers', icon: 'refresh', run: () => act('reannounce') },
-            { label: 'Check downloaded data', icon: 'check', run: () => act('recheck') },
+            active && (t?.force_start ? { label: 'Stop forcing', icon: 'fast', run: () => run('unforce', w.unforcing) }
+              : { label: 'Force start', icon: 'fast', hint: 'Skips the queue', run: () => run('force', w.forcing) }),
+            active && { label: 'Top of queue', icon: 'top', run: () => run('top', w.topping, w.topped) },
+            active && { label: 'Find more peers', icon: 'refresh', run: () => run('reannounce', w.findingPeers, w.askedPeers) },
+            { label: 'Check downloaded data', icon: 'check', run: () => run('recheck', w.startingCheck, w.checkStarted) },
           ]} />
         </div>
         {moving && <MoveDownload d={d} onClose={() => setMoving(false)} onDone={() => { setMoving(false); reload(); }} />}
@@ -250,7 +252,6 @@ function PackEpisodes({ d }) {
   return (
     <>
       {files.map((f) => {
-        const w = strings.downloads;
         const label = f.ready ? strings.status.available : f.progress >= 1 ? w.stateDownloaded : f.priority === 0 ? w.skipped : isPaused(d) ? w.paused : f.progress > 0 ? w.stateDownloading : strings.home.waiting;
         return (
           <div class="group-row pack-row" key={f.name} title={f.name}>
@@ -316,7 +317,6 @@ function Season({ sn, items, only, reload, cancel }) {
 // Series is every download of one series, with what you do to all of them in
 // its head and a season to open for the episodes.
 function Series({ items, reload, cancel, span }) {
-  const [busy, setBusy] = useState(false);
   const { mediaId, mediaTitle, posterPath } = items[0];
   const seasons = [...new Set(items.map((d) => d.season))].sort((a, b) => b - a);
   const names = [...seasons].reverse();
@@ -329,12 +329,8 @@ function Series({ items, reload, cancel, span }) {
   // Next to the time axis a bar ends where the last one finishes.
   const label = !ends.length ? (running.length || !active.length ? finishText(running[0] || items[0]) : 'Paused') : span ? finishLabel(ends.at(-1)) : `${ends.length > 1 || active.length > 1 ? 'Next ' : ''}${finishLabel(ends[0])}`;
   const pct = Math.floor((size ? items.reduce((n, d) => n + d.progress * d.size, 0) / size : items.reduce((n, d) => n + d.progress, 0) / items.length) * 100);
-  const pause = async () => {
-    setBusy(true);
-    await eachDownload(running.length ? running : active, running.length ? 'pause' : 'resume');
-    setBusy(false);
-    reload();
-  };
+  const todo = running.length ? running : active;
+  const doing = useDoing()(...todo);
   return (
     <article class="download group">
       <div class="download-head">
@@ -345,7 +341,7 @@ function Series({ items, reload, cancel, span }) {
         </div>
         <div class="group-actions">
           {active.length > 0 && (
-            <button class="icon plain" disabled={busy} title={running.length ? 'Pause all' : 'Resume all'} aria-label={`${running.length ? 'Pause' : 'Resume'} all of ${mediaTitle}`} onClick={pause}><Icon name={running.length ? 'pause' : 'play'} /></button>
+            <button class={`icon plain ${doing ? 'busy' : ''}`} disabled={!!doing} title={doing || (running.length ? w.pauseAll : w.resumeAll)} aria-label={doing || `${running.length ? 'Pause' : 'Resume'} all of ${mediaTitle}`} onClick={() => pauseMany(todo, !running.length, reload)}>{doing ? <i class="spinner" /> : <Icon name={running.length ? 'pause' : 'play'} />}</button>
           )}
           <button class="icon plain danger" title="Cancel all" aria-label={`Cancel all of ${mediaTitle}`} onClick={() => cancel(items.length === 1 ? one(items[0]) : { items, title: `Cancel all of ${mediaTitle}?`, about: `${seasonText}, ${plural(items.length, 'download')}` })}><Icon name="x" /></button>
         </div>
@@ -421,6 +417,10 @@ export function Activity() {
   // A view that emptied itself goes back to all.
   const view = n(show) ? show : '';
   const list = active.filter(views[view]);
+  const unfinished = active.filter((d) => d.status !== 'completed');
+  const running = unfinished.filter((d) => !isPaused(d));
+  const todo = running.length ? running : unfinished;
+  const doing = useDoing()(...todo);
   return (
     <section class="with-side">
       <div class="page-head">
@@ -440,11 +440,10 @@ export function Activity() {
             </>
           )}
         </div>
-        {active.some((d) => d.status !== 'completed') && (
+        {todo.length > 0 && (
           <div class="actions">
-            {active.some((d) => d.status !== 'completed' && !isPaused(d))
-              ? <button onClick={() => allDownloads('pause').then(reload, (e) => toast(e.message, true))}><Icon name="pause" size={16} />Pause all</button>
-              : <button onClick={() => allDownloads('resume').then(reload, (e) => toast(e.message, true))}><Icon name="play" size={16} />Resume all</button>}
+            {doing ? <Busy words={doing} />
+              : <button onClick={() => pauseMany(todo, !running.length, reload)}><Icon name={running.length ? 'pause' : 'play'} size={16} />{running.length ? w.pauseAll : w.resumeAll}</button>}
           </div>
         )}
         {active.length > 1 && (

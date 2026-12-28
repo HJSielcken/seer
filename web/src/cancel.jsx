@@ -4,6 +4,7 @@ import { useState } from 'preact/hooks';
 import { api } from './api.js';
 import { Modal, toast } from './dialog.jsx';
 import { isPack, plural } from './format.js';
+import { strings } from './strings.js';
 
 function CancelDownloads({ items, title, about, onClose, reload }) {
   const [next, setNext] = useState('off');
@@ -44,7 +45,7 @@ function CancelDownloads({ items, title, about, onClose, reload }) {
       )}
       <div class="actions">
         <button class="plain" disabled={busy} onClick={onClose}>Keep downloading</button>
-        <button class="delete" disabled={busy} onClick={go}>{n > 1 ? `Cancel ${n} downloads` : pack ? 'Cancel season pack' : 'Cancel download'}</button>
+        <button class={`delete ${busy ? 'busy' : ''}`} disabled={busy} onClick={go}>{busy ? <><i class="spinner" />{strings.cancel.busy}</> : n > 1 ? `Cancel ${n} downloads` : pack ? 'Cancel season pack' : 'Cancel download'}</button>
       </div>
     </Modal>
   );
