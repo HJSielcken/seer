@@ -134,6 +134,22 @@ val Download.episodeLabel: String
         else -> Strings.Downloads.packLabel(episodeCode(season), episodes.size)
     }
 
+/** The download of another version of just this, which is in the library already. */
+fun CalendarEntry.nextVersion(downloads: List<Download>): Download? = if (!hasFile) null else downloads.firstOrNull { d ->
+    d.mediaId == mediaId && when {
+        kind != "episode" -> d.season == null
+        episodes > 1 -> d.season == season && d.episodes.size > 1
+        else -> d.season == season && d.episodes == listOf(episode)
+    }
+}
+
+/** "4K version 64%", of a download of something that is in the library already. */
+val Download.versionLabel: String
+    get() = (progress * 100).toInt().let { if (resolution.isEmpty()) Strings.Home.newVersion(it) else Strings.Home.version(qualityName(resolution), it) }
+
+/** "You have it in 1080p", while another version downloads. */
+val CalendarEntry.haveLabel: String get() = if (resolution.isEmpty()) Strings.Home.have else Strings.Home.haveIn(qualityName(resolution))
+
 private val doubleEpisode = Regex("s\\d+[ ._-]*e\\d+", RegexOption.IGNORE_CASE)
 
 /** A whole season in one download, not a double episode. */

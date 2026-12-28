@@ -275,6 +275,9 @@ button.tag:hover { text-decoration: underline; }
 .slot-text { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px 11px 13px; overflow-wrap: anywhere; }
 .slot-text strong { font-size: var(--t3); line-height: 1.25; }
 .slot-time { font: 700 var(--h3)/1 var(--head); }
+.slot .bar { height: 46px; border-radius: 0; }
+.slot .bar b { font-size: var(--h4); }
+.slot .bar .pct { left: 4px; font-size: var(--t2); }
 .slot:hover strong { text-decoration: underline; }
 .slot.live { background: var(--blue); color: var(--on-blue); }
 .slot.live .muted { color: inherit; }
@@ -750,6 +753,10 @@ html:has(dialog[open]) { overflow: hidden; }
   .day { min-height: 0; padding-bottom: 0; }
   .day.empty:not(.today), .week-day.empty:not(.today) { display: none; }
   .slot { display: flex; }
+  .slot.next { flex-wrap: wrap; }
+  .slot > .track { flex: 0 0 100%; }
+  .slot .bar b { font-size: var(--h3); }
+  .slot .bar .pct { left: 8px; font-size: var(--t3); }
   .slot > img { width: 76px; height: auto; min-height: 84px; }
   .slot-text { flex: 1; min-width: 0; position: relative; justify-content: center; }
   .slot.live .slot-text { padding-right: 120px; }
@@ -1036,7 +1043,8 @@ tr.picking { cursor: pointer; }
   .week-day:not(.today) .slot.live .slot-text { padding-right: 90px; }
   .week-day:not(.today) .slot-time { right: 0; font-size: var(--h4); }
   .week-day.today { margin-bottom: 16px; }
-  .week-day.today .slot > img { width: 56px; min-height: 0; height: 78px; }
+  /* As high as the card, whatever the shape of the picture. */
+  .week-day.today .slot > img { width: 56px; min-height: 78px; contain: size; }
 }
 @media (max-width: 760px) {
   /* Two lines per title: its name, then the rest. */

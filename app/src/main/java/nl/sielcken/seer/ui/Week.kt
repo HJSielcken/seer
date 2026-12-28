@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -49,10 +50,13 @@ import nl.sielcken.seer.core.model.SERIES
 import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.dotted
 import nl.sielcken.seer.core.model.episodeLabel
+import nl.sielcken.seer.core.model.haveLabel
 import nl.sielcken.seer.core.model.inTrouble
 import nl.sielcken.seer.core.model.isPaused
 import nl.sielcken.seer.core.model.label
+import nl.sielcken.seer.core.model.nextVersion
 import nl.sielcken.seer.core.model.stars
+import nl.sielcken.seer.core.model.versionLabel
 import nl.sielcken.seer.core.model.yearText
 
 private val words = Strings.Home
@@ -81,7 +85,10 @@ fun WeekPage() {
     var patient by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { delay(1200); patient = false }
     val ready = !patient || (!week.waiting && (!busy || !downloads.waiting))
-    val running = downloads.data.orEmpty().map { it to format.finish(it) }
+    // What came today and downloads again in another version is one card.
+    val next = week.data?.entries.orEmpty().filter { it.date == "${days.first()}" }
+        .mapNotNull { e -> e.nextVersion(downloads.data.orEmpty())?.let { e to it } }.toMap()
+    val running = downloads.data.orEmpty().filter { it !in next.values }.map { it to format.finish(it) }
 
     // The icon of the cast button is as far from the top as from the side.
     PageList(top = 5.dp) {
@@ -96,7 +103,7 @@ fun WeekPage() {
             val live = if (!ready) emptyList() else running
                 .filter { (_, at) -> if (at == null) i == 0 else format.dateOf("$at") == day }.sortedBy { (_, at) -> at?.epochSeconds ?: Long.MAX_VALUE }.map { it.first }
             val entries = if (!ready) emptyList() else week.data?.entries.orEmpty().filter { it.date == "$day" }
-            if (i == 0 || live.isNotEmpty() || entries.isNotEmpty()) Day(day, i == 0, live, entries, ready, week.data != null)
+            if (i == 0 || live.isNotEmpty() || entries.isNotEmpty()) Day(day, i == 0, live, entries, next, ready, week.data != null)
         }
         if (!ready) return@PageList
         item("discover") {
@@ -119,7 +126,7 @@ fun WeekPage() {
 }
 
 @Composable
-private fun Day(day: LocalDate, today: Boolean, live: List<Download>, entries: List<CalendarEntry>, ready: Boolean, known: Boolean) {
+private fun Day(day: LocalDate, today: Boolean, live: List<Download>, entries: List<CalendarEntry>, next: Map<CalendarEntry, Download>, ready: Boolean, known: Boolean) {
     val app = LocalApp.current
     val c = colours
     // Today comes in full; each day after it keeps to a few lines.
@@ -144,8 +151,8 @@ private fun Day(day: LocalDate, today: Boolean, live: List<Download>, entries: L
         }
         if (live.size > 4) LinkBtn(words.moreInDownloads(live.size - 4), size = Size.t2) { app.go("/downloads") }
         shown.forEach { e ->
-            Slot(e.posterPath, e.title, e.label, today = today, state = {
-                if (e.hasFile) Badge("available") else if (!e.monitored) Small(Strings.Status.autoOff)
+            Slot(e.posterPath, e.title, e.label, today = today, next = next[e], state = {
+                if (e in next) Small(e.haveLabel, color = c.text) else if (e.hasFile) Badge("available") else if (!e.monitored) Small(Strings.Status.autoOff)
             }) { app.go("/media/${e.mediaId}") }
         }
         if (shown.size < entries.size) LinkBtn(words.moreInCalendar(entries.size - shown.size), size = Size.t2) { app.go("/calendar") }
@@ -161,31 +168,36 @@ private fun Day(day: LocalDate, today: Boolean, live: List<Download>, entries: L
     }
 }
 
-/** A title of a day: a block today, a line on the days after it. */
+/** A title of a day: a block today, a line on the days after it. Along the bottom is how far another version ([next]) is. */
 @Composable
 private fun Slot(
     poster: String, title: String, sub: String, time: String? = null, today: Boolean, live: Boolean = false, held: Boolean = false,
-    state: @Composable () -> Unit = {}, onTap: () -> Unit,
+    next: Download? = null, state: @Composable () -> Unit = {}, onTap: () -> Unit,
 ) {
     val c = colours
     val bright = today && live && !held
     Ink(if (bright) c.onBlue else c.text) {
-        Row(
+        Column(
             Modifier.fillMaxWidth()
-                .then(if (today) Modifier.height(IntrinsicSize.Min).clip(rounded).background(if (bright) c.blue else c.card) else Modifier)
+                .then(if (today) Modifier.clip(rounded).background(if (bright) c.blue else c.card) else Modifier)
                 .then(if (held && today) Modifier.frame(c.line) else Modifier).tap(onTap = onTap),
-            Arrangement.spacedBy(if (today) 0.dp else 14.dp), Alignment.CenterVertically,
         ) {
-            if (poster.isNotEmpty()) {
-                if (today) Picture(tmdbPicture(poster), Modifier.width(56.dp).heightIn(min = 78.dp).fillMaxHeight(), align = BiasAlignment(0f, -.4f))
-                else Picture(tmdbPicture(poster), Modifier.padding(vertical = 6.dp).size(44.dp, 66.dp).clip(RoundedCornerShape(2.dp)), align = BiasAlignment(0f, -.4f))
+            Row(
+                Modifier.fillMaxWidth().then(if (today) Modifier.height(IntrinsicSize.Min) else Modifier),
+                Arrangement.spacedBy(if (today) 0.dp else 14.dp), Alignment.CenterVertically,
+            ) {
+                if (poster.isNotEmpty()) {
+                    if (today) Picture(tmdbPicture(poster), Modifier.width(56.dp).heightIn(min = 78.dp).fillMaxHeight(), align = BiasAlignment(0f, -.4f))
+                    else Picture(tmdbPicture(poster), Modifier.padding(vertical = 6.dp).size(44.dp, 66.dp).clip(RoundedCornerShape(2.dp)), align = BiasAlignment(0f, -.4f))
+                }
+                Column(Modifier.weight(1f).then(if (today) Modifier.padding(horizontal = 11.dp, vertical = 10.dp) else Modifier.padding(vertical = 7.dp)), Arrangement.spacedBy(if (today) 4.dp else 1.dp)) {
+                    Strong(title, leading = 1.25f)
+                    if (sub.isNotEmpty()) Small(sub, color = if (bright) c.onBlue else c.muted)
+                    state()
+                }
+                if (time != null) Head(time, Modifier.width(if (today) 106.dp else 76.dp).padding(end = if (today) 14.dp else 0.dp), if (today) Size.h3 else Size.h4, align = TextAlign.End)
             }
-            Column(Modifier.weight(1f).then(if (today) Modifier.padding(horizontal = 11.dp, vertical = 10.dp) else Modifier.padding(vertical = 7.dp)), Arrangement.spacedBy(if (today) 4.dp else 1.dp)) {
-                Strong(title, leading = 1.25f)
-                if (sub.isNotEmpty()) Small(sub, color = if (bright) c.onBlue else c.muted)
-                state()
-            }
-            if (time != null) Head(time, Modifier.width(if (today) 106.dp else 76.dp).padding(end = if (today) 14.dp else 0.dp), if (today) Size.h3 else Size.h4, align = TextAlign.End)
+            if (next != null) TrackOf(next, text = next.versionLabel, shape = RectangleShape)
         }
     }
 }

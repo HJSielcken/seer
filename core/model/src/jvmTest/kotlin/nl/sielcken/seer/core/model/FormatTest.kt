@@ -36,6 +36,23 @@ class FormatTest {
         assertEquals(null, format.finish(d.copy(eta = 8_640_000)))
     }
 
+    @Test fun `another version of what is ready goes with it`() {
+        val movie = CalendarEntry(kind = "digital", mediaId = 1, hasFile = true)
+        val better = Download(id = 1, mediaId = 1, resolution = "2160p", progress = .649)
+        assertEquals(better, movie.nextVersion(listOf(better.copy(mediaId = 2), better)))
+        assertEquals("4K version 64%", better.versionLabel)
+        assertEquals("New version 64%", better.copy(resolution = "").versionLabel)
+        assertEquals("You have it already", movie.haveLabel)
+        assertEquals("You have it in 1080p", movie.copy(resolution = "1080p").haveLabel)
+        assertEquals(null, movie.copy(hasFile = false).nextVersion(listOf(better)))
+
+        val episode = CalendarEntry(kind = "episode", mediaId = 1, season = 2, episode = 4, hasFile = true)
+        val one = better.copy(season = 2, episodes = listOf(4))
+        val pack = better.copy(season = 2, episodes = listOf(3, 4))
+        assertEquals(one, episode.nextVersion(listOf(pack, one.copy(episodes = listOf(5)), one)))
+        assertEquals(pack, episode.copy(episodes = 2).nextVersion(listOf(one, pack)))
+    }
+
     @Test fun `sizes and lengths`() {
         assertEquals("7.6 GB", bytes(8_200_000_000))
         assertEquals("1:52:12", clock(6732.0))
