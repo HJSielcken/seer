@@ -425,7 +425,7 @@ func TestMCPTools(t *testing.T) {
 	}
 	pages := map[string]bool{}
 	for _, tool := range list.Tools {
-		reads := !slices.Contains([]string{"add_title", "search_now", "start_download", "cancel_download", "set_auto_download", "set_quality", "test_service"}, tool.Name)
+		reads := !slices.Contains([]string{"add_title", "search_now", "start_download", "cancel_download", "set_auto_download", "test_service"}, tool.Name)
 		if tool.Annotations.ReadOnlyHint != reads || *tool.Annotations.DestructiveHint != (tool.Name == "cancel_download" || tool.Name == "start_download") {
 			t.Errorf("%s has the wrong hints", tool.Name)
 		}
@@ -492,19 +492,6 @@ func TestMCPTools(t *testing.T) {
 		t.Error("whose request is it", rs)
 	}
 	call(t, s, "set_auto_download", map[string]any{"mediaId": media.ID, "on": false})
-	for _, c := range []struct {
-		ids  []int64
-		list []string
-		bad  bool
-		want int
-	}{{[]int64{media.ID}, []string{"1080p", "2160p"}, false, 2}, {[]int64{media.ID}, []string{"8K"}, true, 2}, {[]int64{media.ID, 9999}, nil, true, 2}, {[]int64{media.ID}, nil, false, 0}} {
-		if _, text, bad := call(t, s, "set_quality", map[string]any{"mediaIds": c.ids, "resolutions": c.list}); bad != c.bad {
-			t.Errorf("set_quality %v %v: %s", c.ids, c.list, text)
-		}
-		if now, _ := m.svc.Store.Media(ctx, media.ID); len(now.Resolutions) != c.want {
-			t.Errorf("after set_quality %v %v: %v", c.ids, c.list, now.Resolutions)
-		}
-	}
 	if media, _ = m.svc.Store.Media(ctx, media.ID); media.Monitored {
 		t.Error("still on")
 	}

@@ -27,7 +27,7 @@ What it can do:
   be one that a TV can't play.
 - **Find**: popular, new, coming, recommended and related titles.
 - **Do**: add titles, search again, start one of the downloads found, cancel
-  downloads, switch auto-download, and choose the quality of titles. The only way it can
+  downloads, and switch auto-download. The only way it can
   remove a file from the library is by replacing it with a download you picked for that.
 
 In Claude's apps the answers come as posters, a list of downloads to pick from,
