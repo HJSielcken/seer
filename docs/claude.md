@@ -19,6 +19,12 @@ What it can do:
   and whether seer can reach them, the library folders, and anything TMDB knows.
 - **Explain**: what each indexer answered, how long it took (also in
   FlareSolverr), how fast each was over the last 1000 searches, and why seer picks or rejects a release for a title.
+- **Check a video**: reads a file of the library, or a part of it such as 32:00
+  to 34:00, decodes the picture and the sound, and tells at which times
+  something is damaged, missing or cut off. A whole file can take as long as
+  half an hour or more, and goes on by itself; ask again to see how far it is. Small
+  damage in a picture can go unnoticed, and a file without problems can still
+  be one that a TV can't play.
 - **Find**: popular, new, coming, recommended and related titles.
 - **Do**: add titles, search again, start one of the downloads found, cancel
   downloads, and switch auto-download. The only way it can

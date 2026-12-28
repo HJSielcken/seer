@@ -27,8 +27,10 @@ COPY --from=web /src/web/dist ./web/dist
 ARG VERSION=dev
 RUN go build -ldflags="-s -w -X github.com/HJSielcken/seer/internal/core.Version=$VERSION" -o /out/seer ./cmd/seer
 
-# --- runtime: static binary, CA certs and tzdata only
+# --- runtime: static binaries, CA certs and tzdata only
 FROM gcr.io/distroless/static-debian12:nonroot
+# Checks video files for damage (internal/videocheck). It is most of the image: 64 MB to download.
+COPY --from=mwader/static-ffmpeg:9.1-1 /ffmpeg /usr/bin/ffmpeg
 COPY --from=build /out/seer /seer
 ENV SEER_DATA_DIR=/config SEER_LISTEN=:8484
 VOLUME /config
