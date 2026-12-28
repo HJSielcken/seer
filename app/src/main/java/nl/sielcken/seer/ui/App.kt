@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -94,6 +95,9 @@ class App(val platform: Platform, val scope: CoroutineScope, val format: Format 
     val pages = mutableStateListOf(Entry(Page.WEEK.path))
     val sheets = mutableStateListOf<Sheet>()
     val toasts = mutableStateListOf<Toast>()
+
+    /** What was asked of downloads and isn't on the screen yet, by their id: "Pausing…". */
+    val doing = mutableStateMapOf<Long, String>()
 
     /** How much of the bottom of the page a bar takes, such as the one that saves. Toasts stay above it. */
     internal var barHeight by mutableIntStateOf(0)

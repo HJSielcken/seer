@@ -158,12 +158,14 @@ fun Btn(
     padding: Dp = if (small) 12.dp else 16.dp,
     lines: Int = 2,
     size: TextUnit = Size.t3,
+    busy: Boolean = false,
     onTap: () -> Unit,
-) = BtnBox(modifier, kind, enabled, if (small) Size.c1 else Size.c2, padding, onTap = onTap) {
-    if (icon != null) Icon(icon, 16.dp)
+) = BtnBox(modifier, kind, enabled, if (small) Size.c1 else Size.c2, padding, busy = busy, onTap = onTap) {
+    if (busy) SmallSpinner(16.dp) else if (icon != null) Icon(icon, 16.dp)
     if (text.isNotEmpty()) Txt(text, Modifier.weight(1f, false), size, FontWeight.SemiBold, leading = 1.2f, align = TextAlign.Center, lines = lines)
 }
 
+/** With [busy] it can't be tapped, as what it does is being done; the content says so. */
 @Composable
 fun BtnBox(
     modifier: Modifier = Modifier,
@@ -172,6 +174,7 @@ fun BtnBox(
     height: Dp = Size.c2,
     padding: Dp = 16.dp,
     label: String? = null,
+    busy: Boolean = false,
     onTap: () -> Unit,
     content: @Composable RowScope.() -> Unit,
 ) {
@@ -193,7 +196,7 @@ fun BtnBox(
                 .clip(rounded)
                 .background(fill)
                 .border(2.dp, border, rounded)
-                .tap(enabled, label = label, onTap = onTap)
+                .tap(enabled && !busy, label = label, onTap = onTap)
                 .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier)
                 .padding(horizontal = padding, vertical = 2.dp),
             Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -205,8 +208,8 @@ fun BtnBox(
 
 /** A square button with only an icon. */
 @Composable
-fun IconBtn(icon: String, label: String, modifier: Modifier = Modifier, kind: Kind = Kind.EDGE, size: Dp = 18.dp, enabled: Boolean = true, onTap: () -> Unit) =
-    BtnBox(modifier.width(44.dp), kind, enabled, padding = 0.dp, label = label, onTap = onTap) { Icon(icon, size) }
+fun IconBtn(icon: String, label: String, modifier: Modifier = Modifier, kind: Kind = Kind.EDGE, size: Dp = 18.dp, enabled: Boolean = true, busy: Boolean = false, onTap: () -> Unit) =
+    BtnBox(modifier.width(44.dp), kind, enabled, padding = 0.dp, label = label, busy = busy, onTap = onTap) { if (busy) SmallSpinner(size) else Icon(icon, size) }
 
 /** A button that looks like a link. */
 @Composable
@@ -330,17 +333,21 @@ fun Progress(part: Double, modifier: Modifier = Modifier, color: Color = colours
 }
 
 @Composable
-fun Spinner(modifier: Modifier = Modifier, size: Dp = 34.dp, width: Dp = 4.dp) {
-    val c = colours
+fun Spinner(modifier: Modifier = Modifier, size: Dp = 34.dp, width: Dp = 4.dp, color: Color = colours.blue) {
+    val ring = colours.line
     val turn by rememberInfiniteTransition().animateFloat(0f, 360f, infiniteRepeatable(tween(800, easing = LinearEasing)))
     Canvas(modifier.size(size).semantics { contentDescription = Strings.App.loading }) {
         val stroke = Stroke(width.toPx())
         val inset = width.toPx() / 2
         val area = Area(this.size.width - 2 * inset, this.size.height - 2 * inset)
-        drawArc(c.line, 0f, 360f, false, Offset(inset, inset), area, style = stroke)
-        drawArc(c.blue, turn - 135f, 90f, false, Offset(inset, inset), area, style = stroke)
+        drawArc(ring, 0f, 360f, false, Offset(inset, inset), area, style = stroke)
+        drawArc(color, turn - 135f, 90f, false, Offset(inset, inset), area, style = stroke)
     }
 }
+
+/** In a button, in the place of its icon and in the colour of its text. */
+@Composable
+fun SmallSpinner(size: Dp) = Spinner(size = size, width = 2.dp, color = LocalInk.current)
 
 /** The place something takes while it loads. */
 @Composable
