@@ -95,10 +95,7 @@ fun App.cancel(what: Cancelling) = show { sheet ->
     var another by remember { mutableStateOf(false) }
     SheetFrame(sheet, what.title, what.about) {
         if (what.note.isNotEmpty()) Txt(what.note, Modifier.padding(bottom = 6.dp))
-        if (what.asks) {
-            CheckRow(what.notAgain, !another, radio = true) { another = false }
-            CheckRow(what.another, another, radio = true) { another = true }
-        }
+        if (what.asks) SwitchRow(what.another, another, hint = what.ifOff) { another = it }
         SheetActions {
             Btn(s.keep, Modifier.weight(1f), Kind.PLAIN, enabled = !sheet.busy) { sheet.close() }
             Btn(what.go, Modifier.weight(1f), Kind.DELETE, enabled = !sheet.busy) {

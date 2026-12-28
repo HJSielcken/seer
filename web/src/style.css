@@ -1149,6 +1149,7 @@ div.offer-head { display: flex; align-items: center; }
 .move-row .small { margin-top: 2px; font-weight: 400; }
 .move .manage-file .ep-num { min-width: 24px; }
 .ask.move .switch { padding: 14px 0 0; border-top: 1px solid var(--line); }
+.ask.move .switch + .switch { margin-top: 14px; }
 
 /* ---- the player ----
    Black in both themes, as around any video. */

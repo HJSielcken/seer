@@ -1,50 +1,40 @@
 // Cancelling downloads: one, a season or a whole series at once. seer would
-// look for the same thing again, so the question is what happens next.
+// look for the same thing again, so it asks whether to find another version.
 import { useState } from 'preact/hooks';
 import { api } from './api.js';
+import { Switch } from './components.jsx';
 import { Modal, toast } from './dialog.jsx';
 import { isPack, plural } from './format.js';
+import { fill, strings } from './strings.js';
+
+const w = strings.cancel;
 
 function CancelDownloads({ items, title, about, onClose, reload }) {
-  const [next, setNext] = useState('off');
+  const [another, setAnother] = useState(false);
   const [busy, setBusy] = useState(false);
   const n = items.length;
   const pack = n === 1 && isPack(items[0]);
   const movie = items[0].mediaType === 'movie';
   // The same episode can come in twice, as a better version.
   const episodes = new Set(items.flatMap((d) => (d.episodes || []).map((e) => `${d.season}/${e}`))).size;
-  const what = movie ? 'this movie' : episodes === 1 ? 'this episode' : episodes ? `these ${episodes} episodes` : 'these episodes';
+  const what = movie ? w.thisMovie : episodes === 1 ? w.thisEpisode : episodes ? fill(w.theseEpisodes, { n: episodes }) : w.someEpisodes;
   const auto = items.some((d) => d.auto);
-  const choices = [
-    ['off', `Don't download ${what} again`],
-    ['another', n > 1 ? 'Find other downloads' : 'Find another download'],
-  ];
   const go = async () => {
     setBusy(true);
-    const another = auto && next === 'another';
     try {
-      const { cancelled } = await api.post('/downloads/cancel', { ids: items.map((d) => d.id), another });
-      toast(`${plural(cancelled, 'download')} cancelled.`);
+      const { cancelled } = await api.post('/downloads/cancel', { ids: items.map((d) => d.id), another: auto && another });
+      toast(fill(w.done, { downloads: plural(cancelled, 'download') }));
       onClose();
     } catch (e) { toast(e.message, true); setBusy(false); }
     reload();
   };
   return (
     <Modal title={title} about={about} class="ask" busy={busy} onClose={onClose}>
-      {pack && episodes > 1 && <p>All {episodes} episodes are in this one download.</p>}
-      {auto && (
-        <div role="radiogroup" aria-label="What happens next">
-          {choices.map(([k, label]) => (
-            <label class="manage-option" key={k}>
-              <input type="radio" name="cancel-next" checked={next === k} onChange={() => setNext(k)} />
-              <strong>{label}</strong>
-            </label>
-          ))}
-        </div>
-      )}
+      {pack && episodes > 1 && <p>{fill(w.allInOne, { n: episodes })}</p>}
+      {auto && <Switch label={n > 1 ? w.others : w.another} hint={fill(w.ifOff, { what })} checked={another} onChange={setAnother} />}
       <div class="actions">
-        <button class="plain" disabled={busy} onClick={onClose}>Keep downloading</button>
-        <button class="delete" disabled={busy} onClick={go}>{n > 1 ? `Cancel ${n} downloads` : pack ? 'Cancel season pack' : 'Cancel download'}</button>
+        <button class="plain" disabled={busy} onClick={onClose}>{w.keep}</button>
+        <button class="delete" disabled={busy} onClick={go}>{n > 1 ? fill(w.goMany, { n }) : pack ? w.goPack : w.go}</button>
       </div>
     </Modal>
   );
