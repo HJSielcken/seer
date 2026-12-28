@@ -88,6 +88,34 @@ import nl.sielcken.seer.core.model.timeLeft
 
 private val w = Strings.Downloads
 
+// ------------------------------------------------------------ doing something to them
+
+/** Does [work] to the downloads with these [ids]. They say [words] until [reload] has what came of it. */
+private fun App.act(ids: List<Long>, words: String, reload: suspend () -> Unit, work: suspend () -> Unit) {
+    if (ids.any { it in doing }) return
+    ids.forEach { doing[it] = words }
+    launch {
+        try {
+            work()
+            reload()
+        } finally { ids.forEach(doing::remove) }
+    }
+}
+
+/** Pauses or resumes many at once, without [ids] all of them, and tells how that went. */
+suspend fun App.pauseDownloads(resume: Boolean, ids: List<Long> = emptyList()) {
+    val n = client.pauseDownloads(resume, ids)
+    toast(if (n == 0) w.noPaused else if (resume) w.resumedN(Count.downloads(n)) else w.pausedN(Count.downloads(n)))
+}
+
+private fun App.pauseMany(list: List<Download>, resume: Boolean, reload: suspend () -> Unit) {
+    val ids = list.map { it.id }.filter { it !in doing }
+    if (ids.isNotEmpty()) act(ids, if (resume) w.resuming else w.pausing, reload) { pauseDownloads(resume, ids) }
+}
+
+/** What all of these are doing; null as long as one has nothing to wait for. */
+private fun App.doingAll(list: List<Download>): String? = list.map { doing[it.id] }.distinct().singleOrNull()
+
 // ------------------------------------------------------------ asking to cancel
 
 fun App.cancel(what: Cancelling) = show { sheet ->
@@ -95,13 +123,10 @@ fun App.cancel(what: Cancelling) = show { sheet ->
     var another by remember { mutableStateOf(false) }
     SheetFrame(sheet, what.title, what.about) {
         if (what.note.isNotEmpty()) Txt(what.note, Modifier.padding(bottom = 6.dp))
-        if (what.asks) {
-            CheckRow(what.notAgain, !another, radio = true) { another = false }
-            CheckRow(what.another, another, radio = true) { another = true }
-        }
+        if (what.asks) SwitchRow(what.another, another, hint = what.ifOff) { another = it }
         SheetActions {
             Btn(s.keep, Modifier.weight(1f), Kind.PLAIN, enabled = !sheet.busy) { sheet.close() }
-            Btn(what.go, Modifier.weight(1f), Kind.DELETE, enabled = !sheet.busy) {
+            Btn(if (sheet.busy) s.busy else what.go, Modifier.weight(1f), Kind.DELETE, busy = sheet.busy) {
                 sheet.busy = true
                 this@cancel.launch {
                     try {
@@ -228,11 +253,15 @@ private fun TorrentDetails(d: Download, rest: Boolean) = Column(Modifier.padding
 /** Everything about one download and what can be done with it. In a group ([inGroup]) it leaves out what its row says. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DownloadItem(d: Download, compact: Boolean = false, inGroup: Boolean = false) {
+fun DownloadItem(d: Download, compact: Boolean = false, inGroup: Boolean = false, reload: suspend () -> Unit) {
     val app = LocalApp.current
     val c = colours
     var open by remember(d.id) { mutableStateOf(false) }
-    fun act(action: String) = app.launch { app.client.post("/downloads/${d.id}/$action") }
+    val doing = app.doing[d.id]
+    fun act(action: String, words: String, done: String? = null) = app.act(listOf(d.id), words, reload) {
+        app.client.post("/downloads/${d.id}/$action")
+        done?.let { app.toast(it) }
+    }
     val t = d.live
     val active = d.status == "downloading" || d.status == "queued"
     val ends = app.format.finish(d) != null
@@ -268,20 +297,21 @@ fun DownloadItem(d: Download, compact: Boolean = false, inGroup: Boolean = false
         }
         if (open) TorrentDetails(d, inGroup && d.isPack)
         Row(Modifier.fillMaxWidth().padding(top = 2.dp).bleed(7.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
-            if (active) if (d.isPaused) Control("play", w.resume) { act("resume") } else Control("pause", w.pause) { act("pause") }
-            if (d.status == "completed") Control("down", w.importNow) { act("import") }
+            if (doing != null) Control("", doing, busy = true) {}
+            else if (d.status == "completed") Control("down", w.importNow) { act("import", w.importing) }
+            else if (active) if (d.isPaused) Control("play", w.resume) { act("resume", w.resuming) } else Control("pause", w.pause) { act("pause", w.pausing) }
             Box(Modifier.weight(1f))
             if (!inGroup) Control("x", w.cancel, true) { app.cancel(Cancelling.one(d)) }
             MenuBtn(
                 Strings.Common.moreFor(d.mediaTitle.ifEmpty { d.title }),
                 listOf(
                     if (app.can(Permission.LIBRARY)) MenuItem(w.move, "out") { app.moveDownload(d) } else null,
-                    if (!active) null else if (t?.force_start == true) MenuItem(w.unforce, "fast") { act("unforce") } else MenuItem(w.force, "fast", w.forceHint) { act("force") },
-                    if (active) MenuItem(w.top, "top") { act("top") } else null,
-                    if (active) MenuItem(w.peers, "refresh") { act("reannounce") } else null,
-                    MenuItem(w.check, "check") { act("recheck") },
+                    if (!active) null else if (t?.force_start == true) MenuItem(w.unforce, "fast") { act("unforce", w.unforcing) } else MenuItem(w.force, "fast", w.forceHint) { act("force", w.forcing) },
+                    if (active) MenuItem(w.top, "top") { act("top", w.topping, w.topped) } else null,
+                    if (active) MenuItem(w.peers, "refresh") { act("reannounce", w.findingPeers, w.askedPeers) } else null,
+                    MenuItem(w.check, "check") { act("recheck", w.startingCheck, w.checkStarted) },
                 ),
-                small = true,
+                small = true, enabled = doing == null,
             )
         }
     }
@@ -294,8 +324,8 @@ private fun ErrorLine(text: String) = Row(Modifier.padding(top = 6.dp), Arrangem
 }
 
 @Composable
-private fun Control(icon: String, label: String, danger: Boolean = false, onTap: () -> Unit) = BtnBox(kind = if (danger) Kind.PLAIN_DANGER else Kind.PLAIN, height = Size.c1, padding = 7.dp, onTap = onTap) {
-    Icon(icon, 16.dp)
+private fun Control(icon: String, label: String, danger: Boolean = false, busy: Boolean = false, onTap: () -> Unit) = BtnBox(kind = if (danger) Kind.PLAIN_DANGER else Kind.PLAIN, height = Size.c1, padding = 7.dp, busy = busy, onTap = onTap) {
+    if (busy) SmallSpinner(16.dp) else Icon(icon, 16.dp)
     Txt(label, size = Size.t2, weight = FontWeight.SemiBold, lines = 1)
 }
 
@@ -343,7 +373,7 @@ private fun PackEpisodes(d: Download) {
 }
 
 @Composable
-private fun EpisodeRow(d: Download) {
+private fun EpisodeRow(d: Download, reload: suspend () -> Unit) {
     val app = LocalApp.current
     var open by remember(d.id) { mutableStateOf(false) }
     Column(Modifier.lineTop(colours.line)) {
@@ -354,13 +384,13 @@ private fun EpisodeRow(d: Download) {
             }
             IconBtn("x", "${w.cancel} ${episodeWords(d.episodes)}", kind = Kind.PLAIN_DANGER) { app.cancel(Cancelling.one(d)) }
         }
-        if (open) DownloadItem(d, inGroup = true)
+        if (open) DownloadItem(d, inGroup = true, reload = reload)
         if (open && d.isPack) PackEpisodes(d)
     }
 }
 
 @Composable
-private fun SeasonDownloads(season: Int, items: List<Download>, only: Boolean, first: Boolean) {
+private fun SeasonDownloads(season: Int, items: List<Download>, only: Boolean, first: Boolean, reload: suspend () -> Unit) {
     val app = LocalApp.current
     var open by rememberSaveable(items[0].mediaId, season) { mutableStateOf(false) }
     val pack = items.singleOrNull()?.takeIf { it.isPack }
@@ -383,15 +413,15 @@ private fun SeasonDownloads(season: Int, items: List<Download>, only: Boolean, f
         }
         if (!open && pack != null && pack.error.isNotEmpty()) ErrorLine(pack.error)
         if (open) Column(Modifier.padding(start = 26.dp, bottom = 10.dp)) {
-            if (pack != null) { DownloadItem(pack, inGroup = true); PackEpisodes(pack) }
-            else items.sortedWith(compareBy({ it.episodes.firstOrNull() ?: 0 }, { -it.id })).forEach { EpisodeRow(it) }
+            if (pack != null) { DownloadItem(pack, inGroup = true, reload = reload); PackEpisodes(pack) }
+            else items.sortedWith(compareBy({ it.episodes.firstOrNull() ?: 0 }, { -it.id })).forEach { EpisodeRow(it, reload) }
         }
     }
 }
 
 /** Every download of one series, with what you do to all of them in its head. */
 @Composable
-private fun SeriesDownloads(items: List<Download>) {
+private fun SeriesDownloads(items: List<Download>, reload: suspend () -> Unit) {
     val app = LocalApp.current
     val format = app.format
     val d = items[0]
@@ -413,28 +443,21 @@ private fun SeriesDownloads(items: List<Download>) {
                 }
             }
             Row {
-                if (active.isNotEmpty()) IconBtn(if (running.isEmpty()) "play" else "pause", if (running.isEmpty()) w.resumeAll else w.pauseAll, kind = Kind.PLAIN) {
-                    app.launch { app.allDownloads(running.ifEmpty { active }, running.isEmpty()) }
+                val doing = app.doingAll(running.ifEmpty { active })
+                if (active.isNotEmpty()) IconBtn(if (running.isEmpty()) "play" else "pause", doing ?: if (running.isEmpty()) w.resumeAll else w.pauseAll, kind = Kind.PLAIN, busy = doing != null) {
+                    app.pauseMany(running.ifEmpty { active }, running.isEmpty(), reload)
                 }
                 IconBtn("x", w.cancel, kind = Kind.PLAIN_DANGER) { app.cancel(Cancelling.all(items)) }
             }
         }
         Track((done * 100).toInt(), ends.isNotEmpty(), label, d.mediaTitle, Modifier.padding(bottom = 10.dp))
-        seasons.forEachIndexed { i, s -> SeasonDownloads(s, items.filter { (it.season ?: 0) == s }, seasons.size == 1, i == 0) }
+        seasons.forEachIndexed { i, s -> SeasonDownloads(s, items.filter { (it.season ?: 0) == s }, seasons.size == 1, i == 0, reload) }
     }
 }
 
-/** Pauses or resumes many at once, and tells how that went. */
-suspend fun App.allDownloads(list: List<Download>, resume: Boolean) {
-    val failed = client.eachDownload(list, if (resume) "resume" else "pause")
-    val n = Count.downloads(list.size)
-    if (failed > 0) toast(if (resume) w.notResumed(failed, n) else w.notPaused(failed, n), true)
-    else toast(if (resume) w.resumedN(n) else w.pausedN(n))
-}
-
 @Composable
-fun DownloadGroup(items: List<Download>) =
-    if (items.size > 1 || items[0].isPack) SeriesDownloads(items) else DownloadItem(items[0])
+fun DownloadGroup(items: List<Download>, reload: suspend () -> Unit) =
+    if (items.size > 1 || items[0].isPack) SeriesDownloads(items, reload) else DownloadItem(items[0], reload = reload)
 
 // ------------------------------------------------------------ the page
 
@@ -473,7 +496,9 @@ fun DownloadsPage(route: String) {
             val active = list.orEmpty().filter { it.status != "completed" }
             if (active.isNotEmpty()) {
                 val resume = active.all { it.isPaused }
-                Btn(if (resume) w.resumeAll else w.pauseAll, Modifier.padding(bottom = 16.dp), icon = if (resume) "play" else "pause") { app.launch { app.allDownloads(app.client.runningDownloads(), resume) } }
+                val todo = active.filter { resume || !it.isPaused }
+                val doing = app.doingAll(todo)
+                Btn(doing ?: if (resume) w.resumeAll else w.pauseAll, Modifier.padding(bottom = 16.dp), icon = if (resume) "play" else "pause", busy = doing != null) { app.pauseMany(todo, resume, downloads::reload) }
             }
             if (list.orEmpty().size > 1) Chips(DownloadFilter.entries.map { it to it.label }, view, Modifier.padding(bottom = 20.dp), counts) { filter = it }
         }
@@ -482,7 +507,7 @@ fun DownloadsPage(route: String) {
             if (downloads.waiting) SkeletonRows(5, 120.dp)
         }
         if (list != null) item { AttentionList() }
-        items(grouped(list.orEmpty().filter(view.fits)), { "d${it[0].id}" }) { DownloadGroup(it) }
+        items(grouped(list.orEmpty().filter(view.fits)), { "d${it[0].id}" }) { DownloadGroup(it, downloads::reload) }
         if (!downloads.waiting) {
             item { Drawer(Strings.Title.history, showHistory, { showHistory = !showHistory }) {} }
             if (showHistory) historyList(history, kind, { kind = it }, limit) { limit += 100 }

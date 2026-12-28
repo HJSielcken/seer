@@ -2,7 +2,7 @@
 // whatever the open page adds with useCommands.
 import { useEffect } from 'preact/hooks';
 import { api, can } from './api.js';
-import { isLive } from './format.js';
+import { pauseDownloads } from './downloading.js';
 import { ask, toast } from './dialog.jsx';
 import { setTheme } from './theme.js';
 import { strings } from './strings.js';
@@ -31,17 +31,6 @@ export const visiblePages = () => pages.filter((p) => !p.perm || can(p.perm));
 
 const go = (path) => () => { location.hash = '#' + path; };
 
-// eachDownload runs one torrent action on every download of a list.
-export async function eachDownload(list, action) {
-  const res = await Promise.allSettled(list.map((d) => api.post(`/downloads/${d.id}/${action}`)));
-  const failed = res.filter((r) => r.status === 'rejected').length;
-  const verb = action === 'pause' ? 'paused' : 'resumed';
-  if (!list.length) toast('Nothing is downloading.');
-  else if (failed) toast(`${failed} of ${list.length} downloads could not be ${verb}.`, true);
-  else toast(`${list.length} download${list.length === 1 ? '' : 's'} ${verb}.`);
-}
-export const allDownloads = async (action) => eachDownload((await api.get('/downloads')).filter((d) => isLive(d) && d.status !== 'completed'), action);
-
 const context = new Set();
 
 // useCommands offers commands while the calling page is open.
@@ -61,8 +50,8 @@ export function allCommands({ me, loginRequired, logout }) {
     { group: 'Go to', label: strings.hidden.title, icon: 'hide', words: 'blocklist hide unhide show again', run: go('/profile/hidden') },
     can('manage_downloads') && { group: 'Go to', label: 'Blocked downloads', icon: 'x', words: 'blocklist unblock', run: go('/downloads/blocked') },
     can('cast') && !onTV && { group: 'Do', label: strings.play.choosePlayer, icon: 'cast', words: 'cast chromecast tv connect player', run: () => openPlayers() },
-    can('manage_downloads') && { group: 'Do', label: 'Pause all downloads', icon: 'pause', run: () => allDownloads('pause') },
-    can('manage_downloads') && { group: 'Do', label: 'Resume all downloads', icon: 'play', run: () => allDownloads('resume') },
+    can('manage_downloads') && { group: 'Do', label: 'Pause all downloads', icon: 'pause', run: () => pauseDownloads(false) },
+    can('manage_downloads') && { group: 'Do', label: 'Resume all downloads', icon: 'play', run: () => pauseDownloads(true) },
     settings && { group: 'Do', label: 'Import library from Jellyfin', icon: 'refresh', words: 'sync scan', run: async () => { await api.post('/jellyfin/sync'); toast('Jellyfin import started.'); } },
     settings && { group: 'Do', label: 'Test all indexers', icon: 'system', run: async () => { toast('Testing indexers…'); await api.post('/indexers/test'); toast('Indexers tested. Results are on the System page.'); } },
     can('manage_users') && { group: 'Do', label: 'Import users from Jellyfin', icon: 'users', run: async () => { const r = await api.post('/users/import'); toast(`${r.users} users imported.`); } },

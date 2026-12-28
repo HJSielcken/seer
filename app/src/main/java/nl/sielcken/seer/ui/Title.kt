@@ -149,7 +149,7 @@ fun TitlePage(mediaId: Long?, type: String?, tmdbId: Long?) {
     when {
         error != null && library.data == null && item == null -> PageList { item { BackBtn(mediaId != null); ErrorBox(error) } }
         waiting || kind == null || number == null -> TitleSkeleton()
-        else -> TitleContent(library.data, item, kind, number, tmdb.error, mediaId != null)
+        else -> TitleContent(library.data, item, kind, number, tmdb.error, mediaId != null, library::reload)
     }
 }
 
@@ -180,7 +180,7 @@ fun TitleSkeleton() = PageList {
 private class TitleButton(val what: TitleAction, val label: String, val hint: String? = null, val lead: Boolean = what.lead, val run: () -> Unit)
 
 @Composable
-private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbId: Long, tmdbError: String?, opened: Boolean) {
+private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbId: Long, tmdbError: String?, opened: Boolean, reload: suspend () -> Unit) {
     val app = LocalApp.current
     val client = app.client
     val format = app.format
@@ -325,7 +325,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
         if (m != null && toManage) item { TitleProblems(id) }
         if (state != null && app.can(Permission.DOWNLOADS) && state.active.isNotEmpty()) {
             item { SectionTitle(w.downloading, Modifier.padding(top = 40.dp, bottom = 14.dp)) }
-            items(state.active, { "d${it.id}" }) { DownloadItem(it, compact = true) }
+            items(state.active, { "d${it.id}" }) { DownloadItem(it, compact = true, reload = reload) }
         }
         if (m == null) {
             val seasons = item?.seasons.orEmpty().filter { it.season_number > 0 }
