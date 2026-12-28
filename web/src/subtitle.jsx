@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, can } from './api.js';
 import { useFetch, useSearch } from './hooks.js';
 import { Error, SearchStatus, Site, Spinner, Switch } from './components.jsx';
+import { strings } from './strings.js';
 import { ask, Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { languageName, plural, sourceName } from './format.js';
@@ -189,13 +190,12 @@ function ManageTab({ f, wanted, list: { data, error, loading }, changed, onView 
     setBusy(false);
   };
   const remove = async (s) => {
-    const options = [{ label: 'Delete', value: 'delete', kind: 'delete' }];
-    if (s.downloaded) options.unshift({ label: 'Delete and block', value: 'block', kind: 'delete' });
-    const how = await ask({ title: `Delete these ${s.lang ? `${nameOf(s)} ` : ''}subtitles?`, text: s.name, options });
-    if (!how) return;
+    const block = await ask({ title: `Delete these ${s.lang ? `${nameOf(s)} ` : ''}subtitles?`, text: s.name,
+      toggle: s.downloaded && { label: strings.subtitles.blockToo }, options: [{ label: strings.common.delete, value: false, kind: 'delete' }] });
+    if (block === null) return;
     act(async () => {
-      await api.del(`${subtitleURL(f, s.key)}${how === 'block' ? '&block=1' : ''}`);
-      toast(how === 'block' ? 'Subtitles deleted and blocked.' : 'Subtitles deleted.');
+      await api.del(`${subtitleURL(f, s.key)}${block ? '&block=1' : ''}`);
+      toast(block ? 'Subtitles deleted and blocked.' : 'Subtitles deleted.');
     });
   };
   const allow = (b) => act(async () => {
@@ -404,7 +404,7 @@ export function Subtitles({ f, find, wanted, canFind, onClose, onAdded, reload }
   const show = (t) => { setTab(t); setSearching(false); };
   return (
     <Modal title="Subtitles" about={f.path.split('/').pop()} class="picker releases-picker subtitles" onClose={onClose}
-      tools={tab === 'search' && canFind && <button type="button" class="icon plain" aria-label="Search with other words" title="Search with other words" aria-expanded={searching} onClick={() => setSearching(!searching)}><Icon name="search" /></button>}>
+      tools={tab === 'search' && canFind && <button type="button" class="plain" title={strings.releases.otherWords} aria-expanded={searching} onClick={() => setSearching(!searching)}><Icon name="search" size={16} />{strings.releases.search}</button>}>
       <div class="picker-bar">
         <div class="seg" role="group" aria-label="Subtitles">
           <button aria-pressed={tab === 'manage'} onClick={() => show('manage')}>Manage</button>

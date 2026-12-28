@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks';
 import { api, can, session } from './api.js';
 import { clearCache, useFetch, useParam } from './hooks.js';
 import { BackButton, Error, Filters, SaveBar, Skeleton, Switch } from './components.jsx';
+import { strings } from './strings.js';
 import { ask, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { ago } from './format.js';
@@ -13,7 +14,7 @@ import { ConnectPhone } from './signin.jsx';
 const permInfo = [
   ['admin', 'Admin'],
   ['watch', 'Watch', 'Play movies and series in seer'],
-  ['cast', 'Cast', 'Play them on a TV, and use its remote'],
+  ['cast', strings.users.castName, strings.users.castHint],
   ['request', 'Request'],
   ['auto_approve', 'Auto-approve', 'Requests start without review'],
   ['manage_requests', 'Manage requests', 'No weekly limit'],
@@ -33,9 +34,9 @@ const notifyInfo = [
   ['failed', 'Download failed'],
   ['subtitle', 'Subtitle added'],
   ['upgraded', 'New version'],
-  ['broken', 'Something breaks', 'An indexer, qBittorrent, Jellyfin or a full disk. Also when it works again.', 'manage_settings'],
+  ['broken', strings.notify.broken, strings.notify.brokenHint, 'manage_settings'],
   ['problem', 'Problem reported', '', 'manage_library'],
-  ['answered', 'Answer to your problem'],
+  ['answered', strings.notify.answered],
 ];
 
 const flip = (list, k) => (list.includes(k) ? list.filter((x) => x !== k) : [...list, k]);

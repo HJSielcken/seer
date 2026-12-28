@@ -19,7 +19,7 @@ export const SECTIONS = [
   { key: 'jellyfin', group: 'watching', label: 'Jellyfin',
     terms: ['URL', 'API key', 'Public URL for links', 'Import library now'] },
   { key: 'play', group: 'watching', label: 'Playing',
-    terms: ['Play in seer', 'Watch', 'Chromecast', 'Cast', 'TV', 'Addresses of Chromecasts', 'Address for TVs'] },
+    terms: ['Play in seer', 'Watch', 'Chromecast', 'Cast', 'Play on TV', 'TV', 'Addresses of Chromecasts', 'Address for TVs'] },
   { key: 'users', group: 'people', label: 'Users',
     terms: ['Default permissions', 'Requests per week', 'Weekly limit', 'Who may sign in', 'Auto-approve', 'Manage settings', 'Manage users'] },
   { key: 'email', group: 'people', label: 'Email',

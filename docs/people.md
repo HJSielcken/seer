@@ -70,7 +70,7 @@ profile page; it gets the same events they chose there for messages.
 
 seer can send a message when an indexer, qBittorrent or Jellyfin has not worked
 for a while or the disk is nearly full, and another when it works again. People
-who manage settings turn on **Something breaks** for their emails under their own
+who manage settings turn on **Service problems** for their emails under their own
 account; for a webhook, tick it under Settings → Webhooks. A webhook without any
 event ticked gets everything, so this too.
 

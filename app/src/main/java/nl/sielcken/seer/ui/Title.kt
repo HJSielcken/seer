@@ -455,10 +455,10 @@ fun App.withdraw(r: SeerRequest) = launch {
     val s = Strings.Requests
     val plan = client.get<Withdrawal>("/requests/${r.id}/withdraw")
     val others = if (plan.others.isEmpty()) null else s.goesOn(listed(plan.others))
-    val how = (if (plan.downloads > 0) ask(r.withdrawQuestion, others, Choice(s.withdrawCancel(Count.downloads(plan.downloads)), "delete", Kind.DELETE), Choice(s.onlyWithdraw, "keep"))
-        else ask(r.withdrawQuestion, others, Choice(s.withdraw, "keep", Kind.DELETE))) ?: return@launch
-    client.post("/requests/${r.id}/withdraw" + if (how == "delete") "?deleteDownloads=1" else "")
-    toast(s.withdrawnToast(r.media?.title ?: s.thisTitle))
+    val cancelToo = (if (plan.downloads > 0) askWith(r.withdrawQuestion, others, s.cancelToo(Count.downloads(plan.downloads)), s.withdraw, Kind.DELETE)
+        else ask(r.withdrawQuestion, others, Choice(s.withdraw, false, Kind.DELETE))) ?: return@launch
+    client.post("/requests/${r.id}/withdraw" + if (cancelToo) "?deleteDownloads=1" else "")
+    toast(s.withdrawnToast)
 }
 
 // ------------------------------------------------------------ seasons

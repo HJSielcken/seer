@@ -70,7 +70,7 @@ fun SystemPage(route: String) {
             val n = { key: String -> s.counts[key] ?: 0 }
             PageHead(
                 Page.SYSTEM.label,
-                (if (s.problems > 0) w.problems(Count.problems(s.problems)) else w.works) + "\n" + w.counts(Count.movies(n("movie")), n("tv"), n("missing"), Count.requests(n("pendingRequests"))),
+                (if (s.problems > 0) Count.problems(s.problems) else w.works) + "\n" + w.counts(Count.movies(n("movie")), n("tv"), n("missing"), Count.requests(n("pendingRequests"))),
             )
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { s.checks.forEach { CheckCard(it) } }
         }

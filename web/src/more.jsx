@@ -14,6 +14,7 @@ import { askReason } from './note.jsx';
 import { Menu } from './menu.jsx';
 import { clock } from './playing.js';
 import { addDays, ago, dateTime, iso, plural } from './format.js';
+import { fill, strings } from './strings.js';
 
 // ---------------------------------------------------------------- requests
 
@@ -40,14 +41,14 @@ function useDecision(approver, decide) {
         toast(r?.decidedBy ? `This request is already ${r.status} by ${r.decidedBy}.` : 'This request is no longer waiting for approval.', true);
         return;
       }
-      if (declining) { if (await decide(r, 'decline')) toast('The request is declined.'); return; }
+      if (declining) { if (await decide(r, 'decline')) toast(strings.requests.declinedToast); return; }
       const title = `${r.media?.title || 'this title'}${r.media?.year ? ` (${r.media.year})` : ''}`;
       const v = await ask({
         title: `Approve the request for ${title}?`,
         text: `Requested by ${r.requestedBy || 'someone unknown'}${requestPart(r) ? ` · ${requestPart(r)}` : ''} · ${ago(r.createdAt)}`,
         options: [{ label: 'Approve', value: 'approve', kind: 'primary' }],
       });
-      if (v && await decide(r, v)) toast(`The request for ${title} is approved.`);
+      if (v && await decide(r, v)) toast(strings.requests.approvedToast);
     }).catch((e) => toast(e.message, true));
   }, [id]);
 }
@@ -249,8 +250,8 @@ export function System() {
       <div class="page-head">
         <h1>System</h1>
         <p class="lead">
-          {data.problems ? `${plural(data.problems, 'problem')} to look at.` : 'Everything works.'}<br />
-          {plural(c.movie || 0, 'movie')}, {c.tv || 0} series, searching for {c.missing || 0}. {plural(c.pendingRequests || 0, 'request')} waiting.
+          {data.problems ? plural(data.problems, 'problem') : strings.system.works}<br />
+          {fill(strings.system.counts, { movies: plural(c.movie || 0, 'movie'), series: c.tv || 0, missing: c.missing || 0, requests: plural(c.pendingRequests || 0, 'request') })}
         </p>
       </div>
       <div class="checks">

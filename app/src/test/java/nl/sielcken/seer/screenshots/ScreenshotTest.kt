@@ -123,6 +123,7 @@ class ScreenshotTest(private val shot: Shot) {
             shot("26-file-details", "/media/1", manage, Strings.Title.manageFiles, Strings.FileDetails.of("The Salt Lantern (2026) 1080p.mkv"), tall = 1300),
             shot("26-file-details-from-files", "/media/1", manage, files, Strings.Common.details, tall = 1300),
             shot("27-subtitles", "/media/1", manage, files, "EN"), shot("28-subtitles-search", "/media/1", manage, files, Strings.Title.subtitleMissing("NL"), tall = 1000),
+            shot("28-subtitles-delete", "/media/1", manage, files, "EN", Strings.Common.delete),
             shot("29-pick-download", "/media/4", Strings.Title.pick, tall = 1000),
             shot("30-series", "/media/2", dark = true, tall = 2000), shot("31-series-manage", "/media/2", manage, tall = 2000),
             shot("31-series-episode-menu", "/media/2", Strings.Common.moreFor(Strings.Title.episode(2)), dark = true, tall = 2000),

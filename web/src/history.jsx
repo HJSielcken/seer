@@ -11,7 +11,7 @@ import { Releases } from './releases.jsx';
 const kinds = {
   requested: ['Requested', 'plus'], approved: ['Approved', 'check'], declined: ['Declined', 'x'], withdrawn: ['Withdrawn', 'x'],
   grabbed: ['Download started', 'activity'], imported: ['Ready', 'play'], upgraded: ['New version', 'up'], subtitle: ['Subtitle added', 'subtitle'],
-  failed: ['Download failed', 'warn'], removed: ['Torrent gone', 'trash'], cancelled: ['Cancelled', 'x'], deleted: ['Removed', 'trash'], waiting: ['Waiting for disk space', 'warn'],
+  failed: ['Download failed', 'warn'], removed: ['Removed from qBittorrent', 'trash'], cancelled: ['Cancelled', 'x'], deleted: ['Removed', 'trash'], waiting: ['Waiting for disk space', 'warn'],
   moved: ['Moved', 'out'], broken: ['Something broke', 'warn'], solved: ['Works again', 'check'], problem: ['Problem reported', 'warn'], answered: ['Problem answered', 'check'],
 };
 const label = (e) => kinds[e.kind]?.[0] || e.kind;
@@ -52,7 +52,7 @@ function byDay(events) {
   return [...days].map(([d, titles]) => [d, [...titles.values()]]);
 }
 
-const many = { grabbed: 'downloads started', failed: 'downloads failed', upgraded: 'new versions', removed: 'torrents gone', cancelled: 'downloads cancelled' };
+const many = { grabbed: 'downloads started', failed: 'downloads failed', upgraded: 'new versions', removed: 'removed from qBittorrent', cancelled: 'downloads cancelled' };
 
 // summary is the last thing that happened that day, counted when it happened
 // more than once. A subtitle only counts when there is nothing else.

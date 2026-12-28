@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks';
 import { api, can, session } from './api.js';
 import { useFetch, useParam } from './hooks.js';
 import { Error, Filters, Skeleton, Switch, Thumb } from './components.jsx';
+import { strings } from './strings.js';
 import { ask, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { Note, NoteField } from './note.jsx';
@@ -114,7 +115,7 @@ function Problem({ p, titled }) {
   const solved = p.status === 'solved';
   const run = async (fn, done) => { try { await fn(); toast(done); } catch (e) { toast(e.message, true); } };
   const takeBack = async () => {
-    if (await ask({ title: 'Take back this report?', text: `${p.media.title}${where(p)} · ${kindName(p.kind)}`, options: [{ label: 'Take back', value: true, kind: 'delete' }] })) await run(() => api.del(`/problems/${p.id}`), 'Report taken back.');
+    if (await ask({ title: strings.problems.takeBackSure, text: `${p.media.title}${where(p)} · ${kindName(p.kind)}`, options: [{ label: strings.problems.takeBack, value: true, kind: 'delete' }] })) await run(() => api.del(`/problems/${p.id}`), strings.problems.takenBack);
   };
   return (
     <article class="row-item">
@@ -129,7 +130,7 @@ function Problem({ p, titled }) {
       <div class="actions">
         {manage && !solved && <button class="primary" onClick={() => setAnswering(true)}>Answer</button>}
         {manage && solved && <button onClick={() => run(() => api.post(`/problems/${p.id}/answer`, { answer: p.answer, solved: false }), 'The problem is open again.')}>Open again</button>}
-        {mine(p) && !solved && <button class="danger" onClick={takeBack}>Take back</button>}
+        {mine(p) && !solved && <button class="danger" onClick={takeBack}>{strings.problems.takeBack}</button>}
       </div>
       {answering && <Answer p={p} onClose={() => setAnswering(false)} />}
     </article>
@@ -156,7 +157,7 @@ export function Problems() {
       <div class="main-col">
         <Error error={error} />
         {!data && !error && <Skeleton kind="rows" />}
-        {data && !list.length && <p class="muted">{show === 'open' ? 'No open problems.' : show === 'solved' ? 'No solved problems.' : 'No problems reported.'} You report a problem on the page of a title.</p>}
+        {data && !list.length && <p class="muted">{show === 'open' ? strings.problems.noneOpen : show === 'solved' ? strings.problems.noneSolved : strings.problems.none}</p>}
         <div class="rows" hidden={!list.length}>{list.map((p) => <Problem key={p.id} p={p} titled />)}</div>
       </div>
     </section>

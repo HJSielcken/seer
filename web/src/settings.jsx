@@ -280,8 +280,8 @@ function Events({ path }) {
 const eventKinds = [
   ['requested', 'New requests'], ['approved', 'Request approved'], ['declined', 'Request declined'], ['withdrawn', 'Request withdrawn'], ['grabbed', 'Download started'],
   ['imported', 'Ready to watch'], ['failed', 'Download failed'], ['removed', 'Download removed'], ['subtitle', 'Subtitle added'], ['deleted', 'Removed from library'],
-  ['upgraded', 'New version'], ['broken', 'Something breaks, and works again'],
-  ['problem', 'Problem reported'], ['answered', 'Problem answered'],
+  ['upgraded', 'New version'], ['broken', strings.notify.brokenBoth],
+  ['problem', 'Problem reported'], ['answered', strings.notify.answered],
 ];
 
 // RunTest saves first, because the server tests what is saved, then lists
@@ -326,7 +326,7 @@ function Quality() {
     <>
       <Group title="Resolution">
         <Ladder path="profile.resolutions" label="Movie resolutions, best first" hint="Anything not listed is rejected." />
-        <Ladder path="profile.tvResolutions" label="Series resolutions, best first" hint="Empty uses the movie list." />
+        <Ladder path="profile.tvResolutions" label="Series resolutions, best first" hint={f.seriesResolutionsHint} />
       </Group>
       <Group title="Size">
         <SizeRange kind="movie" label={f.movies} names={[f.moviesMin, f.moviesMax]} minutes={120} what={f.movieOf2} />
@@ -334,7 +334,7 @@ function Quality() {
         <GoodSize />
       </Group>
       <Group title="Language">
-        <Languages path="profile.languages" label="Accepted languages" special={{ original: 'Original language', multi: 'Several audio tracks' }} hint="Empty accepts all." />
+        <Languages path="profile.languages" label="Accepted languages" special={{ original: 'Original language', multi: f.multi }} hint={f.languagesHint} />
       </Group>
       <Group title={f.better}>
         <Toggle path="profile.upgrades" label={f.upgrades} hint={s.profile?.upgrades ? f.upgradesOn : f.upgradesOff} />
@@ -559,13 +559,13 @@ function UsersSection() {
         <div class="field wide">
           <Label changed={changed}>New users can</Label>
           <div class="checks-inline">
-            {[['watch', 'Watch'], ['cast', 'Cast'], ['request', 'Request'], ['auto_approve', 'Auto-approve'], ['manage_requests', 'Manage requests'], ['manage_library', 'Manage library'], ['manage_downloads', 'Manage downloads'], ['manage_settings', 'Manage settings'], ['manage_users', 'Manage users']].map(([k, l]) => (
+            {[['watch', 'Watch'], ['cast', strings.users.castName], ['request', 'Request'], ['auto_approve', 'Auto-approve'], ['manage_requests', 'Manage requests'], ['manage_library', 'Manage library'], ['manage_downloads', 'Manage downloads'], ['manage_settings', 'Manage settings'], ['manage_users', 'Manage users']].map(([k, l]) => (
               <Check key={k} label={l} checked={v.includes(k)} onChange={(on) => onChange(on ? [...v, k] : v.filter((x) => x !== k))} />
             ))}
           </div>
           {v.some((x) => ['manage_settings', 'manage_users'].includes(x)) && <small class="warn"><Icon name="warn" size={16} />Every new user can then change {v.includes('manage_users') ? 'permissions' : 'these settings'}.</small>}
         </div>
-        <Tags path="users.allowed" label="Only these Jellyfin users may sign in" placeholder="Username" hint="Empty lets every Jellyfin user in. Jellyfin admins can always sign in." />
+        <Tags path="users.allowed" label="Only these Jellyfin users may sign in" placeholder="Username" hint={f.allowedHint} />
       </Group>
       <Group title="Limits">
         <Field path="users.weeklyLimit" label="Requests per user per week" type="number" hint="0 = no limit" />

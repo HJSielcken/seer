@@ -18,12 +18,14 @@ import { clock, dateTime, dlEpisodes, epNumbers, finish, finishAt, finishLabel, 
 const w = strings.downloads;
 const speed = (b) => (b ? `${bytes(b)}/s` : '0 B/s');
 const stateLabels = {
-  downloading: 'Downloading', forcedDL: 'Forced', metaDL: 'Fetching metadata', forcedMetaDL: 'Fetching metadata',
-  stalledDL: 'Stalled', queuedDL: 'Queued', pausedDL: 'Paused', stoppedDL: 'Paused', checkingDL: 'Checking',
+  downloading: 'Downloading', forcedDL: w.stateForced, metaDL: 'Fetching metadata', forcedMetaDL: 'Fetching metadata',
+  stalledDL: w.stateStalled, queuedDL: 'Queued', pausedDL: 'Paused', stoppedDL: 'Paused', checkingDL: 'Checking',
   checkingResumeData: 'Checking', moving: 'Moving', uploading: 'Seeding', stalledUP: 'Seeding', pausedUP: 'Done',
   stoppedUP: 'Done', queuedUP: 'Done', forcedUP: 'Seeding', error: 'Error', missingFiles: 'Missing files',
 };
 const statusLabels = { queued: 'Queued', downloading: 'Downloading', completed: 'Downloaded' };
+
+const allReady = w.lastReady.replace('{time}', '');
 
 const byName = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 
@@ -193,8 +195,8 @@ function Download({ d, reload, cancel, compact, inGroup, span = 0 }) {
           {!inGroup && <button class="danger" onClick={() => cancel(one(d))}><Icon name="x" size={16} />Cancel</button>}
           <Menu small disabled={!!doing} label={`More for ${d.mediaTitle || d.title}`} items={[
             can('manage_library') && { label: 'Move to another title', icon: 'out', run: () => setMoving(true) },
-            active && (t?.force_start ? { label: 'Stop forcing', icon: 'fast', run: () => run('unforce', w.unforcing) }
-              : { label: 'Force start', icon: 'fast', hint: 'Skips the queue', run: () => run('force', w.forcing) }),
+            active && (t?.force_start ? { label: w.unforce, icon: 'fast', run: () => run('unforce', w.unforcing) }
+              : { label: w.force, icon: 'fast', run: () => run('force', w.forcing) }),
             active && { label: 'Top of queue', icon: 'top', run: () => run('top', w.topping, w.topped) },
             active && { label: 'Find more peers', icon: 'refresh', run: () => run('reannounce', w.findingPeers, w.askedPeers) },
             { label: 'Check downloaded data', icon: 'check', run: () => run('recheck', w.startingCheck, w.checkStarted) },
@@ -227,12 +229,12 @@ function groups(items) {
 const phase = (d) => {
   if (d.status === 'completed') return 'importing';
   if (isPaused(d)) return 'paused';
-  if (inTrouble(d)) return d.live?.state === 'stalledDL' ? 'stalled' : 'in trouble';
+  if (inTrouble(d)) return 'stuck';
   return finish(d) || /^(downloading|forcedDL)$/.test(d.live?.state || '') ? 'downloading' : 'waiting';
 };
-const phases = ['downloading', 'importing', 'waiting', 'paused', 'stalled', 'in trouble'];
-const Phase = ({ of, n }) => <span class={['stalled', 'in trouble'].includes(of) ? 'bad' : ''}>{n} {of}</span>;
-// Phases counts them: "2 downloading, 3 waiting, 1 stalled".
+const phases = ['downloading', 'importing', 'waiting', 'paused', 'stuck'];
+const Phase = ({ of, n }) => <span class={of === 'stuck' ? 'bad' : ''}>{n} {of}</span>;
+// Phases counts them: "2 downloading, 3 waiting, 1 stuck".
 function Phases({ items }) {
   return phases.map((p) => [p, items.filter((d) => phase(d) === p).length]).filter(([, n]) => n).map(([p, n], i) => (
     <Fragment key={p}>{i > 0 && ', '}<Phase of={p} n={n} /></Fragment>
@@ -425,7 +427,7 @@ export function Activity() {
     <section class="with-side">
       <div class="page-head">
         <h1>Downloads</h1>
-        {data && !active.length && <p class="lead">Nothing is downloading.</p>}
+        {data && !active.length && <p class="lead">{w.nothing}</p>}
         <a class="button" href="#/downloads/blocked">Blocked downloads</a>
       </div>
       <aside class="side-col" aria-label="Summary and filters">
@@ -436,7 +438,7 @@ export function Activity() {
               <strong>↓ {speed(tr.dl_info_speed)}</strong>{tr.dl_rate_limit ? ` (limit ${speed(tr.dl_rate_limit)})` : ''} across {plural(n('running'), 'download')}<br />
               <strong>↑ {speed(tr.up_info_speed)}</strong>{tr.up_rate_limit ? ` (limit ${speed(tr.up_rate_limit)})` : ''}
               {tr.connection_status === 'disconnected' && <><br /><span class="bad">qBittorrent has no connection.</span></>}
-              {near.length > 1 && <><br />The last one is ready <strong>{finishAt(times.at(-1))}</strong></>}
+              {times.length > 1 && times.length === running.length && <><br />{allReady}<strong>{finishAt(times.at(-1))}</strong></>}
             </>
           )}
         </div>

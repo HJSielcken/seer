@@ -115,7 +115,6 @@ export const finishText = (d) => {
   if (isPaused(d)) return 'Paused';
   const t = finish(d);
   if (t) return finishLabel(t);
-  if (d.live?.state === 'stalledDL') return 'Stalled';
   return inTrouble(d) ? 'Stuck' : 'Waiting';
 };
 

@@ -3,6 +3,7 @@ import { useRef, useState } from 'preact/hooks';
 import { ask, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { bytes } from './api.js';
+import { strings } from './strings.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -36,7 +37,7 @@ export function Backup() {
   };
   return (
     <div class="wide">
-      <p>Has everything except your media files. Keep it safe: it holds your passwords and API keys.</p>
+      <p>{strings.form.backupText}</p>
       <div class="actions">
         <a class="button" href="/api/backup" download><Icon name="activity" size={16} />Download a backup</a>
         <button type="button" disabled={!!busy} onClick={() => input.current.click()}><Icon name="refresh" size={16} />{busy || 'Restore a backup'}</button>

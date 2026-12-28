@@ -21,13 +21,13 @@ val Download.stateLabel: String
 /** How the downloads of a series are doing, counted in this order. */
 enum class Phase(val count: (Any) -> String, val bad: Boolean = false) {
     DOWNLOADING(w::phaseDownloading), IMPORTING(w::phaseImporting), WAITING(w::phaseWaiting), PAUSED(w::phasePaused),
-    STALLED(w::phaseStalled, true), TROUBLE(w::phaseTrouble, true),
+    STUCK(w::phaseStuck, true),
 }
 
 fun Download.phase(format: Format): Phase = when {
     status == "completed" -> Phase.IMPORTING
     isPaused -> Phase.PAUSED
-    inTrouble -> if (live?.state == "stalledDL") Phase.STALLED else Phase.TROUBLE
+    inTrouble -> Phase.STUCK
     format.finish(this) != null || live?.state == "downloading" || live?.state == "forcedDL" -> Phase.DOWNLOADING
     else -> Phase.WAITING
 }

@@ -1,6 +1,7 @@
 // Modal questions and short notices. Use ask() instead of confirm() and
 // toast() instead of alert(); <Overlays /> in main.jsx draws them.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { Switch } from './components.jsx';
 import { Icon } from './icons.jsx';
 import { strings } from './strings.js';
 
@@ -10,7 +11,9 @@ let notify = () => {};
 // ask puts the first option at the far right, where the main button always is.
 // kind: primary, or delete for what can't be undone. It resolves to the value of the
 // chosen option, or null when dismissed. list is what is under the text, as points.
-export const ask = ({ title, text, list, options }) => new Promise((resolve) => show({ title, text, list, options, resolve }));
+// With toggle, {label, hint}, there is a switch that starts off, and one option: it
+// resolves to whether the switch is on.
+export const ask = ({ title, text, list, toggle, options }) => new Promise((resolve) => show({ title, text, list, toggle, options, resolve }));
 export const toast = (text, bad = false) => notify({ text, bad, id: Math.random() });
 
 // Modal is every dialog. With a title it gets the same head everywhere: the
@@ -43,9 +46,10 @@ export function Modal({ onClose, title, about, label = title, tools, busy, class
 
 export function Overlays() {
   const [q, setQ] = useState(null);
+  const [on, setOn] = useState(false); // the switch of a question
   const [notes, setNotes] = useState([]);
   useEffect(() => {
-    show = setQ;
+    show = (next) => { setOn(false); setQ(next); };
     notify = (n) => {
       setNotes((l) => [...l, n]);
       setTimeout(() => setNotes((l) => l.filter((x) => x.id !== n.id)), n.bad ? 9000 : 4000);
@@ -58,9 +62,10 @@ export function Overlays() {
         <Modal key={q.title} title={q.title} class="ask" onClose={() => done(null)}>
           {q.text && <p>{q.text}</p>}
           {q.list && <ul>{q.list.map((x) => <li key={x}>{x}</li>)}</ul>}
+          {q.toggle && <Switch {...q.toggle} checked={on} onChange={setOn} />}
           <div class="actions">
             <button class="plain" onClick={() => done(null)}>Cancel</button>
-            {[...q.options].reverse().map((o) => <button key={o.label} class={o.kind || ''} onClick={() => done(o.value)}>{o.label}</button>)}
+            {[...q.options].reverse().map((o) => <button key={o.label} class={o.kind || ''} onClick={() => done(q.toggle ? on : o.value)}>{o.label}</button>)}
           </div>
         </Modal>
       )}

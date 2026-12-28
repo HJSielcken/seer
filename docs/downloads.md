@@ -91,8 +91,8 @@ Both are off until you turn them on under Settings → **Indexers**.
   Auto-upgrade in its menu: On also counts for the files it has already, and
   works when it is off in Settings, and Off leaves them all alone. The library's
   filter finds titles by it, and by their quality.
-- **Pick download** on a title's page, a season or an episode asks what to do when there is a file already: replace it, or
-  keep both. With several versions of a movie seer names them the way Jellyfin
+- **Pick download** on a title's page, a season or an episode replaces the file there is already, unless you turn on
+  **Keep both files**. With several versions of a movie seer names them the way Jellyfin
   groups them, such as `Heat (1995) - WEBDL-1080p.mkv`, also the one that was
   there.
 - **Keep free on the disk** (Settings → Library and import, 10 GB): a download

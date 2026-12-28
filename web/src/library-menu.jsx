@@ -40,7 +40,7 @@ function LibraryMenu({ m, at, onAct, onSelect, onClose }) {
     try { await api.post(`/media/${m.id}/search`); toast(fill(w.searchingFor, { title: m.title })); } catch (e) { toast(e.message, true); }
   };
   const mark = async () => {
-    try { await setWatched(m.id, !seen); toast(fill(seen ? p.markedUnseen : p.markedSeen, { title: m.title })); } catch (e) { toast(e.message, true); }
+    try { await setWatched(m.id, !seen); toast(seen ? p.markedUnseen : p.markedSeen); } catch (e) { toast(e.message, true); }
   };
   return (
     <ItemMenu label={fill(strings.common.moreFor, { name: m.title })} at={at} onClose={onClose}
