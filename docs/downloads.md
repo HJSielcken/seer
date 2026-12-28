@@ -74,13 +74,13 @@ Both are off until you turn them on under Settings → **Indexers**.
 - The magnet link is on the page of each release on these two sites. seer reads
   it once it wants to download that release.
 
-## Languages, better versions and disk space
+## Languages, auto-upgrade and disk space
 
 - **Accepted languages** (Settings → Quality): the original language of a title,
   English and multi by default. A release that says it is dubbed in another
   language is rejected, with the reason in Pick download. Most releases name
   no language, and those are accepted.
-- **Better versions** (Settings → Quality, off by default): replaces a file when
+- **Auto-upgrade** (Settings → Quality, off by default): replaces a file when
   a better release appears, until it has the quality you choose. Better means a
   higher resolution on your list, then a better source, then a proper or repack
   of the same release. The old file is only replaced once the new one is
@@ -88,7 +88,7 @@ Both are off until you turn them on under Settings → **Indexers**.
   list of its own that puts that first. It only counts for what seer downloads
   by itself while this is on: what you have already stays as it is, and so does
   what you chose with Pick download. A title can have its own setting, under
-  Better versions in its menu: On also counts for the files it has already, and
+  Auto-upgrade in its menu: On also counts for the files it has already, and
   works when it is off in Settings, and Off leaves them all alone. The library's
   filter finds titles by it, and by their quality.
 - **Pick download** on a title's page, a season or an episode asks what to do when there is a file already: replace it, or

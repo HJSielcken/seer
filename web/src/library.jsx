@@ -13,11 +13,11 @@ import { onTV } from './webos.js';
 const w = strings.library;
 
 const statuses = {
-  missing: ['Not found yet', (m) => ['wanted', 'notfound', 'space'].includes(m.status) || (m.status === 'partial' && m.monitored)],
+  missing: [w.missing, (m) => ['wanted', 'notfound', 'space'].includes(m.status) || (m.status === 'partial' && m.monitored)],
   waiting: ['Waiting for release', (m) => m.status === 'waiting'],
   downloading: ['Downloading', (m) => m.status === 'downloading'],
   ready: ['Ready', (m) => m.status === 'available'],
-  partial: ['Not complete', (m) => m.status === 'partial'],
+  partial: [strings.status.partial, (m) => m.status === 'partial'],
   off: ['Not downloaded', (m) => m.status === 'unmonitored'],
 };
 

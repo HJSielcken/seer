@@ -51,7 +51,7 @@ class LibraryFilterTest {
     @Test fun `finds titles by whether better versions replace them`() {
         val all = listOf(lantern, station.copy(upgrades = "on"), unknown.copy(upgrades = "off"))
         assertEquals(listOf(1, 2, 3), Better.entries.map { b -> all.shown(LibraryFilter(everything = true, better = b), "", LibrarySort.NEWEST).single().id.toInt() })
-        assertEquals(listOf("Better versions on"), LibraryFilter(better = Better.ON).words)
+        assertEquals(listOf("Auto-upgrade on"), LibraryFilter(better = Better.ON).words)
     }
 
     @Test fun `finds titles by whether auto-download is on`() {

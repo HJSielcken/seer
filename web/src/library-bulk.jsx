@@ -110,7 +110,7 @@ export function BulkBar({ titles, total, step, onAll, onNone, onStop, onAct }) {
         { label: strings.title.turnOn, icon: 'activity', run: () => onAct('on') },
         { label: strings.title.turnOff, icon: 'activity', run: () => onAct('off') },
       ]} />
-      <Menu small icon="settings" label={strings.quality.title} disabled={none} items={[
+      <Menu small icon="settings" label={strings.quality.short} disabled={none} items={[
         { label: strings.quality.title, icon: 'settings', run: () => onAct('quality') },
         { label: strings.better.title, icon: 'up', run: () => onAct('better') },
       ]} />

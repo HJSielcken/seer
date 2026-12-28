@@ -4,7 +4,7 @@ private val w = Strings.Library
 
 /** What the library can be narrowed down to; the same words as the filters in the address of the web app. */
 enum class LibraryStatus(val key: String, val label: String, val fits: (Media) -> Boolean) {
-    MISSING("missing", Strings.Status.notfound, { it.status in setOf("wanted", "notfound", "space") || (it.status == "partial" && it.monitored) }),
+    MISSING("missing", w.missing, { it.status in setOf("wanted", "notfound", "space") || (it.status == "partial" && it.monitored) }),
     WAITING("waiting", Strings.Status.waiting, { it.status == "waiting" }),
     DOWNLOADING("downloading", Strings.Status.downloading, { it.status == "downloading" }),
     READY("ready", Strings.Status.available, { it.status == "available" }),
