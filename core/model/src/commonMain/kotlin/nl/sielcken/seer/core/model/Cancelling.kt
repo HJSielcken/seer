@@ -2,7 +2,7 @@ package nl.sielcken.seer.core.model
 
 private val w = Strings.Cancel
 
-/** Cancelling downloads: one, a season or a whole series. seer would look for the same again, so the question is what happens next. */
+/** Cancelling downloads: one, a season or a whole series. seer would look for the same again, so it asks whether to find another version. */
 class Cancelling(val items: List<Download>, val title: String, val about: String = "") {
     private val pack = items.size == 1 && items[0].isPack
     private val episodes = items.flatMap { d -> d.episodes.map { d.season to it } }.distinct().size
@@ -10,7 +10,8 @@ class Cancelling(val items: List<Download>, val title: String, val about: String
     /** Only what is downloaded automatically is looked for again. */
     val asks = items.any { it.auto }
     val note = if (pack && episodes > 1) w.allInOne(episodes) else ""
-    val notAgain = w.notAgain(
+    val another = if (items.size > 1) w.others else w.another
+    val ifOff = w.ifOff(
         when {
             items[0].mediaType == MOVIE -> w.thisMovie
             episodes == 1 -> w.thisEpisode
@@ -18,7 +19,6 @@ class Cancelling(val items: List<Download>, val title: String, val about: String
             else -> w.someEpisodes
         },
     )
-    val another = if (items.size > 1) w.others else w.another
     val go = if (items.size > 1) w.goMany(items.size) else if (pack) w.goPack else w.go
 
     companion object {

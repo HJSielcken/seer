@@ -111,7 +111,7 @@ private fun MoveSheet(sheet: Sheet, q: MoveQuestion) {
     var error by remember { mutableStateOf<String?>(null) }
     var places by remember { mutableStateOf(emptyMap<String, EpisodePlace>()) }
     var file by remember { mutableStateOf<Movable?>(null) } // whose episode is being chosen
-    var replace by remember { mutableStateOf(true) }
+    var keepBoth by remember { mutableStateOf(false) }
     var searchAgain by remember { mutableStateOf(true) }
     var removing by remember { mutableStateOf(false) }
 
@@ -186,7 +186,7 @@ private fun MoveSheet(sheet: Sheet, q: MoveQuestion) {
         try {
             val body = Move(
                 place.type, place.tmdbId, (if (tv) chosen else q.files.take(1)).map { f -> MoveFile(f.id, f.name, places[f.path]?.season ?: 0, places[f.path]?.episodes.orEmpty()) },
-                taken && replace, missing && searchAgain, removing,
+                taken && !keepBoth, missing && searchAgain, removing,
             )
             val r = SeerJson.decodeFromJsonElement<Moved>(app.client.post(q.post, SeerJson.encodeToJsonElement(body)))
             if (r.problems.isNotEmpty()) app.toast(r.problems.joinToString(" "), true)
@@ -200,9 +200,8 @@ private fun MoveSheet(sheet: Sheet, q: MoveQuestion) {
         error?.let { ErrorBox(it) }
         if (t == null && error == null) Spinner(Modifier.align(Alignment.CenterHorizontally))
         if (taken) {
-            Txt(if (!tv) w.hasOne(place.named) else if (keys.size > 1) w.hasSome(place.named) else w.hasEpisode(place.named))
-            CheckRow(w.replaceIt, replace, radio = true) { replace = true }
-            CheckRow(Strings.Releases.keepBoth, !replace, radio = true) { replace = false }
+            Txt(if (!tv) w.hasOne(place.named) else if (keys.size > 1) w.hasSome(place.named) else w.hasEpisode(place.named), Modifier.padding(bottom = 10.dp))
+            SwitchRow(if (keys.size > 1) w.keepAll else w.keepBoth, keepBoth, Modifier.lineTop(colours.line).padding(vertical = 8.dp), if (keys.size > 1) w.ifOffMany else w.ifOffOne) { keepBoth = it }
         }
         if (t != null && missing) SwitchRow(w.searchAgain(if (q.from.type == MOVIE) old else "${q.from.named}, ${placeText(lost, q.whole && lost.size == q.lose.size)}"), searchAgain, Modifier.lineTop(colours.line).padding(top = 8.dp)) { searchAgain = it }
         if (t != null && q.here != null && !q.keeps) SwitchRow(w.removeOld(old), removing, Modifier.lineTop(colours.line).padding(top = 8.dp)) { removing = it }

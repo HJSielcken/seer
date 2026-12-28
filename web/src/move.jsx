@@ -8,6 +8,9 @@ import { Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { epNumbers, plural, seasonName } from './format.js';
 import { libraryFirst } from './search.jsx';
+import { fill, strings } from './strings.js';
+
+const w = strings.move;
 
 const base = (path) => path.split('/').pop();
 const named = (m) => `${m.title}${m.year ? ` (${m.year})` : ''}`;
@@ -114,7 +117,7 @@ export function MoveTo({ from, files, keeps, here, running, lose = [], whole, po
   const [target, setTarget] = useState(null);
   const [places, setPlaces] = useState({}); // by path: {season, episodes}
   const [file, setFile] = useState(null); // whose episode is being chosen
-  const [replace, setReplace] = useState(true);
+  const [keepBoth, setKeepBoth] = useState(false);
   const [search, setSearch] = useState(true);
   const [removing, setRemoving] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -149,7 +152,7 @@ export function MoveTo({ from, files, keeps, here, running, lose = [], whole, po
   const move = async () => {
     setBusy(true); setErr(null);
     try {
-      const body = { type: to.type, tmdbId: to.tmdbId, replace: !!taken && replace, search: missing && search, removeTitle: removing,
+      const body = { type: to.type, tmdbId: to.tmdbId, replace: !!taken && !keepBoth, search: missing && search, removeTitle: removing,
         files: (tv ? chosen : files.slice(0, 1)).map((f) => ({ id: f.id, name: f.name, ...places[f.path] })) };
       const r = await api.post(post, body);
       if (r.problems.length) toast(r.problems.join(' '), true);
@@ -208,12 +211,10 @@ export function MoveTo({ from, files, keeps, here, running, lose = [], whole, po
       <Error error={err} />
       {!target && !err && <Spinner />}
       {taken && (
-        <div role="radiogroup" aria-label={`${named(to)} has a file already`}>
-          <p>{tv ? `${named(to)} has ${keys.length > 1 ? 'some of these episodes' : 'this episode'} already.` : `${named(to)} has a file already.`}</p>
-          {[[true, 'Replace it'], [false, 'Keep both']].map(([v, label]) => (
-            <label class="manage-option" key={label}><input type="radio" name="move-replace" checked={replace === v} onChange={() => setReplace(v)} /><strong>{label}</strong></label>
-          ))}
-        </div>
+        <>
+          <p>{fill(!tv ? w.hasOne : keys.length > 1 ? w.hasSome : w.hasEpisode, { title: named(to) })}</p>
+          <Switch label={keys.length > 1 ? w.keepAll : w.keepBoth} hint={keys.length > 1 ? w.ifOffMany : w.ifOffOne} checked={keepBoth} onChange={setKeepBoth} />
+        </>
       )}
       {target && missing && <Switch label={`Search again for ${lostText}`} checked={search} onChange={setSearch} />}
       {target && here && !keeps && <Switch label={`Remove ${old} from the library`} checked={removing} onChange={setRemoving} />}
