@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import nl.sielcken.seer.core.model.Better
 import nl.sielcken.seer.core.model.Count
 import nl.sielcken.seer.core.model.LibraryFilter
 import nl.sielcken.seer.core.model.LibrarySort
@@ -42,6 +43,7 @@ import nl.sielcken.seer.core.model.LibraryStatus
 import nl.sielcken.seer.core.model.MOVIE
 import nl.sielcken.seer.core.model.Media
 import nl.sielcken.seer.core.model.Page
+import nl.sielcken.seer.core.model.QualityFilter
 import nl.sielcken.seer.core.model.SERIES
 import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.about
@@ -67,7 +69,8 @@ fun param(route: String, name: String): String =
 
 private fun filterOf(route: String) = LibraryFilter(
     param(route, "type"), LibraryStatus.entries.find { it.key == param(route, "status") }, param(route, "genre"), param(route, "from").toIntOrNull(), param(route, "to").toIntOrNull(),
-    param(route, "monitor").isNotEmpty(), param(route, "subtitles").isNotEmpty(), param(route, "show").isNotEmpty(),
+    param(route, "monitor").isNotEmpty(), param(route, "subtitles").isNotEmpty(), param(route, "show").isNotEmpty(), param(route, "quality"),
+    QualityFilter.better(param(route, "better")),
 )
 
 @Composable
@@ -144,8 +147,8 @@ fun LibraryPage(route: String) {
 }
 
 private val filterSaver = listSaver<LibraryFilter, Any>(
-    { listOf(it.type, it.status?.key.orEmpty(), it.genre, it.from ?: 0, it.to ?: 0, it.onlyOff, it.onlyMissingSubtitles, it.everything) },
-    { l -> LibraryFilter(l[0] as String, LibraryStatus.entries.find { it.key == l[1] }, l[2] as String, (l[3] as Int).takeIf { it > 0 }, (l[4] as Int).takeIf { it > 0 }, l[5] as Boolean, l[6] as Boolean, l[7] as Boolean) },
+    { listOf(it.type, it.status?.key.orEmpty(), it.genre, it.from ?: 0, it.to ?: 0, it.onlyOff, it.onlyMissingSubtitles, it.everything, it.quality, it.better?.name.orEmpty()) },
+    { l -> LibraryFilter(l[0] as String, LibraryStatus.entries.find { it.key == l[1] }, l[2] as String, (l[3] as Int).takeIf { it > 0 }, (l[4] as Int).takeIf { it > 0 }, l[5] as Boolean, l[6] as Boolean, l[7] as Boolean, l[8] as String, Better.entries.find { it.name == l[9] }) },
 )
 
 /** A row of the page's head, which gets the width of one of the three posters below it, so both line up. */
@@ -203,6 +206,7 @@ private fun App.filterLibrary(items: List<Media>, now: LibraryFilter, onApply: (
     var f by remember { mutableStateOf(now) }
     val genres = remember(items) { (items.flatMap { it.genres } + now.genre).filter { it.isNotEmpty() }.distinct().sorted() }
     val years = remember(items) { (items.map { it.year } + listOfNotNull(now.from, now.to)).filter { it > 0 }.distinct().sortedDescending() }
+    val qualities = remember(items) { QualityFilter.choices(items, now.quality) }
     val anyYear = listOf<Pair<Int?, String>>(null to w.any) + years.map { it to "$it" }
     SheetFrame(
         sheet, w.filter,
@@ -217,6 +221,8 @@ private fun App.filterLibrary(items: List<Media>, now: LibraryFilter, onApply: (
             Labelled(Strings.Types.label) { Select(Strings.Types.label, listOf("" to Strings.Types.both, MOVIE to Strings.Types.movies, SERIES to Strings.Types.series), f.type) { f = f.copy(type = it) } }
             Labelled(w.status) { Select(w.status, listOf<Pair<LibraryStatus?, String>>(null to w.any) + LibraryStatus.entries.map { it to it.label }, f.status) { f = f.copy(status = it) } }
             Labelled(w.genre) { Select(w.genre, listOf("" to w.any) + genres.map { it to it }, f.genre) { f = f.copy(genre = it) } }
+            Labelled(Strings.Quality.title) { Select(Strings.Quality.title, qualities, f.quality) { f = f.copy(quality = it) } }
+            Labelled(Strings.Better.title) { Select(Strings.Better.title, listOf<Pair<Better?, String>>(null to w.any) + Better.entries.map { it to it.label }, f.better) { f = f.copy(better = it) } }
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Labelled(w.fromYear, Modifier.weight(1f)) { Select(w.fromYear, anyYear, f.from) { f = f.copy(from = it) } }
                 Labelled(w.untilYear, Modifier.weight(1f)) { Select(w.untilYear, anyYear, f.to) { f = f.copy(to = it) } }

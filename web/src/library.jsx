@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
 import { bytes, can } from './api.js';
 import { useFetch, useParam, useParams } from './hooks.js';
-import { Badge, Card, Error, isLeftAlone, Rating, SearchField, Seg, Skeleton, Switch, Thumb, typeName } from './components.jsx';
+import { Badge, betterChoices, Card, Error, isLeftAlone, qualityName, Rating, SearchField, Seg, Skeleton, Switch, Thumb, typeName } from './components.jsx';
 import { Modal } from './dialog.jsx';
 import { BulkBar, useChange } from './library-bulk.jsx';
 import { isPlayable, useLibraryMenu } from './library-menu.jsx';
 import { pressable } from './press.js';
 import { day, plural } from './format.js';
-import { strings } from './strings.js';
+import { fill, strings } from './strings.js';
 import { onTV } from './webos.js';
 
 const w = strings.library;
@@ -35,7 +35,7 @@ const sorts = {
 const onlyPlayable = (f) => !f.show && !f.status;
 
 // The filters as they are in the address; '' is no filter.
-const names = ['type', 'status', 'genre', 'from', 'to', 'monitor', 'subtitles'];
+const names = ['type', 'status', 'genre', 'quality', 'better', 'from', 'to', 'monitor', 'subtitles'];
 const none = Object.fromEntries(names.map((k) => [k, '']));
 
 // The letter a title is under in the bar of a TV: The, A and An don't count, as
@@ -46,10 +46,19 @@ const letterOf = (title) => {
   return plain.match(/^[a-z]/i)?.[0].toUpperCase() || '#';
 };
 
+// What to look for in the quality of a title: one quality by its key, that it
+// follows Settings, or that it has one of its own.
+const qualityKey = (m) => (m.resolutions || []).join(',');
+const hasQuality = (quality, m) => (quality === 'settings' ? !qualityKey(m) : quality === 'own' ? !!qualityKey(m) : qualityKey(m) === quality);
+const qualityLabel = (key) => (key.includes(',') ? qualityName(key.split(',')) : fill(strings.quality.only, { quality: key }));
+const qualityWords = (quality) => ({ settings: w.qualityAsInSettings, own: w.qualityOwn }[quality] || qualityLabel(quality));
+
 const matches = (f, words) => (m) => (!onlyPlayable(f) || isPlayable(m))
   && (!f.type || m.type === f.type)
   && (!f.status || statuses[f.status][1](m))
   && (!f.genre || m.genres?.includes(f.genre))
+  && (!f.quality || hasQuality(f.quality, m))
+  && (!f.better || (m.upgrades || 'settings') === f.better)
   && (!f.from || m.year >= Number(f.from))
   && (!f.to || (m.year > 0 && m.year <= Number(f.to)))
   && (!f.monitor || !m.monitored)
@@ -61,6 +70,8 @@ const describe = (f) => [
   f.type && (f.type === 'tv' ? 'Series' : 'Movies'),
   f.status && statuses[f.status][0],
   f.genre,
+  f.quality && qualityWords(f.quality),
+  f.better && betterChoices[f.better === 'settings' ? '' : f.better]?.[2],
   f.from && f.to ? (f.from === f.to ? f.from : `${f.from} to ${f.to}`) : f.from ? `From ${f.from}` : f.to ? `Until ${f.to}` : '',
   f.monitor && 'Auto-download off',
   f.subtitles && 'Missing subtitles',
@@ -70,6 +81,7 @@ function FilterDialog({ items, value, onApply, onClose }) {
   const [f, setF] = useState(value);
   const set = (k, v) => setF({ ...f, [k]: v });
   const genres = [...new Set(items.flatMap((m) => m.genres || []))].sort();
+  const qualities = [...new Set([...items.map(qualityKey), value.quality])].filter((q) => q && q !== 'settings' && q !== 'own').sort().reverse();
   const years = [...new Set(items.map((m) => m.year).filter(Boolean))].sort((a, b) => b - a);
   const n = items.filter(matches(f)).length;
   // A choice from the address stays in the list, also when nothing has it.
@@ -85,6 +97,12 @@ function FilterDialog({ items, value, onApply, onClose }) {
           {pick('type', 'Type', 'Movies and series', <><option value="movie">Movies</option><option value="tv">Series</option></>)}
           {pick('status', 'Status', 'Any', Object.entries(statuses).map(([k, [l]]) => <option key={k} value={k}>{l}</option>))}
           {pick('genre', 'Genre', 'Any', options(genres, f.genre))}
+          {pick('quality', strings.quality.title, w.any, <>
+            <option value="settings">{strings.quality.asInSettings}</option>
+            <option value="own">{strings.quality.notAsInSettings}</option>
+            {qualities.map((q) => <option key={q} value={q}>{qualityLabel(q)}</option>)}
+          </>)}
+          {pick('better', strings.better.title, w.any, Object.entries(betterChoices).map(([k, [label]]) => <option key={k} value={k || 'settings'}>{label}</option>))}
           <div class="library-years">
             {pick('from', 'From year', 'Any', options(years.map(String), f.from))}
             {pick('to', 'Until year', 'Any', options(years.map(String), f.to))}

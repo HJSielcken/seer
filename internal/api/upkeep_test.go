@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
-	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -128,40 +127,6 @@ func TestBackupAndRestore(t *testing.T) {
 	for _, e := range left {
 		if e.IsDir() {
 			t.Errorf("%s is left behind", e.Name())
-		}
-	}
-}
-
-func TestChooseUpgrades(t *testing.T) {
-	srv := newTestServer(t)
-	st, ctx := svcOf(t, srv).Store, context.Background()
-	kid, admin := client(), client()
-	do(t, kid, "POST", srv.URL+"/api/auth/login", `{"username":"kid","password":"kid-pw"}`)
-	do(t, admin, "POST", srv.URL+"/api/auth/login", `{"username":"harmen","password":"admin-pw"}`)
-	var ids []int64
-	for i := range 3 {
-		m := store.Media{Type: "movie", TMDBID: int64(i + 1), Title: "Dune"}
-		if err := st.UpsertMedia(ctx, &m); err != nil {
-			t.Fatal(err)
-		}
-		ids = append(ids, m.ID)
-	}
-	_ = st.SetUpgrades(ctx, ids[:1], true)
-	body := fmt.Sprintf(`{"on":[%d],"off":[%d]}`, ids[1], ids[0])
-	for _, m := range []string{"GET", "PUT"} {
-		if code := do(t, kid, m, srv.URL+"/api/upgrades", body); code != http.StatusForbidden {
-			t.Errorf("kid %s = %d", m, code)
-		}
-	}
-	if code := do(t, admin, "PUT", srv.URL+"/api/upgrades", body); code != http.StatusNoContent {
-		t.Fatalf("put = %d", code)
-	}
-	if code := do(t, admin, "GET", srv.URL+"/api/upgrades", ""); code != http.StatusOK {
-		t.Errorf("get = %d", code)
-	}
-	for i, want := range []bool{false, true, false} {
-		if m, _ := st.Media(ctx, ids[i]); m.Upgrades != want {
-			t.Errorf("title %d: %v", i, m.Upgrades)
 		}
 	}
 }

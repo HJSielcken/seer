@@ -1,7 +1,6 @@
 package core
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -21,13 +20,12 @@ const (
 )
 
 // SearchUpgrades looks for better releases of files that aren't as good as
-// the profile asks for. It takes a few titles each round and leaves the rest
-// for the next; what is missing goes first.
+// the profile asks for: those that seer downloaded by itself since upgrades are
+// on in Settings, and all of a title that has them on itself. It takes a few
+// titles each round and leaves the rest for the next; what is missing goes
+// first.
 func (s *Service) SearchUpgrades(ctx context.Context) {
-	if !s.Settings().Profile.Upgrades {
-		return
-	}
-	due, err := s.Store.UpgradesDue(ctx, s.Now().Add(-upgradeEvery))
+	due, err := s.Store.UpgradesDue(ctx, s.Now().Add(-upgradeEvery), s.Settings().Profile.Upgrades)
 	if err != nil {
 		s.Log.Error("list upgrades", "err", err)
 		return
@@ -50,99 +48,6 @@ func (s *Service) SearchUpgrades(ctx context.Context) {
 			return
 		}
 	}
-}
-
-// pickedNew has a title upgraded from its first download on, when upgrades are
-// on by then. Titles that already have files are only upgraded when somebody
-// picks them in Settings.
-func (s *Service) pickedNew(ctx context.Context, m store.Media) {
-	if !s.Settings().Profile.Upgrades || m.Upgrades || m.HasFile {
-		return
-	}
-	files, err := s.Store.Files(ctx, m.ID)
-	if err == nil && len(files) == 0 {
-		err = s.Store.SetUpgrades(ctx, []int64{m.ID}, true)
-	}
-	if err != nil {
-		s.Log.Warn("upgrades of a new title", "media", m.Title, "err", err)
-	}
-}
-
-// Upgradable is a title of which files aren't as good as its quality asks for.
-type Upgradable struct {
-	ID         int64  `json:"id"`
-	Type       string `json:"type"`
-	Title      string `json:"title"`
-	Year       int    `json:"year"`
-	PosterPath string `json:"posterPath"`
-	On         bool   `json:"on"` // its files may be replaced
-	// Resolution and Source are what the file of a movie is now.
-	Resolution string `json:"resolution"`
-	Source     string `json:"source"`
-	Episodes   int    `json:"episodes"` // of a series, that could be better
-	// What seer looks for. Without a source any will do.
-	WantResolution string `json:"wantResolution"`
-	WantSource     string `json:"wantSource"`
-}
-
-// Upgradables lists the titles that upgrades can do something for, by title:
-// those with auto-download on and files seer may replace.
-func (s *Service) Upgradables(ctx context.Context) ([]Upgradable, error) {
-	media, err := s.Store.ListMedia(ctx)
-	if err != nil {
-		return nil, err
-	}
-	p := s.Settings().Profile
-	out := []Upgradable{}
-	for _, m := range media {
-		if !m.Monitored {
-			continue
-		}
-		files, err := s.filesOnDisk(ctx, m.ID)
-		if err != nil {
-			return nil, err
-		}
-		t := s.target(m, 0, 0)
-		u := Upgradable{ID: m.ID, Type: m.Type, Title: m.Title, Year: m.Year, PosterPath: m.PosterPath, On: m.Upgrades}
-		u.WantResolution, u.WantSource = release.Wanted(t, p)
-		if m.Type == "movie" {
-			if len(files) != 1 || files[0].Found {
-				continue
-			}
-			have := fileQuality(files[0])
-			if release.GoodEnough(have, t, p) {
-				continue
-			}
-			u.Resolution, u.Source = have.Resolution, have.Source
-		} else {
-			eps, err := s.Store.Episodes(ctx, m.ID)
-			if err != nil {
-				return nil, err
-			}
-			seasons, _ := s.upgradableEpisodes(files, eps, nil)
-			for _, items := range seasons {
-				for _, it := range items {
-					if !release.GoodEnough(it.have, t, p) {
-						u.Episodes += len(it.episodes)
-					}
-				}
-			}
-			if u.Episodes == 0 {
-				continue
-			}
-		}
-		out = append(out, u)
-	}
-	slices.SortFunc(out, func(a, b Upgradable) int {
-		return cmp.Or(strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)), a.Year-b.Year, cmp.Compare(a.ID, b.ID))
-	})
-	return out, nil
-}
-
-// filesOnDisk are the files of a title that are still there.
-func (s *Service) filesOnDisk(ctx context.Context, mediaID int64) ([]store.File, error) {
-	files, err := s.Store.Files(ctx, mediaID)
-	return slices.DeleteFunc(files, func(f store.File) bool { _, err := os.Stat(f.Path); return err != nil }), err
 }
 
 // upgradeSlots is how many more upgrades may download now.
@@ -192,12 +97,24 @@ func fileQuality(f store.File) release.Info {
 func (s *Service) upgradeMedia(ctx context.Context, m store.Media, found []release.Release) (asked bool, err error) {
 	p := s.Settings().Profile
 	slots := s.upgradeSlots(ctx)
-	if !p.Upgrades || !m.Upgrades || !m.Monitored || slots == 0 || s.checkSpace(ctx, m.Type, 0) != nil {
+	if !m.Monitored || m.Upgrades == "off" || m.Upgrades == "" && !p.Upgrades || slots == 0 || s.checkSpace(ctx, m.Type, 0) != nil {
 		return false, nil
 	}
-	files, err := s.filesOnDisk(ctx, m.ID)
-	if err != nil || len(files) == 0 {
+	files, err := s.Store.Files(ctx, m.ID)
+	if err != nil {
 		return false, err
+	}
+	files = slices.DeleteFunc(files, func(f store.File) bool { _, err := os.Stat(f.Path); return err != nil })
+	if len(files) == 0 {
+		return false, nil
+	}
+	may := func(store.File) bool { return true }
+	if m.Upgrades == "" {
+		mine, err := s.Store.UpgradableFiles(ctx, m.ID)
+		if err != nil || len(mine) == 0 {
+			return false, err
+		}
+		may = func(f store.File) bool { return mine[f.ID] }
 	}
 	active, err := s.Store.Downloads(ctx, m.ID, activeStatuses...)
 	if err != nil {
@@ -214,7 +131,7 @@ func (s *Service) upgradeMedia(ctx context.Context, m store.Media, found []relea
 	}
 	if m.Type == "movie" {
 		// With several files someone keeps more versions on purpose.
-		if len(files) != 1 || files[0].Found || len(active) > 0 {
+		if len(files) != 1 || files[0].Found || !may(files[0]) || len(active) > 0 {
 			return false, nil
 		}
 		have, t := fileQuality(files[0]), s.target(m, 0, 0)
@@ -222,7 +139,7 @@ func (s *Service) upgradeMedia(ctx context.Context, m store.Media, found []relea
 			return false, nil
 		}
 		if best := s.bestUpgrade(ctx, releases(0), m.ID, t, nil, have); best != nil {
-			_, err = s.grab(ctx, m, best.Release, best.Score, best.Info.Resolution, nil, nil, true)
+			_, err = s.grab(ctx, m, best.Release, best.Score, best.Info.Resolution, nil, nil, true, true)
 		}
 		return asked, ignoreFull(err)
 	}
@@ -231,7 +148,7 @@ func (s *Service) upgradeMedia(ctx context.Context, m store.Media, found []relea
 	if err != nil {
 		return false, err
 	}
-	seasons, whole := s.upgradableEpisodes(files, eps, active)
+	seasons, whole := s.upgradableEpisodes(files, may, eps, active)
 	order := make([]int, 0, len(seasons))
 	for sn := range seasons {
 		order = append(order, sn)
@@ -252,7 +169,7 @@ func (s *Service) upgradeMedia(ctx context.Context, m store.Media, found []relea
 				have, all = append(have, u.have), append(all, u.episodes...)
 			}
 			if best := s.bestUpgrade(ctx, rs, m.ID, pack, nil, have...); best != nil {
-				if _, err := s.grab(ctx, m, best.Release, best.Score, best.Info.Resolution, &season, all, true); err != nil {
+				if _, err := s.grab(ctx, m, best.Release, best.Score, best.Info.Resolution, &season, all, true, true); err != nil {
 					return asked, ignoreFull(err)
 				}
 				if slots--; slots == 0 {
@@ -266,7 +183,7 @@ func (s *Service) upgradeMedia(ctx context.Context, m store.Media, found []relea
 			if best == nil {
 				continue
 			}
-			if _, err := s.grab(ctx, m, best.Release, best.Score, best.Info.Resolution, &season, u.episodes, true); err != nil {
+			if _, err := s.grab(ctx, m, best.Release, best.Score, best.Info.Resolution, &season, u.episodes, true, true); err != nil {
 				return asked, ignoreFull(err)
 			}
 			if slots--; slots == 0 {
@@ -287,9 +204,10 @@ func ignoreFull(err error) error {
 }
 
 // upgradableEpisodes lists by season the files that may be replaced: each the
-// only one of its episodes, not just known from Jellyfin, all of them monitored and none on its way. whole
-// tells for which seasons those are all episodes, and all have aired.
-func (s *Service) upgradableEpisodes(files []store.File, eps []store.Episode, active []store.Download) (map[int][]upgradable, map[int]bool) {
+// only one of its episodes, that may be, not just known from Jellyfin, all of
+// them monitored and none on its way. whole tells for which seasons those are
+// all episodes, and all have aired.
+func (s *Service) upgradableEpisodes(files []store.File, may func(store.File) bool, eps []store.Episode, active []store.Download) (map[int][]upgradable, map[int]bool) {
 	known, usable := map[EpisodeKey]bool{}, map[EpisodeKey]bool{}
 	today := s.Now().UTC().Format("2006-01-02")
 	whole, total := map[int]bool{}, map[int]int{}
@@ -318,7 +236,7 @@ func (s *Service) upgradableEpisodes(files []store.File, eps []store.Episode, ac
 	out, count := map[int][]upgradable{}, map[int]int{}
 	for _, f := range files {
 		keys := fileEpisodes(f, known)
-		if f.Found || len(keys) == 0 || slices.ContainsFunc(keys, func(k EpisodeKey) bool { return !usable[k] || held[k] != 1 }) {
+		if f.Found || !may(f) || len(keys) == 0 || slices.ContainsFunc(keys, func(k EpisodeKey) bool { return !usable[k] || held[k] != 1 }) {
 			continue
 		}
 		u := upgradable{have: fileQuality(f)}

@@ -45,6 +45,12 @@ func TestQualityPerTitle(t *testing.T) {
 	if got := do(t, c, "PATCH", srv.URL+"/api/media/1", `{"resolutions":["2160p"]}`); got != http.StatusNoContent {
 		t.Fatalf("set quality: %d", got)
 	}
+	if got := do(t, c, "PATCH", srv.URL+"/api/media/1", `{"upgrades":"on"}`); got != http.StatusNoContent {
+		t.Fatalf("upgrades: %d", got)
+	}
+	if got := do(t, c, "PATCH", srv.URL+"/api/media/1", `{"upgrades":"yes"}`); got != http.StatusBadRequest {
+		t.Fatalf("unknown upgrades: %d", got)
+	}
 	if got := do(t, c, "PATCH", srv.URL+"/api/media/1", `{"resolutions":["8K"]}`); got != http.StatusBadRequest {
 		t.Errorf("unknown quality: %d", got)
 	}

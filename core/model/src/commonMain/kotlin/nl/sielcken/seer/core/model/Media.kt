@@ -38,6 +38,8 @@ data class Media(
     val jellyfinId: String = "",
     val addedAt: String = "",
     val resolutions: List<String> = emptyList(),
+    /** Whether better versions replace its files: the key of a [Better]. */
+    val upgrades: String = "",
     val newEpisodes: String = "",
     val status: String = "",
     val episodeCount: Int = 0,

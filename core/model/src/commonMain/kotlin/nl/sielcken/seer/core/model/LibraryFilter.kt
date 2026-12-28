@@ -23,6 +23,34 @@ enum class LibrarySort(val key: String, val label: String, val order: Comparator
     SIZE("size", w.bySize, compareByDescending<Media> { it.size }.then(byTitle)),
 }
 
+/** What to look for in the quality of a title: [SETTINGS], [OWN] or one quality by its [key], as the web app has it in its address. */
+object QualityFilter {
+    const val SETTINGS = "settings"
+    const val OWN = "own"
+
+    fun key(list: List<String>) = list.joinToString(",")
+    fun fits(quality: String, m: Media) = when (quality) {
+        "" -> true
+        SETTINGS -> m.resolutions.isEmpty()
+        OWN -> m.resolutions.isNotEmpty()
+        else -> key(m.resolutions) == quality
+    }
+
+    /** The key of [Better] in the address, where [SETTINGS] is as in Settings and empty is any. */
+    fun better(key: String) = Better.entries.find { it.key.ifEmpty { SETTINGS } == key }
+
+    fun words(quality: String) = when (quality) {
+        SETTINGS -> w.qualityAsInSettings
+        OWN -> w.qualityOwn
+        else -> Quality.label(quality.split(","))
+    }
+
+    /** What there is to pick from: the qualities the titles have, and [now]. */
+    fun choices(items: List<Media>, now: String): List<Pair<String, String>> =
+        listOf("" to w.any, SETTINGS to Strings.Quality.asInSettings, OWN to Strings.Quality.notAsInSettings) +
+            (items.map { key(it.resolutions) } + now).filter { it.isNotEmpty() && it != SETTINGS && it != OWN }.distinct().sortedDescending().map { it to words(it) }
+}
+
 /** Whether there is something to play. A series counts as soon as one of its episodes is there. */
 val Media.isPlayable get() = hasFile || episodeFiles > 0
 
@@ -36,6 +64,9 @@ data class LibraryFilter(
     val onlyMissingSubtitles: Boolean = false,
     /** Also the titles there is nothing to play of. */
     val everything: Boolean = false,
+    /** One of [QualityFilter]'s, or empty for any. */
+    val quality: String = "",
+    val better: Better? = null,
 ) {
     /** On unless everything or a status is asked for: a status is about what isn't there yet. */
     val onlyPlayable get() = !everything && status == null
@@ -47,12 +78,12 @@ data class LibraryFilter(
 
     fun fits(m: Media): Boolean = (!onlyPlayable || m.isPlayable) && (type.isEmpty() || m.type == type) && (status == null || status.fits(m)) &&
         (genre.isEmpty() || genre in m.genres) && (from == null || m.year >= from) && (to == null || m.year in 1..to) &&
-        (!onlyOff || !m.monitored) && (!onlyMissingSubtitles || m.missingSubtitles)
+        (!onlyOff || !m.monitored) && (!onlyMissingSubtitles || m.missingSubtitles) && QualityFilter.fits(quality, m) && (better == null || Better.of(m) == better)
 
     /** What is chosen besides the type, which has a switch of its own on the page. */
     val more: List<String>
         get() = listOfNotNull(
-            status?.label, genre.ifEmpty { null },
+            status?.label, genre.ifEmpty { null }, if (quality.isEmpty()) null else QualityFilter.words(quality), better?.words,
             when {
                 from != null && to != null -> if (from == to) "$from" else w.years(from, to)
                 from != null -> w.from(from)

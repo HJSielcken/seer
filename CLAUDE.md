@@ -16,6 +16,7 @@ Put what both need in one place instead of writing it twice:
 | Sections of Settings and their groups, the stops of the size slider | `core/model`: `SettingsSection.kt`, `SizeRange.kt`. The web app's copies are `web/src/settings-sections.js` and `web/src/size-range.js` |
 | Colours of both themes | `core/model`: `Colours.kt`, the same as the variables at the top of `web/src/style.css` |
 | What subtitles can look like | `core/model`: `SubtitleLook.kt`. The web app's copy, also for the player in `web/tv`, is `web/src/subtitle-look.js`, and the server knows the names (`Look` in `internal/play`) |
+| Whether better versions replace the files of a title (as in Settings, on, off) | `core/model`: `Better` in `Requests.kt`. The web app's copy is `betterChoices` in `web/src/components.jsx`, and the server keeps `media.upgrades` |
 | What a device plays with ("webOS on OLED55C34LA") | `core/model`: `Devices.kt`. The web app's copy is `deviceLine` in `web/src/device.js`, and the server tells the kind and the name (`internal/play/screens.go`) |
 | Icons | `core/model`: `SeerIcons.kt`, the same as `web/src/icons.jsx` (`SyncTest` compares every shape). What CSS draws itself, such as the arrow of a select, uses `--open`, `--check` and `--x` in `style.css` |
 | Answers of the server | `core/model`: `Media.kt`, `Downloads.kt`, `People.kt`, `Files.kt`; the calls are in `core/client` |
@@ -33,8 +34,6 @@ request the label `screenshots` does.
   one implementation is `AndroidPlatform`. It uses Compose's foundation, not Material, as the look is seer's own.
 - Every dialog, drawer and menu is opened with `App.show`, `App.ask` or `MenuBtn`, and looks as `web/src/dialog.jsx` does on a phone.
 - A settings page starts short: what is rarely needed goes in a `Fold` (both apps have one), which opens by itself for Find a setting.
-- Which titles are upgraded is `media.upgrades` in the store: set by a title's first download (`pickedNew`), or under Titles to upgrade
-  in Settings (`Upgrades.kt`, `web/src/upgrades.jsx`), which saves by itself and not with the draft of the settings.
 - A page asks the server with `fetch`, which also loads again after any change and only while the app is on the screen.
 - Everything that starts a video goes through `App.play` (`ui/PlayOn.kt`; the web app's is `play` in `web/src/play-on.jsx`), which plays on
   the TV chosen with the cast button, or else on the device itself. So there is no "Play on TV" anywhere, and an LG TV has no cast button.

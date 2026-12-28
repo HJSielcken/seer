@@ -1033,13 +1033,14 @@ func errStrings(errs []error) []string {
 	return out
 }
 
-// Grab sends a release to qBittorrent and records the download.
+// Grab sends a release that seer picked by itself to qBittorrent and records the download.
 func (s *Service) Grab(ctx context.Context, m store.Media, r release.Release, score int, resolution string, season *int, episodes []int) (store.Download, error) {
-	return s.grab(ctx, m, r, score, resolution, season, episodes, false)
+	return s.grab(ctx, m, r, score, resolution, season, episodes, false, true)
 }
 
-// grab is Grab, also for a release that replaces files (upgrade).
-func (s *Service) grab(ctx context.Context, m store.Media, r release.Release, score int, resolution string, season *int, episodes []int, upgrade bool) (store.Download, error) {
+// grab is Grab, also for a release that replaces files (upgrade) or that
+// somebody picked (not auto).
+func (s *Service) grab(ctx context.Context, m store.Media, r release.Release, score int, resolution string, season *int, episodes []int, upgrade, auto bool) (store.Download, error) {
 	if r.InfoHash == "" && r.PageURL != "" {
 		var err error
 		if r, err = s.resolve(ctx, r); err != nil {
@@ -1086,7 +1087,7 @@ func (s *Service) grab(ctx context.Context, m store.Media, r release.Release, sc
 	}
 	d := store.Download{MediaID: m.ID, Season: season, Episodes: episodes, Title: r.Title, Indexer: r.Indexer,
 		InfoHash: hash, Size: r.Size, Resolution: resolution, Score: score,
-		Status: store.DownloadDownloading, SavePath: savePath, Upgrade: upgrade}
+		Status: store.DownloadDownloading, SavePath: savePath, Upgrade: upgrade, Upgradable: auto && st.Profile.Upgrades}
 	if err := s.Store.AddDownload(ctx, &d); err != nil {
 		return d, err
 	}
@@ -1104,7 +1105,6 @@ func (s *Service) grab(ctx context.Context, m store.Media, r release.Release, sc
 		return d, nil
 	}
 	s.space.forget(m.ID)
-	s.pickedNew(ctx, m)
 	s.event(ctx, EventGrabbed, m, detail, downloadPart(season, episodes, r.Title))
 	return d, nil
 }
@@ -1143,7 +1143,7 @@ func (s *Service) GrabRelease(ctx context.Context, mediaID int64, r release.Rele
 			}
 		}
 	}
-	return s.grab(ctx, m, r, sc.Score, sc.Info.Resolution, sn, eps, replace)
+	return s.grab(ctx, m, r, sc.Score, sc.Info.Resolution, sn, eps, replace, false)
 }
 
 func (s *Service) airedEpisodes(ctx context.Context, mediaID int64, season int) ([]int, error) {

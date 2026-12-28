@@ -7,7 +7,7 @@ export const GROUPS = { downloads: w.groupDownloads, watching: w.groupWatching, 
 
 export const SECTIONS = [
   { key: 'quality', group: 'downloads', label: 'Quality',
-    terms: ['Movie resolutions', 'Series resolutions', 'Minimum seeders', 'Movie size', 'Episode size', 'Size per hour', 'Good size per resolution', 'Preferred words', 'Blocked words', 'x265 HEVC', 'Wait for the digital release', 'Days after the cinema release', 'Search for missing titles', 'Accepted languages', 'Dubs', 'Better versions', 'Upgrades', strings.upgrades.title, 'Check for new downloads'] },
+    terms: ['Movie resolutions', 'Series resolutions', 'Minimum seeders', 'Movie size', 'Episode size', 'Size per hour', 'Good size per resolution', 'Preferred words', 'Blocked words', 'x265 HEVC', 'Wait for the digital release', 'Days after the cinema release', 'Search for missing titles', 'Accepted languages', 'Dubs', 'Better versions', 'Upgrades', 'Check for new downloads'] },
   { key: 'indexers', group: 'downloads', label: 'Indexers',
     terms: ['YTS', 'EZTV', 'The Pirate Bay', 'LimeTorrents', '1337x', 'RuTracker', 'FlareSolverr', 'Byparr', 'Cloudflare', 'Torznab', 'Jackett', 'Prowlarr', 'Base URL'] },
   { key: 'qbittorrent', group: 'downloads', label: 'qBittorrent',

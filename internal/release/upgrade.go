@@ -17,18 +17,6 @@ func wanted(t Target, p config.Profile) []string {
 	return p.Resolutions
 }
 
-// Wanted is the resolution and the source at which files of a title are good
-// enough. The source is empty when any will do.
-func Wanted(t Target, p config.Profile) (resolution, source string) {
-	if list := wanted(t, p); len(list) > 0 {
-		resolution = list[0]
-	}
-	if rank(p.UpgradeUntil, p) > 0 {
-		source = p.UpgradeUntil
-	}
-	return resolution, source
-}
-
 // place is the index of a resolution in a list, or -1.
 func place(resolutions []string, res string) int {
 	for i, r := range resolutions {

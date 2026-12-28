@@ -21,7 +21,7 @@ enum class SettingsSection(val key: String, val group: SettingsGroup, val label:
     QUALITY(
         "quality", SettingsGroup.DOWNLOADS, w.quality,
         listOf(
-            f.movieResolutions, f.seriesResolutions, f.moviesMin, f.moviesMax, f.seriesMin, f.seriesMax, f.goodSize, f.languages, f.upgrades, Strings.Upgrades.title, f.minSeeders, f.preferX265,
+            f.movieResolutions, f.seriesResolutions, f.moviesMin, f.moviesMax, f.seriesMin, f.seriesMax, f.goodSize, f.languages, f.upgrades, f.minSeeders, f.preferX265,
             f.preferredWords, f.blockedWords, f.waitDigital, f.searchEvery, f.feedEvery,
         ),
     ),
