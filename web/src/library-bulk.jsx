@@ -1,7 +1,7 @@
 // Changing one or several titles of the library.
 import { useState } from 'preact/hooks';
 import { api } from './api.js';
-import { QualityDialog, qualityName } from './components.jsx';
+import { BetterDialog, QualityDialog, qualityName } from './components.jsx';
 import { ask, Modal, toast } from './dialog.jsx';
 import { useFetch } from './hooks.js';
 import { Icon } from './icons.jsx';
@@ -56,9 +56,9 @@ function BulkQuality({ titles, onChoose, onClose }) {
 }
 
 // useChange changes titles, asking first where needed: change(titles, act),
-// with act on, off, quality or remove. onDone gets the ids it failed for.
+// with act on, off, quality, better or remove. onDone gets the ids it failed for.
 export function useChange(onDone) {
-  const [asking, setAsking] = useState(null); // {titles, act}: on or quality
+  const [asking, setAsking] = useState(null); // {titles, act}: on, quality or better
   const [step, setStep] = useState(''); // how far a change is
   const run = async (titles, act, done) => {
     setAsking(null);
@@ -90,6 +90,8 @@ export function useChange(onDone) {
   const close = () => setAsking(null);
   const dialog = asking && (asking.act === 'on'
     ? <MonitorDialog titles={asking.titles} onClose={close} onChoose={(choice) => turnOn(asking.titles, choice)} />
+    : asking.act === 'better' ? <BetterDialog confirm about={what(asking.titles)} value={asking.titles.length === 1 ? asking.titles[0].upgrades : ''} onClose={close}
+      onSave={(upgrades) => run(asking.titles, patch(() => ({ upgrades })), w.betterChanged)} />
     : <BulkQuality titles={asking.titles} onClose={close} onChoose={(resolutions) => run(asking.titles, patch(() => ({ resolutions })), w.qualityChanged)} />);
   return { change, step, dialog };
 }
@@ -108,7 +110,10 @@ export function BulkBar({ titles, total, step, onAll, onNone, onStop, onAct }) {
         { label: strings.title.turnOn, icon: 'activity', run: () => onAct('on') },
         { label: strings.title.turnOff, icon: 'activity', run: () => onAct('off') },
       ]} />
-      {button('settings', strings.quality.title, () => onAct('quality'), none)}
+      <Menu small icon="settings" label={strings.quality.title} disabled={none} items={[
+        { label: strings.quality.title, icon: 'settings', run: () => onAct('quality') },
+        { label: strings.better.title, icon: 'up', run: () => onAct('better') },
+      ]} />
       {button('trash', strings.common.remove, () => onAct('remove'), none)}
     </div>
   );

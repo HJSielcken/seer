@@ -519,6 +519,7 @@ func (s *Server) patchMedia(w http.ResponseWriter, r *http.Request) {
 		Monitor     string    `json:"monitor"` // for a series: what to monitor
 		Seasons     []int     `json:"seasons"` // or in place of that, these seasons
 		Resolutions *[]string `json:"resolutions"`
+		Upgrades    *string   `json:"upgrades"` // on, off, or empty as in Settings
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeErr(w, http.StatusBadRequest, err)
@@ -532,12 +533,22 @@ func (s *Server) patchMedia(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("seasons go with monitored, and without monitor"))
 		return
 	}
+	if body.Upgrades != nil && !slices.Contains([]string{"", "on", "off"}, *body.Upgrades) {
+		writeErr(w, http.StatusBadRequest, errors.New("upgrades must be on, off or empty"))
+		return
+	}
 	if body.Resolutions != nil {
 		if err := core.CheckResolutions(*body.Resolutions); err != nil {
 			writeErr(w, http.StatusBadRequest, err)
 			return
 		}
 		if err := s.Svc.Store.SetResolutions(r.Context(), id, *body.Resolutions); err != nil {
+			fail(w, err)
+			return
+		}
+	}
+	if body.Upgrades != nil {
+		if err := s.Svc.Store.SetUpgrades(r.Context(), id, *body.Upgrades); err != nil {
 			fail(w, err)
 			return
 		}

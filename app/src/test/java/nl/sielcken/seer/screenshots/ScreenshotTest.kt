@@ -106,6 +106,7 @@ class ScreenshotTest(private val shot: Shot) {
             shot("05-search", "/search"),
             shot("06-library", "/library"), shot("06-library-everything", "/library?show=all"), shot("06-library-filter", "/library", Strings.Library.filter),
             shot("06-library-menu", "/library", HOLD + TITLE), shot("06-library-select", "/library", HOLD + TITLE, Strings.Library.select, "The Cartographers", dark = true),
+            shot("06-library-better", "/library", HOLD + TITLE, Strings.Better.title),
             shot("06-library-select-more", "/library", HOLD + TITLE, Strings.Library.select, Strings.Title.autoDownload),
             shot("06-favorites", "/favorites"), shot("06-favorites-menu", "/favorites", HOLD + TITLE, dark = true),
             shot("07-downloads", "/downloads", tall = 1500), shot("07-downloads-cancel", "/downloads", Strings.Downloads.cancel, tall = 2000),

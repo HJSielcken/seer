@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { Modal } from './dialog.jsx';
 import { useRow } from './hooks.js';
 import { Icon } from './icons.jsx';
-import { strings } from './strings.js';
+import { fill, strings } from './strings.js';
 
 const labels = {
   available: 'Ready', partial: 'Not complete', downloading: 'Downloading',
@@ -196,35 +196,52 @@ export const asInSettings = (list) => `As in Settings${list?.length ? ` (${quali
 // qualitiesWith lists the choices, with cur among them when it is one of its own.
 const qualitiesWith = (cur) => (!cur.length || qualities.some((l) => qualityName(l) === qualityName(cur)) ? qualities : [cur, ...qualities]);
 
-// QualityDialog asks which resolutions to get. inSettings says what the choice
-// to follow Settings comes down to now. A tap saves it, unless confirm is set.
-export function QualityDialog({ about, value, inSettings, confirm, onSave, onClose }) {
-  const [chosen, setChosen] = useState(value || []);
+// OptionsDialog asks for one of options: [value, label, hint]. A tap saves it,
+// unless confirm is set.
+function OptionsDialog({ title, about, value, options, confirm, onSave, onClose }) {
+  const [chosen, setChosen] = useState(value);
   const [busy, setBusy] = useState(false);
-  const save = async (l) => { setBusy(true); await onSave(l); setBusy(false); };
-  const option = (l, label, hint) => {
-    const on = qualityName(chosen) === qualityName(l);
-    return (
-      <button key={label} type="button" aria-pressed={on} disabled={busy} onClick={() => { setChosen(l); if (!confirm) save(l); }}>
-        <span class="grow"><strong>{label}</strong>{hint && <span class="muted small">{hint}</span>}</span>{on && <Icon name="check" size={20} />}
-      </button>
-    );
-  };
+  const save = async (v) => { setBusy(true); await onSave(v); setBusy(false); };
   return (
-    <Modal title="Quality" about={about} class="ask" busy={busy} onClose={onClose}>
-      <div class="choices" role="group" aria-label="Quality">
-        {option([], 'As in Settings', inSettings)}
-        {qualitiesWith(value || []).map((l) => option(l, l.length === 1 ? `Only ${l[0]}` : qualityName(l)))}
+    <Modal title={title} about={about} class="ask" busy={busy} onClose={onClose}>
+      <div class="choices" role="group" aria-label={title}>
+        {options.map(([v, label, hint]) => {
+          const on = String(chosen) === String(v);
+          return (
+            <button key={label} type="button" aria-pressed={on} disabled={busy} onClick={() => { setChosen(v); if (!confirm) save(v); }}>
+              <span class="grow"><strong>{label}</strong>{hint && <span class="muted small">{hint}</span>}</span>{on && <Icon name="check" size={20} />}
+            </button>
+          );
+        })}
       </div>
       {confirm && (
         <div class="actions">
-          <button class="plain" disabled={busy} onClick={onClose}>Cancel</button>
-          <button class="primary" disabled={busy} onClick={() => save(chosen)}>Save</button>
+          <button class="plain" disabled={busy} onClick={onClose}>{strings.common.cancel}</button>
+          <button class="primary" disabled={busy} onClick={() => save(chosen)}>{strings.common.save}</button>
         </div>
       )}
     </Modal>
   );
 }
+
+// QualityDialog asks which resolutions to get. inSettings says what the choice
+// to follow Settings comes down to now.
+export const QualityDialog = ({ value, inSettings, ...props }) => (
+  <OptionsDialog title={strings.quality.title} value={value || []} {...props}
+    options={[[[], strings.quality.asInSettings, inSettings], ...qualitiesWith(value || []).map((l) => [l, l.length === 1 ? fill(strings.quality.only, { quality: l[0] }) : qualityName(l)])]} />
+);
+
+// betterChoices are whether better versions replace the files of a title: its
+// name, a hint, and how the filter of the library says it.
+const b = strings.better;
+export const betterChoices = {
+  '': [strings.quality.asInSettings, b.inSettingsHint, b.wordsInSettings],
+  on: [b.on, b.onHint, b.wordsOn],
+  off: [b.off, b.offHint, b.wordsOff],
+};
+export const BetterDialog = ({ value, ...props }) => (
+  <OptionsDialog title={b.title} value={value || ''} {...props} options={Object.entries(betterChoices).map(([k, [label, hint]]) => [k, label, hint])} />
+);
 
 // QualitySelect picks the resolutions of one title or profile, best first. An
 // empty list follows the quality settings, shown when defaults is given.

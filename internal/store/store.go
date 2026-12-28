@@ -408,6 +408,10 @@ var migrations = []string{
 	);`,
 	// The files of a season that went to the library before the rest was in.
 	`ALTER TABLE downloads ADD COLUMN arrived TEXT NOT NULL DEFAULT '[]';`,
+	// Whether better versions may replace what came in with a download, and what
+	// a title has of its own for that. What was there before this is left alone.
+	`ALTER TABLE downloads ADD COLUMN upgradable INTEGER NOT NULL DEFAULT 0;
+	 ALTER TABLE media ADD COLUMN upgrades TEXT NOT NULL DEFAULT '';`,
 }
 
 // perHour turns a size limit in the settings into one per hour.
@@ -507,6 +511,9 @@ type Media struct {
 	// Resolutions this title is wanted in, best first; empty follows the
 	// quality settings.
 	Resolutions []string `json:"resolutions"`
+	// Upgrades is whether better versions replace its files: "on", also those
+	// it has already, "off", or empty to follow the settings.
+	Upgrades string `json:"upgrades"`
 	// NewEpisodes says which episodes that appear later are monitored too.
 	NewEpisodes string `json:"newEpisodes"`
 	// AltTitles are other titles in English-speaking countries and where it is
@@ -524,7 +531,7 @@ const (
 
 const mediaCols = `id, type, tmdb_id, imdb_id, tvdb_id, title, original_title, year, overview,
 	poster_path, backdrop_path, release_date, monitored, has_file, jellyfin_id, added_at, last_search_at,
-	resolutions, new_episodes, original_language, runtime, alt_titles, alt_titles_at`
+	resolutions, new_episodes, original_language, runtime, alt_titles, alt_titles_at, upgrades`
 
 type scanner interface{ Scan(...any) error }
 
@@ -534,7 +541,7 @@ func scanMedia(r scanner) (Media, error) {
 	var resolutions, alt string
 	err := r.Scan(&m.ID, &m.Type, &m.TMDBID, &m.IMDBID, &m.TVDBID, &m.Title, &m.OriginalTitle, &m.Year,
 		&m.Overview, &m.PosterPath, &m.BackdropPath, &m.ReleaseDate, &m.Monitored, &m.HasFile,
-		&m.JellyfinID, &m.AddedAt, &last, &resolutions, &m.NewEpisodes, &m.OriginalLanguage, &m.Runtime, &alt, &altAt)
+		&m.JellyfinID, &m.AddedAt, &last, &resolutions, &m.NewEpisodes, &m.OriginalLanguage, &m.Runtime, &alt, &altAt, &m.Upgrades)
 	_ = json.Unmarshal([]byte(alt), &m.AltTitles)
 	if altAt.Valid {
 		m.AltTitlesAt = &altAt.Time
@@ -608,6 +615,13 @@ func (s *Store) ListMedia(ctx context.Context) ([]Media, error) {
 
 func (s *Store) SetMonitored(ctx context.Context, id int64, monitored bool) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE media SET monitored = ? WHERE id = ?`, monitored, id)
+	return err
+}
+
+// SetUpgrades sets whether better versions replace the files of one title, see
+// Media.Upgrades. It is looked at anew soon.
+func (s *Store) SetUpgrades(ctx context.Context, id int64, upgrades string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE media SET upgrades = ?, upgrade_checked_at = NULL WHERE id = ?`, upgrades, id)
 	return err
 }
 
@@ -1257,6 +1271,9 @@ type Download struct {
 	ClientHash string `json:"clientHash,omitempty"`
 	// Upgrade means it replaces files that are already in the library.
 	Upgrade bool `json:"upgrade"`
+	// Upgradable means that a better version may replace its files later on:
+	// seer picked it by itself, while upgrades were on.
+	Upgradable bool `json:"-"`
 	// Files says which episodes the files hold, when someone chose that. Files
 	// that are not in it are not used. Without it their names tell.
 	Files []DownloadFile `json:"-"`
@@ -1282,7 +1299,7 @@ func (d Download) QbitID() string {
 
 const downloadCols = `id, media_id, season, episodes, title, indexer, info_hash, size, resolution, score, status,
 	progress, eta, save_path, content_path, error, added_at, updated_at, files_checked, strikes, strike_progress,
-	strike_checked_at, client_hash, upgrade, file_map, arrived`
+	strike_checked_at, client_hash, upgrade, file_map, arrived, upgradable`
 
 func scanDownload(r scanner) (Download, error) {
 	var d Download
@@ -1291,7 +1308,7 @@ func scanDownload(r scanner) (Download, error) {
 	var checked sql.NullTime
 	err := r.Scan(&d.ID, &d.MediaID, &season, &eps, &d.Title, &d.Indexer, &d.InfoHash, &d.Size, &d.Resolution,
 		&d.Score, &d.Status, &d.Progress, &d.ETA, &d.SavePath, &d.ContentPath, &d.Error, &d.AddedAt, &d.UpdatedAt,
-		&d.FilesChecked, &d.Strikes, &d.StrikeProgress, &checked, &d.ClientHash, &d.Upgrade, &files, &arrived)
+		&d.FilesChecked, &d.Strikes, &d.StrikeProgress, &checked, &d.ClientHash, &d.Upgrade, &files, &arrived, &d.Upgradable)
 	if checked.Valid {
 		d.StrikeCheckedAt = &checked.Time
 	}
@@ -1316,9 +1333,9 @@ func (s *Store) AddDownload(ctx context.Context, d *Download) error {
 	}
 	eps, _ := json.Marshal(d.Episodes)
 	return s.db.QueryRowContext(ctx, `INSERT INTO downloads (media_id, season, episodes, title, indexer, info_hash, size,
-		resolution, score, status, save_path, added_at, updated_at, upgrade) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
+		resolution, score, status, save_path, added_at, updated_at, upgrade, upgradable) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id`,
 		d.MediaID, d.Season, string(eps), d.Title, d.Indexer, d.InfoHash, d.Size, d.Resolution, d.Score, d.Status,
-		d.SavePath, d.AddedAt, d.UpdatedAt, d.Upgrade).Scan(&d.ID)
+		d.SavePath, d.AddedAt, d.UpdatedAt, d.Upgrade, d.Upgradable).Scan(&d.ID)
 }
 
 func (s *Store) UpdateDownload(ctx context.Context, d *Download) error {

@@ -57,6 +57,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.sielcken.seer.core.client.escaped
+import nl.sielcken.seer.core.model.Better
 import nl.sielcken.seer.core.model.ACTING
 import nl.sielcken.seer.core.model.CastMember
 import nl.sielcken.seer.core.model.Count
@@ -257,6 +258,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
         if (toWatch || !split) item?.rich?.trailer?.takeIf { it.isNotEmpty() }?.let { key -> add(TitleButton(TitleAction.TRAILER, w.trailer) { app.platform.open("https://www.youtube.com/watch?v=$key") }) }
         if (m != null && manages && state?.canSearch == true) add(TitleButton(TitleAction.SEARCH, w.downloadNow) { act { client.post("/media/$id/search"); w.searchingFor(title) } })
         if (m != null && manages) add(TitleButton(TitleAction.QUALITY, Strings.Quality.title, if (m.resolutions.isEmpty()) Quality.asInSettings(data.defaultResolutions) else Quality.name(m.resolutions)) { app.pickQuality(m, data.defaultResolutions) })
+        if (m != null && manages) add(TitleButton(TitleAction.BETTER, Strings.Better.title, Better.of(m).label) { app.pickBetter(m) })
         // Usually one file. With more versions of the movie, the size tells them apart.
         if (m != null && manage && movie) data.files.forEach { f -> add(TitleButton(TitleAction.DETAILS, Strings.FileDetails.title, if (data.files.size > 1) bytes(f.size) else null) { app.fileDetails(f.id, title) }) }
         if (m != null && state?.hasFiles == true) add(TitleButton(TitleAction.REPORT, w.report) { app.reportProblem(m, data.episodes) })
@@ -420,6 +422,13 @@ private fun App.pickQuality(m: Media, defaults: List<String>) = pick(
     launch {
         client.patch("/media/${m.id}", buildJsonObject { put("resolutions", JsonArray(choice.map { JsonPrimitive(it) })) })
         toast(Strings.Quality.saved)
+    }
+}
+
+private fun App.pickBetter(m: Media) = pick(Strings.Better.title, Better.entries.map { Triple(it, it.label, it.hint) }, Better.of(m), m.title) { choice ->
+    launch {
+        client.patch("/media/${m.id}", buildJsonObject { put("upgrades", choice.key) })
+        toast(Strings.Better.saved)
     }
 }
 

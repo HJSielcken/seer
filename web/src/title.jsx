@@ -4,7 +4,7 @@ import { Fragment } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { api, img, bytes, can } from './api.js';
 import { cached, clearCache, isTitle, useFetch, useWide, useParam } from './hooks.js';
-import { asInSettings, BackButton, Badge, Drawer, Error, ExtLinks, HitCard, isLeftAlone, Poster, QualityDialog, qualityName, Scroller, Skeleton, Seg } from './components.jsx';
+import { asInSettings, BackButton, Badge, betterChoices, BetterDialog, Drawer, Error, ExtLinks, HitCard, isLeftAlone, Poster, QualityDialog, qualityName, Scroller, Skeleton, Seg } from './components.jsx';
 import { pages, useCommands } from './commands.js';
 import { ask, toast } from './dialog.jsx';
 import { DownloadList } from './activity.jsx';
@@ -200,6 +200,7 @@ export function Title({ from, ...at }) {
   const [choosing, setChoosing] = useState(false); // what to monitor of a series
   const [requesting, setRequesting] = useState(false); // what to request of a series
   const [settingQuality, setSettingQuality] = useState(false);
+  const [settingBetter, setSettingBetter] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [trailer, setTrailer] = useState(false);
@@ -239,6 +240,7 @@ export function Title({ from, ...at }) {
   const monitorSeason = (sn, monitored) => run(async () => { await api.patch(`/media/${id}/seasons/${sn}`, { monitored }); });
   const monitorEpisode = (e, monitored) => run(async () => { await api.patch(`/media/${id}/episodes/${e.id}`, { monitored }); });
   const setQuality = (resolutions) => run(async () => { await api.patch(`/media/${id}`, { resolutions }); return 'Quality saved.'; });
+  const setBetter = (upgrades) => run(async () => { await api.patch(`/media/${id}`, { upgrades }); return strings.better.saved; });
   const remove = async () => {
     const w = strings.title;
     const text = [w.removeText, active.length > 0 && fill(w.removeCancels, { downloads: plural(active.length, 'download') })].filter(Boolean).join(' ');
@@ -337,6 +339,7 @@ export function Title({ from, ...at }) {
     (toWatch || !split) && rich.trailer && { label: 'Trailer', icon: 'play', lead: true, calm: true, trailer: true },
     searchable && toManage && { label: 'Download now', icon: 'search', words: 'search find missing', run: search },
     m && manage && toManage && { label: 'Quality', icon: 'settings', hint: m.resolutions?.length ? qualityName(m.resolutions) : asInSettings(data.defaultResolutions), words: 'resolution', run: () => setSettingQuality(true) },
+    m && manage && toManage && { label: strings.better.title, icon: 'up', hint: betterChoices[m.upgrades || ''][0], words: 'upgrade replace', run: () => setSettingBetter(true) },
     ...(type === 'movie' ? fileDetails(files) : []),
     m && canReport(m, episodes) && { label: 'Report a problem', icon: 'warn', words: 'audio subtitles video broken', run: () => setReporting(true) },
     favorite,
@@ -458,6 +461,7 @@ export function Title({ from, ...at }) {
         <QualityDialog about={title} value={m.resolutions} inSettings={data.defaultResolutions?.length ? `Now ${qualityName(data.defaultResolutions)}.` : ''}
           onSave={async (v) => { await setQuality(v); setSettingQuality(false); }} onClose={() => setSettingQuality(false)} />
       )}
+      {settingBetter && <BetterDialog about={title} value={m.upgrades} onSave={async (v) => { await setBetter(v); setSettingBetter(false); }} onClose={() => setSettingBetter(false)} />}
       {choosing && <MonitorSeries media={m} episodes={episodes} downloads={downloads} onChoose={monitorSeries} onClose={() => setChoosing(false)} />}
       {requesting && <RequestSeries tmdbId={tmdbId} title={title} onClose={() => setRequesting(false)} onDone={async (msg) => { await reloadAll(); setRequesting(false); toast(msg); }} />}
       {bringing && theirs && <MoveHere media={m} f={theirs} onClose={() => setBringing(false)} onDone={() => { setBringing(false); reload(); }} />}

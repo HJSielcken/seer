@@ -84,13 +84,35 @@ func (s *Store) UnblockMedia(ctx context.Context, mediaID int64) error {
 
 // ---- upgrades ----
 
-// UpgradesDue lists monitored titles that seer didn't look for a better
-// version of since the given time, the longest ago first.
-func (s *Store) UpgradesDue(ctx context.Context, before time.Time) ([]Media, error) {
+// UpgradableFiles are the ids of the files of a title that a better version may
+// replace, by the download they came from.
+func (s *Store) UpgradableFiles(ctx context.Context, mediaID int64) (map[int64]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT f.id FROM files f JOIN downloads d ON d.id = f.download_id
+		WHERE f.media_id = ? AND d.upgradable = 1`, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
+// UpgradesDue lists monitored titles with files that may be upgraded, by their
+// own setting or else by the one in Settings (inSettings), that seer didn't
+// look for a better version of since the given time, the longest ago first.
+func (s *Store) UpgradesDue(ctx context.Context, before time.Time, inSettings bool) ([]Media, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+mediaCols+` FROM media WHERE monitored = 1
 		AND (upgrade_checked_at IS NULL OR upgrade_checked_at < ?)
-		AND EXISTS (SELECT 1 FROM files f WHERE f.media_id = media.id)
-		ORDER BY upgrade_checked_at IS NOT NULL, upgrade_checked_at, id`, before.UTC())
+		AND (upgrades = 'on' AND EXISTS (SELECT 1 FROM files f WHERE f.media_id = media.id)
+			OR upgrades = '' AND ? AND EXISTS (SELECT 1 FROM files f JOIN downloads d ON d.id = f.download_id WHERE f.media_id = media.id AND d.upgradable = 1))
+		ORDER BY upgrade_checked_at IS NOT NULL, upgrade_checked_at, id`, before.UTC(), inSettings)
 	if err != nil {
 		return nil, err
 	}

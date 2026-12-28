@@ -28,6 +28,17 @@ func upgradesOn(st *config.Settings) {
 	st.Subtitles.Enabled = false
 }
 
+// ownDownload is a download that seer picked by itself, for files that may be
+// upgraded.
+func ownDownload(t *testing.T, svc *Service, mediaID int64) *int64 {
+	t.Helper()
+	d := store.Download{MediaID: mediaID, Title: "own", InfoHash: "own", Status: store.DownloadImported, Upgradable: true}
+	if err := svc.Store.AddDownload(context.Background(), &d); err != nil {
+		t.Fatal(err)
+	}
+	return &d.ID
+}
+
 // movieWithFile is a monitored movie that is in the library.
 func movieWithFile(t *testing.T, svc *Service, lib, rel string) (store.Media, store.File) {
 	t.Helper()
@@ -36,7 +47,7 @@ func movieWithFile(t *testing.T, svc *Service, lib, rel string) (store.Media, st
 	if err := svc.Store.UpsertMedia(ctx, &m); err != nil {
 		t.Fatal(err)
 	}
-	f := store.File{MediaID: m.ID, Path: filepath.Join(lib, "Movies", "Dune (2021)", rel+".mkv"), Release: rel}
+	f := store.File{MediaID: m.ID, Path: filepath.Join(lib, "Movies", "Dune (2021)", rel+".mkv"), Release: rel, DownloadID: ownDownload(t, svc, m.ID)}
 	write(t, f.Path, 1000)
 	if err := svc.Store.AddFile(ctx, &f); err != nil {
 		t.Fatal(err)
@@ -119,7 +130,7 @@ func TestFailedUpgradeKeepsFile(t *testing.T) {
 	m, f := movieWithFile(t, svc, lib, "Dune.2021.720p.WEBRip.x264-OLD")
 	svc.SearchUpgrades(ctx)
 	dls, _ := svc.Store.Downloads(ctx, m.ID)
-	if len(dls) != 1 {
+	if len(dls) != 2 {
 		t.Fatal(dls)
 	}
 	ft.torrents = []qbit.Torrent{{Hash: dls[0].InfoHash, State: "error"}}
@@ -151,6 +162,128 @@ func TestUpgradeRespectsTitle(t *testing.T) {
 	}
 }
 
+func TestUpgradeNeverDowngrades(t *testing.T) {
+	rs := []release.Release{rel("Dune.2021.1080p.BluRay.x264-NEW", 9, 80)}
+	svc, ft := newService(t, rs)
+	_, lib := withLibrary(t, svc)
+	ctx := context.Background()
+	change(t, svc, func(st *config.Settings) { upgradesOn(st); st.Profile.Resolutions = []string{"2160p", "1080p"} })
+	m, _ := movieWithFile(t, svc, lib, "Dune.2021.2160p.WEB-DL.x265-OLD")
+	_ = svc.Store.SetResolutions(ctx, m.ID, []string{"1080p", "2160p"}) // as an import from Radarr has it
+	svc.SearchUpgrades(ctx)
+	if err := svc.useFeed(ctx, m.ID, rs); err != nil {
+		t.Fatal(err)
+	}
+	if len(ft.added) != 0 {
+		t.Fatalf("added %v", ft.added)
+	}
+}
+
+// Files from before, and those of a download that somebody picked, stay as
+// they are, for a search and for what is new at the indexers alike.
+func TestUpgradeOnlyOwnDownloads(t *testing.T) {
+	rs := []release.Release{rel("Dune.2021.1080p.BluRay.x264-NEW", 9, 80)}
+	svc, ft := newService(t, rs)
+	_, lib := withLibrary(t, svc)
+	ctx := context.Background()
+	change(t, svc, upgradesOn)
+	m, f := movieWithFile(t, svc, lib, "Dune.2021.720p.WEBRip.x264-OLD")
+	picked := store.Download{MediaID: m.ID, Title: "picked", InfoHash: "picked", Status: store.DownloadImported}
+	if err := svc.Store.AddDownload(ctx, &picked); err != nil {
+		t.Fatal(err)
+	}
+	own := f.DownloadID
+	for _, from := range []*int64{nil, &picked.ID, own} {
+		f.DownloadID = from
+		_ = svc.Store.AddFile(ctx, &f)
+		svc.SearchUpgrades(ctx)
+		if from != own {
+			if err := svc.useFeed(ctx, m.ID, rs); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if (len(ft.added) == 1) != (from == own) {
+			t.Fatalf("from %v: added %v", from, ft.added)
+		}
+	}
+	// What replaces it may be replaced too, until it is good enough.
+	if dls, _ := svc.Store.Downloads(ctx, m.ID, store.DownloadDownloading); len(dls) != 1 || !dls[0].Upgradable {
+		t.Fatalf("%+v", dls)
+	}
+}
+
+// What a title has of its own goes before Settings: on also replaces files
+// from before.
+func TestUpgradesOfOneTitle(t *testing.T) {
+	for _, c := range []struct {
+		settings, own bool
+		title         string
+		want          int
+	}{{false, false, "on", 1}, {true, false, "on", 1}, {true, true, "off", 0}, {false, true, "", 0}, {true, true, "", 1}} {
+		rs := []release.Release{rel("Dune.2021.1080p.BluRay.x264-NEW", 9, 80)}
+		svc, ft := newService(t, rs)
+		_, lib := withLibrary(t, svc)
+		ctx := context.Background()
+		change(t, svc, func(st *config.Settings) { upgradesOn(st); st.Profile.Upgrades = c.settings })
+		m, f := movieWithFile(t, svc, lib, "Dune.2021.720p.WEBRip.x264-OLD")
+		if !c.own {
+			f.DownloadID = nil
+			_ = svc.Store.AddFile(ctx, &f)
+		}
+		_ = svc.Store.SetUpgrades(ctx, m.ID, c.title)
+		svc.SearchUpgrades(ctx)
+		if c.want == 0 {
+			_ = svc.useFeed(ctx, m.ID, rs)
+		}
+		if len(ft.added) != c.want {
+			t.Errorf("%+v: added %v", c, ft.added)
+		}
+	}
+}
+
+// An episode of a series from before that seer gets now may be upgraded, and
+// the ones that were there may not.
+func TestUpgradeNewEpisodeOfOldSeries(t *testing.T) {
+	svc, ft := newService(t, []release.Release{rel("Breaking.Bad.S01E01.1080p.BluRay-NEW", 1, 50), rel("Breaking.Bad.S01E02.1080p.BluRay-NEW", 1, 50), rel("Breaking.Bad.S01.1080p.BluRay-PACK", 4, 50)})
+	_, lib := withLibrary(t, svc)
+	ctx := context.Background()
+	change(t, svc, func(st *config.Settings) { upgradesOn(st); st.Profile.TVResolutions = nil })
+	m := seedShow(t, svc, "2008-01-20", "2008-01-27")
+	for ep, from := range map[int]*int64{1: nil, 2: ownDownload(t, svc, m.ID)} {
+		sn, e := 1, ep
+		f := store.File{MediaID: m.ID, Season: &sn, Episode: &e, Path: filepath.Join(lib, "Series", epLabelName(ep)+".mkv"), Release: epLabelName(ep), DownloadID: from}
+		write(t, f.Path, 100)
+		_ = svc.Store.AddFile(ctx, &f)
+		_ = svc.Store.SetEpisodeFile(ctx, m.ID, 1, ep, true)
+	}
+	svc.SearchUpgrades(ctx)
+	if len(ft.added) != 1 || ft.added[0] != "magnet:Breaking.Bad.S01E02.1080p.BluRay-NEW" {
+		t.Fatalf("added %v", ft.added)
+	}
+}
+
+func TestWhichDownloadsAreUpgradable(t *testing.T) {
+	for _, c := range []struct{ on, picked, want bool }{{true, false, true}, {false, false, false}, {true, true, false}} {
+		r := rel("Dune.2021.720p.WEBRip.x264-GRP", 9, 80)
+		svc, _ := newService(t, []release.Release{r})
+		withLibrary(t, svc)
+		ctx := context.Background()
+		change(t, svc, func(st *config.Settings) { upgradesOn(st); st.Profile.Upgrades = c.on })
+		m := store.Media{Type: "movie", TMDBID: 438631, Title: "Dune", Year: 2021, ReleaseDate: "2021-09-15", Monitored: true}
+		_ = svc.Store.UpsertMedia(ctx, &m)
+		var err error
+		if c.picked {
+			_, err = svc.GrabRelease(ctx, m.ID, r, 0, 0, false)
+		} else {
+			err = svc.SearchMedia(ctx, m.ID)
+		}
+		dls, _ := svc.Store.Downloads(ctx, m.ID)
+		if err != nil || len(dls) != 1 || dls[0].Upgradable != c.want {
+			t.Errorf("%+v: %+v, %v", c, dls, err)
+		}
+	}
+}
+
 func TestUpgradeEpisodesIsLimited(t *testing.T) {
 	var rs []release.Release
 	for _, ep := range []string{"E01", "E02", "E03", "E04"} {
@@ -161,11 +294,12 @@ func TestUpgradeEpisodesIsLimited(t *testing.T) {
 	ctx := context.Background()
 	change(t, svc, func(st *config.Settings) { upgradesOn(st); st.Profile.TVResolutions = nil })
 	m := seedShow(t, svc, "2008-01-20", "2008-01-27", "2008-02-10", "2008-02-17")
+	own := ownDownload(t, svc, m.ID)
 	paths := map[int]string{}
 	for ep := 1; ep <= 4; ep++ {
 		sn, e := 1, ep
 		name := epLabelName(ep)
-		f := store.File{MediaID: m.ID, Season: &sn, Episode: &e, Path: filepath.Join(lib, "Series", "Breaking Bad", "Season 1", name+".mkv"), Release: name}
+		f := store.File{MediaID: m.ID, Season: &sn, Episode: &e, Path: filepath.Join(lib, "Series", "Breaking Bad", "Season 1", name+".mkv"), Release: name, DownloadID: own}
 		write(t, f.Path, 100)
 		_ = svc.Store.AddFile(ctx, &f)
 		_ = svc.Store.SetEpisodeFile(ctx, m.ID, 1, ep, true)
@@ -177,7 +311,7 @@ func TestUpgradeEpisodesIsLimited(t *testing.T) {
 	}
 	// One of them comes in: only that episode's file makes way.
 	dls, _ := svc.Store.Downloads(ctx, m.ID)
-	d := dls[len(dls)-1]
+	d := dls[0] // the newest
 	src := filepath.Join(dl, d.Title+".mkv")
 	write(t, src, 300)
 	ft.torrents = []qbit.Torrent{{Hash: d.InfoHash, State: "uploading", Progress: 1, ContentPath: src}}
@@ -201,6 +335,7 @@ func TestUpgradeWholeSeason(t *testing.T) {
 	ctx := context.Background()
 	change(t, svc, func(st *config.Settings) { upgradesOn(st); st.Profile.TVResolutions = nil })
 	m := seedShow(t, svc, "2008-01-20", "2008-01-27")
+	own := ownDownload(t, svc, m.ID)
 	for ep := 1; ep <= 2; ep++ {
 		if ep == 2 {
 			// With an episode missing, the pack isn't an upgrade of the season.
@@ -211,7 +346,7 @@ func TestUpgradeWholeSeason(t *testing.T) {
 			_ = svc.Store.TouchUpgrade(ctx, m.ID, svc.Now().Add(-10*upgradeEvery))
 		}
 		sn, e := 1, ep
-		f := store.File{MediaID: m.ID, Season: &sn, Episode: &e, Path: filepath.Join(lib, "Series", epLabelName(ep)+".mkv"), Release: epLabelName(ep)}
+		f := store.File{MediaID: m.ID, Season: &sn, Episode: &e, Path: filepath.Join(lib, "Series", epLabelName(ep)+".mkv"), Release: epLabelName(ep), DownloadID: own}
 		write(t, f.Path, 100)
 		_ = svc.Store.AddFile(ctx, &f)
 		_ = svc.Store.SetEpisodeFile(ctx, m.ID, 1, ep, true)

@@ -496,6 +496,7 @@ func (s *Server) describe(ctx context.Context, m store.Media) (any, error) {
 	}
 	out["links"], out["monitored"], out["addedAt"], out["lastSearchAt"] = sum.Links, m.Monitored, m.AddedAt, m.LastSearchAt
 	out["search"] = s.Svc.MissingSearch(m.ID)
+	out["upgrades"] = cmp.Or(m.Upgrades, "as in Settings")
 	out["resolutions"], out["files"], out["downloads"], out["requests"] = m.Resolutions, outFiles, s.downloadList(ctx, dls, 20).Downloads, requests
 	if m.Type == "movie" {
 		out["releaseDates"] = s.Svc.ReleaseDates(ctx, m)

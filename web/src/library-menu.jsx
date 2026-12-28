@@ -1,7 +1,7 @@
 // The menu of one title of the library, in the order of the page of a title.
 import { useState } from 'preact/hooks';
 import { api, can } from './api.js';
-import { qualityName, Thumb, typeName } from './components.jsx';
+import { betterChoices, qualityName, Thumb, typeName } from './components.jsx';
 import { toast } from './dialog.jsx';
 import { useFavoriteItem } from './favorite.js';
 import { canSearch, epCode } from './format.js';
@@ -55,6 +55,7 @@ function LibraryMenu({ m, at, onAct, onSelect, onClose }) {
         manage && m.type === 'movie' && { label: w.pick, icon: 'list', run: () => onAct('pick') },
         manage && searchable && { label: w.downloadNow, icon: 'search', disabled: !page.data, run: search },
         manage && { label: strings.quality.title, icon: 'settings', hint: m.resolutions?.length ? qualityName(m.resolutions) : strings.quality.asInSettings, run: () => onAct('quality') },
+        manage && { label: strings.better.title, icon: 'up', hint: betterChoices[m.upgrades || ''][0], run: () => onAct('better') },
         playable && { label: w.report, icon: 'warn', disabled: !page.data, run: () => onAct('report', page.data.episodes) },
         favorite,
         { label: strings.hidden.hide, icon: 'hide', run: () => setHidden(m, true) },

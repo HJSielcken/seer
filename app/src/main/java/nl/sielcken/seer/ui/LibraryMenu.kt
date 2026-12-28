@@ -22,6 +22,7 @@ import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import nl.sielcken.seer.core.client.ApiError
+import nl.sielcken.seer.core.model.Better
 import nl.sielcken.seer.core.model.Count
 import nl.sielcken.seer.core.model.MOVIE
 import nl.sielcken.seer.core.model.Media
@@ -44,7 +45,7 @@ import nl.sielcken.seer.core.model.yearText
 private val w = Strings.Library
 
 /** What can be changed of one or several titles. */
-enum class Change { ON, OFF, QUALITY, REMOVE }
+enum class Change { ON, OFF, QUALITY, BETTER, REMOVE }
 
 /** Names one title, and counts several. */
 private fun named(titles: List<Media>) = titles.singleOrNull()?.title ?: Count.titles(titles.size)
@@ -85,6 +86,7 @@ fun App.libraryMenu(m: Media, onSelect: (() -> Unit)?, onChange: (Change) -> Uni
             if (movie) add(MenuItem(t.pick, "list") { pickDownload(m.id, m.title) })
             if (searchable) add(MenuItem(t.downloadNow, "search", enabled = state != null) { launch { client.post("/media/${m.id}/search"); toast(t.searchingFor(m.title)) } })
             add(MenuItem(Strings.Quality.title, "settings", if (m.resolutions.isEmpty()) Strings.Quality.asInSettings else Quality.name(m.resolutions)) { onChange(Change.QUALITY) })
+            add(MenuItem(Strings.Better.title, "up", Better.of(m).label) { onChange(Change.BETTER) })
         }
         if (m.isPlayable) add(MenuItem(t.report, "warn", enabled = page.data != null) { page.data?.let { reportProblem(m, it.episodes) } })
         if (favorite != null) add(MenuItem(favorite.label, favorite.icon, enabled = favorite.known) { setFavorite(m, !favorite.on) })
@@ -124,6 +126,7 @@ fun App.change(titles: List<Media>, how: Change, onStep: (String) -> Unit, onDon
         Change.ON -> if (titles.any { it.type == SERIES }) monitorMany(titles, ::turnOn) else turnOn(null)
         Change.OFF -> patch(w::autoOff) { put("monitored", false) }
         Change.QUALITY -> qualityOfMany(titles) { list -> patch(w::qualityChanged) { put("resolutions", textList(list)) } }
+        Change.BETTER -> betterOfMany(titles) { choice -> patch(w::betterChanged) { put("upgrades", choice.key) } }
         Change.REMOVE -> launch {
             val names = titles.take(8).joinToString(", ") { it.title }.let { if (titles.size > 8) w.andMore(it, titles.size - 8) else it }
             val about = if (titles.size == 1) Strings.Title.removeText else w.removeText(names)
@@ -151,7 +154,10 @@ fun BulkBar(titles: List<Media>, total: Int, step: String, onAll: () -> Unit, on
                 MenuItem(Strings.Title.turnOn, "activity") { onChange(Change.ON) },
                 MenuItem(Strings.Title.turnOff, "activity") { onChange(Change.OFF) },
             ), small = true, enabled = ready, icon = "activity")
-            button("settings", Strings.Quality.title, ready) { onChange(Change.QUALITY) }
+            MenuBtn(Strings.Quality.title, listOf(
+                MenuItem(Strings.Quality.title, "settings") { onChange(Change.QUALITY) },
+                MenuItem(Strings.Better.title, "up") { onChange(Change.BETTER) },
+            ), small = true, enabled = ready, icon = "settings")
             button("trash", Strings.Common.remove, ready) { onChange(Change.REMOVE) }
         }
     }
@@ -202,5 +208,20 @@ private fun App.qualityOfMany(titles: List<Media>, onChoose: (List<String>) -> U
     ) {
         PickRow(Strings.Quality.asInSettings, now, choice.isEmpty(), true) { choice = emptyList() }
         Quality.with(set).forEach { q -> PickRow(Quality.label(q), null, choice == q, false) { choice = q } }
+    }
+}
+
+private fun App.betterOfMany(titles: List<Media>, onChoose: (Better) -> Unit) = show { sheet ->
+    var choice by remember { mutableStateOf(titles.singleOrNull()?.let(Better::of) ?: Better.SETTINGS) }
+    SheetFrame(
+        sheet, Strings.Better.title, named(titles),
+        foot = {
+            SheetActions(top = 0.dp) {
+                Btn(Strings.Common.cancel, Modifier.weight(1f), Kind.PLAIN) { sheet.close() }
+                Btn(Strings.Common.save, Modifier.weight(1f), Kind.PRIMARY) { sheet.close(); onChoose(choice) }
+            }
+        },
+    ) {
+        Better.entries.forEach { b -> PickRow(b.label, b.hint, choice == b, b == Better.SETTINGS) { choice = b } }
     }
 }

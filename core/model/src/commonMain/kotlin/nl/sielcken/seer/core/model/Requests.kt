@@ -32,6 +32,15 @@ enum class RequestFilter(val key: String, val label: String) {
 /** Who asked for it. */
 val SeerRequest.by: String get() = requestedBy.ifEmpty { w.someone }
 
+/** Whether better versions replace the files of a title; the web app's copy is `betterChoices` in `components.jsx`. */
+enum class Better(val key: String, val label: String, val hint: String, val words: String) {
+    SETTINGS("", Strings.Quality.asInSettings, Strings.Better.inSettingsHint, Strings.Better.wordsInSettings),
+    ON("on", Strings.Better.on, Strings.Better.onHint, Strings.Better.wordsOn),
+    OFF("off", Strings.Better.off, Strings.Better.offHint, Strings.Better.wordsOff);
+
+    companion object { fun of(m: Media) = entries.find { it.key == m.upgrades } ?: SETTINGS }
+}
+
 /** The qualities a title can have, best first in each; empty follows Settings. */
 object Quality {
     private val words = Strings.Quality

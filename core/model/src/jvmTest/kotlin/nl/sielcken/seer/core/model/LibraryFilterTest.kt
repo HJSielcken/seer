@@ -38,6 +38,22 @@ class LibraryFilterTest {
         assertEquals(listOf(2), ids(LibraryFilter(to = 2025)))
     }
 
+    @Test fun `finds titles by their quality`() {
+        val all = listOf(lantern, station.copy(resolutions = listOf("1080p", "2160p")), unknown.copy(resolutions = listOf("720p")))
+        fun ids(quality: String) = all.shown(LibraryFilter(everything = true, quality = quality), "", LibrarySort.NEWEST).map { it.id.toInt() }
+        assertEquals(listOf(1), ids(QualityFilter.SETTINGS))
+        assertEquals(listOf(2, 3), ids(QualityFilter.OWN))
+        assertEquals(listOf(2), ids("1080p,2160p"))
+        assertEquals(listOf("", "settings", "own", "720p", "1080p,2160p"), QualityFilter.choices(all, "").map { it.first })
+        assertEquals(listOf("1080p, then 2160p"), LibraryFilter(quality = "1080p,2160p").words)
+    }
+
+    @Test fun `finds titles by whether better versions replace them`() {
+        val all = listOf(lantern, station.copy(upgrades = "on"), unknown.copy(upgrades = "off"))
+        assertEquals(listOf(1, 2, 3), Better.entries.map { b -> all.shown(LibraryFilter(everything = true, better = b), "", LibrarySort.NEWEST).single().id.toInt() })
+        assertEquals(listOf("Better versions on"), LibraryFilter(better = Better.ON).words)
+    }
+
     @Test fun `says what is chosen`() {
         assertEquals(emptyList<String>(), LibraryFilter().words)
         assertEquals(listOf("Movies", "Drama", "2024"), LibraryFilter(type = MOVIE, genre = "Drama", from = 2024, to = 2024).words)
