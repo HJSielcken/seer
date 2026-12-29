@@ -43,7 +43,7 @@ func (s *Service) PlayingSubtitles(ctx context.Context, fileID int64) ([]subs.Pl
 		if read.lines == 0 {
 			continue
 		}
-		p := subs.Playing{Key: c.key, Lang: c.Lang, Forced: c.Forced, Version: read.at.UnixMilli()}
+		p := subs.Playing{Key: c.key, Lang: c.Lang, Forced: c.Forced, Rank: c.rank(f.Path, c.Lang), Version: read.at.UnixMilli()}
 		if read.tags > 0 {
 			p.Tags = subs.TagsIn
 		}
@@ -87,6 +87,10 @@ func (s *Service) PlayingSubtitles(ctx context.Context, fileID int64) ([]subs.Pl
 	}
 	for _, t := range tracks {
 		p := subs.Playing{Key: trackKey(t), Lang: s.trackLang(t), Forced: t.Forced, Source: SubEmbedded, Embedded: true}
+		p.Rank = 1 // after the files, as in pickSubtitle
+		if !t.MarkedHI() {
+			p.Rank = 2
+		}
 		if t.Text() {
 			p.Tags = subs.TagsIn // it takes reading the video to know
 		}
