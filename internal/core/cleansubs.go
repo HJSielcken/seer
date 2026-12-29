@@ -289,6 +289,7 @@ func (s *Service) CleanSubtitle(ctx context.Context, f store.File, key string, k
 	}
 	s.Log.Info("subtitle cleaned", "file", filepath.Base(dst), "from", t.Source)
 	go s.jellyfinChanged([]string{filepath.Dir(f.Path)})
+	s.tellSubtitle(f, key, fileKey(f, dst))
 	return fileKey(f, dst), s.updateSubtitle(ctx, f.ID, t.lang, ownSource(f, dst, t.lang, SubCleaned))
 }
 
@@ -322,6 +323,11 @@ func (s *Service) RestoreSubtitle(ctx context.Context, f store.File, key string)
 		return err
 	}
 	go s.jellyfinChanged([]string{filepath.Dir(f.Path)})
+	now := ""
+	if o.Path != "" {
+		now = fileKey(f, o.Path)
+	}
+	s.tellSubtitle(f, key, now)
 	return s.updateSubtitle(ctx, f.ID, c.Lang, ownSource(f, o.Path, c.Lang, o.Source))
 }
 

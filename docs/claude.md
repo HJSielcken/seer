@@ -30,7 +30,8 @@ What it can do:
   or a whole season at once, and rewrite or take out single lines. It can also read a
   complete file and write one back, with other times or lines too. Ask for
   something like "give all names in season 1 of The Wire a capital". It can show
-  what would change first, and put the original back.
+  what would change first, and put the original back. A video that plays
+  [shows the change](subtitles.md#editing-subtitles) while you watch.
 - **Do**: add titles, search again, start one of the downloads found, cancel
   downloads, and switch auto-download. The only way it can
   remove a file from the library is by replacing it with a download you picked for that.

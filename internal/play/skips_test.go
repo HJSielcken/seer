@@ -57,10 +57,10 @@ func TestCreditsAreTheEnd(t *testing.T) {
 	if err != nil || len(p.Skips) != 2 || p.Skips[0].Type != "intro" || !p.Skips[1].Last {
 		t.Fatal(p.Skips, err)
 	}
-	if err := l.Seen(ctx, kid, p.ID, Report{Position: 40, Paused: true}); err != nil || l.jf.has("POST played") {
+	if _, err := l.Seen(ctx, kid, p.ID, Report{Position: 40, Paused: true}); err != nil || l.jf.has("POST played") {
 		t.Fatal("watched before the credits", err)
 	}
-	if err := l.Seen(ctx, kid, p.ID, Report{Position: 46}); err != nil || !l.jf.has("POST played kid e2") {
+	if _, err := l.Seen(ctx, kid, p.ID, Report{Position: 46}); err != nil || !l.jf.has("POST played kid e2") {
 		t.Fatal("not watched at the credits", err, l.jf.calls)
 	}
 }

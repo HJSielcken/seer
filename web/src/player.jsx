@@ -72,10 +72,12 @@ export async function attach(video, p, failed, own) {
 // useCues reads the subtitle that is on.
 function useCues(p, index) {
   const [cues, setCues] = useState([]);
+  const on = useRef(); // the old text stays until the new one is there
   const track = p?.subtitles.find((t) => t.index === index);
   useEffect(() => {
-    setCues([]);
-    if (!track?.url) return;
+    if (on.current !== index) setCues([]);
+    on.current = index;
+    if (!track?.url) { setCues([]); return; }
     const stop = new AbortController();
     fetch(track.url, { signal: stop.signal })
       .then(async (res) => { if (!res.ok) throw 0; setCues(parseVTT(await res.text())); })
@@ -234,7 +236,10 @@ export function Player({ mediaId, season, episode, at, failed }) {
     const body = now.current.last;
     if (!p || !body) return;
     if (keepalive) fetch(`/api/play/${p.id}/${stop ? 'stop' : 'progress'}`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
-    else api.quiet('POST', `/play/${p.id}/progress`, body).catch((e) => {
+    else api.quiet('POST', `/play/${p.id}/progress`, body).then((said) => {
+      // Somebody changed the text of a subtitle, such as Claude.
+      if (said?.subtitles && now.current.p?.id === p.id && !now.current.gone) now.current.changed({});
+    }).catch((e) => {
       if (/stopped by/.test(e.message)) { v.pause(); setError(e.message); }
     });
   };
@@ -250,6 +255,9 @@ export function Player({ mediaId, season, episode, at, failed }) {
     document.addEventListener('visibilitychange', hide);
     return () => { clearInterval(t); removeEventListener('pagehide', leave); document.removeEventListener('visibilitychange', hide); tell(true, true); now.current.gone = true; };
   }, []);
+
+  // What changed while it was paused shows right away.
+  useEffect(() => { if (!state.paused) tell(); }, [state.paused]);
 
   // Looking for black bars in the video.
   useEffect(() => {
@@ -380,11 +388,13 @@ export function Player({ mediaId, season, episode, at, failed }) {
   const changed = async (what) => {
     try {
       await delaying.current;
-      const now = await api.quiet('POST', `/play/${p.id}/subtitles`, { ...what, subtitle });
-      setP((old) => (old.id === p.id ? { ...old, subtitles: now.subtitles } : old));
-      if (now.subtitle !== subtitle) pickSubtitle(now.subtitle, now.subtitles);
+      const got = await api.quiet('POST', `/play/${p.id}/subtitles`, { ...what, subtitle });
+      if (now.current.p.id !== p.id) return;
+      setP((old) => (old.id === p.id ? { ...old, subtitles: got.subtitles } : old));
+      if (got.subtitle !== subtitle && now.current.subtitle === subtitle) pickSubtitle(got.subtitle, got.subtitles);
     } catch (e) { toast(e.message, true); }
   };
+  now.current.changed = changed;
   const resumes = useRef(false); // once the dialog over the picture closes
   const tools = useSubtitleTools({
     p, track, changed,

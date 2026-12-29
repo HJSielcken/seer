@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/HJSielcken/seer/internal/jellyfin"
 	"github.com/HJSielcken/seer/internal/store"
@@ -163,17 +164,26 @@ func (p *Player) SubtitlesChanged(ctx context.Context, u store.User, id string, 
 }
 
 func (p *Player) changed(ctx context.Context, s *session, c Changed) (Subtitles, error) {
-	old := s.subtitles()
 	if p.Files == nil || s.File == 0 {
 		return Subtitles{}, errors.New("seer doesn't know the file that plays")
 	}
+	s.mu.Lock()
+	old, edits := s.Subtitles, s.edits
+	s.edits = nil
+	s.mu.Unlock()
 	found, err := p.Files.PlayingSubtitles(ctx, s.File)
 	if err != nil {
+		s.mu.Lock()
+		s.edits = append(edits, s.edits...)
+		s.mu.Unlock()
 		return Subtitles{}, err
 	}
 	list := merge(old, found)
 	p.complete(ctx, s, list)
 	was, _ := byIndex(old, c.Subtitle)
+	if key, ok := after(edits, was.Key); ok && c.Key == "" {
+		c.Key, c.Same = key, true
+	}
 	out := Subtitles{Subtitle: -1, Subtitles: list}
 	if i := slices.IndexFunc(list, func(t Track) bool { return c.Key != "" && t.Key == c.Key }); i >= 0 {
 		out.Subtitle = list[i].Index
@@ -208,6 +218,85 @@ func (p *Player) changed(ctx context.Context, s *session, c Changed) (Subtitles,
 		out.Subtitles = s.subtitles()
 	}
 	return out, nil
+}
+
+// edit is a change to the text of a subtitle by somebody who doesn't watch, such as
+// Claude: which one it was and which one it is now, "" for a track in the video.
+type edit struct{ was, now string }
+
+// edited tells whether its screen doesn't know yet that a subtitle changed.
+func (s *session) edited() bool { s.mu.Lock(); defer s.mu.Unlock(); return len(s.edits) > 0 }
+
+// after is what a subtitle became. ok is false when it didn't change.
+func after(edits []edit, key string) (now string, ok bool) {
+	for _, e := range edits {
+		if key != "" && e.was == key {
+			key, ok = e.now, true
+		}
+	}
+	return key, ok
+}
+
+// SubtitleEdited has every screen that plays a file show the new text of a
+// subtitle. A TV hears it right away, a browser or phone the next time it tells
+// where it is.
+func (p *Player) SubtitleEdited(file int64, was, now string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, s := range p.sessions {
+		if s.File == file {
+			s.mu.Lock()
+			s.edits = append(s.edits, edit{was, now})
+			s.mu.Unlock()
+		}
+	}
+	for _, c := range p.casts {
+		go c.edited()
+	}
+}
+
+// settle is how long Google's player waits for more edits, as it loads the video
+// again for them.
+var settle = 2 * time.Second
+
+// edited shows on the TV what somebody changed in the text of the subtitles.
+func (c *casting) edited() {
+	wait := time.Duration(0)
+	if conn, _ := c.link(); conn != nil && !conn.Own() {
+		wait = settle
+	}
+	for range 60 { // the video may still load
+		select {
+		case <-c.over:
+			return
+		case <-time.After(wait):
+		}
+		c.mu.Lock()
+		conn, s, loading, failed := c.conn, c.s, c.loading, c.error != ""
+		c.mu.Unlock()
+		if loading {
+			wait = time.Second
+			continue
+		}
+		if conn == nil || s == nil || failed {
+			return
+		}
+		s.mu.Lock()
+		on, _ := byIndex(s.Subtitles, s.Subtitle)
+		_, shows := after(s.edits, on.Key)
+		some := len(s.edits) > 0
+		s.mu.Unlock()
+		// Google's player gets one that is not on when somebody picks it, see tracks.
+		if !some || !conn.Own() && !shows {
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		if err := c.resubtitle(ctx, Changed{}); err != nil {
+			c.p.Log.Warn("can't show the changed subtitle on the TV", "tv", c.tv.Name, "err", err)
+		}
+		return
+	}
 }
 
 // resubtitle shows on the TV what changed in the subtitles.

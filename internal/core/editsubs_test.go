@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,6 +44,8 @@ func TestEditSidecar(t *testing.T) {
 	if e, err := svc.EditSubtitle(ctx, f, "", "", capital("x", "X")); err != nil || e.Edited || source(ctx, svc, f, "Dune.en.srt") != SubCleaned {
 		t.Fatalf("%+v %v", e, err)
 	}
+	var told []string // who plays the file
+	svc.SubtitleChanged = func(id int64, was, now string) { told = append(told, fmt.Sprintf("%v %s > %s", id == f.ID, was, now)) }
 	before, _ := svc.EditableSubtitle(ctx, f, "", "en")
 	e, err := svc.EditSubtitle(ctx, f, "", "", capital("Hello", "Paul"))
 	if err != nil || !e.Edited || e.Version == before.Version {
@@ -72,6 +75,9 @@ func TestEditSidecar(t *testing.T) {
 	if b, _ := os.ReadFile(path); string(b) != hiSRT {
 		t.Fatalf("restored %q", b)
 	}
+	if want := "true Dune.en.srt > Dune.en.srt"; len(told) != 2 || told[0] != want || told[1] != want {
+		t.Errorf("told %q", told)
+	}
 	if _, err := svc.RestoreEdited(ctx, f, "", ""); err != ErrNotEdited {
 		t.Fatal(err)
 	}
@@ -85,6 +91,8 @@ func TestEditEmbedded(t *testing.T) {
 	svc, f, dir := cleanSetup(t, "Dune.mkv", video, nil)
 	ctx := context.Background()
 	track := svc.FileSubtitles(ctx, f)[0].Key
+	var told []string
+	svc.SubtitleChanged = func(_ int64, was, now string) { told = append(told, was+" > "+now) }
 	e, err := svc.EditSubtitle(ctx, f, "", "", capital("Hello", "Paul"))
 	if err != nil || e.Key != "Dune.en.srt" {
 		t.Fatalf("%+v %v", e, err)
@@ -102,6 +110,9 @@ func TestEditEmbedded(t *testing.T) {
 	}
 	if _, err := svc.RestoreEdited(ctx, f, "", "en"); err != nil {
 		t.Fatal(err)
+	}
+	if len(told) != 3 || told[0] != track+" > Dune.en.srt" || told[2] != "Dune.en.srt > " {
+		t.Errorf("told %q", told)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "Dune.en.srt")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("the edited file is still there")
