@@ -61,7 +61,7 @@ Both are off until you turn them on under Settings → **Indexers**.
 
 - Both are behind Cloudflare's check, which only a real browser passes.
   [FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) is one, in a
-  container of its own: see [`docker-compose.example.yml`](../docker-compose.example.yml), and fill in its URL
+  container of its own: see [`docker-compose.yml`](../docker-compose.yml), and fill in its URL
   under Settings → Indexers → FlareSolverr. Byparr has the same API and works too.
 - **RuTracker** also needs a free account. When it wants a captcha, sign in there once with your
   browser from the same network, and save the settings in seer again. Its names

@@ -105,20 +105,21 @@ It needs webOS 24 or newer. LG's store doesn't have it, so you
 
 ## Quick start
 
-You need Docker, [Jellyfin](https://jellyfin.org),
-[qBittorrent](https://www.qbittorrent.org) and a free
-[TMDB API key](https://www.themoviedb.org/settings/api). seer downloads torrents only,
-and its image is for amd64.
+You need Docker and a free [TMDB API key](https://www.themoviedb.org/settings/api).
+[Jellyfin](https://jellyfin.org) and [qBittorrent](https://www.qbittorrent.org) come along,
+connected to seer already. seer downloads torrents only, and its image is for amd64.
 
 ```sh
-mkdir -p seer
-curl -o docker-compose.yml https://raw.githubusercontent.com/HJSielcken/seer/main/docker-compose.example.yml
-# Change the password, the addresses and the folders in docker-compose.yml, then:
+mkdir seer && cd seer
+curl -O https://raw.githubusercontent.com/HJSielcken/seer/main/docker-compose.yml
+curl -o .env https://raw.githubusercontent.com/HJSielcken/seer/main/.env.example
+# Choose a password in .env, and fill in your TMDB key and the folder for your media. Then:
 docker compose up -d
 ```
 
-Open `http://<your server>:8484` and sign in. **Settings** has a test button for each
-service. Coming from Sonarr and Radarr? seer
+Open `http://<your server>:8484` after half a minute and sign in with the account from
+`.env`. Do you have Jellyfin or qBittorrent already? Then
+[keep them](docs/install.md#with-your-own-jellyfin-or-qbittorrent). Coming from Sonarr and Radarr? seer
 [takes over](docs/install.md#moving-from-sonarr-and-radarr) your titles, quality and
 blocklist.
 
@@ -129,7 +130,7 @@ To watch, people need the permission **Watch**, and **Play on TV** for a TV. For
 
 | | |
 |---|---|
-| [Installing](docs/install.md) | Folders, environment variables, backup, moving from Sonarr and Radarr |
+| [Installing](docs/install.md) | Docker Compose, folders, environment variables, backup, moving from Sonarr and Radarr |
 | [Searching and downloading](docs/downloads.md) | How seer chooses, indexers, FlareSolverr, wrong downloads, cleaning up |
 | [Playing](docs/playing.md) | The player and its keys, TVs, networks and proxies |
 | [Subtitles](docs/subtitles.md) | Finding, managing and cleaning them |

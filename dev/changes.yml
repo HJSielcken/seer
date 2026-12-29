@@ -1,0 +1,23 @@
+# Only this machine can reach the ports, unless BIND says otherwise.
+services:
+  seer:
+    image: seer-dev
+    build: ..
+    container_name: !reset null
+    ports: !override
+      - "${BIND:-127.0.0.1}:8484:8484"
+  setup:
+    image: seer-dev
+    build: ..
+  jellyfin:
+    container_name: !reset null
+    ports: !override
+      - "${BIND:-127.0.0.1}:8096:8096"
+  qbittorrent:
+    container_name: !reset null
+    ports: !override
+      - "${BIND:-127.0.0.1}:8888:8888"
+      - "6881:6881"
+      - "6881:6881/udp"
+  flaresolverr:
+    container_name: !reset null

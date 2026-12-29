@@ -14,3 +14,7 @@ build/
 # A private release key must never be committed. app/shared.keystore is there on purpose.
 *.jks
 release.keystore
+# What docker-compose.yml keeps beside it.
+/.env
+/config/
+/data/

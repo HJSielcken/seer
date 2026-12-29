@@ -25,6 +25,10 @@ type Env struct {
 	// SentryDSN is where the web app and the Android app report their errors.
 	// Without one they report nothing.
 	SentryDSN string
+	// SetupUser and SetupPassword are the account that docker-compose.yml gives
+	// a new Jellyfin and qBittorrent (internal/setup, core.SetUpJellyfin).
+	SetupUser     string
+	SetupPassword string
 }
 
 func LoadEnv() (Env, error) {
@@ -39,6 +43,8 @@ func LoadEnv() (Env, error) {
 		AuthPassword:   os.Getenv("SEER_AUTH_PASSWORD"),
 		TrustedProxies: proxies,
 		SentryDSN:      strings.TrimSpace(os.Getenv("SEER_SENTRY_DSN")),
+		SetupUser:      getenv("SEER_SETUP_USER", "admin"),
+		SetupPassword:  os.Getenv("SEER_SETUP_PASSWORD"),
 	}, nil
 }
 
@@ -330,8 +336,8 @@ func Default() Settings {
 		},
 		QBittorrent: QBittorrent{
 			URL:           getenv("SEER_QBIT_URL", "http://qbittorrent:8888"),
-			Username:      getenv("SEER_QBIT_USERNAME", "admin"),
-			Password:      os.Getenv("SEER_QBIT_PASSWORD"),
+			Username:      getenv("SEER_QBIT_USERNAME", getenv("SEER_SETUP_USER", "admin")),
+			Password:      getenv("SEER_QBIT_PASSWORD", os.Getenv("SEER_SETUP_PASSWORD")),
 			MovieCategory: getenv("SEER_QBIT_MOVIE_CATEGORY", "movies"),
 			TVCategory:    getenv("SEER_QBIT_TV_CATEGORY", "series"),
 		},
@@ -371,7 +377,7 @@ func Default() Settings {
 			TVSavePath:     os.Getenv("SEER_TV_SAVE_PATH"),
 			MoviesLibrary:  getenv("SEER_MOVIES_LIBRARY", "/data/Movies"),
 			TVLibrary:      getenv("SEER_TV_LIBRARY", "/data/Series"),
-			JellyfinMap:    PathMap{From: getenv("SEER_JELLYFIN_MAP_FROM", "/data"), To: getenv("SEER_JELLYFIN_MAP_TO", "/media")},
+			JellyfinMap:    PathMap{From: getenv("SEER_JELLYFIN_MAP_FROM", "/data"), To: getenv("SEER_JELLYFIN_MAP_TO", "/data")},
 		},
 		Users:  Users{DefaultPermissions: []string{"request"}},
 		Notify: Notify{SeerURL: os.Getenv("SEER_PUBLIC_URL"), Email: Email{Port: 587, Events: []string{"requested", "imported", "failed"}}},

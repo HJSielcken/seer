@@ -4,17 +4,61 @@ How to run seer, where it keeps things, and every environment variable.
 
 ## Running
 
+[`docker-compose.yml`](../docker-compose.yml) runs seer with Jellyfin, qBittorrent and
+FlareSolverr. Put [`.env.example`](../.env.example) next to it as `.env` and fill in three things:
+
+| In `.env` | |
+|---|---|
+| `SEER_SETUP_PASSWORD` | The password of your account, `admin` unless you change `SEER_SETUP_USER` |
+| `SEER_TMDB_API_KEY` | From [TMDB](https://www.themoviedb.org/settings/api), free |
+| `DATA_DIR` | The folder for your library and the downloads. If it isn't owned by user 1000, set `PUID` and `PGID` too |
+
+`docker compose up -d` then does the rest, on the first start only:
+
+- `setup` makes the folders and gives qBittorrent your account.
+- seer makes the same account in Jellyfin, with the libraries Movies and Series, and
+  gets itself an API key.
+
+After about half a minute you can sign in to seer (port 8484), Jellyfin (8096) and
+qBittorrent (8888) with that account. It is an account of Jellyfin, so other people get one
+there too. Changing `.env` later doesn't change the password: do that in Jellyfin and
+qBittorrent, and give seer the new one of qBittorrent under Settings.
+
+Update with `docker compose pull && docker compose up -d`. Every merge to main that changes
+the server or the web app publishes a new `latest` image (amd64), also tagged with its
+commit as `sha-<commit>`. A [release](https://github.com/HJSielcken/seer/releases) also has
+its version as a tag, such as `0.1.0`, to stay on it. To build it yourself:
+`docker build -t seer .`
+
+### With your own Jellyfin or qBittorrent
+
+Remove their services from `docker-compose.yml` and say in `.env` where they are, before
+the first start:
+
 ```sh
-docker run -p 8484:8484 -v ./seer:/config -v /data:/data -e SEER_AUTH_PASSWORD=secret ghcr.io/hjsielcken/seer:latest
+SEER_JELLYFIN_URL=http://192.168.1.10:8096
+SEER_JELLYFIN_API_KEY=...        # Jellyfin → Dashboard → API Keys
+SEER_QBIT_URL=http://192.168.1.10:8080
+SEER_QBIT_USERNAME=...
+SEER_QBIT_PASSWORD=...
 ```
 
-Every merge to main that changes the server or the web app publishes a new `latest`
-image (amd64), also tagged with its commit as `sha-<commit>`. A [release](https://github.com/HJSielcken/seer/releases)
-also has its version as a tag, such as `0.1.0`, to stay on it. To build it yourself: `docker build -t seer .`
+Mount the same folder as `/data` in them, or see [below](#where-things-are-stored). To move
+them into this file instead, copy what they have under `/config` to `./config/jellyfin` and
+`./config/qbittorrent` first: `setup` leaves it alone.
 
-See [`docker-compose.example.yml`](../docker-compose.example.yml); update with
-`docker compose pull && docker compose up -d`. Then open http://localhost:8484, go to
-Settings and fill in TMDB, qBittorrent and Jellyfin.
+### If seer runs already
+
+Nothing changes: your settings are in seer's database, and your own `docker-compose.yml`
+keeps working. To change to this one, stop the containers and move seer's folder to
+`./config/seer`.
+
+### Chromecasts
+
+seer can't find Chromecasts from inside Docker's network. Fill in their addresses as
+`SEER_CHROMECASTS`, or under Settings → Playing. With `network_mode: host` instead of
+`ports`, seer finds them by itself, but the other containers have no names then: use the
+address of the server for them, and open port 8191 of FlareSolverr.
 
 The server asks GitHub every six hours for the latest release. System says when it is
 older. Once the server is up to date, an older Android app offers the new APK on Home, and
@@ -22,15 +66,15 @@ an LG TV that has seer open asks to load the new version.
 
 ## Where things are stored
 
-| In the container | What |
-|---|---|
-| `/config` | seer's database, settings and the key for notifications (`vapid.pem`), no media |
-| `/data/torrents/Movies`, `/data/torrents/Series` | Downloads, written by qBittorrent |
-| `/data/Movies`, `/data/Series` | Your library, read by Jellyfin |
+| On the server | In the containers | What |
+|---|---|---|
+| `./config/seer` | `/config` | seer's database, settings and the key for notifications (`vapid.pem`), no media |
+| `DATA_DIR/torrents` | `/data/torrents` | Downloads, written by qBittorrent |
+| `DATA_DIR/Movies`, `DATA_DIR/Series` | `/data/Movies`, `/data/Series` | Your library, read by Jellyfin |
 
-Mount the one folder that holds all of these as `/data`, in seer and in
-qBittorrent. Imports are then hardlinks: instant and without extra space. With
-separate mounts for downloads and library, seer copies the files instead.
+seer, qBittorrent and Jellyfin all see that one folder as `/data`, so there are no paths to
+fill in. Imports are hardlinks: instant and without extra space. With separate mounts for
+downloads and library, seer copies the files instead.
 
 The folders can be changed in Settings: the download folders under qBittorrent,
 the library folders under Library and import. If qBittorrent or Jellyfin see
@@ -70,15 +114,16 @@ again. What was there before stays in the data folder as
 
 | Variable | Default | |
 |---|---|---|
+| `SEER_SETUP_USER`, `SEER_SETUP_PASSWORD` | `admin` / empty | The account for a new Jellyfin and qBittorrent, see [Running](#running). Empty sets up nothing |
 | `SEER_LISTEN` | `:8484` | |
 | `SEER_DATA_DIR` | `/config` | SQLite database lives here |
 | `SEER_AUTH_USER` / `SEER_AUTH_PASSWORD` | `admin` / empty | Local admin account, next to signing in with Jellyfin. Without this password and without a Jellyfin URL, anyone who can reach seer can use it |
 | `SEER_TRUSTED_PROXY` | empty | Address or range of the reverse proxy in front, comma separated. Its `X-Forwarded-For` then says who the visitor is. Without it, 10 wrong passwords from one visitor lock out everyone behind the proxy for 15 minutes |
 | `SEER_PUBLIC_URL` | empty | How people reach seer, such as `https://seer.example.com`, for the links in emails and webhooks. First start only; later under Settings → General |
-| `SEER_TMDB_API_KEY`, `SEER_QBIT_*`, `SEER_JELLYFIN_*` | | Fill in the settings on the first start |
+| `SEER_TMDB_API_KEY`, `SEER_QBIT_*`, `SEER_JELLYFIN_*` | | Fill in the settings on the first start. qBittorrent's account is that of `SEER_SETUP_*` unless you say otherwise |
 | `SEER_MOVIES_SAVE_PATH`, `SEER_TV_SAVE_PATH` | empty | Download folders, first start only. Empty uses the folder of the qBittorrent category |
 | `SEER_MOVIES_LIBRARY`, `SEER_TV_LIBRARY` | `/data/Movies`, `/data/Series` | Library folders, first start only |
-| `SEER_JELLYFIN_MAP_FROM`, `SEER_JELLYFIN_MAP_TO` | `/data`, `/media` | Where Jellyfin sees seer's `/data`, first start only |
+| `SEER_JELLYFIN_MAP_FROM`, `SEER_JELLYFIN_MAP_TO` | `/data`, `/data` | Where Jellyfin sees seer's `/data`, first start only |
 | `SEER_CHROMECASTS` | empty | Addresses of TVs that seer doesn't find by itself, comma separated, first start only |
 | `SEER_CAST_APP` | empty | App ID of [seer's own player on the TV](playing.md#seers-own-player-on-the-tv), for while the field under Settings → Playing is empty |
 | `SEER_SENTRY_DSN` | empty | Where the web app and the Android app [report errors](#error-reports). Empty reports nothing |
