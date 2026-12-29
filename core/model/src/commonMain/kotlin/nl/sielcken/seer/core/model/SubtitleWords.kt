@@ -7,7 +7,7 @@ private val markup = Regex("</?[a-z][^>\\n]*>|\\{\\\\[^}\\n]*\\}", RegexOption.I
 fun plainSubtitle(text: String): String = text.replace(markup, "")
 
 private val empty = Regex("handler|^(subtitles?|text|forced|hi|sdh|cc)$", RegexOption.IGNORE_CASE)
-private val marks = Regex("^(forced|foreign|hi|sdh|cc|cleaned|default)$", RegexOption.IGNORE_CASE)
+private val marks = Regex("^(forced|foreign|hi|sdh|cc|cleaned|edited|default)$", RegexOption.IGNORE_CASE)
 private val code = Regex("^[a-z]{2,3}(-[a-z]{2,4})?$", RegexOption.IGNORE_CASE)
 
 /** What its name adds: of a file the label between the name of the video and the language, of a track its title. */
@@ -20,12 +20,13 @@ fun SubtitleItem.extra(videoPath: String): String {
 }
 
 fun SubtitleItem.line(videoPath: String): String = dotted(
-    when (source) { "embedded" -> w.embedded; "sidecar" -> w.sidecar; "downloaded" -> w.downloaded; "cleaned" -> w.tagsRemoved.trimEnd('.'); else -> source },
+    when (source) { "embedded" -> w.embedded; "sidecar" -> w.sidecar; "downloaded" -> w.downloaded; "cleaned" -> w.tagsRemoved.trimEnd('.'); "edited" -> w.edited; else -> source },
     extra(videoPath), if (lines > 0) Count.lines(lines) else "", if (!text) w.images else "",
 )
 
 val SubtitleView.line: String
     get() = when {
+        edited -> w.changed(tagged, Count.lines(cues.size)) + if (retimed > 0) " " + w.retimed(Count.lines(retimed)) else ""
         tagged == 0 -> w.noTags
         cleaned -> w.cleaned(tagged, Count.lines(cues.size))
         tagged == 1 -> w.oneTag(tagged, Count.lines(cues.size))

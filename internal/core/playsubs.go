@@ -45,13 +45,16 @@ func (s *Service) PlayingSubtitles(ctx context.Context, fileID int64) ([]subs.Pl
 			p.Tags = subs.TagsIn
 		}
 		from := "Separate file"
-		if _, err := s.Store.SubtitleOriginal(ctx, f.ID, originalKey(f, c.path, c.Lang)); err == nil {
+		if o, err := s.Store.SubtitleOriginal(ctx, f.ID, originalKey(f, c.path, c.Lang)); err == nil {
 			p.Tags, from = subs.TagsOut, "HI tags removed"
+			if o.Edited {
+				from = "Edited"
+			}
 		} else if f.Subtitles[c.Lang] == SubDownloaded && c.path == subtitlePath(f, c.Lang) || s.Store.SubtitleDownloaded(ctx, read.hash) {
 			from = "Downloaded"
 		}
 		p.Name = from
-		if label := subtitleLabel(f, c); label != "" && label != "Cleaned" {
+		if label := subtitleLabel(f, c); label != "" && label != "Cleaned" && label != "Edited" {
 			p.Name = label
 			if p.Tags == subs.TagsOut {
 				p.Name += ", " + from

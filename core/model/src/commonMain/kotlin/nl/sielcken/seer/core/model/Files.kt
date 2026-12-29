@@ -145,6 +145,8 @@ data class SubtitleView(
     val hi: Boolean = false,
     val tagged: Int = 0,
     val cleaned: Boolean = false,
+    val edited: Boolean = false,
+    val retimed: Int = 0,
     val cues: List<Cue> = emptyList(),
 )
 

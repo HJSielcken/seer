@@ -412,6 +412,8 @@ var migrations = []string{
 	// a title has of its own for that. What was there before this is left alone.
 	`ALTER TABLE downloads ADD COLUMN upgradable INTEGER NOT NULL DEFAULT 0;
 	 ALTER TABLE media ADD COLUMN upgrades TEXT NOT NULL DEFAULT '';`,
+	// Whether a subtitle was edited, and not only cleaned.
+	`ALTER TABLE subtitle_originals ADD COLUMN edited INTEGER NOT NULL DEFAULT 0;`,
 }
 
 // perHour turns a size limit in the settings into one per hour.
@@ -1509,7 +1511,7 @@ type File struct {
 	DownloadID *int64    `json:"downloadId"`
 	AddedAt    time.Time `json:"addedAt"`
 	// Subtitles maps a language to where it comes from: "embedded",
-	// "sidecar", "downloaded", "cleaned" or "missing".
+	// "sidecar", "downloaded", "cleaned", "edited" or "missing".
 	Subtitles map[string]string `json:"subtitles"`
 	// SubtitlesHI tells for each text track inside the video ("track:3")
 	// whether it is for the hearing-impaired.
@@ -1589,11 +1591,12 @@ func (s *Store) SetFileSubtitlesHI(ctx context.Context, id int64, hi map[string]
 	return err
 }
 
-// SubtitleOriginal is a subtitle as it was before it was cleaned.
+// SubtitleOriginal is a subtitle as it was before it was cleaned or edited.
 type SubtitleOriginal struct {
 	Source string // where it came from, as in File.Subtitles
 	Path   string // empty for a track inside the video
 	Data   []byte
+	Edited bool // changed in another way than by cleaning
 }
 
 // SaveSubtitleID remembers which text (as a hash) a subtitle of a provider has.
@@ -1670,16 +1673,16 @@ func (s *Store) SubtitleIDBlocked(ctx context.Context, provider, id string) (boo
 // SaveSubtitleOriginal keeps the original of a cleaned subtitle. key (the lang
 // column) is the language for "<video>.<lang>.srt", else the file name.
 func (s *Store) SaveSubtitleOriginal(ctx context.Context, fileID int64, key string, o SubtitleOriginal) error {
-	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO subtitle_originals (file_id, lang, source, path, data)
-		VALUES (?,?,?,?,?)`, fileID, key, o.Source, o.Path, o.Data)
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO subtitle_originals (file_id, lang, source, path, data, edited)
+		VALUES (?,?,?,?,?,?)`, fileID, key, o.Source, o.Path, o.Data, o.Edited)
 	return err
 }
 
-// SubtitleOriginal returns ErrNotFound for a subtitle that was not cleaned.
+// SubtitleOriginal returns ErrNotFound for a subtitle that was not cleaned or edited.
 func (s *Store) SubtitleOriginal(ctx context.Context, fileID int64, key string) (SubtitleOriginal, error) {
 	var o SubtitleOriginal
-	err := s.db.QueryRowContext(ctx, `SELECT source, path, data FROM subtitle_originals WHERE file_id = ? AND lang = ?`,
-		fileID, key).Scan(&o.Source, &o.Path, &o.Data)
+	err := s.db.QueryRowContext(ctx, `SELECT source, path, data, edited FROM subtitle_originals WHERE file_id = ? AND lang = ?`,
+		fileID, key).Scan(&o.Source, &o.Path, &o.Data, &o.Edited)
 	if errors.Is(err, sql.ErrNoRows) {
 		return o, ErrNotFound
 	}
