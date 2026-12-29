@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { Choice } from './choice.jsx';
 import { Icon } from './icons.jsx';
 import { Seg } from './components.jsx';
-import { cleanDelay, clock, delayText, howSent, spoken, stepDelay, trackName, usualStyle } from './playing.js';
+import { cleanDelay, clock, delayText, howSent, spoken, stepDelay, trackHint, trackName, usualStyle } from './playing.js';
 import { chosen, lookOptions, other, usualLook } from './subtitle-look.js';
 import { bitRate } from './format.js';
 import { fill as fillIn, strings } from './strings.js';
@@ -82,7 +82,7 @@ export function Subtitles({ p, value, tab, onTab, onPick, tools, close, ...looks
   );
 }
 
-const subtitleOptions = (p) => [[-1, 'Off'], ...p.subtitles.map((t) => [t.index, trackName(t), t.image ? 'Goes into the picture, which converts it' : ''])];
+const subtitleOptions = (p) => [[-1, strings.play.off], ...p.subtitles.map((t) => [t.index, trackName(t), trackHint(t)])];
 
 // Details tells what is in the file, what is sent and why that differs. more
 // are rows for this screen alone.

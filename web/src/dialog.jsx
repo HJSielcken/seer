@@ -18,8 +18,9 @@ export const toast = (text, bad = false) => notify({ text, bad, id: Math.random(
 
 // Modal is every dialog. With a title it gets the same head everywhere: the
 // title, what it is about, and a button to close it, with tools beside that.
-// busy keeps it open.
-export function Modal({ onClose, title, about, label = title, tools, busy, class: cls = '', children }) {
+// busy keeps it open. With onBack it shows a part of what was there, and Escape
+// goes back too.
+export function Modal({ onClose, title, about, label = title, tools, busy, onBack, class: cls = '', children }) {
   const ref = useRef();
   const close = () => { if (!busy) onClose(); };
   // Before the next key press, so nothing typed after Ctrl+K is lost.
@@ -31,10 +32,11 @@ export function Modal({ onClose, title, about, label = title, tools, busy, class
   }, []);
   const x = <button type="button" class="icon plain" aria-label="Close" disabled={busy} onClick={close}><Icon name="x" /></button>;
   return (
-    <dialog ref={ref} class={cls} aria-label={label} onCancel={(e) => { e.preventDefault(); close(); }}
+    <dialog ref={ref} class={cls} aria-label={label} onCancel={(e) => { e.preventDefault(); if (onBack) onBack(); else close(); }}
       onMouseDown={(e) => { if (e.target === ref.current) close(); }}>
       {title && (
-        <div class="picker-head">
+        <div class={`picker-head ${onBack ? 'back' : ''}`}>
+          {onBack && <button type="button" class="icon plain" aria-label={strings.common.back} title={strings.common.back} onClick={onBack}><Icon name="left" size={22} /></button>}
           <div><h2>{title}</h2>{about && <span class="muted small wrap">{about}</span>}</div>
           {tools ? <div class="picker-tools">{tools}{x}</div> : x}
         </div>

@@ -2,8 +2,10 @@ package core
 
 import (
 	"context"
+	"fmt"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/HJSielcken/seer/internal/store"
@@ -35,6 +37,7 @@ func (s *Service) PlayingSubtitles(ctx context.Context, fileID int64) ([]subs.Pl
 		return nil, err
 	}
 	out := []subs.Playing{}
+	same := map[string]int{} // how many look alike so far
 	for _, c := range sidecars(f.Path) {
 		read := s.hiFiles.read(c.path)
 		if read.lines == 0 {
@@ -45,16 +48,32 @@ func (s *Service) PlayingSubtitles(ctx context.Context, fileID int64) ([]subs.Pl
 			p.Tags = subs.TagsIn
 		}
 		from := "Separate file"
+		p.Source = SubSidecar
 		if o, err := s.Store.SubtitleOriginal(ctx, f.ID, originalKey(f, c.path, c.Lang)); err == nil {
-			p.Tags, from = subs.TagsOut, "HI tags removed"
+			p.Tags, p.Source, from = subs.TagsOut, SubCleaned, "HI tags removed"
 			if o.Edited {
-				from = "Edited"
+				p.Source, from = SubEdited, "Edited"
 			}
 		} else if f.Subtitles[c.Lang] == SubDownloaded && c.path == subtitlePath(f, c.Lang) || s.Store.SubtitleDownloaded(ctx, read.hash) {
-			from = "Downloaded"
+			p.Source, from = SubDownloaded, "Downloaded"
 		}
 		p.Name = from
-		if label := subtitleLabel(f, c); label != "" && label != "Cleaned" && label != "Edited" {
+		label := subtitleLabel(f, c)
+		if label == "Cleaned" || label == "Edited" {
+			label = ""
+		}
+		if c.Lang != "" {
+			p.Label = languageName(c.Lang)
+			// A number says nothing by itself, and Jellyfin puts it first.
+			if _, err := strconv.Atoi(label); err != nil && label != "" {
+				p.Label += ", " + label
+			}
+			alike := fmt.Sprint(p.Label, p.Source, p.Tags, p.Forced)
+			if same[alike]++; same[alike] > 1 {
+				p.Label += fmt.Sprint(" ", same[alike])
+			}
+		}
+		if label != "" {
 			p.Name = label
 			if p.Tags == subs.TagsOut {
 				p.Name += ", " + from
@@ -67,7 +86,7 @@ func (s *Service) PlayingSubtitles(ctx context.Context, fileID int64) ([]subs.Pl
 		s.Log.Debug("read subtitle tracks", "file", f.Path, "err", err)
 	}
 	for _, t := range tracks {
-		p := subs.Playing{Key: trackKey(t), Lang: s.trackLang(t), Forced: t.Forced, Embedded: true}
+		p := subs.Playing{Key: trackKey(t), Lang: s.trackLang(t), Forced: t.Forced, Source: SubEmbedded, Embedded: true}
 		if t.Text() {
 			p.Tags = subs.TagsIn // it takes reading the video to know
 		}

@@ -8,6 +8,7 @@ import { fill, strings } from './strings.js';
 import { ask, Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { languageName, plural, sourceName } from './format.js';
+import { subtitleSources } from './playing.js';
 
 // Formatting like <i> only distracts here.
 const plain = (text) => text.replace(/<\/?[a-z][^>\n]*>|\{\\[^}\n]*\}/gi, '');
@@ -100,7 +101,6 @@ function LanguageSelect({ value, wanted, onChange }) {
 }
 
 const words = strings.subtitles;
-const sources = { embedded: words.embedded, sidecar: words.sidecar, downloaded: words.downloaded, cleaned: words.tagsRemoved.replace(/\.$/, ''), edited: words.edited };
 
 const base64 = (file) => new Promise((resolve, reject) => {
   const r = new FileReader();
@@ -131,7 +131,7 @@ function Track({ s, f, busy, onView, onRemove }) {
       <strong>{nameOf(s)}</strong>
       {s.hi && <> <span class="tag" title="For the hearing-impaired">HI</span></>}
       {s.forced && <> <span class="tag" title="Only the lines in another language">Forced</span></>}
-      <span class="muted small block wrap">{[sources[s.source], labelOf(s, f), s.lines > 0 && count(s.lines, 'line'), !s.text && 'Images, not text'].filter(Boolean).join(' · ')}</span>
+      <span class="muted small block wrap">{[subtitleSources[s.source], labelOf(s, f), s.lines > 0 && count(s.lines, 'line'), !s.text && 'Images, not text'].filter(Boolean).join(' · ')}</span>
       {s.loose && <span class="muted small block">Jellyfin doesn't show this file: its name doesn't match the video.</span>}
     </span>
   );

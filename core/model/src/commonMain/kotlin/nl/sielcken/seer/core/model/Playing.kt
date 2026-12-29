@@ -4,6 +4,7 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 private val w = Strings.Play
@@ -79,12 +80,20 @@ data class PlayTrack(
     val key: String = "",
     /** Whether what is for the hearing-impaired can be taken out ("in") or put back ("out"). */
     val tags: String = "",
+    /** What the server calls a file beside the video, better than Jellyfin's name. */
+    @SerialName("label") val given: String = "",
+    /** Where a subtitle comes from, as in [SubtitleItem]. */
+    val source: String = "",
 ) {
     /** The language, and what the file calls it when that says more. */
     val label: String get() {
+        if (given.isNotEmpty()) return given
         val language = if (lang.isEmpty()) "" else languageName(lang)
         return if (language.isNotEmpty() && !name.lowercase().contains(language.lowercase())) "$language, $name" else name
     }
+
+    /** Tells subtitles in the same language apart. Of a track in the video nobody knows whether it is for the hearing-impaired without reading it all. */
+    val hint: String get() = if (image) w.image else listOf(subtitleSource(source), if (tags == "in" && source.isNotEmpty() && source != "embedded") w.hearing else "").filter { it.isNotEmpty() }.joinToString(", ")
 }
 
 /** The subtitles of a playback after one was added or changed, and which of them to show. */
@@ -147,9 +156,9 @@ data class Playback(
         ).filter { it.second.isNotEmpty() }
     }
 
-    val subtitleChoices: List<Triple<Int, String, String?>> get() = listOf(Triple(-1, w.off, null)) + subtitles.map { Triple(it.index, it.label, if (it.image) w.image else null) }
+    val subtitleChoices: List<Triple<Int, String, String?>> get() = listOf(Triple(-1, w.off, null)) + subtitles.map { Triple(it.index, it.label, it.hint) }
     val soundChoices get() = audioTracks.map { Triple(it.index, it.label, null as String?) }
-    val qualityChoices get() = qualities.map { Triple(it, playQuality(it), null as String?) }
+    val qualityChoices get() = qualities.map { Triple(it, playQuality(it), if (it == "original") w.originalHint else null) }
 
     /** What can be skipped at [position]. The last credits only make way for a next episode. */
     fun skipAt(position: Double) = skips.find { position >= it.start && position < it.end - 1 && (!it.last || next != null) }

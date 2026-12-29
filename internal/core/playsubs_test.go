@@ -44,14 +44,35 @@ func TestPlayingSubtitles(t *testing.T) {
 		was["Dune.fr.srt"].Tags != subs.TagsIn || was[track].Tags != subs.TagsIn || !was[track].Embedded {
 		t.Fatalf("before %+v", was)
 	}
+	if nl, fr := was["Dune.SubVault.nl.srt"], was["Dune.fr.srt"]; nl.Label != "Dutch, SubVault" || nl.Source != SubSidecar || fr.Label != "French" || was[track].Source != SubEmbedded {
+		t.Errorf("labels %+v", was)
+	}
 	key, err := svc.CleanSubtitle(ctx, f, track, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if now := look()[key]; now.Tags != subs.TagsOut || now.Name != "HI tags removed" || now.Lang != "en" {
+	if now := look()[key]; now.Tags != subs.TagsOut || now.Name != "HI tags removed" || now.Lang != "en" || now.Label != "English" || now.Source != SubCleaned {
 		t.Errorf("cleaned %+v", now)
 	}
 	if cues, err := svc.PlayingText(ctx, f.ID, key); err != nil || len(cues) != 2 || cues[1].Text != "Hi." {
 		t.Errorf("text %+v, %v", cues, err)
+	}
+}
+
+// Files that only have a number from Jellyfin's name for them.
+func TestPlayingSubtitlesAlike(t *testing.T) {
+	line := "1\n00:00:01,000 --> 00:00:02,000\n"
+	svc, f, _ := cleanSetup(t, "Dune.mkv", nil, map[string]string{
+		"Dune.1.en.srt": line + "Hi\n", "Dune.2.en.srt": line + "Hello\n", "Dune.3.en.srt": line + "[door]\nHi\n"})
+	list, err := svc.PlayingSubtitles(context.Background(), f.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, p := range list {
+		got[p.Key] = p.Label
+	}
+	if len(got) != 3 || got["Dune.1.en.srt"] != "English" || got["Dune.2.en.srt"] != "English 2" || got["Dune.3.en.srt"] != "English" {
+		t.Errorf("labels %v", got)
 	}
 }
