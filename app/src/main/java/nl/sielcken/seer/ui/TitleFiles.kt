@@ -34,6 +34,7 @@ import nl.sielcken.seer.core.model.ManagedFiles
 import nl.sielcken.seer.core.model.Media
 import nl.sielcken.seer.core.model.MediaFile
 import nl.sielcken.seer.core.model.Strings
+import nl.sielcken.seer.core.model.asRows
 import nl.sielcken.seer.core.model.bytes
 import nl.sielcken.seer.core.model.episodeCode
 import nl.sielcken.seer.core.model.fileTitle
@@ -75,7 +76,9 @@ private class FileList(val picked: Set<Long>?, val manage: Boolean, val wanted: 
 @Composable
 fun TitleFiles(media: Media, files: List<MediaFile>, found: ManagedFiles?, wanted: List<String>, canFind: Boolean, manage: Boolean, picked: Set<Long>?, onPick: (Set<Long>) -> Unit, onDelete: (List<MediaFile>) -> Unit) {
     val app = LocalApp.current
-    val tree = remember(files) { fileTree(files) }
+    val shared = remember(files) { fileTree(files) }
+    val tree = remember(shared) { shared.asRows() }
+    val alone = tree !== shared // the one folder has the menu
     val gone = found.gone
     fun toggle(list: List<MediaFile>) { val own = list.map { it.id }.toSet(); val now = picked.orEmpty(); onPick(if (now.containsAll(own)) now - own else now + own) }
     fun menu(list: List<MediaFile>) = listOfNotNull(
@@ -90,13 +93,13 @@ fun TitleFiles(media: Media, files: List<MediaFile>, found: ManagedFiles?, wante
     }
     val list = FileList(picked, manage, wanted, gone, ::toggle, ::menu, ::fileMenu)
 
-    Row(Modifier.fillMaxWidth().lineTop(colours.line).heightIn(min = Size.c3), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        PickBox(list, files, tree.path)
+    Row(Modifier.fillMaxWidth().lineTop(colours.edge, 2.dp).heightIn(min = Size.c3), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        if (!alone) PickBox(list, files, tree.path)
         Icon("folder", 16.dp, color = colours.muted)
         Small(tree.path, Modifier.weight(1f))
-        if (manage && picked == null) MenuBtn(Strings.Common.moreFor(tree.path.substringAfterLast('/').ifEmpty { tree.path }), menu(files), small = true, tools = list.tools(files))
+        if (manage && picked == null && !alone) MenuBtn(Strings.Common.moreFor(tree.path.substringAfterLast('/').ifEmpty { tree.path }), menu(files), small = true, tools = list.tools(files))
     }
-    tree.folders.forEach { key(it.path) { Folder(list, it, false) } }
+    tree.folders.forEachIndexed { i, d -> key(d.path) { TopFolder(list, d, i == 0) } }
     tree.here.forEach { key(it.id) { FileLine(list, it, false) } }
     val unknown = found?.unknown.orEmpty()
     if (unknown.isNotEmpty()) {
@@ -111,6 +114,19 @@ private fun PickBox(list: FileList, files: List<MediaFile>, name: String) {
     val n = files.count { it.id in picked }
     val label = "${w.select} $name"
     Box(Modifier.padding(end = 6.dp).tap(role = Role.Checkbox, label = label) { list.toggle(files) }.semantics { contentDescription = label }) { CheckMark(n == files.size, n > 0) }
+}
+
+/** A folder at the top looks as a season does. [first] is right under the path. */
+@Composable
+private fun TopFolder(list: FileList, d: FileFolder, first: Boolean) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    SectionRow(open, d.name, summary(d.files), { open = !open }, if (list.manage) ({ list.toggle(d.files) }) else null, thin = first, start = if (list.picked == null) null else ({ PickBox(list, d.files, d.name) })) {
+        if (list.manage && list.picked == null) MenuBtn(Strings.Common.moreFor(d.name), list.menu(d.files), small = true, tools = list.tools(d.files))
+    }
+    if (open) Column(Modifier.padding(bottom = 14.dp)) {
+        d.folders.forEach { key(it.path) { Folder(list, it, false) } }
+        d.here.forEach { key(it.id) { FileLine(list, it, false) } }
+    }
 }
 
 /** [first] is the first in the folder above, which has no line over it. */

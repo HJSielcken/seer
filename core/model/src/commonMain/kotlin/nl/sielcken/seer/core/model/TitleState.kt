@@ -89,7 +89,15 @@ class TitleState(private val page: MediaPage, private val today: String) {
         seasons.takeIf { manages }?.lastOrNull { s -> of(s).any { plain(it) in setOf(EpisodeState.DOWNLOADING, EpisodeState.SEARCHING) } }
             ?: play?.takeIf { p -> p.items.any { it.played || it.position > 0 } }?.next?.season ?: shownSeasons(play.takeIf { !manages }).singleOrNull()
 
-    /** What the badge and the seasons don't say, or nothing. */
+    /** How it is doing, in the place where Watch says how far you are: "Ready, 2 of 2 episodes". */
+    fun status(format: Format): String {
+        val status = Status.of(media.status)?.label ?: media.status
+        val more = summary(format).replaceFirstChar { it.lowercase() }
+        val leftAlone = !media.monitored && media.status !in setOf("unmonitored", "pending", "declined")
+        return (if (more.isEmpty()) status else Strings.Title.statusLine(status, more)) + if (leftAlone) Strings.Title.autoOff else ""
+    }
+
+    /** What the status and the seasons don't say, or nothing. */
     fun summary(format: Format): String {
         val w = Strings.Title
         if (media.status == "pending" || media.status == "declined") return ""
@@ -139,11 +147,11 @@ enum class TitleAction(val icon: String, val lead: Boolean = false, val calm: Bo
     JELLYFIN("link", lead = true),
     REVIEW("requests", lead = true),
     REQUEST("plus", lead = true),
+    SEARCH("search", lead = true),
     AUTO("activity", lead = true),
     PICK("list", lead = true, calm = true),
     ADD("library", lead = true, calm = true),
     TRAILER("play", lead = true, calm = true),
-    SEARCH("search"),
     QUALITY("settings"),
     BETTER("up"),
     SUBTITLES("subtitle"),

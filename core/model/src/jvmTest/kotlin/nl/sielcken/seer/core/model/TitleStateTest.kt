@@ -47,4 +47,13 @@ class TitleStateTest {
         assertEquals(3 to "2027-01-03", next(show, eps(here = false), "2026-12-26"))
         assertEquals(null, next(show, emptyList(), "2026-12-26"))
     }
+
+    @Test fun `the status and what more there is are one line`() {
+        val format = Format()
+        fun status(m: Media) = TitleState(MediaPage(m), "2026-12-24").status(format)
+        assertEquals("Ready, 2 of 2 episodes", status(Media(id = 1, type = SERIES, status = "available", monitored = true, episodeFiles = 2, episodeCount = 2)))
+        assertEquals("Ready", status(Media(id = 1, type = MOVIE, status = "available", monitored = true)))
+        assertEquals("Ready · auto-download off", status(Media(id = 1, type = MOVIE, status = "available")))
+        assertEquals("Not downloaded", status(Media(id = 1, type = MOVIE, status = "unmonitored")))
+    }
 }

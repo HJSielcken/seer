@@ -42,5 +42,15 @@ class FileTreeTest {
         assertEquals(listOf("data/A", "more/A"), t.folders.map { it.name })
     }
 
+    @Test fun `the page always has a folder to open`() {
+        val alone = tree("/data/Movies/Emma/Emma.mkv").asRows()
+        assertEquals("/data/Movies", alone.path)
+        assertEquals(listOf("Emma(Emma.mkv)"), alone.folders.map { it.text() })
+        assertEquals(0, alone.here.size)
+        val two = tree("/s/Season 1/a.mkv", "/s/Season 2/b.mkv")
+        assertEquals(two, two.asRows())
+        assertEquals("/", tree("/Emma/Emma.mkv").asRows().path)
+    }
+
     @Test fun `without files`() = assertEquals(0, tree().folders.size)
 }
