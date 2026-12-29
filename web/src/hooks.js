@@ -5,7 +5,10 @@ import { api, changes } from './api.js';
 // behind it, so it doesn't build up from nothing each time.
 const cache = new Map();
 export const cached = (path) => cache.get(path);
-export const clearCache = () => { changes.count++; cache.clear(); };
+export const keep = (path, data) => cache.set(path, data);
+const cleared = [];
+export const onClear = (fn) => cleared.push(fn);
+export const clearCache = () => { changes.count++; cache.clear(); cleared.forEach((fn) => fn()); };
 
 // Everything on screen is loaded again after you change something, wherever
 // the button was, and when you come back to the tab.
@@ -93,7 +96,7 @@ function useMedia(mq) {
 // Keep these widths the same as in style.css.
 const wide = matchMedia('(min-width: 1680px)');
 const list = matchMedia('(max-width: 1000px)');
-const phone = matchMedia('(max-width: 760px)');
+export const phone = matchMedia('(max-width: 760px)');
 
 // useWide is true where a page has room for a column on the right.
 export const useWide = () => useMedia(wide);

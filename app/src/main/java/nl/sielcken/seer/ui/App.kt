@@ -82,6 +82,7 @@ class App(val platform: Platform, val scope: CoroutineScope, val format: Format 
     val casting = OwnCasting(this)
     val playing = PlayingNews(this)
     val player = ChosenPlayer(this)
+    val ahead = Ahead(this)
 
     var stage by mutableStateOf(Stage.LOADING)
         private set
@@ -117,6 +118,7 @@ class App(val platform: Platform, val scope: CoroutineScope, val format: Format 
     }
 
     private fun use(server: String) {
+        ahead.forget()
         client = SeerClient(server, platform.transport(server)).also { c ->
             c.onUnauthorized = { if (c === client && stage == Stage.IN) signedOut() }
         }
@@ -169,6 +171,7 @@ class App(val platform: Platform, val scope: CoroutineScope, val format: Format 
 
     private fun signedOut() {
         client.forget()
+        ahead.forget()
         playing.signedOut()
         session = session.copy(user = null)
         pages.clear()
