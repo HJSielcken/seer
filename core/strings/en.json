@@ -706,6 +706,13 @@
     "deleting": "Deleting…",
     "deleteMenu": "Delete…",
     "moveMenu": "Move…",
+    "move": "Move",
+    "select": "Select",
+    "selection": "Selected files",
+    "selectAll": "Select all files",
+    "selectNone": "Select no files",
+    "stopSelecting": "Stop selecting",
+    "whatIsIn": "{files}, {size}",
     "deleted": "{files} deleted.",
     "deletedTitle": "{files} deleted, and {title} is no longer in the library.",
     "allOf": "All of {season}"

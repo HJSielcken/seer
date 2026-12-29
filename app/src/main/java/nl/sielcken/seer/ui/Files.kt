@@ -35,12 +35,14 @@ import nl.sielcken.seer.core.model.Count
 import nl.sielcken.seer.core.model.DeleteFiles
 import nl.sielcken.seer.core.model.DeletedFiles
 import nl.sielcken.seer.core.model.Episode
+import nl.sielcken.seer.core.model.EpisodeKey
 import nl.sielcken.seer.core.model.FileDetails
 import nl.sielcken.seer.core.model.JellyfinFile
 import nl.sielcken.seer.core.model.MOVIE
 import nl.sielcken.seer.core.model.ManagedFile
 import nl.sielcken.seer.core.model.ManagedFiles
 import nl.sielcken.seer.core.model.Media
+import nl.sielcken.seer.core.model.MediaFile
 import nl.sielcken.seer.core.model.Movable
 import nl.sielcken.seer.core.model.MovePlace
 import nl.sielcken.seer.core.model.SeerJson
@@ -87,18 +89,32 @@ fun App.moveHere(media: Media, f: JellyfinFile) = moveTo(
 )
 
 /** Choose files of a title, and move them to another, delete them from disk, or see what is in them. */
-fun App.manageFiles(media: Media, episodes: List<Episode>, downloads: Int) = show { sheet -> ManageFiles(sheet, media, episodes, downloads) }
+fun App.manageFiles(media: Media, episodes: List<Episode>, downloads: Int) = show { sheet -> ManageFiles(sheet, media, episodes, downloads, null) }
+
+/** Asks whether to delete files that were chosen in the list on the title's page. */
+fun App.deleteFiles(media: Media, episodes: List<Episode>, downloads: Int, files: List<MediaFile>) = show { sheet -> ManageFiles(sheet, media, episodes, downloads, files.map { it.id }.toSet()) }
+
+/** Asks which title [chosen] files really are of, and moves them there. */
+fun App.moveFiles(media: Media, all: List<MediaFile>, chosen: List<MediaFile>) = move(media, all.size, (all - chosen.toSet()).flatMap { it.episodes }, chosen.flatMap { it.episodes }, chosen.map { Movable(it.path, it.release, it.id) })
+
+/** [kept] are the episodes of the files that stay: another version of the same movie or episodes stays. */
+private fun App.move(media: Media, all: Int, kept: List<EpisodeKey>, lost: List<EpisodeKey>, chosen: List<Movable>) = moveTo(
+    MoveQuestion(
+        MovePlace(media.type, media.tmdbId, media.title, media.year), chosen, "/media/${media.id}/files/move",
+        keeps = media.type == MOVIE && chosen.size < all, lose = lost.distinct() - kept.toSet(),
+    ),
+)
 
 @Composable
-private fun ManageFiles(sheet: Sheet, media: Media, episodes: List<Episode>, downloads: Int) {
+private fun ManageFiles(sheet: Sheet, media: Media, episodes: List<Episode>, downloads: Int, doomed: Set<Long>?) {
     val app = LocalApp.current
     val movie = media.type == MOVIE
     val answer = fetch<ManagedFiles>("/media/${media.id}/files", fresh = true)
     val data = answer.data
     val files = data?.files.orEmpty()
-    var picked by remember { mutableStateOf<Set<Long>?>(null) }
+    var picked by remember { mutableStateOf(doomed) }
     val opened = remember { mutableStateMapOf<Int, Boolean>() }
-    var confirming by remember { mutableStateOf(false) }
+    var confirming by remember { mutableStateOf(doomed != null) }
     var stop by remember { mutableStateOf(emptySet<Int>()) }
     var removeTitle by remember { mutableStateOf(false) }
 
@@ -128,16 +144,8 @@ private fun ManageFiles(sheet: Sheet, media: Media, episodes: List<Episode>, dow
         } finally { sheet.busy = false }
     }
     fun move() {
-        val lost = chosen.flatMap { it.episodes }
-        // Another version of the same movie or episodes stays.
-        val kept = files.filter { it.id !in ids }.flatMap { it.episodes }.toSet()
         sheet.close()
-        app.moveTo(
-            MoveQuestion(
-                MovePlace(media.type, media.tmdbId, media.title, media.year), chosen.map { Movable(it.path, it.release, it.id) }, "/media/${media.id}/files/move",
-                keeps = movie && chosen.size < files.size, lose = lost.distinct() - kept,
-            ),
-        )
+        app.move(media, files.size, files.filter { it.id !in ids }.flatMap { it.episodes }, chosen.flatMap { it.episodes }, chosen.map { Movable(it.path, it.release, it.id) })
     }
 
     val row: @Composable (ManagedFile) -> Unit = { f ->
@@ -165,13 +173,13 @@ private fun ManageFiles(sheet: Sheet, media: Media, episodes: List<Episode>, dow
     }
 
     SheetFrame(
-        sheet, if (confirming) w.deleteSure(Count.files(chosen.size)) else Strings.Title.manageFiles, if (confirming) w.cantUndo(media.title) else media.title,
+        sheet, if (confirming) w.deleteSure(Count.files(if (data == null) ids.size else chosen.size)) else Strings.Title.manageFiles, if (confirming) w.cantUndo(media.title) else media.title,
         foot = if (files.isEmpty()) null else ({
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Strong(if (chosen.isEmpty()) w.nothingChosen else "${Count.files(chosen.size)}, ${sizeOr0(chosen.sumOf { it.whole })}", Modifier.weight(1f), size = Size.t2)
                 if (confirming) {
-                    Btn(Strings.Common.back, enabled = !sheet.busy) { confirming = false }
-                    Btn(if (sheet.busy) w.deleting else w.deleteFiles(Count.files(chosen.size)), kind = Kind.DELETE, enabled = !sheet.busy) { delete() }
+                    Btn(if (doomed != null) Strings.Common.cancel else Strings.Common.back, enabled = !sheet.busy) { if (doomed != null) sheet.close() else confirming = false }
+                    Btn(if (sheet.busy) w.deleting else w.deleteFiles(Count.files(chosen.size)), kind = Kind.DELETE, enabled = !sheet.busy && chosen.isNotEmpty()) { delete() }
                 } else {
                     Btn(w.moveMenu, icon = "out", enabled = chosen.isNotEmpty() && chosen.none { it.missing }) { move() }
                     Btn(w.deleteMenu, kind = Kind.DANGER, icon = "trash", enabled = chosen.isNotEmpty()) { confirming = true }

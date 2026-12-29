@@ -14,9 +14,9 @@ import { useFavoriteItem } from './favorite.js';
 import { setHidden, useHidden } from './hidden.jsx';
 import { Icon } from './icons.jsx';
 import { FileDetails } from './file-details.jsx';
-import { JellyfinFile, ManageFiles, MoveHere } from './files.jsx';
+import { JellyfinFile, ManageFiles, MoveFiles, MoveHere } from './files.jsx';
+import { SubtitleDialog, TitleFiles, subtitlesOf } from './title-files.jsx';
 import { Menu } from './menu.jsx';
-import { Subtitles } from './subtitle.jsx';
 import { MonitorSeries, regularSeasons, requested, RequestSeries, SeasonList } from './monitor.jsx';
 import { canReport, Report, TitleProblems } from './problems.jsx';
 import { Collection } from './collection.jsx';
@@ -27,7 +27,7 @@ import { play, useCanCast } from './play-on.jsx';
 import { clock } from './playing.js';
 import { isSeen, left, setWatched, WatchedPart, watchedOf } from './watching.jsx';
 import { requestPart, useMyRequests, withdraw } from './withdraw.jsx';
-import { ago, canSearch, comingEpisodes, day, epCode, fileTitle, finish, finishAt, isLive, languageName, nextToCome, plural, today } from './format.js';
+import { ago, canSearch, comingEpisodes, day, epCode, fileTitle, finish, finishAt, isLive, nextToCome, plural, today } from './format.js';
 import { fill, strings } from './strings.js';
 
 // Action is a button on a title, or a link that looks like one.
@@ -205,7 +205,8 @@ export function Title({ from, ...at }) {
   const id = m?.id;
   const [manual, setManual] = useState(null); // {season, episode}
   const [showFiles, setShowFiles] = useState(null); // null until it is opened or closed
-  const [managing, setManaging] = useState(false);
+  const [managing, setManaging] = useState(null); // {what: move or delete, files, done}
+  const [subtitles, setSubtitles] = useState(null); // {f, what}: the dialog that is open for a file
   const [looking, setLooking] = useState(null); // the file whose details are open
   const [bringing, setBringing] = useState(false); // the file here from another title
   const [choosing, setChoosing] = useState(false); // what to monitor of a series
@@ -301,7 +302,8 @@ export function Title({ from, ...at }) {
   const canManageFiles = manage && (files.length > 0 || m?.hasFile || episodes.some((e) => e.hasFile));
   // Jellyfin has this movie, but seer lists no file: ask where it is.
   const lost = manage && type === 'movie' && m?.hasFile && data && !files.length;
-  const { data: found } = useFetch(lost ? `/media/${id}/files` : null);
+  // Which files are gone, and what only Jellyfin knows of.
+  const { data: found, reload: findAgain } = useFetch(lost || (showFiles && canManageFiles) ? `/media/${id}/files` : null);
   const theirs = lost && found?.jellyfin;
   useEffect(() => { if (lost && found?.files.length) reload(); }, [lost, found]);
   const filesOpen = showFiles ?? !!theirs;
@@ -333,7 +335,7 @@ export function Title({ from, ...at }) {
   const shown = toWatch ? episodes.filter(progress) : episodes;
   const shownSeasons = seasons.filter((sn) => shown.some((e) => e.season === sn));
   // Usually one file. With more versions of a movie or an episode, the size tells them apart.
-  const fileDetails = (list) => (!manage ? [] : list.map((f) => ({ label: strings.fileDetails.title, icon: 'info', hint: list.length > 1 ? bytes(f.size) : undefined, words: 'media info codec', run: () => setLooking(f) })));
+  const ofFiles = (list) => (!manage ? [] : [...subtitlesOf(list, setSubtitles), ...list.map((f) => ({ label: strings.fileDetails.title, icon: 'info', hint: list.length > 1 ? bytes(f.size) : undefined, words: 'media info codec', run: () => setLooking(f) }))]);
   // Those with lead are buttons, the first of them the big one. What you need
   // less often is in the menu.
   const actions = m || item ? [
@@ -350,7 +352,7 @@ export function Title({ from, ...at }) {
     searchable && toManage && { label: 'Download now', icon: 'search', words: 'search find missing', run: search },
     m && manage && toManage && { label: strings.quality.title, icon: 'settings', hint: m.resolutions?.length ? qualityName(m.resolutions) : asInSettings(data.defaultResolutions), words: 'resolution', run: () => setSettingQuality(true) },
     m && manage && toManage && { label: strings.better.title, icon: 'up', hint: betterChoices[m.upgrades || ''][0], words: 'upgrade replace', run: () => setSettingBetter(true) },
-    ...(type === 'movie' ? fileDetails(files) : []),
+    ...(type === 'movie' ? ofFiles(files) : []),
     m && canReport(m, episodes) && { label: 'Report a problem', icon: 'warn', words: 'audio subtitles video broken', run: () => setReporting(true) },
     favorite,
     hidden !== undefined && { label: hidden ? strings.hidden.unhide : strings.hidden.hide, icon: hidden ? 'eye' : 'hide', words: 'blocklist hidden', run: () => setHidden({ type, tmdbId, title }, !hidden) },
@@ -361,8 +363,8 @@ export function Title({ from, ...at }) {
   const others = actions.filter((a) => !a.lead && !a.hidden);
 
   useCommands([
-    ...actions.filter((a) => !a.trailer).map((a) => ({ ...a, label: a.label === 'Open in Jellyfin' ? a.label : `${a.label}: ${title}`, run: a.run || (a.href.startsWith('#') ? () => { location.hash = a.href; } : newTab(a.href)) })),
-    canManageFiles && { label: 'Manage files', icon: 'trash', words: 'delete movie series season episode disk space', run: () => setManaging(true) },
+    ...actions.filter((a) => !a.trailer).map((a) => (a.items ? { ...a.items[0], label: a.label } : a)).map((a) => ({ ...a, label: a.label === 'Open in Jellyfin' ? a.label : `${a.label}: ${title}`, run: a.run || (a.href.startsWith('#') ? () => { location.hash = a.href; } : newTab(a.href)) })),
+    canManageFiles && { label: 'Manage files', icon: 'trash', words: 'delete move movie series season episode disk space', run: () => { setView('manage'); setShowFiles(true); setTimeout(() => document.querySelector('.files-section')?.scrollIntoView({ block: 'start' }), 100); } },
     rich.trailer && { label: trailer ? 'Close the trailer' : 'Play the trailer', icon: 'play', run: () => setTrailer(!trailer) },
   ]);
 
@@ -408,7 +410,7 @@ export function Title({ from, ...at }) {
     const part = on > 0 && eps.some((e) => !e.hasFile && !isOn(e));
     return part ? fill(strings.title.autoOnFor, { n: on }) : on ? strings.title.autoOn : strings.title.autoOff;
   };
-  const fileActions = (e) => fileDetails(files.filter((f) => f.episodes.some((x) => x.season === e.season && x.episode === e.episode)));
+  const fileActions = (e) => ofFiles(files.filter((f) => f.episodes.some((x) => x.season === e.season && x.episode === e.episode)));
   const episodeActions = (e) => (toManage ? monitorActions(e) : [
     progress(e) && { label: 'Play', icon: 'play', hint: progress(e).position ? `From ${clock(progress(e).position)}` : undefined, run: watch(e) },
     progress(e)?.position > 0 && { label: 'Play from the start', icon: 'play', run: watch(e, 0) },
@@ -475,7 +477,8 @@ export function Title({ from, ...at }) {
       {choosing && <MonitorSeries media={m} episodes={episodes} downloads={downloads} onChoose={monitorSeries} onClose={() => setChoosing(false)} />}
       {requesting && <RequestSeries tmdbId={tmdbId} title={title} onClose={() => setRequesting(false)} onDone={async (msg) => { await reloadAll(); setRequesting(false); toast(msg); }} />}
       {bringing && theirs && <MoveHere media={m} f={theirs} onClose={() => setBringing(false)} onDone={() => { setBringing(false); reload(); }} />}
-      {managing && <ManageFiles media={m} episodes={episodes} downloads={active.length} onClose={() => setManaging(false)} reload={reload} />}
+      {managing?.what === 'delete' && <ManageFiles media={m} episodes={episodes} downloads={active.length} doomed={managing.files.map((f) => f.id)} onClose={() => setManaging(null)} reload={() => { managing.done(); reload(); findAgain(); }} />}
+      {managing?.what === 'move' && <MoveFiles media={m} files={files} chosen={managing.files} onClose={() => setManaging(null)} onDone={() => { setManaging(null); managing.done(); reload(); findAgain(); }} />}
 
       {reporting && <Report media={m} episodes={episodes} onClose={() => setReporting(false)} />}
 
@@ -548,12 +551,17 @@ export function Title({ from, ...at }) {
 
       {toManage && (files.length > 0 || canManageFiles) && (
         <div class="files-section">
-          {canManageFiles && <button onClick={() => setManaging(true)}><Icon name="trash" size={16} />Manage files</button>}
           <Drawer title={`Files (${files.length || (theirs ? 1 : 0)})`} open={filesOpen} onToggle={() => setShowFiles(!filesOpen)}>
-            <div class="files">{theirs && <JellyfinFile f={theirs} onMove={() => setBringing(true)} />}{files.map((f) => <FileRow key={f.id} f={f} wanted={subtitleLanguages} canFind={canFindSubtitles} onDetails={() => setLooking(f)} reload={reload} />)}</div>
+            <div class="files">
+              {theirs && <JellyfinFile f={theirs} onMove={() => setBringing(true)} />}
+              {files.length > 0 && <TitleFiles files={files} found={found} wanted={subtitleLanguages} manage={manage}
+                onDetails={setLooking} onSubtitles={setSubtitles} onAct={(what, list, done) => setManaging({ what, files: list, done })} />}
+              {!files.length && !theirs && found && <p>{fill(strings.files.cantFind, { title })}</p>}
+            </div>
           </Drawer>
         </div>
       )}
+      {subtitles && <SubtitleDialog {...subtitles} wanted={subtitleLanguages} canFind={canFindSubtitles} onClose={() => setSubtitles(null)} reload={reload} />}
       {looking && <FileDetails file={looking} title={fileTitle(title, looking)} onClose={() => setLooking(null)} />}
       {m && toManage && <Drawer title="History" open={showHistory} onToggle={() => setShowHistory(!showHistory)}><History mediaId={id} /></Drawer>}
 
@@ -565,33 +573,5 @@ export function Title({ from, ...at }) {
         <div key={h}><h2>{h}</h2><Scroller name={h}>{list.map((x) => <HitCard key={x.tmdbId} r={{ ...x, type: x.type || type }} />)}</Scroller></div>
       ))}
     </TitlePage>
-  );
-}
-
-// FileRow shows a file and which of your languages it has subtitles in. All
-// its subtitles are in the dialog behind it.
-function FileRow({ f, wanted, canFind, onDetails, reload }) {
-  const [open, setOpen] = useState(null); // {find: language to search in}
-  const manage = can('manage_library');
-  const checked = wanted.some((l) => f.subtitles?.[l]);
-  return (
-    <div class="file">
-      <code>{f.path}</code>
-      <div class="inline">
-        <span class="muted small">{bytes(f.size)}</span>
-        {checked && wanted.map((l) => {
-          const there = f.subtitles[l] && f.subtitles[l] !== 'missing';
-          const text = `${l.toUpperCase()}${there ? '' : ' missing'}`;
-          const cls = `tag ${there ? 'have' : 'missing'}`;
-          const title = there ? `Has ${languageName(l)} subtitles` : `Find ${languageName(l)} subtitles`;
-          return manage ? <button key={l} class={cls} title={title} onClick={() => setOpen(there ? {} : { find: l })}>{text}<Icon name="right" size={14} /></button>
-            : <span key={l} class={cls}>{text}</span>;
-        })}
-        {manage && <button class="tag" onClick={() => setOpen({})}><Icon name="subtitle" size={14} />Subtitles</button>}
-        {manage && <button class="tag" onClick={onDetails}><Icon name="info" size={14} />{strings.common.details}</button>}
-        {!checked && wanted.length > 0 && <span class="muted small">Subtitles not checked yet</span>}
-      </div>
-      {open && <Subtitles f={f} find={open.find} wanted={wanted} canFind={canFind} onClose={() => setOpen(null)} reload={reload} />}
-    </div>
   );
 }

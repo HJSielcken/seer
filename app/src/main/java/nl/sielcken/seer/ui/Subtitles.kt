@@ -177,7 +177,7 @@ private fun LanguagePick(value: String, wanted: List<String>, onPick: (String) -
 /** Yours first, then all others by name. */
 private fun languages(wanted: List<String>) = (wanted + (allLanguages - wanted.toSet()).sortedBy { languageName(it) }).map { it to languageName(it) }
 
-private fun App.addSubtitle(f: MediaFile, wanted: List<String>) = show { sheet ->
+fun App.addSubtitle(f: MediaFile, wanted: List<String>) = show { sheet ->
     var lang by remember { mutableStateOf(wanted.firstOrNull() ?: "en") }
     SheetFrame(sheet, w.addOwn) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {

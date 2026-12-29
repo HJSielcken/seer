@@ -32,8 +32,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -142,17 +145,26 @@ fun SheetActions(modifier: Modifier = Modifier, top: Dp = 20.dp, content: @Compo
 
 // ------------------------------------------------------------ menus
 
-class MenuItem(val label: String, val icon: String? = null, val hint: String? = null, val danger: Boolean = false, val enabled: Boolean = true, val run: () -> Unit)
+class MenuItem(val label: String, val icon: String? = null, val hint: String? = null, val danger: Boolean = false, val enabled: Boolean = true, val items: List<MenuItem> = emptyList(), val run: () -> Unit = {})
 
-fun App.menu(title: String, items: List<MenuItem>) = show { sheet -> SheetFrame(sheet, title) { MenuRows(sheet, items) } }
+/** A row with [MenuItem.items] opens those in the same sheet, with a way back. [tools] are beside the title. */
+fun App.menu(title: String, items: List<MenuItem>, tools: List<MenuItem> = emptyList()) = show { sheet ->
+    var inside by remember { mutableStateOf<MenuItem?>(null) }
+    val sub = inside
+    if (sub != null) platform.Back(true) { inside = null }
+    SheetFrame(sheet, sub?.label ?: title, tools = { if (sub == null) MenuTools(sheet, tools) }, back = if (sub != null) ({ inside = null }) else null) { MenuRows(sheet, sub?.items ?: items) { inside = it } }
+}
 
 @Composable
-private fun MenuRows(sheet: Sheet, items: List<MenuItem>) {
+private fun MenuTools(sheet: Sheet, tools: List<MenuItem>) = tools.forEach { t -> IconBtn(t.icon.orEmpty(), t.label, kind = Kind.PLAIN, size = 20.dp) { sheet.close(); t.run() } }
+
+@Composable
+private fun MenuRows(sheet: Sheet, items: List<MenuItem>, onInside: (MenuItem) -> Unit = {}) {
     val c = colours
     items.forEach { item ->
         Ink(if (item.danger) c.bad else c.text) {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = Size.c3).clip(rounded).tap(item.enabled) { sheet.close(); item.run() }.padding(vertical = 6.dp),
+                Modifier.fillMaxWidth().heightIn(min = Size.c3).clip(rounded).tap(item.enabled) { if (item.items.isNotEmpty()) onInside(item) else { sheet.close(); item.run() } }.padding(vertical = 6.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
                 val color = if (item.enabled) LocalInk.current else c.muted
@@ -161,6 +173,7 @@ private fun MenuRows(sheet: Sheet, items: List<MenuItem>) {
                     Strong(item.label, color = color)
                     if (item.hint != null) Small(item.hint)
                 }
+                if (item.items.isNotEmpty()) Icon("right")
             }
         }
     }
@@ -174,7 +187,7 @@ fun ItemMenu(sheet: Sheet, items: List<MenuItem>, tools: List<MenuItem> = emptyL
         Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
     ) {
         head()
-        tools.forEach { t -> IconBtn(t.icon.orEmpty(), t.label, kind = Kind.PLAIN, size = 20.dp) { sheet.close(); t.run() } }
+        MenuTools(sheet, tools)
         IconBtn("x", Strings.Common.close, kind = Kind.PLAIN) { sheet.close() }
     }
     Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(start = 18.dp, top = 6.dp, end = 18.dp, bottom = 18.dp)) { MenuRows(sheet, items) }
@@ -182,12 +195,12 @@ fun ItemMenu(sheet: Sheet, items: List<MenuItem>, tools: List<MenuItem> = emptyL
 
 /** The ⋯ button with what you don't need all the time, or another [icon]. Without items there is no button. */
 @Composable
-fun MenuBtn(title: String, items: List<MenuItem?>, modifier: Modifier = Modifier, small: Boolean = false, enabled: Boolean = true, icon: String = "more", word: String? = null) {
+fun MenuBtn(title: String, items: List<MenuItem?>, modifier: Modifier = Modifier, small: Boolean = false, enabled: Boolean = true, icon: String = "more", word: String? = null, tools: List<MenuItem> = emptyList()) {
     val app = LocalApp.current
     val list = items.filterNotNull()
     if (list.isEmpty()) return
     if (word != null) WordBtn(icon, word, title, enabled) { app.menu(title, list) }
-    else IconBtn(icon, title, modifier, if (small) Kind.PLAIN else Kind.EDGE, 20.dp, enabled) { app.menu(title, list) }
+    else IconBtn(icon, title, modifier, if (small) Kind.PLAIN else Kind.EDGE, 20.dp, enabled) { app.menu(title, list, tools) }
 }
 
 /** Picks one of [options]; the one in use has a tick. */

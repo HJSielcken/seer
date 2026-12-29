@@ -18,6 +18,7 @@ Put what both need in one place instead of writing it twice:
 | What subtitles can look like | `core/model`: `SubtitleLook.kt`. The web app's copy, also for the player in `web/tv`, is `web/src/subtitle-look.js`, and the server knows the names (`Look` in `internal/play`) |
 | Whether better versions replace the files of a title (as in Settings, on, off) | `core/model`: `Better` in `Requests.kt`. The web app's copy is `betterChoices` in `web/src/components.jsx`, and the server keeps `media.upgrades` |
 | What a device plays with ("webOS on OLED55C34LA") | `core/model`: `Devices.kt`. The web app's copy is `deviceLine` in `web/src/device.js`, and the server tells the kind and the name (`internal/play/screens.go`) |
+| Files of a title by folder | `core/model`: `FileTree.kt`. The web app's copy is `web/src/file-tree.js` |
 | The words and states of a move to another device | `core/model`: `Moving` and `OpenScreen` in `Playing.kt`. The web app reads the answers of the server as they are (`web/src/devices.jsx`) |
 | Icons | `core/model`: `SeerIcons.kt`, the same as `web/src/icons.jsx` (`SyncTest` compares every shape). What CSS draws itself, such as the arrow of a select, uses `--open`, `--check` and `--x` in `style.css` |
 | Answers of the server | `core/model`: `Media.kt`, `Downloads.kt`, `People.kt`, `Files.kt`; the calls are in `core/client` |
@@ -37,6 +38,8 @@ request the label `screenshots` does.
 - `core/` knows nothing of Android: Kotlin for the JVM and JavaScript.
 - `app/src/main/java/nl/sielcken/seer/ui` has no Android imports: it asks the phone for things through `Platform`, whose
   one implementation is `AndroidPlatform`. It uses Compose's foundation, not Material, as the look is seer's own.
+- The files of a title are managed in the list on its page (`TitleFiles.kt`, `web/src/title-files.jsx`): what a file or folder can do is in its menu, and
+  a long press selects it. The popup Manage files, where you choose files too, is only for Clean up; the list uses its question before deleting.
 - Every dialog, drawer and menu is opened with `App.show`, `App.ask` or `MenuBtn`, and looks as `web/src/dialog.jsx` does on a phone.
 - A settings page starts short: what is rarely needed goes in a `Fold` (both apps have one), which opens by itself for Find a setting.
 - A page asks the server with `fetch`, which also loads again after any change and only while the app is on the screen.

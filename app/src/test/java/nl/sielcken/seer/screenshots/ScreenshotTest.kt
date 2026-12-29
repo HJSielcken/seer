@@ -95,6 +95,8 @@ class ScreenshotTest(private val shot: Shot) {
         private val manage = Strings.Pages.manage
         private val more = Strings.Common.moreFor(TITLE)
         private val files = "Files (1)"
+        private val FILE_MENU = Strings.Common.moreFor("The Salt Lantern (2026) 1080p.mkv")
+        private val SUBS = Strings.Subtitles.title
 
         private val shots = listOf(
             Shot("01-sign-in", "/", signedIn = false),
@@ -114,7 +116,7 @@ class ScreenshotTest(private val shot: Shot) {
             shot("06-library-select-more", "/library", HOLD + TITLE, Strings.Library.select, Strings.Title.autoDownload),
             shot("06-favorites", "/favorites"), shot("06-favorites-menu", "/favorites", HOLD + TITLE, dark = true),
             shot("07-downloads", "/downloads", tall = 1500), shot("07-downloads-cancel", "/downloads", Strings.Downloads.cancel, tall = 2000),
-            shot("08-history", "/downloads?history=1", tall = 2400), shot("09-blocked", "/downloads/blocked"),
+            shot("08-history", "/downloads?history=1", tall = 2700), shot("09-blocked", "/downloads/blocked"),
             shot("10-more", "/", Strings.Pages.more), shot("11-commands", "/", Strings.Pages.more, Strings.Pages.commands, dark = true),
             shot("12-calendar", "/calendar"), shot("13-requests", "/requests"), shot("14-problems", "/problems"),
             shot("15-cleanup", "/cleanup", dark = true), shot("16-users", "/users"), shot("17-user", "/users/u2", tall = 1500),
@@ -122,15 +124,19 @@ class ScreenshotTest(private val shot: Shot) {
             shot("20-movie", "/media/1", tall = 1800), shot("20-movie-dark", "/media/1", dark = true),
             shot("21-movie-manage", "/media/1", manage, files, tall = 1300), shot("22-movie-menu", "/media/1", more),
             shot("23-movie-manage-menu", "/media/1", manage, more), shot("24-report", "/media/1", more, Strings.Title.report),
-            shot("25-manage-files", "/media/1", manage, Strings.Title.manageFiles),
-            shot("25-move-file", "/media/1", manage, Strings.Title.manageFiles, Strings.Files.moveMenu, "North of Quiet", dark = true),
-            shot("26-file-details", "/media/1", manage, Strings.Title.manageFiles, Strings.FileDetails.of("The Salt Lantern (2026) 1080p.mkv"), tall = 1300),
-            shot("26-file-details-from-files", "/media/1", manage, files, Strings.Common.details, tall = 1300),
-            shot("27-subtitles", "/media/1", manage, files, "EN"), shot("28-subtitles-search", "/media/1", manage, files, Strings.Title.subtitleMissing("NL"), tall = 1000),
-            shot("28-subtitles-delete", "/media/1", manage, files, "EN", Strings.Common.delete),
+            shot("25-file-menu", "/media/1", manage, files, FILE_MENU),
+            shot("25-move-file", "/media/1", manage, files, FILE_MENU, Strings.Files.moveMenu, "North of Quiet", dark = true),
+            shot("26-file-details", "/media/1", manage, files, FILE_MENU, Strings.Common.details, tall = 1300),
+            shot("26-file-delete", "/media/1", manage, files, FILE_MENU, Strings.Files.deleteMenu),
+            shot("27-subtitles", "/media/1", manage, files, FILE_MENU, SUBS, Strings.Subtitles.manage), shot("27-subtitles-menu", "/media/1", manage, files, FILE_MENU, SUBS), shot("28-subtitles-search", "/media/1", manage, files, FILE_MENU, SUBS, Strings.Subtitles.search, tall = 1000),
+            shot("27-movie-menu", "/media/1", Strings.Common.moreFor("The Salt Lantern")),
+            shot("28-subtitles-delete", "/media/1", manage, files, FILE_MENU, SUBS, Strings.Subtitles.manage, Strings.Common.delete),
             shot("29-pick-download", "/media/4", Strings.Title.pick, tall = 1000),
             shot("30-series", "/media/2", dark = true, tall = 2000), shot("31-series-manage", "/media/2", manage, tall = 2000),
+            shot("31-series-files", "/media/2", manage, "Files (4)", "Season 01", tall = 2700),
+            shot("31-series-files-select", "/media/2", manage, "Files (4)", "Season 01", HOLD + "Tidewater Station S01E01.mkv", "Tidewater Station S01E02.mkv", dark = true, tall = 2700),
             shot("31-series-episode-menu", "/media/2", Strings.Common.moreFor(Strings.Title.episode(2)), dark = true, tall = 2000),
+            shot("31-series-episode-manage", "/media/2", manage, Strings.Common.moreFor(Strings.Title.episode(2)), dark = true, tall = 2000),
             shot("31-series-episode-details", "/media/2", manage, Strings.Common.moreFor(Strings.Title.episode(2)), Strings.FileDetails.title, tall = 2000),
             shot("32-not-in-library", "/tmdb/movie/105", tall = 1300),
             shot("33-play-on", "/", Strings.Play.choosePlayer), Shot("33-home-on-tv", "/", onTV = true), shot("33-play-on-chosen", "/", Strings.Play.choosePlayer, "Living room", dark = true), Shot("33-play-on-chosen-casting", "/", listOf(Strings.Play.choosePlayer, "Living room"), casting = true), Shot("33-play-on-tv-plays", "/", listOf(Strings.Play.choosePlayer), byTV = true), Shot("33-play-on-tv-connect", "/", listOf(Strings.Play.choosePlayer, "Living room"), byTV = true), Shot("33-play-on-no-tv", "/", listOf(Strings.Play.choosePlayer), noTV = true), Shot("33-more-on-tv", "/", listOf(Strings.Pages.more), onTV = true), player("33-player-devices", Strings.Play.devices), Shot("33-player-devices-standing", "/watch/1/0/0", listOf(Strings.Play.devices), dark = true), Shot("33-devices", "/", listOf(Strings.Play.connectedTo("Living room")), casting = true, onTV = true), Shot("33-devices-sure", "/", listOf(Strings.Play.connectedTo("Living room"), "Pixel Tablet"), casting = true, onTV = true),

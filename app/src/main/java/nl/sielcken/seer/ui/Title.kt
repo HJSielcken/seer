@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -70,7 +71,6 @@ import nl.sielcken.seer.core.model.HiddenTitle
 import nl.sielcken.seer.core.model.MOVIE
 import nl.sielcken.seer.core.model.ManagedFiles
 import nl.sielcken.seer.core.model.Media
-import nl.sielcken.seer.core.model.MediaFile
 import nl.sielcken.seer.core.model.MediaPage
 import nl.sielcken.seer.core.model.Monitor
 import nl.sielcken.seer.core.model.Page
@@ -191,7 +191,7 @@ fun TitleSkeleton() = PageList {
 }
 
 /** A button or a row of the menu. */
-private class TitleButton(val what: TitleAction, val label: String, val hint: String? = null, val lead: Boolean = what.lead, val run: () -> Unit)
+private class TitleButton(val what: TitleAction, val label: String, val hint: String? = null, val lead: Boolean = what.lead, val items: List<MenuItem> = emptyList(), val run: () -> Unit = {})
 
 @Composable
 private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, type: String, tmdbId: Long, tmdbError: String?, opened: Boolean, reload: suspend () -> Unit) {
@@ -228,12 +228,19 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
     val toWatch = watching && (!split || view != "manage")
     val toManage = !toWatch
     val manages = manage && toManage
-    val viewer = Viewer(id, play.takeIf { toWatch }, canWatch, toManage)
+    val viewer = Viewer(id, play.takeIf { toWatch }, canWatch, toManage, data?.subtitleLanguages.orEmpty(), data?.canFindSubtitles == true)
 
     val pending = waiting.filter { m != null && it.mediaId == id }
     // Jellyfin has this movie, but seer lists no file: ask where it is.
     val lost = manage && movie && m?.hasFile == true && data.files.isEmpty()
-    val theirs = fetch<ManagedFiles>(if (lost) "/media/$id/files" else null).data?.jellyfin.takeIf { lost }
+    // Which files are gone, and what only Jellyfin knows of.
+    val found = fetch<ManagedFiles>(if (lost || manage && showFiles == true) "/media/$id/files" else null).data
+    val theirs = found?.jellyfin.takeIf { lost }
+    var picked by remember { mutableStateOf<Set<Long>?>(null) } // the files that are selected
+    // Those that are moved or deleted are no longer, and without any left it is over.
+    LaunchedEffect(data?.files) { picked = picked?.let { ids -> ids.filterTo(mutableSetOf()) { id -> data?.files.orEmpty().any { it.id == id } }.takeIf { ids.isEmpty() || it.isNotEmpty() } } }
+    LaunchedEffect(toManage) { if (!toManage) picked = null }
+    app.platform.Back(picked != null) { picked = null }
 
     fun act(work: suspend () -> String?) = app.launch { busy = true; try { work()?.let { app.toast(it) } } finally { busy = false } }
     fun monitor() {
@@ -273,6 +280,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
         if (m != null && manages) add(TitleButton(TitleAction.QUALITY, Strings.Quality.title, if (m.resolutions.isEmpty()) Quality.asInSettings(data.defaultResolutions) else Quality.name(m.resolutions)) { app.pickQuality(m, data.defaultResolutions) })
         if (m != null && manages) add(TitleButton(TitleAction.BETTER, Strings.Better.title, Better.of(m).label) { app.pickBetter(m) })
         // Usually one file. With more versions of the movie, the size tells them apart.
+        if (m != null && manage && movie) app.subtitleItems(data.files, data.subtitleLanguages, data.canFindSubtitles).forEach { add(TitleButton(TitleAction.SUBTITLES, it.label, it.hint, items = it.items)) }
         if (m != null && manage && movie) data.files.forEach { f -> add(TitleButton(TitleAction.DETAILS, Strings.FileDetails.title, if (data.files.size > 1) bytes(f.size) else null) { app.fileDetails(f.id, title) }) }
         if (m != null && state?.hasFiles == true) add(TitleButton(TitleAction.REPORT, w.report) { app.reportProblem(m, data.episodes) })
         if (favorite?.known == true && m != null) add(TitleButton(if (favorite.on) TitleAction.UNFAVORITE else TitleAction.FAVORITE, favorite.label) { app.setFavorite(m, !favorite.on) })
@@ -292,109 +300,116 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
 
     val backdrop = m?.backdropPath?.ifEmpty { null } ?: item?.backdrop_path
     val bar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    PageList(top = 0.dp) {
-        item {
-            Column(Modifier.padding(top = bar)) {
-                if (!backdrop.isNullOrEmpty()) Box(Modifier.fillMaxWidth()) {
-                    Picture(heroPicture(backdrop), Modifier.bleed().fillMaxWidth().height(180.dp), align = BiasAlignment(0f, -.5f))
-                    BackBtn(opened, Modifier.padding(top = 18.dp))
-                    if (split) ViewSwitch(toWatch, Modifier.align(Alignment.TopEnd).padding(top = 18.dp)) { view = it }
-                } else Row(Modifier.fillMaxWidth().padding(top = 24.dp), Arrangement.SpaceBetween) {
-                    BackBtn(opened)
-                    if (split) ViewSwitch(toWatch) { view = it }
-                }
-                Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(16.dp), Alignment.Bottom) {
-                    val up = if (backdrop.isNullOrEmpty()) 0.dp else 60.dp
-                    Box(Modifier.width(112.dp).height(168.dp - up)) { Poster(m?.posterPath?.ifEmpty { null } ?: item?.poster_path, title, Modifier.requiredHeight(168.dp).offset(y = -up / 2)) }
-                    val year = m?.year?.takeIf { it > 0 }?.toString() ?: item?.date.orEmpty().take(4)
-                    Txt(
-                        buildAnnotatedString {
-                            append(title)
-                            if (year.isNotEmpty()) { append(" "); withStyle(SpanStyle(c.muted, Size.h2 * .5f, FontWeight.SemiBold)) { append(year) } }
-                        },
-                        Modifier.weight(1f).padding(bottom = 9.dp).semantics { heading() }, Size.h2, FontWeight.ExtraBold, leading = 1f, family = LocalFonts.current.head, spacing = (-.01).em,
-                    )
-                }
-                Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(16.dp)) {
-                    val news = toManage || m?.status != "available"
-                    if (m != null && news) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Badge(m.status)
-                        if (!m.monitored && m.status !in setOf("unmonitored", "pending", "declined")) Txt(Strings.Status.autoOff, color = c.muted)
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f)) { PageList(top = 0.dp) {
+            item {
+                Column(Modifier.padding(top = bar)) {
+                    if (!backdrop.isNullOrEmpty()) Box(Modifier.fillMaxWidth()) {
+                        Picture(heroPicture(backdrop), Modifier.bleed().fillMaxWidth().height(180.dp), align = BiasAlignment(0f, -.5f))
+                        BackBtn(opened, Modifier.padding(top = 18.dp))
+                        if (split) ViewSwitch(toWatch, Modifier.align(Alignment.TopEnd).padding(top = 18.dp)) { view = it }
+                    } else Row(Modifier.fillMaxWidth().padding(top = 24.dp), Arrangement.SpaceBetween) {
+                        BackBtn(opened)
+                        if (split) ViewSwitch(toWatch) { view = it }
                     }
-                    if (state != null) state.summary(format).takeIf { news }.orEmpty().takeIf { it.isNotEmpty() }?.let { Txt(it) }
-                    else item?.tagline?.takeIf { it.isNotEmpty() }?.let { Txt(it, size = Size.t4, color = c.muted) }
-                    if (movie && state?.isMissing == true) MissingBox(data?.search, state.outcome(0), if (manage) pickMovie else null)
-                    if (toWatch && (next.position > 0 || play.allSeen)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (next.position > 0) WatchedPart(next.part, Modifier.weight(1f, false).widthIn(max = 200.dp), 6.dp)
-                        val name = if (movie) "" else listOf(episodeCode(next.season, next.episode), data?.episodes?.find { it.season == next.season && it.episode == next.episode }?.title.orEmpty()).filter { it.isNotEmpty() }.joinToString(" ")
-                        Strong(if (next.position > 0) listOf(name, next.left).filter { it.isNotEmpty() }.joinToString(", ") else Strings.Play.youWatched, Modifier.weight(1f, false))
+                    Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(16.dp), Alignment.Bottom) {
+                        val up = if (backdrop.isNullOrEmpty()) 0.dp else 60.dp
+                        Box(Modifier.width(112.dp).height(168.dp - up)) { Poster(m?.posterPath?.ifEmpty { null } ?: item?.poster_path, title, Modifier.requiredHeight(168.dp).offset(y = -up / 2)) }
+                        val year = m?.year?.takeIf { it > 0 }?.toString() ?: item?.date.orEmpty().take(4)
+                        Txt(
+                            buildAnnotatedString {
+                                append(title)
+                                if (year.isNotEmpty()) { append(" "); withStyle(SpanStyle(c.muted, Size.h2 * .5f, FontWeight.SemiBold)) { append(year) } }
+                            },
+                            Modifier.weight(1f).padding(bottom = 9.dp).semantics { heading() }, Size.h2, FontWeight.ExtraBold, leading = 1f, family = LocalFonts.current.head, spacing = (-.01).em,
+                        )
                     }
-                    if (besides) (item?.overview?.ifEmpty { null } ?: m?.overview).takeIf { !it.isNullOrEmpty() }?.let { Txt(it) }
-                    TitleButtons(actions, title, movie, m?.monitored == true, busy)
-                    if (m == null) Column { about() }
+                    Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(16.dp)) {
+                        val news = toManage || m?.status != "available"
+                        if (m != null && news) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Badge(m.status)
+                            if (!m.monitored && m.status !in setOf("unmonitored", "pending", "declined")) Txt(Strings.Status.autoOff, color = c.muted)
+                        }
+                        if (state != null) state.summary(format).takeIf { news }.orEmpty().takeIf { it.isNotEmpty() }?.let { Txt(it) }
+                        else item?.tagline?.takeIf { it.isNotEmpty() }?.let { Txt(it, size = Size.t4, color = c.muted) }
+                        if (movie && state?.isMissing == true) MissingBox(data?.search, state.outcome(0), if (manage) pickMovie else null)
+                        if (toWatch && (next.position > 0 || play.allSeen)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (next.position > 0) WatchedPart(next.part, Modifier.weight(1f, false).widthIn(max = 200.dp), 6.dp)
+                            val name = if (movie) "" else listOf(episodeCode(next.season, next.episode), data?.episodes?.find { it.season == next.season && it.episode == next.episode }?.title.orEmpty()).filter { it.isNotEmpty() }.joinToString(" ")
+                            Strong(if (next.position > 0) listOf(name, next.left).filter { it.isNotEmpty() }.joinToString(", ") else Strings.Play.youWatched, Modifier.weight(1f, false))
+                        }
+                        if (besides) (item?.overview?.ifEmpty { null } ?: m?.overview).takeIf { !it.isNullOrEmpty() }?.let { Txt(it) }
+                        TitleButtons(actions, title, movie, m?.monitored == true, busy)
+                        if (m == null) Column { about() }
+                    }
                 }
             }
-        }
-        if (m != null && toManage) item { TitleProblems(id) }
-        if (state != null && app.can(Permission.DOWNLOADS) && state.active.isNotEmpty()) {
-            item { SectionTitle(w.downloading, Modifier.padding(top = 40.dp, bottom = 14.dp)) }
-            items(state.active, { "d${it.id}" }) { DownloadItem(it, compact = true, reload = reload) }
-        }
-        if (m == null) {
-            val seasons = item?.seasons.orEmpty().filter { it.season_number > 0 }
-            if (!movie && seasons.isNotEmpty()) item {
-                SectionTitle(w.seasons, Modifier.padding(top = 40.dp, bottom = 14.dp))
+            if (m != null && toManage) item { TitleProblems(id) }
+            if (state != null && app.can(Permission.DOWNLOADS) && state.active.isNotEmpty()) {
+                item { SectionTitle(w.downloading, Modifier.padding(top = 40.dp, bottom = 14.dp)) }
+                items(state.active, { "d${it.id}" }) { DownloadItem(it, compact = true, reload = reload) }
+            }
+            if (m == null) {
+                val seasons = item?.seasons.orEmpty().filter { it.season_number > 0 }
+                if (!movie && seasons.isNotEmpty()) item {
+                    SectionTitle(w.seasons, Modifier.padding(top = 40.dp, bottom = 14.dp))
+                    seasons.forEach { s ->
+                        Row(Modifier.fillMaxWidth().lineTop(c.line).padding(vertical = 10.dp), Arrangement.spacedBy(12.dp)) {
+                            Strong(s.name.ifEmpty { seasonName(s.season_number) }, Modifier.weight(1f))
+                            Small(listOf(Count.episodes(s.episode_count), s.air_date.orEmpty().take(4)).filter { it.isNotEmpty() }.joinToString(", "))
+                        }
+                    }
+                }
+            }
+            // To watch, only what can be played is listed. The rest is under Manage, or behind Request.
+            val seasons = state?.shownSeasons(viewer.play).orEmpty()
+            if (state != null && seasons.isNotEmpty()) {
+                item { SectionTitle(w.seasons, Modifier.padding(top = 40.dp, bottom = 14.dp)) }
                 seasons.forEach { s ->
-                    Row(Modifier.fillMaxWidth().lineTop(c.line).padding(vertical = 10.dp), Arrangement.spacedBy(12.dp)) {
-                        Strong(s.name.ifEmpty { seasonName(s.season_number) }, Modifier.weight(1f))
-                        Small(listOf(Count.episodes(s.episode_count), s.air_date.orEmpty().take(4)).filter { it.isNotEmpty() }.joinToString(", "))
+                    val open = openSeasons[s] ?: (s == state.openSeason(play, toManage))
+                    val asked = pending.any { it.isWhole || s in it.seasons }
+                    val whole = pending.any { it.isWhole }
+                    item(key = "s$s") { SeasonHead(data!!.media, state, s, open, viewer, if (asked) (if (whole) null else true) else false, { requestSeason(s) }) { openSeasons[s] = !open } }
+                    if (open) {
+                        if (toManage && state.isMissing(s)) item(key = "m$s") {
+                            val pick = { app.pickDownload(id, title, s, state.outcome(s)?.episodes?.singleOrNull() ?: 0) }
+                            Box(Modifier.padding(bottom = 14.dp)) { MissingBox(data!!.search, state.outcome(s), if (manage) pick else null) }
+                        }
+                        items(state.shown(s, viewer.play), { "e${it.id}" }) { EpisodeLine(data!!.media, state, it, viewer) }
                     }
                 }
             }
-        }
-        // To watch, only what can be played is listed. The rest is under Manage, or behind Request.
-        val seasons = state?.shownSeasons(viewer.play).orEmpty()
-        if (state != null && seasons.isNotEmpty()) {
-            item { SectionTitle(w.seasons, Modifier.padding(top = 40.dp, bottom = 14.dp)) }
-            seasons.forEach { s ->
-                val open = openSeasons[s] ?: (s == state.openSeason(play, toManage))
-                val asked = pending.any { it.isWhole || s in it.seasons }
-                val whole = pending.any { it.isWhole }
-                item(key = "s$s") { SeasonHead(data!!.media, state, s, open, viewer, if (asked) (if (whole) null else true) else false, { requestSeason(s) }) { openSeasons[s] = !open } }
-                if (open) {
-                    if (toManage && state.isMissing(s)) item(key = "m$s") {
-                        val pick = { app.pickDownload(id, title, s, state.outcome(s)?.episodes?.singleOrNull() ?: 0) }
-                        Box(Modifier.padding(bottom = 14.dp)) { MissingBox(data!!.search, state.outcome(s), if (manage) pick else null) }
+            if (m != null) item {
+                val files = data.files
+                val canManage = manage && state?.hasFiles == true || manage && files.isNotEmpty()
+                if (toManage && (files.isNotEmpty() || canManage)) {
+                    val open = showFiles ?: (theirs != null)
+                    Drawer(w.files(maxOf(files.size, if (theirs != null) 1 else 0)), open, { showFiles = !open; picked = null }) {
+                        if (theirs != null) JellyfinFileRow(theirs) { app.moveHere(m, theirs) }
+                        if (files.isNotEmpty()) TitleFiles(m, files, found, data.subtitleLanguages, data.canFindSubtitles, manage, picked, { picked = it }) { app.deleteFiles(m, data.episodes, state?.active?.size ?: 0, it) }
+                        else if (theirs == null && found != null) Txt(Strings.Files.cantFind(title))
                     }
-                    items(state.shown(s, viewer.play), { "e${it.id}" }) { EpisodeLine(data!!.media, state, it, viewer) }
+                }
+                if (toManage) Drawer(w.history, showHistory, { showHistory = !showHistory }) { TitleHistory(id) }
+                SectionTitle(w.about, Modifier.padding(top = 40.dp, bottom = 14.dp))
+                about()
+            }
+            item {
+                if (item == null && tmdbError != null) Txt(w.unavailable(tmdbError), color = c.muted)
+                if (movie) CollectionPart(tmdbId)
+                val rich = item?.rich
+                if (!rich?.cast.isNullOrEmpty()) { SectionTitle(w.cast, Modifier.padding(top = 40.dp, bottom = 14.dp)); Scroller("cast", rich.cast) { Person(it) } }
+                listOf(w.recommended to rich?.recommendations.orEmpty(), w.similar to rich?.similar.orEmpty()).forEach { (name, list) ->
+                    if (list.isNotEmpty()) {
+                        SectionTitle(name, Modifier.padding(top = 40.dp, bottom = 14.dp))
+                        Scroller(name, list) { HitCard(if (it.type.isEmpty()) it.copy(type = type) else it) }
+                    }
                 }
             }
-        }
-        if (m != null) item {
-            val files = data.files
-            val canManage = manage && state?.hasFiles == true || manage && files.isNotEmpty()
-            if (toManage && (files.isNotEmpty() || canManage)) {
-                val open = showFiles ?: (theirs != null)
-                Drawer(w.files(maxOf(files.size, if (theirs != null) 1 else 0)), open, { showFiles = !open }, end = if (!canManage) null else ({ Btn(w.manageFiles, icon = "trash", small = true) { app.manageFiles(m, data.episodes, state?.active?.size ?: 0) } })) {
-                    if (theirs != null) JellyfinFileRow(theirs) { app.moveHere(m, theirs) }
-                    files.forEach { FileLine(m.title, it, data.subtitleLanguages, data.canFindSubtitles, manage) }
-                }
-            }
-            if (toManage) Drawer(w.history, showHistory, { showHistory = !showHistory }) { TitleHistory(id) }
-            SectionTitle(w.about, Modifier.padding(top = 40.dp, bottom = 14.dp))
-            about()
-        }
-        item {
-            if (item == null && tmdbError != null) Txt(w.unavailable(tmdbError), color = c.muted)
-            if (movie) CollectionPart(tmdbId)
-            val rich = item?.rich
-            if (!rich?.cast.isNullOrEmpty()) { SectionTitle(w.cast, Modifier.padding(top = 40.dp, bottom = 14.dp)); Scroller("cast", rich.cast) { Person(it) } }
-            listOf(w.recommended to rich?.recommendations.orEmpty(), w.similar to rich?.similar.orEmpty()).forEach { (name, list) ->
-                if (list.isNotEmpty()) {
-                    SectionTitle(name, Modifier.padding(top = 40.dp, bottom = 14.dp))
-                    Scroller(name, list) { HitCard(if (it.type.isEmpty()) it.copy(type = type) else it) }
-                }
-            }
+        } }
+        picked?.takeIf { toManage && m != null }?.let { ids ->
+            val chosen = data?.files.orEmpty().filter { it.id in ids }
+            FilesBar(chosen, data?.files.orEmpty().size, chosen.any { it.id in found.gone }, { picked = data?.files.orEmpty().map { it.id }.toSet() }, { picked = emptySet() }, { picked = null }, { app.moveFiles(m!!, data.files, chosen) }) { app.deleteFiles(m!!, data.episodes, state?.active?.size ?: 0, chosen) }
         }
     }
 }
@@ -404,7 +419,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
 @Composable
 private fun TitleButtons(actions: List<TitleButton>, title: String, movie: Boolean, monitored: Boolean, busy: Boolean) {
     val lead = actions.filter { it.lead }
-    val menu = actions.filter { !it.lead }.map { MenuItem(it.label, it.what.icon, it.hint, it.what.danger, run = it.run) }
+    val menu = actions.filter { !it.lead }.map { MenuItem(it.label, it.what.icon, it.hint, it.what.danger, items = it.items, run = it.run) }
     val big = lead.firstOrNull()?.takeIf { !it.what.calm && it.what != TitleAction.AUTO }
     val rest = lead - listOfNotNull(big).toSet()
     val children = lead.size + if (menu.isEmpty()) 0 else 1
@@ -481,7 +496,7 @@ private fun ViewSwitch(watch: Boolean, modifier: Modifier = Modifier, onPick: (S
     Seg(listOf("watch" to Strings.Pages.watch, "manage" to Strings.Pages.manage), if (watch) "watch" else "manage", modifier.background(colours.ground, rounded), icons = listOf("play", "settings"), onPick = onPick)
 
 /** What somebody can do with the episodes: watch them ([play]), or manage them. */
-private class Viewer(val id: Long, val play: PlayInfo?, val canWatch: Boolean, val manages: Boolean) {
+private class Viewer(val id: Long, val play: PlayInfo?, val canWatch: Boolean, val manages: Boolean, val languages: List<String>, val canFind: Boolean) {
     fun mark(app: App, seen: Boolean, season: Int? = null, episode: Int? = null) = app.launch { app.markWatched(id, seen, season, episode) }
 }
 
@@ -549,7 +564,7 @@ private fun EpisodeLine(m: Media, state: TitleState, e: Episode, viewer: Viewer)
         if (how != EpisodeState.SKIPPED && (viewer.manages || how != EpisodeState.HAVE)) Tag(how.label, tone = how.tone)
         // Usually one file. With more versions of an episode, the size tells them apart.
         val files = if (app.can(Permission.LIBRARY)) state.files(e) else emptyList()
-        val details = files.map { f -> MenuItem(Strings.FileDetails.title, "info", if (files.size > 1) bytes(f.size) else null) { app.fileDetails(f.id, fileTitle(m.title, f.episodes)) } }
+        val ofFiles = app.subtitleItems(files, viewer.languages, viewer.canFind) + files.map { f -> MenuItem(Strings.FileDetails.title, "info", if (files.size > 1) bytes(f.size) else null) { app.fileDetails(f.id, fileTitle(m.title, f.episodes)) } }
         val items = if (viewer.manages) {
             if (!app.can(Permission.LIBRARY)) emptyList() else listOf(
                 if (e.season > 0 && !e.hasFile && !on) MenuItem(w.turnOn, "activity") { monitor(true) } else null,
@@ -561,47 +576,7 @@ private fun EpisodeLine(m: Media, state: TitleState, e: Episode, viewer: Viewer)
             if (at.position > 0) MenuItem(p.fromStart, "play") { watch(0.0) } else null,
             if (viewer.canWatch && viewer.play.own) MenuItem(if (at.played) p.markUnseen else p.markSeen, if (at.played) "x" else "check") { viewer.mark(app, !at.played, e.season, e.episode) } else null,
         )
-        MenuBtn(Strings.Common.moreFor(w.episode(e.episode)), items + details, small = true)
-    }
-}
-
-// ------------------------------------------------------------ files
-
-/** A file and which of your languages it has subtitles in. All its subtitles are in the sheet behind it. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun FileLine(title: String, f: MediaFile, wanted: List<String>, canFind: Boolean, manage: Boolean) {
-    val app = LocalApp.current
-    val checked = wanted.any { !f.subtitles[it].isNullOrEmpty() }
-    Column(Modifier.fillMaxWidth().lineTop(colours.line).padding(vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
-        PathText(f.path)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Small(bytes(f.size), Modifier.align(Alignment.CenterVertically))
-            if (checked) wanted.forEach { l ->
-                val there = !f.subtitles[l].isNullOrEmpty() && f.subtitles[l] != "missing"
-                val text = if (there) l.uppercase() else w.subtitleMissing(l.uppercase())
-                FileTag(text, if (there) Tone.READY else Tone.BAD, if (manage) "right" else null, false) { app.subtitles(f, wanted, canFind, if (there) null else l) }
-            }
-            if (manage) FileTag(w.subtitles, Tone.PLAIN, "subtitle", true) { app.subtitles(f, wanted, canFind) }
-            if (manage) FileTag(Strings.Common.details, Tone.PLAIN, "info", true) { app.fileDetails(f.id, fileTitle(title, f.episodes)) }
-            if (!checked && wanted.isNotEmpty()) Small(w.notChecked, Modifier.align(Alignment.CenterVertically))
-        }
-    }
-}
-
-@Composable
-private fun FileTag(text: String, tone: Tone, icon: String?, first: Boolean, onTap: () -> Unit) {
-    val c = colours
-    val (fill, ink) = when (tone) { Tone.READY -> c.yellow to c.onYellow; Tone.BAD -> c.badSoft to c.bad; else -> c.sunk to c.text }
-    Ink(ink) {
-        Row(
-            Modifier.heightIn(min = 32.dp).clip(RoundedCornerShape(2.dp)).background(fill).then(if (icon != null) Modifier.tap(onTap = onTap) else Modifier).padding(horizontal = 8.dp),
-            Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
-        ) {
-            if (first && icon != null) Icon(icon, 14.dp)
-            Txt(text, size = Size.t2, weight = FontWeight.SemiBold, lines = 1)
-            if (!first && icon != null) Icon(icon, 14.dp)
-        }
+        MenuBtn(Strings.Common.moreFor(w.episode(e.episode)), items + ofFiles, small = true)
     }
 }
 

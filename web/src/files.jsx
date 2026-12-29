@@ -37,11 +37,23 @@ export function MoveHere({ media, f, onClose, onDone }) {
     post={`/media/${f.mediaId}/files/move`} onClose={onClose} onDone={onDone} />;
 }
 
-export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
+// MoveFiles asks which title chosen files really are of, and moves them there.
+export function MoveFiles({ media, files, chosen, onClose, onDone }) {
+  const has = (f) => chosen.some((c) => c.id === f.id);
+  const lose = chosen.flatMap((f) => f.episodes.map((e) => `${e.season}/${e.episode}`));
+  // Another version of the same movie or episodes stays.
+  const kept = new Set(files.filter((f) => !has(f)).flatMap((f) => f.episodes.map((e) => `${e.season}/${e.episode}`)));
+  return <MoveTo from={media} files={chosen} keeps={media.type === 'movie' && chosen.length < files.length} lose={[...new Set(lose)].filter((k) => !kept.has(k))}
+    post={`/media/${media.id}/files/move`} onClose={onClose} onDone={onDone} />;
+}
+
+// ManageFiles has you choose files. With doomed, the ids of files that were
+// chosen in the list on the title's page, it only asks whether to delete them.
+export function ManageFiles({ media, episodes, downloads, doomed, onClose, reload }) {
   const { data, error } = useFetch(`/media/${media.id}/files`, 0, { fresh: true });
-  const [picked, setPicked] = useState(null); // ids; null until something is chosen
+  const [picked, setPicked] = useState(doomed || null); // ids; null until something is chosen
   const [open, setOpen] = useState({});
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState(!!doomed);
   const [moving, setMoving] = useState(false);
   const [looking, setLooking] = useState(null); // the file whose details are open
   const [stop, setStop] = useState([]); // seasons to turn auto-download off for
@@ -95,15 +107,9 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
   );
 
   if (moving && data.jellyfin) return <MoveHere media={media} f={data.jellyfin} onClose={onClose} onDone={() => { onClose(); reload(); }} />;
-  if (moving) {
-    const lose = chosen.flatMap((f) => f.episodes.map((e) => `${e.season}/${e.episode}`));
-    // Another version of the same movie or episodes stays.
-    const kept = new Set(files.filter((f) => !has(f)).flatMap((f) => f.episodes.map((e) => `${e.season}/${e.episode}`)));
-    return <MoveTo from={media} files={chosen} keeps={isMovie && chosen.length < files.length} lose={[...new Set(lose)].filter((k) => !kept.has(k))}
-      post={`/media/${media.id}/files/move`} onClose={onClose} onDone={() => { onClose(); reload(); }} />;
-  }
+  if (moving) return <MoveFiles media={media} files={files} chosen={chosen} onClose={onClose} onDone={() => { onClose(); reload(); }} />;
   return (
-    <Modal title={confirming ? `Delete ${plural(chosen.length, 'file')}?` : 'Manage files'} class="picker" busy={busy} onClose={onClose}
+    <Modal title={confirming ? `Delete ${plural(data ? chosen.length : ids.length, 'file')}?` : 'Manage files'} class="picker" busy={busy} onClose={onClose}
       about={confirming ? `${media.title}. This can't be undone.` : media.title}>
       <Error error={error || err} />
       <div class="picker-list" key={confirming ? 'confirm' : 'choose'}>
@@ -139,7 +145,7 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
           <p class="muted small">Delete these in Jellyfin, seer can't find their files: {data.unknown.slice(0, 6).map((e) => epCode(e.season, e.episode)).join(', ')}{data.unknown.length > 6 ? ` and ${data.unknown.length - 6} more` : ''}.</p>
         )}
 
-        {confirming && (
+        {confirming && data && (
           <>
             {!dropping && <p>Auto-download is turned off for {isMovie ? 'this movie' : 'these episodes'}.</p>}
             {touched.filter(goes).map((t) => <p key={t.name}>Also deletes the torrent <span class="wrap">{t.name}</span>.</p>)}
@@ -170,7 +176,7 @@ export function ManageFiles({ media, episodes, downloads, onClose, reload }) {
           <strong>{chosen.length ? `${plural(chosen.length, 'file')}, ${bytes(total(chosen)) || '0 B'}` : 'Nothing chosen'}</strong>
           <div class="actions">
             {confirming
-              ? <><button disabled={busy} onClick={() => { setConfirming(false); setErr(null); }}>Back</button><button class="delete" disabled={busy} onClick={remove}>{busy ? 'Deleting…' : `Delete ${plural(chosen.length, 'file')}`}</button></>
+              ? <><button disabled={busy} onClick={() => { if (doomed) onClose(); else { setConfirming(false); setErr(null); } }}>{doomed ? strings.common.cancel : strings.common.back}</button><button class="delete" disabled={busy || !chosen.length} onClick={remove}>{busy ? 'Deleting…' : `Delete ${plural(chosen.length, 'file')}`}</button></>
               : <><button disabled={!chosen.length || chosen.some((f) => f.missing)} onClick={() => setMoving(true)}><Icon name="out" size={16} />Move…</button>
                 <button class="danger" disabled={!chosen.length} onClick={() => setConfirming(true)}><Icon name="trash" size={16} />Delete…</button></>}
           </div>

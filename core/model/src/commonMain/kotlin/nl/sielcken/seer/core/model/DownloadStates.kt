@@ -75,7 +75,7 @@ fun sortFiles(movie: Boolean, files: List<TorrentFile>): SortedFiles {
 }
 
 /** "E2" before "E10". */
-private val naturally = Comparator<String> { a, b ->
+internal val naturally = Comparator<String> { a, b ->
     val parts = Regex("\\d+|\\D+")
     val x = parts.findAll(a.lowercase()).map { it.value }.toList()
     val y = parts.findAll(b.lowercase()).map { it.value }.toList()
