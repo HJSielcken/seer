@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.LinkAnnotation
@@ -65,6 +66,7 @@ import nl.sielcken.seer.core.model.DIRECTING
 import nl.sielcken.seer.core.model.Download
 import nl.sielcken.seer.core.model.Episode
 import nl.sielcken.seer.core.model.EpisodeState
+import nl.sielcken.seer.core.model.FileFolder
 import nl.sielcken.seer.core.model.HiddenTitle
 import nl.sielcken.seer.core.model.MOVIE
 import nl.sielcken.seer.core.model.ManagedFiles
@@ -97,6 +99,7 @@ import nl.sielcken.seer.core.model.clock
 import nl.sielcken.seer.core.model.episodeCode
 import nl.sielcken.seer.core.model.facts
 import nl.sielcken.seer.core.model.fileTitle
+import nl.sielcken.seer.core.model.fileTree
 import nl.sielcken.seer.core.model.heading
 import nl.sielcken.seer.core.model.icon
 import nl.sielcken.seer.core.model.isWhole
@@ -364,7 +367,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
                 val open = showFiles ?: (theirs != null)
                 Drawer(w.files(maxOf(files.size, if (theirs != null) 1 else 0)), open, { showFiles = !open }, end = if (!canManage) null else ({ Btn(w.manageFiles, icon = "trash", small = true) { app.manageFiles(m, data.episodes, state?.active?.size ?: 0) } })) {
                     if (theirs != null) JellyfinFileRow(theirs) { app.moveHere(m, theirs) }
-                    files.forEach { FileLine(m.title, it, data.subtitleLanguages, data.canFindSubtitles, manage) }
+                    if (files.isNotEmpty()) FileTree(files) { f, first -> FileLine(m.title, f, data.subtitleLanguages, data.canFindSubtitles, manage, first) }
                 }
             }
             if (toManage) Drawer(w.history, showHistory, { showHistory = !showHistory }) { TitleHistory(id) }
@@ -554,14 +557,47 @@ private fun EpisodeLine(m: Media, state: TitleState, e: Episode, viewer: Viewer)
 
 // ------------------------------------------------------------ files
 
+/** Files under the folder that they share, by the folders in it. */
+@Composable
+private fun FileTree(files: List<MediaFile>, row: @Composable (MediaFile, Boolean) -> Unit) {
+    val tree = remember(files) { fileTree(files) }
+    Row(Modifier.fillMaxWidth().lineTop(colours.line).padding(top = 10.dp, bottom = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Icon("folder", 16.dp, color = colours.muted)
+        Small(tree.path)
+    }
+    tree.folders.forEach { key(it.path) { Folder(it, false, row) } }
+    tree.here.forEach { key(it.id) { row(it, false) } }
+}
+
+/** [first] is the first in the folder above, which has no line over it. */
+@Composable
+private fun Folder(d: FileFolder, first: Boolean, row: @Composable (MediaFile, Boolean) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().then(if (first) Modifier else Modifier.lineTop(colours.line))) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = Size.c3).tap { open = !open }.semantics { stateDescription = if (open) "open" else "closed" },
+            Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
+        ) {
+            Icon(if (open) "open" else "right", 16.dp)
+            Icon("folder", 20.dp)
+            Txt(d.name, Modifier.weight(1f), weight = FontWeight.SemiBold)
+            Small("${Count.files(d.files.size)}, ${bytes(d.size)}", lines = 1)
+        }
+        if (open) Column(Modifier.padding(start = 7.dp, bottom = 10.dp).lineStart(colours.line, 2.dp).padding(start = 20.dp)) {
+            d.folders.forEachIndexed { i, x -> key(x.path) { Folder(x, i == 0, row) } }
+            d.here.forEachIndexed { i, f -> key(f.id) { row(f, i == 0 && d.folders.isEmpty()) } }
+        }
+    }
+}
+
 /** A file and which of your languages it has subtitles in. All its subtitles are in the sheet behind it. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FileLine(title: String, f: MediaFile, wanted: List<String>, canFind: Boolean, manage: Boolean) {
+private fun FileLine(title: String, f: MediaFile, wanted: List<String>, canFind: Boolean, manage: Boolean, first: Boolean) {
     val app = LocalApp.current
     val checked = wanted.any { !f.subtitles[it].isNullOrEmpty() }
-    Column(Modifier.fillMaxWidth().lineTop(colours.line).padding(vertical = 12.dp), Arrangement.spacedBy(8.dp)) {
-        PathText(f.path)
+    Column(Modifier.fillMaxWidth().then(if (first) Modifier else Modifier.lineTop(colours.line)).padding(top = if (first) 4.dp else 12.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
+        PathText(f.path.substringAfterLast('/'))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Small(bytes(f.size), Modifier.align(Alignment.CenterVertically))
             if (checked) wanted.forEach { l ->

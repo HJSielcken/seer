@@ -89,6 +89,7 @@ object SeerIcons {
             IconPart("M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0z"),
             IconPart("M12 11v6M12 7.5v.01"),
         ),
+        "folder" to listOf(IconPart("M3 5h6l2 3h10v11H3z")),
         "link" to listOf(IconPart("M14 4h6v6M20 4l-9 9M18 14v6H4V6h6")),
         "subtitle" to listOf(IconPart("M3 5h18v14H3zM7 15h4M14 15h3")),
     )

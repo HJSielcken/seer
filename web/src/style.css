@@ -384,6 +384,15 @@ label.pick { cursor: pointer; }
 .ep.future strong, .ep.skipped strong, .ep.tba strong, .ep.future .ep-num, .ep.skipped .ep-num, .ep.tba .ep-num { color: var(--muted); }
 .file { padding: 12px 0; border-top: 1px solid var(--line); }
 .file .inline { margin-top: 8px; }
+.folder-path { display: flex; align-items: center; gap: 10px; padding: 10px 0 12px; border-top: 1px solid var(--line); }
+.folder-path .ic { flex: none; }
+.folder { border-top: 1px solid var(--line); }
+.folder-head { width: 100%; border: 0; padding: 0; justify-content: flex-start; gap: 10px; min-height: var(--c3); text-align: left; }
+.folder-head strong { flex: 1; min-width: 0; font-weight: 600; }
+.folder-head .small { font-weight: 400; }
+.folder-files { margin: 0 0 10px 7px; padding-left: 18px; border-left: 2px solid var(--line); }
+.folder-files > :first-child { border-top: 0; }
+.folder-files > .file:first-child { padding-top: 4px; }
 
 .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
 .panel-head h3 { margin: 0; }

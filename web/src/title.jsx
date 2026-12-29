@@ -13,6 +13,7 @@ import { useFavoriteItem } from './favorite.js';
 import { setHidden, useHidden } from './hidden.jsx';
 import { Icon } from './icons.jsx';
 import { FileDetails } from './file-details.jsx';
+import { fileTree } from './file-tree.js';
 import { JellyfinFile, ManageFiles, MoveHere } from './files.jsx';
 import { Menu } from './menu.jsx';
 import { Subtitles } from './subtitle.jsx';
@@ -541,7 +542,7 @@ export function Title({ from, ...at }) {
         <div class="files-section">
           {canManageFiles && <button onClick={() => setManaging(true)}><Icon name="trash" size={16} />Manage files</button>}
           <Drawer title={`Files (${files.length || (theirs ? 1 : 0)})`} open={filesOpen} onToggle={() => setShowFiles(!filesOpen)}>
-            <div class="files">{theirs && <JellyfinFile f={theirs} onMove={() => setBringing(true)} />}{files.map((f) => <FileRow key={f.id} f={f} wanted={subtitleLanguages} canFind={canFindSubtitles} onDetails={() => setLooking(f)} reload={reload} />)}</div>
+            <div class="files">{theirs && <JellyfinFile f={theirs} onMove={() => setBringing(true)} />}{files.length > 0 && <FileTree files={files} row={(f) => <FileRow key={f.id} f={f} wanted={subtitleLanguages} canFind={canFindSubtitles} onDetails={() => setLooking(f)} reload={reload} />} />}</div>
           </Drawer>
         </div>
       )}
@@ -559,6 +560,31 @@ export function Title({ from, ...at }) {
   );
 }
 
+// FileTree shows files under the folder that they share, by the folders in it.
+function FileTree({ files, row }) {
+  const tree = fileTree(files);
+  return (
+    <>
+      <div class="folder-path small muted"><Icon name="folder" size={16} /><span class="wrap">{tree.path}</span></div>
+      {tree.folders.map((d) => <Folder key={d.path} d={d} row={row} />)}
+      {tree.here.map(row)}
+    </>
+  );
+}
+
+function Folder({ d, row }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div class="folder">
+      <button class="folder-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name={open ? 'open' : 'right'} size={16} /><Icon name="folder" size={20} /><strong class="wrap">{d.name}</strong>
+        <span class="muted small nowrap">{plural(d.files.length, 'file')}, {bytes(d.files.reduce((n, f) => n + f.size, 0))}</span>
+      </button>
+      {open && <div class="folder-files">{d.folders.map((x) => <Folder key={x.path} d={x} row={row} />)}{d.here.map(row)}</div>}
+    </div>
+  );
+}
+
 // FileRow shows a file and which of your languages it has subtitles in. All
 // its subtitles are in the dialog behind it.
 function FileRow({ f, wanted, canFind, onDetails, reload }) {
@@ -567,7 +593,7 @@ function FileRow({ f, wanted, canFind, onDetails, reload }) {
   const checked = wanted.some((l) => f.subtitles?.[l]);
   return (
     <div class="file">
-      <code>{f.path}</code>
+      <code>{f.path.split('/').at(-1)}</code>
       <div class="inline">
         <span class="muted small">{bytes(f.size)}</span>
         {checked && wanted.map((l) => {
