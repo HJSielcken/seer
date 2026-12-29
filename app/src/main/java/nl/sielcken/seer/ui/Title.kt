@@ -177,7 +177,7 @@ fun TitleSkeleton() = PageList {
 }
 
 /** A button or a row of the menu. */
-private class TitleButton(val what: TitleAction, val label: String, val hint: String? = null, val lead: Boolean = what.lead, val run: () -> Unit)
+private class TitleButton(val what: TitleAction, val label: String, val hint: String? = null, val lead: Boolean = what.lead, val items: List<MenuItem> = emptyList(), val run: () -> Unit = {})
 
 @Composable
 private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbId: Long, tmdbError: String?, opened: Boolean, reload: suspend () -> Unit) {
@@ -215,7 +215,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
     val toWatch = watching && (!split || view != "manage")
     val toManage = !toWatch
     val manages = manage && toManage
-    val viewer = Viewer(id, play.takeIf { toWatch }, canWatch, toManage)
+    val viewer = Viewer(id, play.takeIf { toWatch }, canWatch, toManage, data?.subtitleLanguages.orEmpty(), data?.canFindSubtitles == true)
 
     val pending = waiting.filter { m != null && it.mediaId == id }
     // Jellyfin has this movie, but seer lists no file: ask where it is.
@@ -267,6 +267,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
         if (m != null && manages) add(TitleButton(TitleAction.QUALITY, Strings.Quality.title, if (m.resolutions.isEmpty()) Quality.asInSettings(data.defaultResolutions) else Quality.name(m.resolutions)) { app.pickQuality(m, data.defaultResolutions) })
         if (m != null && manages) add(TitleButton(TitleAction.BETTER, Strings.Better.title, Better.of(m).label) { app.pickBetter(m) })
         // Usually one file. With more versions of the movie, the size tells them apart.
+        if (m != null && manage && movie) app.subtitleItems(data.files, data.subtitleLanguages, data.canFindSubtitles).forEach { add(TitleButton(TitleAction.SUBTITLES, it.label, it.hint, items = it.items)) }
         if (m != null && manage && movie) data.files.forEach { f -> add(TitleButton(TitleAction.DETAILS, Strings.FileDetails.title, if (data.files.size > 1) bytes(f.size) else null) { app.fileDetails(f.id, title) }) }
         if (m != null && state?.hasFiles == true) add(TitleButton(TitleAction.REPORT, w.report) { app.reportProblem(m, data.episodes) })
         if (favorite?.known == true && m != null) add(TitleButton(if (favorite.on) TitleAction.UNFAVORITE else TitleAction.FAVORITE, favorite.label) { app.setFavorite(m, !favorite.on) })
@@ -405,7 +406,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
 @Composable
 private fun TitleButtons(actions: List<TitleButton>, title: String, movie: Boolean, monitored: Boolean, busy: Boolean) {
     val lead = actions.filter { it.lead }
-    val menu = actions.filter { !it.lead }.map { MenuItem(it.label, it.what.icon, it.hint, it.what.danger, run = it.run) }
+    val menu = actions.filter { !it.lead }.map { MenuItem(it.label, it.what.icon, it.hint, it.what.danger, items = it.items, run = it.run) }
     val big = lead.firstOrNull()?.takeIf { !it.what.calm && it.what != TitleAction.AUTO }
     val rest = lead - listOfNotNull(big).toSet()
     val children = lead.size + if (menu.isEmpty()) 0 else 1
@@ -482,7 +483,7 @@ private fun ViewSwitch(watch: Boolean, modifier: Modifier = Modifier, onPick: (S
     Seg(listOf("watch" to Strings.Pages.watch, "manage" to Strings.Pages.manage), if (watch) "watch" else "manage", modifier.background(colours.ground, rounded), icons = listOf("play", "settings"), onPick = onPick)
 
 /** What somebody can do with the episodes: watch them ([play]), or manage them. */
-private class Viewer(val id: Long, val play: PlayInfo?, val canWatch: Boolean, val manages: Boolean) {
+private class Viewer(val id: Long, val play: PlayInfo?, val canWatch: Boolean, val manages: Boolean, val languages: List<String>, val canFind: Boolean) {
     fun mark(app: App, seen: Boolean, season: Int? = null, episode: Int? = null) = app.launch { app.markWatched(id, seen, season, episode) }
 }
 
@@ -550,7 +551,7 @@ private fun EpisodeLine(m: Media, state: TitleState, e: Episode, viewer: Viewer)
         if (how != EpisodeState.SKIPPED && (viewer.manages || how != EpisodeState.HAVE)) Tag(how.label, tone = how.tone)
         // Usually one file. With more versions of an episode, the size tells them apart.
         val files = if (app.can(Permission.LIBRARY)) state.files(e) else emptyList()
-        val details = files.map { f -> MenuItem(Strings.FileDetails.title, "info", if (files.size > 1) bytes(f.size) else null) { app.fileDetails(f.id, fileTitle(m.title, f.episodes)) } }
+        val ofFiles = app.subtitleItems(files, viewer.languages, viewer.canFind) + files.map { f -> MenuItem(Strings.FileDetails.title, "info", if (files.size > 1) bytes(f.size) else null) { app.fileDetails(f.id, fileTitle(m.title, f.episodes)) } }
         val items = if (viewer.manages) {
             if (!app.can(Permission.LIBRARY)) emptyList() else listOf(
                 if (e.season > 0 && !e.hasFile && !on) MenuItem(w.turnOn, "activity") { monitor(true) } else null,
@@ -562,7 +563,7 @@ private fun EpisodeLine(m: Media, state: TitleState, e: Episode, viewer: Viewer)
             if (at.position > 0) MenuItem(p.fromStart, "play") { watch(0.0) } else null,
             if (viewer.canWatch && viewer.play.own) MenuItem(if (at.played) p.markUnseen else p.markSeen, if (at.played) "x" else "check") { viewer.mark(app, !at.played, e.season, e.episode) } else null,
         )
-        MenuBtn(Strings.Common.moreFor(w.episode(e.episode)), items + details, small = true)
+        MenuBtn(Strings.Common.moreFor(w.episode(e.episode)), items + ofFiles, small = true)
     }
 }
 

@@ -47,6 +47,17 @@ private val MediaFile.shortName get() = episodes.joinToString(Strings.Common.and
 private fun MediaFile.has(language: String) = !subtitles[language].isNullOrEmpty() && subtitles[language] != "missing"
 private fun summary(files: List<MediaFile>) = w.whatIsIn(Count.files(files.size), sizeOr0(files.sumOf { it.size }))
 
+/** For each file a row with what you can do with its subtitles. With more versions of a movie or an episode, the size tells them apart. */
+fun App.subtitleItems(files: List<MediaFile>, wanted: List<String>, canFind: Boolean) = files.map { f ->
+    val s = Strings.Subtitles
+    val missing = wanted.firstOrNull { !f.has(it) }
+    MenuItem(s.title, "subtitle", if (files.size > 1) bytes(f.size) else null, items = listOf(
+        MenuItem(s.manage, "subtitle") { subtitles(f, wanted, canFind) },
+        MenuItem(s.search, "search") { subtitles(f, wanted, canFind, missing ?: wanted.firstOrNull() ?: "en") },
+        MenuItem(s.addOwn, "plus") { addSubtitle(f, wanted) },
+    ))
+}
+
 /** The files that are no longer on the disk. */
 val ManagedFiles?.gone: Set<Long> get() = this?.files.orEmpty().filter { it.missing }.map { it.id }.toSet()
 
@@ -73,15 +84,7 @@ fun TitleFiles(media: Media, files: List<MediaFile>, found: ManagedFiles?, wante
     )
     fun fileMenu(f: MediaFile): List<MenuItem> {
         if (f.id in gone) return menu(listOf(f))
-        val s = Strings.Subtitles
-        val missing = wanted.firstOrNull { !f.has(it) }
-        val subtitles = listOf(
-            MenuItem(s.manage, "subtitle") { app.subtitles(f, wanted, canFind) },
-            MenuItem(s.search, "search") { app.subtitles(f, wanted, canFind, missing ?: wanted.firstOrNull() ?: "en") },
-            MenuItem(s.addOwn, "plus") { app.addSubtitle(f, wanted) },
-        )
-        return listOf(
-            MenuItem(s.title, "subtitle", items = subtitles),
+        return app.subtitleItems(listOf(f), wanted, canFind) + listOf(
             MenuItem(Strings.Common.details, "info") { app.fileDetails(f.id, fileTitle(media.title, f.episodes)) },
         ) + menu(listOf(f))
     }

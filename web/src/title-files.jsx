@@ -18,15 +18,30 @@ const List = createContext();
 const fileName = (f) => f.path.split('/').at(-1);
 const shortName = (f) => f.episodes.map((e) => epCode(e.season, e.episode)).join(strings.common.and) || fileName(f);
 const summary = (files) => fill(w.whatIsIn, { files: plural(files.length, 'file'), size: bytes(files.reduce((n, f) => n + f.size, 0)) || '0 B' });
+
+// subtitlesOf gives, for each file, a menu item with what you can do with its
+// subtitles. open({f, what: manage, search or add}) shows SubtitleDialog. With
+// more versions of a movie or an episode, the size tells them apart.
+export const subtitlesOf = (files, open) => files.map((f) => ({ label: strings.subtitles.title, icon: 'subtitle', hint: files.length > 1 ? bytes(f.size) : undefined, items: [
+  { label: strings.subtitles.manage, icon: 'subtitle', run: () => open({ f, what: 'manage' }) },
+  { label: strings.subtitles.search, icon: 'search', run: () => open({ f, what: 'search' }) },
+  { label: strings.subtitles.addOwn, icon: 'plus', run: () => open({ f, what: 'add' }) },
+] }));
+
+export function SubtitleDialog({ f, what, wanted, canFind, onClose, reload }) {
+  if (what === 'add') return <AddOwn f={f} wanted={wanted} onDone={reload} onClose={onClose} />;
+  return <Subtitles f={f} wanted={wanted} canFind={canFind} onClose={onClose} reload={reload}
+    find={what === 'search' ? wanted.find((l) => !isThere(f, l)) || wanted[0] || 'en' : undefined} />;
+}
+
 const isThere = (f, l) => !!f.subtitles?.[l] && f.subtitles[l] !== 'missing';
 
 // TitleFiles shows files under the folder that they share. found is what seer
 // sees on the disk, once that is known. onAct(what, files, done) moves or
 // deletes; done is for when that happened.
-export function TitleFiles({ files, found, wanted, canFind, manage, onDetails, onAct, reload }) {
+export function TitleFiles({ files, found, wanted, manage, onDetails, onSubtitles, onAct }) {
   const [picked, setPicked] = useState(null); // ids, while selecting
   const [menu, setMenu] = useState(null); // {at, name, items} of a right click
-  const [dialog, setDialog] = useState(null); // {f, what: manage, search or add}
   const tree = fileTree(files);
   const gone = new Set((found?.files || []).filter((f) => f.missing).map((f) => f.id));
   const chosen = picked ? files.filter((f) => picked.includes(f.id)) : [];
@@ -42,11 +57,7 @@ export function TitleFiles({ files, found, wanted, canFind, manage, onDetails, o
   ];
   const toolsOf = (list) => [{ label: w.select, icon: 'select', run: () => toggle(list) }];
   const itemsOfFile = (f) => [
-    !gone.has(f.id) && { label: strings.subtitles.title, icon: 'subtitle', items: [
-      { label: strings.subtitles.manage, icon: 'subtitle', run: () => setDialog({ f, what: 'manage' }) },
-      { label: strings.subtitles.search, icon: 'search', run: () => setDialog({ f, what: 'search' }) },
-      { label: strings.subtitles.addOwn, icon: 'plus', run: () => setDialog({ f, what: 'add' }) },
-    ] },
+    ...(gone.has(f.id) ? [] : subtitlesOf([f], onSubtitles)),
     !gone.has(f.id) && { label: strings.common.details, icon: 'info', run: () => onDetails(f) },
     ...itemsOf([f]),
   ];
@@ -61,7 +72,6 @@ export function TitleFiles({ files, found, wanted, canFind, manage, onDetails, o
   }, [!picked]);
 
   const unknown = found?.unknown || [];
-  const close = () => setDialog(null);
   return (
     <List.Provider value={{ picked, toggle, press, itemsOf, itemsOfFile, toolsOf, manage, wanted, gone }}>
       <div class="folder-path folder-line small muted">
@@ -83,9 +93,6 @@ export function TitleFiles({ files, found, wanted, canFind, manage, onDetails, o
         </div>
       )}
       {menu && <ItemMenu label={fill(strings.common.moreFor, { name: menu.name })} at={menu.at} head={<strong class="grow wrap">{menu.name}</strong>} tools={menu.tools} items={menu.items} onClose={() => setMenu(null)} />}
-      {dialog?.what === 'add' && <AddOwn f={dialog.f} wanted={wanted} onDone={reload} onClose={close} />}
-      {dialog && dialog.what !== 'add' && <Subtitles f={dialog.f} wanted={wanted} canFind={canFind} onClose={close} reload={reload}
-        find={dialog.what === 'search' ? wanted.find((l) => !isThere(dialog.f, l)) || wanted[0] || 'en' : undefined} />}
     </List.Provider>
   );
 }

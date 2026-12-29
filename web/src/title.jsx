@@ -14,7 +14,7 @@ import { setHidden, useHidden } from './hidden.jsx';
 import { Icon } from './icons.jsx';
 import { FileDetails } from './file-details.jsx';
 import { JellyfinFile, ManageFiles, MoveFiles, MoveHere } from './files.jsx';
-import { TitleFiles } from './title-files.jsx';
+import { SubtitleDialog, TitleFiles, subtitlesOf } from './title-files.jsx';
 import { Menu } from './menu.jsx';
 import { MonitorSeries, regularSeasons, requested, RequestSeries, SeasonList } from './monitor.jsx';
 import { canReport, Report, TitleProblems } from './problems.jsx';
@@ -196,6 +196,7 @@ export function Title({ from, ...at }) {
   const [manual, setManual] = useState(null); // {season, episode}
   const [showFiles, setShowFiles] = useState(null); // null until it is opened or closed
   const [managing, setManaging] = useState(null); // {what: move or delete, files, done}
+  const [subtitles, setSubtitles] = useState(null); // {f, what}: the dialog that is open for a file
   const [looking, setLooking] = useState(null); // the file whose details are open
   const [bringing, setBringing] = useState(false); // the file here from another title
   const [choosing, setChoosing] = useState(false); // what to monitor of a series
@@ -325,7 +326,7 @@ export function Title({ from, ...at }) {
   const shown = toWatch ? episodes.filter(progress) : episodes;
   const shownSeasons = seasons.filter((sn) => shown.some((e) => e.season === sn));
   // Usually one file. With more versions of a movie or an episode, the size tells them apart.
-  const fileDetails = (list) => (!manage ? [] : list.map((f) => ({ label: strings.fileDetails.title, icon: 'info', hint: list.length > 1 ? bytes(f.size) : undefined, words: 'media info codec', run: () => setLooking(f) })));
+  const ofFiles = (list) => (!manage ? [] : [...subtitlesOf(list, setSubtitles), ...list.map((f) => ({ label: strings.fileDetails.title, icon: 'info', hint: list.length > 1 ? bytes(f.size) : undefined, words: 'media info codec', run: () => setLooking(f) }))]);
   // Those with lead are buttons, the first of them the big one. What you need
   // less often is in the menu.
   const actions = m || item ? [
@@ -342,7 +343,7 @@ export function Title({ from, ...at }) {
     searchable && toManage && { label: 'Download now', icon: 'search', words: 'search find missing', run: search },
     m && manage && toManage && { label: strings.quality.title, icon: 'settings', hint: m.resolutions?.length ? qualityName(m.resolutions) : asInSettings(data.defaultResolutions), words: 'resolution', run: () => setSettingQuality(true) },
     m && manage && toManage && { label: strings.better.title, icon: 'up', hint: betterChoices[m.upgrades || ''][0], words: 'upgrade replace', run: () => setSettingBetter(true) },
-    ...(type === 'movie' ? fileDetails(files) : []),
+    ...(type === 'movie' ? ofFiles(files) : []),
     m && canReport(m, episodes) && { label: 'Report a problem', icon: 'warn', words: 'audio subtitles video broken', run: () => setReporting(true) },
     favorite,
     hidden !== undefined && { label: hidden ? strings.hidden.unhide : strings.hidden.hide, icon: hidden ? 'eye' : 'hide', words: 'blocklist hidden', run: () => setHidden({ type, tmdbId, title }, !hidden) },
@@ -353,7 +354,7 @@ export function Title({ from, ...at }) {
   const others = actions.filter((a) => !a.lead && !a.hidden);
 
   useCommands([
-    ...actions.filter((a) => !a.trailer).map((a) => ({ ...a, label: a.label === 'Open in Jellyfin' ? a.label : `${a.label}: ${title}`, run: a.run || (a.href.startsWith('#') ? () => { location.hash = a.href; } : newTab(a.href)) })),
+    ...actions.filter((a) => !a.trailer).map((a) => (a.items ? { ...a.items[0], label: a.label } : a)).map((a) => ({ ...a, label: a.label === 'Open in Jellyfin' ? a.label : `${a.label}: ${title}`, run: a.run || (a.href.startsWith('#') ? () => { location.hash = a.href; } : newTab(a.href)) })),
     canManageFiles && { label: 'Manage files', icon: 'trash', words: 'delete move movie series season episode disk space', run: () => { setView('manage'); setShowFiles(true); setTimeout(() => document.querySelector('.files-section')?.scrollIntoView({ block: 'start' }), 100); } },
     rich.trailer && { label: trailer ? 'Close the trailer' : 'Play the trailer', icon: 'play', run: () => setTrailer(!trailer) },
   ]);
@@ -400,7 +401,7 @@ export function Title({ from, ...at }) {
     const part = on > 0 && eps.some((e) => !e.hasFile && !isOn(e));
     return part ? fill(strings.title.autoOnFor, { n: on }) : on ? strings.title.autoOn : strings.title.autoOff;
   };
-  const fileActions = (e) => fileDetails(files.filter((f) => f.episodes.some((x) => x.season === e.season && x.episode === e.episode)));
+  const fileActions = (e) => ofFiles(files.filter((f) => f.episodes.some((x) => x.season === e.season && x.episode === e.episode)));
   const episodeActions = (e) => (toManage ? monitorActions(e) : [
     progress(e) && { label: 'Play', icon: 'play', hint: progress(e).position ? `From ${clock(progress(e).position)}` : undefined, run: watch(e) },
     progress(e)?.position > 0 && { label: 'Play from the start', icon: 'play', run: watch(e, 0) },
@@ -544,13 +545,14 @@ export function Title({ from, ...at }) {
           <Drawer title={`Files (${files.length || (theirs ? 1 : 0)})`} open={filesOpen} onToggle={() => setShowFiles(!filesOpen)}>
             <div class="files">
               {theirs && <JellyfinFile f={theirs} onMove={() => setBringing(true)} />}
-              {files.length > 0 && <TitleFiles files={files} found={found} wanted={subtitleLanguages} canFind={canFindSubtitles} manage={manage} reload={reload}
-                onDetails={setLooking} onAct={(what, list, done) => setManaging({ what, files: list, done })} />}
+              {files.length > 0 && <TitleFiles files={files} found={found} wanted={subtitleLanguages} manage={manage}
+                onDetails={setLooking} onSubtitles={setSubtitles} onAct={(what, list, done) => setManaging({ what, files: list, done })} />}
               {!files.length && !theirs && found && <p>{fill(strings.files.cantFind, { title })}</p>}
             </div>
           </Drawer>
         </div>
       )}
+      {subtitles && <SubtitleDialog {...subtitles} wanted={subtitleLanguages} canFind={canFindSubtitles} onClose={() => setSubtitles(null)} reload={reload} />}
       {looking && <FileDetails file={looking} title={fileTitle(title, looking)} onClose={() => setLooking(null)} />}
       {m && toManage && <Drawer title="History" open={showHistory} onToggle={() => setShowHistory(!showHistory)}><History mediaId={id} /></Drawer>}
 
