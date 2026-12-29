@@ -12,6 +12,7 @@ import { parseVTT, positionAt, screenBars, skipShows, styled } from './screen.js
 import { Spinner } from './components.jsx';
 import { Details, Slider, Subtitles, useAim } from './player-parts.jsx';
 import { lookOf } from './subtitle-look.js';
+import { watchStart } from './starting.js';
 import { follow } from './stuck.js';
 import { useSubtitleTools } from './subtitle-tools.jsx';
 import { deviceName } from './device.js';
@@ -24,10 +25,15 @@ const firefox = /firefox|fxios/i.test(navigator.userAgent);
 const Source = window.ManagedMediaSource || window.MediaSource;
 const plays = (type) => !!Source?.isTypeSupported?.(type) || (!Source && !!document.createElement('video').canPlayType(type));
 
-function thisDevice() {
+// The files this browser said it plays and then didn't: those get a picture that every
+// browser shows. Until the page loads again, or somebody picks Original.
+const unplayable = new Set();
+
+function thisDevice(simple) {
   const video = { h264: 'avc1.640028', hevc: 'hvc1.2.4.L153.B0', av1: 'av01.0.08M.10', vp9: 'vp09.00.40.08' };
   const audio = { aac: 'mp4a.40.2', mp3: 'mp4a.69', opus: 'opus', flac: 'flac', ac3: 'ac-3', eac3: 'ec-3' };
   const pick = (all, kind) => Object.keys(all).filter((k) => plays(`${kind}/mp4; codecs="${all[k]}"`));
+  if (simple) return { name: deviceName(), containers: ['mp4'], video: ['h264'], audio: ['aac'], hdr: false };
   return {
     name: deviceName(),
     containers: ['mp4', plays('video/webm; codecs="vp9,opus"') && 'webm'].filter(Boolean),
@@ -38,14 +44,15 @@ function thisDevice() {
 }
 
 // attach gives a video to the element and returns how to take it away.
-// failed(message) is called when it can't go on. own is for a browser that reads
+// failed(message, why) is called when it can't go on, with why when the browser can't
+// play what it got. own is for a browser that reads
 // playlists itself: LG's player does, and hls.js is what is left when that fails.
 export async function attach(video, p, failed, own) {
   const native = () => {
     video.src = p.url;
     const at = () => { video.currentTime = p.position; };
     if (p.position) video.addEventListener('loadedmetadata', at, { once: true });
-    const error = () => failed(video.error?.message || 'This browser can\'t play the video.');
+    const error = () => failed(video.error?.message || 'This browser can\'t play the video.', video.error?.code > 2 && `error ${video.error.code} ${video.error.message}`);
     video.addEventListener('error', error);
     return () => { video.removeEventListener('error', error); video.removeEventListener('loadedmetadata', at); video.removeAttribute('src'); video.load(); };
   };
@@ -61,7 +68,8 @@ export async function attach(video, p, failed, own) {
   hls.on(Hls.Events.ERROR, (_, e) => {
     if (!e.fatal) return;
     if (e.type === Hls.ErrorTypes.MEDIA_ERROR && Date.now() - mended > 10000) { mended = Date.now(); hls.recoverMediaError(); return; }
-    failed(e.type === Hls.ErrorTypes.NETWORK_ERROR ? 'The video stopped coming.' : 'This browser can\'t play the video.');
+    const network = e.type === Hls.ErrorTypes.NETWORK_ERROR;
+    failed(network ? 'The video stopped coming.' : 'This browser can\'t play the video.', !network && `${e.details} ${e.error?.message || ''}`);
   });
   hls.loadSource(p.url);
   hls.attachMedia(video);
@@ -186,6 +194,7 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
   const moved = () => { if (now.current.gone || now.current.moved) return; now.current.moved = true; back(); };
   const go = (n) => { now.current.next = true; onward = now.current.bright; location.replace(`#/watch/${mediaId}/${n.season}/${n.episode}`); };
 
+  const file = `${mediaId}/${season || ''}/${episode || ''}`;
   const delaying = useRef(Promise.resolve()); // the delay that is being saved
 
   // start asks for the video, at first or because something else is wanted.
@@ -196,7 +205,7 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
       await delaying.current; // or the new one still has the old delay
       const wish = old ? { audio: old.audio < 0 ? undefined : old.audio, subtitle: now.current.subtitle, quality: old.quality, position: video.current.currentTime || old.position, instead: old.id } : { ...choices(), position: at };
       if (coming.current) wish.move = coming.current;
-      const next = await api.quiet('POST', '/play', { mediaId, season, episode, device: onTV ? await tvPlayer(less.current > 0) : thisDevice(), ...wish, ...more });
+      const next = await api.quiet('POST', '/play', { mediaId, season, episode, device: onTV ? await tvPlayer(less.current > 0) : thisDevice(unplayable.has(file)), ...wish, ...more });
       if (now.current.gone) { api.quiet('POST', `/play/${next.id}/stop`, {}).catch(() => {}); return; }
       if (old) api.quiet('POST', `/play/${old.id}/stop`, {}).catch(() => {});
       now.current.last = { position: next.position, paused: true };
@@ -219,15 +228,22 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
   useEffect(() => {
     if (!p) return;
     let done = false, detach;
-    const failed = (text) => {
+    const failed = (text, why) => {
       if (done) return;
+      if (why && !onTV) {
+        const at = video.current?.currentTime || p.position;
+        api.quiet('POST', `/play/${p.id}/progress`, { position: at, paused: true, happened: why }).catch(() => {});
+        // Once with a picture that Jellyfin converts.
+        if (p.converts !== 'picture' && !unplayable.has(file)) { unplayable.add(file); toast(strings.play.converting); start(); return; }
+      }
       if (onTV && less.current < 2) { less.current++; start(); return; }
       // seer may have restarted, or the computer slept: once again from here.
       if (Date.now() - retried.current > 60000) { retried.current = Date.now(); start(); return; }
       setError(text);
     };
     attach(video.current, p, failed, onTV && less.current < 2).then((d) => { if (done) d(); else { detach = d; video.current.play().catch((e) => { if (e.name === 'NotAllowedError' && coming.current) tell(); }); } }, () => failed('The player did not load. Check your connection.'));
-    return () => { done = true; detach?.(); };
+    const unwatch = onTV || p.converts === 'picture' ? undefined : watchStart(video.current, (why) => failed('This browser can\'t play the video.', why));
+    return () => { done = true; unwatch?.(); detach?.(); };
   }, [p?.id]);
 
   // LG's player can get stuck without an error: seer logs that.
@@ -597,7 +613,7 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
               {p.audioTracks.length > 1 && <><h3>Sound</h3><Choice label="Sound" options={p.audioTracks.map((t) => [t.index, trackName(t)])} value={p.audio}
                 onPick={(audio) => { remember('sound', p.audioTracks.find((t) => t.index === audio)?.lang || ''); start({ audio }); setPanel(''); }} /></>}
               <h3>Quality</h3>
-              <Choice label="Quality" options={qualityOptions(p)} value={p.quality} onPick={(quality) => { remember('quality', quality); start({ quality }); setPanel(''); }} />
+              <Choice label="Quality" options={qualityOptions(p)} value={p.quality} onPick={(quality) => { remember('quality', quality); if (quality === 'original') unplayable.delete(file); start({ quality }); setPanel(''); }} />
             </>
           )}
           {panel === 'details' && <Details p={p} more={[

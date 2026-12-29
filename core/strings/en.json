@@ -1455,6 +1455,7 @@
     "replaceSure": "Play this on {device}?",
     "replaceText": "It stops {title} there.",
     "disconnect": "Disconnect from {tv}",
+    "converting": "This browser can't show the original, so Jellyfin converts the picture.",
     "stop": "Stop",
     "startedBy": "Started by",
     "markSeen": "Mark as watched",
