@@ -467,6 +467,10 @@ type seasonOut struct {
 	Files     int   `json:"files"`
 	Monitored int   `json:"monitored"`
 	Missing   []int `json:"missing,omitempty"` // monitored, aired and not here
+	// Quality of its own, best first; without it a season follows the series
+	// and an episode the season.
+	Resolutions []string         `json:"resolutions,omitempty"`
+	Episode     map[int][]string `json:"episodeResolutions,omitempty"`
 }
 
 // describe is what get_title tells.
@@ -510,16 +514,26 @@ func (s *Server) describe(ctx context.Context, m store.Media) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	quality, err := s.Svc.Store.SeasonResolutions(ctx, m.ID)
+	if err != nil {
+		return nil, err
+	}
 	today := time.Now().UTC().Format("2006-01-02")
 	seasons := []seasonOut{}
 	for _, e := range eps {
 		i := slices.IndexFunc(seasons, func(o seasonOut) bool { return o.Season == e.Season })
 		if i < 0 {
-			i, seasons = len(seasons), append(seasons, seasonOut{Season: e.Season})
+			i, seasons = len(seasons), append(seasons, seasonOut{Season: e.Season, Resolutions: quality[e.Season]})
 		}
 		o := &seasons[i]
 		aired := e.AirDate != "" && e.AirDate <= today
 		o.Episodes++
+		if len(e.Resolutions) > 0 {
+			if o.Episode == nil {
+				o.Episode = map[int][]string{}
+			}
+			o.Episode[e.Episode] = e.Resolutions
+		}
 		if aired {
 			o.Aired++
 		}

@@ -164,3 +164,49 @@ func TestAnswersAreNotCached(t *testing.T) {
 		t.Errorf("Cache-Control %q", got)
 	}
 }
+
+func TestQualityOfSeasonAndEpisode(t *testing.T) {
+	srv := newTestServer(t)
+	st, ctx := svcOf(t, srv).Store, context.Background()
+	var ids []int64
+	for i := range 2 {
+		m := store.Media{Type: "tv", TMDBID: int64(i + 1), Title: "The Wire", Monitored: true}
+		if err := st.UpsertMedia(ctx, &m); err != nil {
+			t.Fatal(err)
+		}
+		e := store.Episode{MediaID: m.ID, Season: 1, Episode: 1, Monitored: true}
+		if err := st.UpsertEpisode(ctx, &e); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, e.ID)
+	}
+	admin, kid := client(), client()
+	do(t, admin, "POST", srv.URL+"/api/auth/login", `{"username":"harmen","password":"admin-pw"}`)
+	do(t, kid, "POST", srv.URL+"/api/auth/login", `{"username":"kid","password":"kid-pw"}`)
+	season, episode := srv.URL+"/api/media/1/seasons/", fmt.Sprintf("%s/api/media/1/episodes/", srv.URL)
+	mine, other := fmt.Sprint(ids[0]), fmt.Sprint(ids[1])
+	for _, c := range []struct {
+		who             *http.Client
+		url, body       string
+		want            int
+		season, episode string
+	}{
+		{kid, season + "1", `{"resolutions":["2160p"]}`, http.StatusForbidden, "[]", "[]"},
+		{admin, season + "1", `{"resolutions":["2160p","1080p"]}`, http.StatusNoContent, "[2160p 1080p]", "[]"},
+		{admin, episode + mine, `{"resolutions":["720p"]}`, http.StatusNoContent, "[2160p 1080p]", "[720p]"},
+		{admin, season + "1", `{"resolutions":["8K"]}`, http.StatusBadRequest, "[2160p 1080p]", "[720p]"},
+		{admin, season + "9", `{"resolutions":["720p"]}`, http.StatusNotFound, "[2160p 1080p]", "[720p]"},
+		{admin, episode + other, `{"resolutions":["720p"]}`, http.StatusNotFound, "[2160p 1080p]", "[720p]"},
+		{admin, season + "1", `{"resolutions":[]}`, http.StatusNoContent, "[]", "[720p]"},
+		{admin, episode + mine, `{"resolutions":[]}`, http.StatusNoContent, "[]", "[]"},
+	} {
+		if got := do(t, c.who, "PATCH", c.url, c.body); got != c.want {
+			t.Errorf("%s %s: %d, want %d", c.url, c.body, got, c.want)
+		}
+		seasons, _ := st.SeasonResolutions(ctx, 1)
+		eps, _ := st.Episodes(ctx, 1)
+		if s, e := fmt.Sprint(seasons[1]), fmt.Sprint(eps[0].Resolutions); s != c.season || e != c.episode || !eps[0].Monitored {
+			t.Errorf("after %s: season %s, episode %s, monitored %v", c.body, s, e, eps[0].Monitored)
+		}
+	}
+}

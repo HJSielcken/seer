@@ -63,6 +63,8 @@ data class Episode(
     val monitored: Boolean = false,
     val hasFile: Boolean = false,
     val runtime: Int = 0,
+    /** The quality it is wanted in; empty follows its season. */
+    val resolutions: List<String> = emptyList(),
 )
 
 /** What a search or a row of TMDB gives; with mediaId and status when it is in the library. */
@@ -162,6 +164,8 @@ data class MediaPage(
     val releases: ReleaseDates? = null,
     val search: MissingSearch? = null,
     val defaultResolutions: List<String> = emptyList(),
+    /** The quality of the seasons that have their own; the others follow the series. */
+    val seasonResolutions: Map<Int, List<String>> = emptyMap(),
     val subtitleLanguages: List<String> = emptyList(),
     val canFindSubtitles: Boolean = false,
 )

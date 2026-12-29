@@ -154,21 +154,34 @@ func (s *Service) upgradeMedia(ctx context.Context, m store.Media, found []relea
 		order = append(order, sn)
 	}
 	slices.Sort(order)
+	quality := s.tvQuality(m, eps)
 	for _, sn := range order {
 		items := seasons[sn]
-		pack := s.target(m, sn, 0)
-		if found == nil && !slices.ContainsFunc(items, func(u upgradable) bool { return !release.GoodEnough(u.have, pack, p) }) {
+		var all []int
+		for _, u := range items {
+			all = append(all, u.episodes...)
+		}
+		// A file with more episodes has to be good for all of them.
+		target := func(episode int, episodes []int) release.Target {
+			t := s.target(m, sn, episode)
+			t.Resolutions = quality.common(sn, episodes)
+			return t
+		}
+		items = slices.DeleteFunc(items, func(u upgradable) bool { return len(quality.common(sn, u.episodes)) == 0 })
+		if found == nil && !slices.ContainsFunc(items, func(u upgradable) bool {
+			return !release.GoodEnough(u.have, release.Target{Type: "tv", Resolutions: quality.common(sn, u.episodes)}, p)
+		}) {
 			continue
 		}
 		rs := releases(sn)
 		season := sn
-		if whole[sn] {
+		// Episodes that want different qualities are replaced one by one.
+		if whole[sn] && quality.same(sn, all) {
 			var have []release.Info
-			var all []int
 			for _, u := range items {
-				have, all = append(have, u.have), append(all, u.episodes...)
+				have = append(have, u.have)
 			}
-			if best := s.bestUpgrade(ctx, rs, m.ID, pack, nil, have...); best != nil {
+			if best := s.bestUpgrade(ctx, rs, m.ID, target(0, all), nil, have...); best != nil {
 				if _, err := s.grab(ctx, m, best.Release, best.Score, best.Info.Resolution, &season, all, true, true); err != nil {
 					return asked, ignoreFull(err)
 				}
@@ -179,7 +192,7 @@ func (s *Service) upgradeMedia(ctx context.Context, m store.Media, found []relea
 			}
 		}
 		for _, u := range items {
-			best := s.bestUpgrade(ctx, rs, m.ID, s.target(m, sn, u.episodes[0]), u.episodes, u.have)
+			best := s.bestUpgrade(ctx, rs, m.ID, target(u.episodes[0], u.episodes), u.episodes, u.have)
 			if best == nil {
 				continue
 			}

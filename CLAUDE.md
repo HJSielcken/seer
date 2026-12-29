@@ -17,6 +17,7 @@ Put what both need in one place instead of writing it twice:
 | Colours of both themes | `core/model`: `Colours.kt`, the same as the variables at the top of `web/src/style.css` |
 | What subtitles can look like | `core/model`: `SubtitleLook.kt`. The web app's copy, also for the player in `web/tv`, is `web/src/subtitle-look.js`, and the server knows the names (`Look` in `internal/play`) |
 | Whether better versions replace the files of a title (as in Settings, on, off) | `core/model`: `Better` in `Requests.kt`. The web app's copy is `betterChoices` in `web/src/components.jsx`, and the server keeps `media.upgrades` |
+| The quality of a title, a season or an episode | The server keeps it, and `internal/core/quality.go` says what follows what: an episode its season, a season the series, the series Settings. `core/model`: `Quality` in `Requests.kt` and `seasonQuality` in `TitleState.kt`; the web app's copies are `QualityDialog` in `web/src/components.jsx` and `qualityItem` in `web/src/title.jsx` |
 | What a device plays with ("webOS on OLED55C34LA") | `core/model`: `Devices.kt`. The web app's copy is `deviceLine` in `web/src/device.js`, and the server tells the kind and the name (`internal/play/screens.go`) |
 | Files of a title by folder | `core/model`: `FileTree.kt`. The web app's copy is `web/src/file-tree.js` |
 | The words and states of a move to another device | `core/model`: `Moving` and `OpenScreen` in `Playing.kt`. The web app reads the answers of the server as they are (`web/src/devices.jsx`) |

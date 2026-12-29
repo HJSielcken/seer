@@ -414,6 +414,14 @@ var migrations = []string{
 	 ALTER TABLE media ADD COLUMN upgrades TEXT NOT NULL DEFAULT '';`,
 	// Whether a subtitle was edited, and not only cleaned.
 	`ALTER TABLE subtitle_originals ADD COLUMN edited INTEGER NOT NULL DEFAULT 0;`,
+	// Quality per season and per episode. Seasons have no row of their own.
+	`ALTER TABLE episodes ADD COLUMN resolutions TEXT NOT NULL DEFAULT '[]';
+	CREATE TABLE season_quality (
+		media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+		season INTEGER NOT NULL,
+		resolutions TEXT NOT NULL,
+		PRIMARY KEY (media_id, season)
+	);`,
 }
 
 // perHour turns a size limit in the settings into one per hour.
@@ -716,6 +724,8 @@ type Episode struct {
 	Monitored bool   `json:"monitored"`
 	HasFile   bool   `json:"hasFile"`
 	Runtime   int    `json:"runtime"` // minutes, 0 when unknown
+	// Resolutions this episode is wanted in, best first; empty follows its season.
+	Resolutions []string `json:"resolutions"`
 }
 
 // UpsertEpisode refreshes metadata; monitored is only set on insert.
@@ -728,7 +738,7 @@ func (s *Store) UpsertEpisode(ctx context.Context, e *Episode) error {
 }
 
 func (s *Store) Episodes(ctx context.Context, mediaID int64) ([]Episode, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, media_id, season, episode, title, air_date, monitored, has_file, runtime
+	rows, err := s.db.QueryContext(ctx, `SELECT id, media_id, season, episode, title, air_date, monitored, has_file, runtime, resolutions
 		FROM episodes WHERE media_id = ? ORDER BY season, episode`, mediaID)
 	if err != nil {
 		return nil, err
@@ -737,12 +747,73 @@ func (s *Store) Episodes(ctx context.Context, mediaID int64) ([]Episode, error) 
 	out := []Episode{}
 	for rows.Next() {
 		var e Episode
-		if err := rows.Scan(&e.ID, &e.MediaID, &e.Season, &e.Episode, &e.Title, &e.AirDate, &e.Monitored, &e.HasFile, &e.Runtime); err != nil {
+		var resolutions string
+		if err := rows.Scan(&e.ID, &e.MediaID, &e.Season, &e.Episode, &e.Title, &e.AirDate, &e.Monitored, &e.HasFile, &e.Runtime, &resolutions); err != nil {
 			return nil, err
 		}
+		_ = json.Unmarshal([]byte(resolutions), &e.Resolutions)
+		e.Resolutions = nonNil(e.Resolutions)
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+// SeasonResolutions is the quality of the seasons that have one of their own.
+// The others follow the series.
+func (s *Store) SeasonResolutions(ctx context.Context, mediaID int64) (map[int][]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT season, resolutions FROM season_quality WHERE media_id = ?`, mediaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int][]string{}
+	for rows.Next() {
+		var season int
+		var data string
+		var list []string
+		if err := rows.Scan(&season, &data); err != nil {
+			return nil, err
+		}
+		if _ = json.Unmarshal([]byte(data), &list); len(list) > 0 {
+			out[season] = list
+		}
+	}
+	return out, rows.Err()
+}
+
+// SetSeasonResolutions sets the quality of one season; empty follows the
+// series. Episodes with a quality of their own keep it. It returns ErrNotFound
+// when the season has no episodes.
+func (s *Store) SetSeasonResolutions(ctx context.Context, mediaID int64, season int, resolutions []string) error {
+	var known bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM episodes WHERE media_id = ? AND season = ?)`, mediaID, season).Scan(&known); err != nil {
+		return err
+	}
+	if !known {
+		return ErrNotFound
+	}
+	if len(resolutions) == 0 {
+		_, err := s.db.ExecContext(ctx, `DELETE FROM season_quality WHERE media_id = ? AND season = ?`, mediaID, season)
+		return err
+	}
+	b, _ := json.Marshal(resolutions)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO season_quality (media_id, season, resolutions) VALUES (?,?,?)
+		ON CONFLICT(media_id, season) DO UPDATE SET resolutions = excluded.resolutions`, mediaID, season, string(b))
+	return err
+}
+
+// SetEpisodeResolutions sets the quality of one episode of a title, by its id;
+// empty follows its season.
+func (s *Store) SetEpisodeResolutions(ctx context.Context, mediaID, id int64, resolutions []string) error {
+	b, _ := json.Marshal(nonNil(resolutions))
+	res, err := s.db.ExecContext(ctx, `UPDATE episodes SET resolutions = ? WHERE id = ? AND media_id = ?`, string(b), id, mediaID)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return errors.Join(err, ErrNotFound)
+	}
+	return nil
 }
 
 // MonitorSeasons marks every episode of the given seasons as monitored.
