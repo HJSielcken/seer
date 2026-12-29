@@ -1251,6 +1251,8 @@ html:has(.playing) { overflow: hidden; scrollbar-gutter: auto; }
 .choice { display: flex; flex-direction: column; }
 .choice button { border: 0; justify-content: flex-start; text-align: left; padding: 8px 4px; gap: 10px; }
 .choice small { display: block; white-space: pre-line; font-weight: 400; font-size: var(--t2); opacity: .8; }
+.devices-hint { margin: 10px 4px 0; }
+.disconnect { width: 100%; margin-top: 16px; }
 
 .play-details p { margin: 0 0 8px; }
 .play-details dl { margin: 0; font-size: var(--t2); }

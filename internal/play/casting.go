@@ -88,6 +88,7 @@ type casting struct {
 	delays  map[int]float64 // the delays its subtitle files were made with
 	later   *time.Timer
 	stayed  string // the session of which somebody watches the credits
+	move    *move  // what brings the video here, until it plays
 }
 
 // keptCast is what it takes to find a TV again after a restart.
@@ -215,8 +216,9 @@ func (p *Player) Cast(ctx context.Context, u store.User, device string, r Reques
 	}
 	if c != nil {
 		// The TV is on already: this takes the place of what it plays.
+		c.gaveUp(errOtherPick)
 		c.mu.Lock()
-		c.user, c.ask, c.way, c.error, c.byTV = u, r, sendBest, "", false
+		c.user, c.ask, c.way, c.error, c.byTV, c.move = u, r, sendBest, "", false, p.move(r.Move)
 		c.mu.Unlock()
 		go c.load(context.WithoutCancel(ctx), true)
 		return nil
@@ -233,7 +235,8 @@ func (p *Player) Cast(ctx context.Context, u store.User, device string, r Reques
 	go func() {
 		ctx := context.WithoutCancel(ctx)
 		if err := c.connect(ctx); err != nil {
-			c.fail(fmt.Errorf("can't reach %s: %w", d.Name, err))
+			p.Log.Warn("can't reach the TV", "tv", d.Name, "err", err)
+			c.fail(fmt.Errorf("can't reach %s. Is it on?", d.Name))
 			return
 		}
 		go c.follow()
@@ -243,7 +246,7 @@ func (p *Player) Cast(ctx context.Context, u store.User, device string, r Reques
 }
 
 func (p *Player) newCasting(d cast.Device, u store.User, r Request) *casting {
-	return &casting{p: p, tv: d, user: u, ask: r, events: make(chan struct{}, 1), over: make(chan struct{})}
+	return &casting{p: p, tv: d, user: u, ask: r, move: p.move(r.Move), events: make(chan struct{}, 1), over: make(chan struct{})}
 }
 
 func (c *casting) dial(ctx context.Context) (*cast.Conn, error) {
@@ -346,7 +349,7 @@ func (c *casting) load(ctx context.Context, save bool) {
 	defer c.work.Unlock()
 	c.mu.Lock()
 	c.loading, c.error = true, ""
-	old, conn, u, r := c.s, c.conn, c.user, c.ask
+	old, conn, u, r, m := c.s, c.conn, c.user, c.ask, c.move
 	c.mu.Unlock()
 	if conn == nil {
 		return
@@ -363,6 +366,9 @@ func (c *casting) load(ctx context.Context, save bool) {
 	if err != nil {
 		c.fail(err)
 		return
+	}
+	if m != nil { // where it plays now, it went on while this TV got ready
+		r = m.request(c.p)
 	}
 	for {
 		c.mu.Lock()
@@ -390,7 +396,9 @@ func (c *casting) load(ctx context.Context, save bool) {
 				c.p.Log.Warn("the TV can't play this, trying a simpler version", "tv", c.tv.Name, "model", c.tv.Model, "title", s.Title, "way", way, "err", err)
 				c.next(way, s)
 				at := s.where()
-				r.Position = &at
+				if r.Position = &at; m != nil {
+					r = m.request(c.p)
+				}
 				continue
 			}
 		}
@@ -401,6 +409,7 @@ func (c *casting) load(ctx context.Context, save bool) {
 		c.mu.Lock()
 		c.loading = false
 		c.mu.Unlock()
+		c.arrived(ctx)
 		c.p.keepCasts()
 		return
 	}
@@ -534,6 +543,9 @@ func (c *casting) changed() {
 		return
 	}
 	if st.Player != "IDLE" {
+		if !c.arrived(ctx) {
+			return // the device it comes from says where it is
+		}
 		c.p.at(ctx, s, position(st), st.Player == "PAUSED", false)
 		return
 	}
@@ -644,6 +656,7 @@ func (c *casting) reconnect() bool {
 
 // fail shows for a while why it doesn't play.
 func (c *casting) fail(err error) {
+	c.gaveUp(err)
 	c.p.Log.Warn("playing on a TV failed", "tv", c.tv.Name, "model", c.tv.Model, "address", c.tv.Address(), "err", err)
 	c.mu.Lock()
 	c.error = err.Error()
@@ -668,6 +681,7 @@ func (c *casting) fail(err error) {
 func (c *casting) finish() {
 	c.once.Do(func() {
 		close(c.over)
+		c.gaveUp(errStopped)
 		conn, s := c.link()
 		c.p.mu.Lock()
 		if c.p.casts[c.tv.ID] == c {

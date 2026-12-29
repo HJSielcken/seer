@@ -5,7 +5,8 @@ import { api, can } from './api.js';
 import { Choice } from './choice.jsx';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
-import { castTo, Players, useCanCast } from './play-on.jsx';
+import { Devices, useMoving } from './devices.jsx';
+import { choosePlayer } from './play-on.jsx';
 import { canMove, choices, cleanDelay, filled, placeSubtitle, qualityOptions, remember, showPlaying, skipAt, skipLabel, stepDelay, trackName, usualStyle } from './playing.js';
 import { parseVTT, positionAt, screenBars, skipShows, styled } from './screen.jsx';
 import { Spinner } from './components.jsx';
@@ -152,12 +153,13 @@ const swipePart = 0.7;
 let onward = null;
 
 // failed is why it could not start: then it waits for Try again.
-export function Player({ mediaId, season, episode, at, failed }) {
+// move is what brought the video here from another device, which plays on until it plays here.
+export function Player({ mediaId, season, episode, at, move: brought, failed }) {
   const video = useRef(), screen = useRef();
   const [p, setP] = useState(null); // the playback
   const [error, setError] = useState(failed || '');
   const [state, setState] = useState({ paused: true, waiting: true, time: 0, buffered: 0, volume: 1, muted: false });
-  const [panel, setPanel] = useState(''); // subtitles, options, details or tv
+  const [panel, setPanel] = useState(''); // subtitles, options, details or devices
   const [tab, setTab] = useState('choose'); // of the subtitles
   const [active, setActive] = useState(true); // the controls show
   const [away, setAway] = useState(false); // Back on a remote put them away, also while the video is paused
@@ -173,34 +175,43 @@ export function Player({ mediaId, season, episode, at, failed }) {
   const [fill, setFill] = useState(filled);
   const [bright, setBright] = useState(() => onward ?? 1);
   const [level, setLevel] = useState(null); // what a swipe changes now
-  const castable = useCanCast();
+  const goesTo = useMoving('here');
+  const coming = useRef(brought); // until the other device has stopped
   const less = useRef(0); // on an LG TV: how often its player turned this video down
   const now = useRef({}); // what callbacks need of the latest state
   Object.assign(now.current, { p, subtitle, style, bars, bright });
 
   const back = () => { if (history.length > 1) history.back(); else location.hash = `#/media/${mediaId}`; };
+  // It goes on on another device.
+  const moved = () => { if (now.current.gone || now.current.moved) return; now.current.moved = true; back(); };
   const go = (n) => { now.current.next = true; onward = now.current.bright; location.replace(`#/watch/${mediaId}/${n.season}/${n.episode}`); };
 
   const delaying = useRef(Promise.resolve()); // the delay that is being saved
 
   // start asks for the video, at first or because something else is wanted.
-  const start = async (more = {}) => {
+  const start = async (more = {}, since = Date.now()) => {
     const old = now.current.p;
     setError(''); setEnded(false); setState((s) => ({ ...s, waiting: true }));
     try {
       await delaying.current; // or the new one still has the old delay
-      const wish = old ? { audio: old.audio < 0 ? undefined : old.audio, subtitle: now.current.subtitle, quality: old.quality, position: video.current.currentTime || old.position } : { ...choices(), position: at };
+      const wish = old ? { audio: old.audio < 0 ? undefined : old.audio, subtitle: now.current.subtitle, quality: old.quality, position: video.current.currentTime || old.position, instead: old.id } : { ...choices(), position: at };
+      if (coming.current) wish.move = coming.current;
       const next = await api.quiet('POST', '/play', { mediaId, season, episode, device: onTV ? await tvPlayer(less.current > 0) : thisDevice(), ...wish, ...more });
       if (now.current.gone) { api.quiet('POST', `/play/${next.id}/stop`, {}).catch(() => {}); return; }
       if (old) api.quiet('POST', `/play/${old.id}/stop`, {}).catch(() => {});
       now.current.last = { position: next.position, paused: true };
       setP(next); setSubtitle(next.subtitle); setStyle(next.style); setBars(next.bars);
-    } catch (e) { setError(e.message); }
+    } catch (e) {
+      // The network can go away just as a video comes from another device, which plays on for now.
+      if (coming.current && e instanceof TypeError && Date.now() - since < 60000) { setTimeout(() => { if (!now.current.gone) start(more, since); }, 2000); return; }
+      if (/on another device/.test(e.message)) { moved(); return; }
+      setError(e.message);
+    }
   };
   useEffect(() => {
     if (!failed) start();
     // Loading the page again goes on from where you are, not from here.
-    if (at !== undefined) history.replaceState(null, '', location.hash.split('?')[0]);
+    if (at !== undefined || brought) history.replaceState(null, '', location.hash.split('?')[0]);
   }, []);
 
   // The video of this playback.
@@ -215,7 +226,7 @@ export function Player({ mediaId, season, episode, at, failed }) {
       if (Date.now() - retried.current > 60000) { retried.current = Date.now(); start(); return; }
       setError(text);
     };
-    attach(video.current, p, failed, onTV && less.current < 2).then((d) => { if (done) d(); else { detach = d; video.current.play().catch(() => {}); } }, () => failed('The player did not load. Check your connection.'));
+    attach(video.current, p, failed, onTV && less.current < 2).then((d) => { if (done) d(); else { detach = d; video.current.play().catch((e) => { if (e.name === 'NotAllowedError' && coming.current) tell(); }); } }, () => failed('The player did not load. Check your connection.'));
     return () => { done = true; detach?.(); };
   }, [p?.id]);
 
@@ -233,13 +244,19 @@ export function Player({ mediaId, season, episode, at, failed }) {
     const { p } = now.current, v = video.current;
     // The element is gone already when you leave.
     if (v?.readyState) now.current.last = { position: v.currentTime, paused: v.paused };
-    const body = now.current.last;
+    let body = now.current.last;
     if (!p || !body) return;
+    // The other device stops once it plays here. A browser may want a press on Play first.
+    if (coming.current && !stop && v) body = { ...body, plays: !v.paused && v.readyState > 2, tap: v.paused };
     if (keepalive) fetch(`/api/play/${p.id}/${stop ? 'stop' : 'progress'}`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
     else api.quiet('POST', `/play/${p.id}/progress`, body).then((said) => {
       // Somebody changed the text of a subtitle, such as Claude.
+      if (body.plays && now.current.p?.id === p.id) { coming.current = undefined; choosePlayer(null); }
+      // It played on there while it started here.
+      if (said?.position && video.current) seek(said.position);
       if (said?.subtitles && now.current.p?.id === p.id && !now.current.gone) now.current.changed({});
     }).catch((e) => {
+      if (/on another device/.test(e.message)) { moved(); return; }
       if (/stopped by/.test(e.message)) { v.pause(); setError(e.message); }
     });
   };
@@ -405,13 +422,8 @@ export function Player({ mediaId, season, episode, at, failed }) {
   const lastSubtitle = useRef(-1);
   if (subtitle >= 0) lastSubtitle.current = subtitle;
 
-  const forTV = () => ({ mediaId, season, episode, position: video.current.currentTime || p?.position, audio: p?.audio >= 0 ? p.audio : undefined, subtitle: p ? subtitle : undefined });
-  // The TV goes on from here, and plays what comes after this too.
-  const toTV = async (tv) => {
-    setPanel('');
-    video.current.pause();
-    if (await castTo(tv, forTV())) back();
-  };
+  // What another device goes on with. It plays on here until it does.
+  const onNow = () => ({ position: video.current?.currentTime || p.position, paused: !!video.current?.paused, audio: p.audio >= 0 ? p.audio : undefined, subtitle });
 
   const onEnded = () => { tell(); setActive(true); if (p.next) setEnded(true); else back(); };
 
@@ -499,7 +511,7 @@ export function Player({ mediaId, season, episode, at, failed }) {
   const pauses = state.paused ? strings.play.play : strings.play.pause;
   const press = (does) => (e) => { e.stopPropagation(); wake(); does(); };
   const frames = panel === 'details' && video.current?.getVideoPlaybackQuality?.();
-  const names = { subtitles: 'Subtitles', options: strings.play.options, details: 'Playback details', tv: strings.play.playOn };
+  const names = { subtitles: 'Subtitles', options: strings.play.options, details: 'Playback details', devices: strings.play.devices };
   const tabbed = panel === 'subtitles' && p.subtitles.length > 0;
   const close = <button type="button" class="icon plain" aria-label="Close" onClick={() => setPanel('')}><Icon name="x" /></button>;
   const button = (name, icon, more) => (
@@ -516,7 +528,7 @@ export function Player({ mediaId, season, episode, at, failed }) {
     <>
     {tools.dialog}
     <div class={`player ${shown ? '' : 'idle'}`} ref={screen} onPointerDown={swipe} onPointerMove={(e) => { if (e.pointerType !== 'touch' && Date.now() - awayAt.current > 1500) wake(); }} onClick={tap}>
-      <video ref={video} class={covers ? 'fill' : ''} playsInline crossOrigin={onTV ? undefined : 'use-credentials'} onPlay={read} onPause={() => { read(); tell(); }} onTimeUpdate={read} onWaiting={read} onPlaying={read} onCanPlay={read} onProgress={read} onVolumeChange={read} onEnded={onEnded} />
+      <video ref={video} class={covers ? 'fill' : ''} playsInline crossOrigin={onTV ? undefined : 'use-credentials'} onPlay={read} onPause={() => { read(); tell(); }} onTimeUpdate={read} onWaiting={read} onPlaying={() => { read(); if (coming.current) tell(); }} onCanPlay={read} onProgress={read} onVolumeChange={read} onEnded={onEnded} />
       {!error && <Subtitle text={text} style={style} bars={screenBars(box, video.current, bars, covers, p)} box={box} onMove={move}
         lift={shown && panel !== 'subtitles' ? Math.min(40, ((onTV ? 240 : 108) / box.height) * 100) : 0} />}
       {bright < 1 && <div class="player-dark" style={{ opacity: (1 - bright) * 0.9 }} />}
@@ -535,9 +547,9 @@ export function Player({ mediaId, season, episode, at, failed }) {
       )}
       <div class="player-top" onClick={(e) => e.stopPropagation()} inert={!shown}>
         <button type="button" class="icon plain" aria-label="Back" title="Back" onClick={back}><Icon name="left" size={26} /></button>
-        <div class="grow"><strong>{p?.title}</strong>{p?.line && <span class="small">{p.line}</span>}</div>
+        <div class="grow"><strong>{p?.title}</strong>{(goesTo || p?.line) && <span class="small">{goesTo ? fillIn(strings.play.startsOn, { device: goesTo }) : p.line}</span>}</div>
         {p && button('Playback details', 'info', 'details')}
-        {castable && button(strings.play.playOn, 'cast', 'tv')}
+        {p && button(strings.play.devices, 'devices', 'devices')}
       </div>
       {p && !error && !ended && (!panel || panel === 'details') && (
         <div class="player-middle" inert={!shown}>
@@ -590,7 +602,7 @@ export function Player({ mediaId, season, episode, at, failed }) {
             ['Ready', `${Math.max(0, Math.round(state.buffered - state.time))} seconds ahead`],
             ['Frames', frames && frames.totalVideoFrames > 0 && `${frames.droppedVideoFrames} of ${frames.totalVideoFrames} skipped`],
           ]} />}
-          {panel === 'tv' && <Players tvsOnly onBusy={() => video.current.pause()} onPick={toTV} />}
+          {panel === 'devices' && <Devices from={{ play: p.id }} state={onNow} onPick={() => setPanel('')} done={moved} />}
         </div>
       )}
       {p?.next && (ended || offered)

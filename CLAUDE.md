@@ -19,6 +19,7 @@ Put what both need in one place instead of writing it twice:
 | Whether better versions replace the files of a title (as in Settings, on, off) | `core/model`: `Better` in `Requests.kt`. The web app's copy is `betterChoices` in `web/src/components.jsx`, and the server keeps `media.upgrades` |
 | What a device plays with ("webOS on OLED55C34LA") | `core/model`: `Devices.kt`. The web app's copy is `deviceLine` in `web/src/device.js`, and the server tells the kind and the name (`internal/play/screens.go`) |
 | Files of a title by folder | `core/model`: `FileTree.kt`. The web app's copy is `web/src/file-tree.js` |
+| The words and states of a move to another device | `core/model`: `Moving` and `OpenScreen` in `Playing.kt`. The web app reads the answers of the server as they are (`web/src/devices.jsx`) |
 | Icons | `core/model`: `SeerIcons.kt`, the same as `web/src/icons.jsx` (`SyncTest` compares every shape). What CSS draws itself, such as the arrow of a select, uses `--open`, `--check` and `--x` in `style.css` |
 | Answers of the server | `core/model`: `Media.kt`, `Downloads.kt`, `People.kt`, `Files.kt`; the calls are in `core/client` |
 
@@ -40,6 +41,10 @@ request the label `screenshots` does.
 - A page asks the server with `fetch`, which also loads again after any change and only while the app is on the screen.
 - Everything that starts a video goes through `App.play` (`ui/PlayOn.kt`; the web app's is `play` in `web/src/play-on.jsx`), which plays on
   the TV chosen with the cast button, or else on the device itself. So there is no "Play on TV" anywhere, and an LG TV has no cast button.
+- What plays goes on on another device through the list Devices (`ui/Devices.kt`, `web/src/devices.jsx`), in the players, the remote and, while the
+  TV of this device plays, behind the cast button. seer does the moving (`internal/play/move.go`, `/api/move`): the old device plays on until the new one
+  says that it plays, so what fails changes nothing. From then on the old one gets a 409 and can't save its position any more. Keep both rules.
+  Phones and browsers are in the list while seer is on their screen, as they ask `/api/screens/open` all the time; a TV isn't one of those.
 - The media notification is `PlayingService.kt`. It shows what `PlayingNews` (`ui/NowPlaying.kt`) tells it: the video on the phone, or
   the TV this person plays on, whoever casts to it. The web app's side is `showPlaying` in `web/src/playing.js`, which
   can't show a TV.

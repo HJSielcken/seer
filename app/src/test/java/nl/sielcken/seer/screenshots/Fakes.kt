@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import java.net.URLDecoder
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import nl.sielcken.seer.core.client.HttpAnswer
@@ -39,6 +40,7 @@ class FakeServer(private val signedIn: Boolean, private val casting: Boolean, pr
         val path = full.substringBefore('?')
         if (path == "/auth/me" && !signedIn) return HttpAnswer(200, """{"user":null,"needLogin":true,"loginRequired":true,"jellyfin":true}""")
         if (path == "/update") return HttpAnswer(200, update ?: "{}")
+        if (path == "/screens/open") awaitCancellation()
         if (noTV && path == "/cast") return HttpAnswer(200, """{"devices":[],"casts":[]}""")
         if (byTV && path == "/cast") return HttpAnswer(200, answers["/cast playing"].toString().replace(""""state":"playing"""", """"state":"playing","byTV":true"""))
         if (path.endsWith(".vtt")) return HttpAnswer(200, resource("subtitles.vtt"))

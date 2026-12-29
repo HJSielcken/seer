@@ -6,6 +6,7 @@ import { castHere, chrome, connectHere, letGo, load, needsHTTPS } from './chrome
 import { Choice } from './choice.jsx';
 import { tvLine } from './device.js';
 import { Modal, toast } from './dialog.jsx';
+import { Devices } from './devices.jsx';
 import { useRefresh } from './hooks.js';
 import { Icon } from './icons.jsx';
 import { choices, useTVs } from './playing.js';
@@ -14,7 +15,7 @@ import { onTV } from './webos.js';
 
 const w = strings.play;
 const kept = 'seer.player';
-const fromChrome = 'chrome'; // the id of a TV that only Chrome finds
+export const fromChrome = 'chrome'; // the id of a TV that only Chrome finds
 
 // Somebody who comes back the next day shouldn't start something on the TV by
 // accident, so a TV is forgotten this many hours after it was chosen or used.
@@ -107,15 +108,14 @@ export async function castTo(to, request) {
 
 // Players lists this device (unless only the TVs are asked for), the TVs of seer
 // and, in Chrome, a way to look for another one. onPick gets a TV, or null for
-// this device, and whether something plays there; onBusy comes before Chrome asks.
-export function Players({ tvsOnly, value, onPick, onBusy }) {
+// this device, and whether something plays there.
+export function Players({ tvsOnly, value, onPick }) {
   const { devices, casts } = useTVs();
   // Chrome only asks for a TV right after a press, so its script comes first.
   const [ready, setReady] = useState(false);
   useEffect(() => { if (chrome()) load().then(() => setReady(true), () => {}); }, []);
   const pick = async (id) => {
     if (id !== fromChrome) { onPick(devices.find((d) => d.id === id) || (value?.id === id ? value : null), casts.some((c) => c.device.id === id)); return; }
-    onBusy?.();
     try {
       const name = await connectHere();
       if (!name) return;
@@ -152,9 +152,20 @@ export const openPlayers = (then) => open({ then });
 export function PlayersHost() {
   const [asked, setAsked] = useState(null);
   const chosen = usePlayer();
+  const { casts, devices } = useTVs();
+  // While the TV of this browser plays, the list has that go on somewhere else.
+  const on = chosen && casts.find((c) => c.play && !c.error && steers(c, devices));
   useEffect(() => { open = setAsked; return () => { open = () => {}; }; }, []);
   if (!asked) return null;
   const close = () => setAsked(null);
+  if (on) {
+    return (
+      <Modal title={w.devices} about={[on.play.title, on.play.line].filter(Boolean).join(' ')} class="ask" onClose={close}>
+        <Devices from={{ device: on.device.id }} onPick={close} />
+        <Disconnect onDone={close} />
+      </Modal>
+    );
+  }
   const pick = (to, plays) => {
     close();
     if (chosen?.id === fromChrome && to?.id !== fromChrome) letGo().catch(() => {});
@@ -167,6 +178,15 @@ export function PlayersHost() {
     <Modal title={w.choosePlayer} class="ask" onClose={close}>
       <Players tvsOnly={!can('watch')} value={chosen} onPick={pick} />
     </Modal>
+  );
+}
+
+// Disconnect lets go of the TV, which plays on.
+export function Disconnect({ onDone }) {
+  const chosen = usePlayer();
+  if (!chosen) return null;
+  return (
+    <button type="button" class="disconnect" onClick={() => { onDone(); choosePlayer(null); toast(w.playsHere); }}>{fill(w.disconnect, { tv: chosen.name })}</button>
   );
 }
 

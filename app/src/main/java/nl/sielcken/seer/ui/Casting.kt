@@ -78,7 +78,7 @@ interface TVFinder {
     fun disconnect()
 }
 
-private const val OWN = "own:"
+internal const val OWN = "own:"
 
 /** The ID of an LG TV with seer's app that seer knows no Google Cast of. */
 private const val LG = "lg-"
