@@ -211,7 +211,7 @@ export function Title({ from, ...at }) {
   const [bringing, setBringing] = useState(false); // the file here from another title
   const [choosing, setChoosing] = useState(false); // what to monitor of a series
   const [requesting, setRequesting] = useState(false); // what to request of a series
-  const [settingQuality, setSettingQuality] = useState(false);
+  const [settingQuality, setSettingQuality] = useState(null); // {about, path, value, inSettings}: of the title, a season or an episode
   const [settingBetter, setSettingBetter] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
@@ -251,7 +251,7 @@ export function Title({ from, ...at }) {
   });
   const monitorSeason = (sn, monitored) => run(async () => { await api.patch(`/media/${id}/seasons/${sn}`, { monitored }); });
   const monitorEpisode = (e, monitored) => run(async () => { await api.patch(`/media/${id}/episodes/${e.id}`, { monitored }); });
-  const setQuality = (resolutions) => run(async () => { await api.patch(`/media/${id}`, { resolutions }); return strings.quality.saved; });
+  const setQuality = (resolutions) => run(async () => { await api.patch(settingQuality.path, { resolutions }); return strings.quality.saved; });
   const setBetter = (upgrades) => run(async () => { await api.patch(`/media/${id}`, { upgrades }); return strings.better.saved; });
   const remove = async () => {
     const w = strings.title;
@@ -350,7 +350,7 @@ export function Title({ from, ...at }) {
     !m && manage && { label: 'Add to library', icon: 'library', words: 'track', lead: true, calm: true, run: addOnly },
     (toWatch || !split) && rich.trailer && { label: 'Trailer', icon: 'play', lead: true, calm: true, trailer: true },
     searchable && toManage && { label: 'Download now', icon: 'search', words: 'search find missing', run: search },
-    m && manage && toManage && { label: strings.quality.title, icon: 'settings', hint: m.resolutions?.length ? qualityName(m.resolutions) : asInSettings(data.defaultResolutions), words: 'resolution', run: () => setSettingQuality(true) },
+    m && manage && toManage && { label: strings.quality.title, icon: 'settings', hint: m.resolutions?.length ? qualityName(m.resolutions) : asInSettings(data.defaultResolutions), words: 'resolution', run: () => setSettingQuality({ about: title, path: `/media/${id}`, value: m.resolutions, inSettings: data.defaultResolutions?.length ? fill(strings.quality.now, { quality: qualityName(data.defaultResolutions) }) : '' }) },
     m && manage && toManage && { label: strings.better.title, icon: 'up', hint: betterChoices[m.upgrades || ''][0], words: 'upgrade replace', run: () => setSettingBetter(true) },
     ...(type === 'movie' ? ofFiles(files) : []),
     m && canReport(m, episodes) && { label: 'Report a problem', icon: 'warn', words: 'audio subtitles video broken', run: () => setReporting(true) },
@@ -388,6 +388,11 @@ export function Title({ from, ...at }) {
       <ExtLinks links={links} />
     </>
   );
+  // The quality of a season or an episode, which follows what is above it unless it has its own.
+  const ofSeries = m?.resolutions?.length ? m.resolutions : data?.defaultResolutions || [];
+  const ofSeason = (sn) => data.seasonResolutions?.[sn] || [];
+  const qualityItem = (about, path, value, follows, now) => ({ label: strings.quality.title, icon: 'settings', hint: value?.length ? qualityName(value) : asInSettings(follows),
+    run: () => setSettingQuality({ about: `${title}, ${about}`, path: `/media/${id}/${path}`, value, inSettings: follows.length ? fill(now, { quality: qualityName(follows) }) : '' }) });
   const seasonActions = (sn, eps) => {
     const monitored = eps.some(isOn);
     const mine = eps.filter(progress);
@@ -400,6 +405,7 @@ export function Title({ from, ...at }) {
       sn > 0 && (!monitored || gettable) && { label: monitored ? 'Auto-download all episodes' : 'Turn on auto-download', icon: 'activity', run: () => monitorSeason(sn, true) },
       monitored && { label: 'Turn off auto-download', icon: 'activity', run: () => monitorSeason(sn, false) },
       { label: 'Pick download', icon: 'list', run: () => pick(sn, 0) },
+      qualityItem(sn === 0 ? 'Specials' : `Season ${sn}`, `seasons/${sn}`, ofSeason(sn), ofSeries, strings.quality.nowSeries),
       ] : []),
     ];
   };
@@ -421,6 +427,7 @@ export function Title({ from, ...at }) {
     e.season > 0 && !e.hasFile && !isOn(e) && { label: 'Turn on auto-download', icon: 'activity', run: () => monitorEpisode(e, true) },
     isOn(e) && { label: 'Turn off auto-download', icon: 'activity', run: () => monitorEpisode(e, false) },
     { label: 'Pick download', icon: 'list', run: () => pick(e.season, e.episode) },
+    qualityItem(epCode(e.season, e.episode), `episodes/${e.id}`, e.resolutions, ofSeason(e.season).length ? ofSeason(e.season) : ofSeries, strings.quality.nowSeason),
     ...fileActions(e),
   ];
 
@@ -470,8 +477,8 @@ export function Title({ from, ...at }) {
         <Releases mediaId={id} title={title} {...manual} onClose={() => setManual(null)} onGrab={() => { setManual(null); reload(); }} />
       )}
       {settingQuality && (
-        <QualityDialog about={title} value={m.resolutions} inSettings={data.defaultResolutions?.length ? `Now ${qualityName(data.defaultResolutions)}.` : ''}
-          onSave={async (v) => { await setQuality(v); setSettingQuality(false); }} onClose={() => setSettingQuality(false)} />
+        <QualityDialog about={settingQuality.about} value={settingQuality.value} inSettings={settingQuality.inSettings}
+          onSave={async (v) => { await setQuality(v); setSettingQuality(null); }} onClose={() => setSettingQuality(null)} />
       )}
       {settingBetter && <BetterDialog about={title} value={m.upgrades} onSave={async (v) => { await setBetter(v); setSettingBetter(false); }} onClose={() => setSettingBetter(false)} />}
       {choosing && <MonitorSeries media={m} episodes={episodes} downloads={downloads} onChoose={monitorSeries} onClose={() => setChoosing(false)} />}

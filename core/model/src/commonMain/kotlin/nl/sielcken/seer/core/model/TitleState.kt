@@ -24,6 +24,11 @@ class TitleState(private val page: MediaPage, private val today: String) {
     /** The files with an episode in them: none, one, or more versions of it. */
     fun files(e: Episode) = page.files.filter { f -> f.episodes.any { it.season == e.season && it.episode == e.episode } }
 
+    /** The quality a season has of its own, or none; without one it has that of the series ([seriesQuality]), as an episode has that of its season. */
+    fun ownQuality(season: Int) = page.seasonResolutions[season].orEmpty()
+    val seriesQuality get() = media.resolutions.ifEmpty { page.defaultResolutions }
+    fun seasonQuality(season: Int) = ownQuality(season).ifEmpty { seriesQuality }
+
     /** Specials come last. */
     val seasons: List<Int> = episodes.map { it.season }.distinct().sortedWith(compareBy({ it == 0 }, { it }))
     fun of(season: Int) = episodes.filter { it.season == season }

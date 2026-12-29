@@ -277,7 +277,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
         if (m == null && manage) add(TitleButton(TitleAction.ADD, w.addToLibrary) { act { client.post("/library", buildJsonObject { put("type", type); put("tmdbId", tmdbId) }); w.added(title) } })
         if (toWatch || !split) item?.rich?.trailer?.takeIf { it.isNotEmpty() }?.let { key -> add(TitleButton(TitleAction.TRAILER, w.trailer) { app.platform.open("https://www.youtube.com/watch?v=$key") }) }
         if (m != null && manages && state?.canSearch == true) add(TitleButton(TitleAction.SEARCH, w.downloadNow) { act { client.post("/media/$id/search"); w.searchingFor(title) } })
-        if (m != null && manages) add(TitleButton(TitleAction.QUALITY, Strings.Quality.title, if (m.resolutions.isEmpty()) Quality.asInSettings(data.defaultResolutions) else Quality.name(m.resolutions)) { app.pickQuality(m, data.defaultResolutions) })
+        if (m != null && manages) add(TitleButton(TitleAction.QUALITY, Strings.Quality.title, if (m.resolutions.isEmpty()) Quality.asInSettings(data.defaultResolutions) else Quality.name(m.resolutions)) { app.pickQuality(m.title, "/media/$id", m.resolutions, data.defaultResolutions, Strings.Quality::now) })
         if (m != null && manages) add(TitleButton(TitleAction.BETTER, Strings.Better.title, Better.of(m).label) { app.pickBetter(m) })
         // Usually one file. With more versions of the movie, the size tells them apart.
         if (m != null && manage && movie) app.subtitleItems(data.files, data.subtitleLanguages, data.canFindSubtitles).forEach { add(TitleButton(TitleAction.SUBTITLES, it.label, it.hint, items = it.items)) }
@@ -441,17 +441,21 @@ private fun TitleButtons(actions: List<TitleButton>, title: String, movie: Boole
     }
 }
 
-private fun App.pickQuality(m: Media, defaults: List<String>) = pick(
+/** Of a title, a season or an episode, at [path]. Without its [own] quality it [follows] what is above it, which [now] says. */
+private fun App.pickQuality(about: String, path: String, own: List<String>, follows: List<String>, now: (String) -> String) = pick(
     Strings.Quality.title,
-    listOf(Triple(emptyList<String>(), Strings.Quality.asInSettings, if (defaults.isEmpty()) null else Strings.Quality.now(Quality.name(defaults)))) +
-        Quality.with(m.resolutions).map { Triple(it, Quality.label(it), null) },
-    m.resolutions, m.title,
+    listOf(Triple(emptyList<String>(), Strings.Quality.asInSettings, if (follows.isEmpty()) null else now(Quality.name(follows)))) +
+        Quality.with(own).map { Triple(it, Quality.label(it), null) },
+    own, about,
 ) { choice ->
     launch {
-        client.patch("/media/${m.id}", buildJsonObject { put("resolutions", JsonArray(choice.map { JsonPrimitive(it) })) })
+        client.patch(path, buildJsonObject { put("resolutions", JsonArray(choice.map { JsonPrimitive(it) })) })
         toast(Strings.Quality.saved)
     }
 }
+
+private fun App.qualityItem(about: String, path: String, own: List<String>, follows: List<String>, now: (String) -> String) =
+    MenuItem(Strings.Quality.title, "settings", if (own.isEmpty()) Quality.asInSettings(follows) else Quality.name(own)) { pickQuality(about, path, own, follows, now) }
 
 private fun App.pickBetter(m: Media) = pick(Strings.Better.title, Better.entries.map { Triple(it, it.label, it.hint) }, Better.of(m), m.title) { choice ->
     launch {
@@ -528,6 +532,7 @@ private fun SeasonHead(m: Media, state: TitleState, season: Int, open: Boolean, 
                 if (season > 0 && (!on || gettable)) MenuItem(if (on) w.autoAll else w.turnOn, "activity") { monitor(true) } else null,
                 if (on) MenuItem(w.turnOff, "activity") { monitor(false) } else null,
                 MenuItem(w.pick, "list") { app.pickDownload(m.id, m.title, season) },
+                app.qualityItem("${m.title}, ${seasonName(season)}", "/media/${m.id}/seasons/$season", state.ownQuality(season), state.seriesQuality, Strings.Quality::nowSeries),
             )
         } else {
             val mine = eps.mapNotNull { play?.of(it) }
@@ -570,6 +575,7 @@ private fun EpisodeLine(m: Media, state: TitleState, e: Episode, viewer: Viewer)
                 if (e.season > 0 && !e.hasFile && !on) MenuItem(w.turnOn, "activity") { monitor(true) } else null,
                 if (on) MenuItem(w.turnOff, "activity") { monitor(false) } else null,
                 MenuItem(w.pick, "list") { app.pickDownload(m.id, m.title, e.season, e.episode) },
+                app.qualityItem("${m.title}, ${episodeCode(e.season, e.episode)}", "/media/${m.id}/episodes/${e.id}", e.resolutions, state.seasonQuality(e.season), Strings.Quality::nowSeason),
             )
         } else if (at == null) emptyList() else listOf(
             MenuItem(p.play, "play", if (at.position > 0) p.from(clock(at.position)) else null) { watch() },

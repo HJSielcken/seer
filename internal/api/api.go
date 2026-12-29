@@ -506,6 +506,9 @@ func (s *Server) media(w http.ResponseWriter, r *http.Request) {
 		"defaultResolutions": s.Svc.DefaultResolutions(m.Type), "search": s.Svc.MissingSearch(m.ID)}
 	if m.Type == "movie" {
 		out["releases"] = s.Svc.ReleaseDates(r.Context(), m)
+	} else if out["seasonResolutions"], err = s.Svc.Store.SeasonResolutions(r.Context(), id); err != nil {
+		fail(w, err)
+		return
 	}
 	writeJSON(w, out)
 }
@@ -579,7 +582,24 @@ func requester(r *http.Request) core.Requester {
 	return core.Requester{ID: u.ID, Name: u.Name, Approved: true}
 }
 
-// patchSeason switches monitoring of one season on or off.
+// partPatch is what can be changed of a season or an episode.
+type partPatch struct {
+	Monitored   *bool     `json:"monitored"`
+	Resolutions *[]string `json:"resolutions"` // empty follows the season or series
+}
+
+func readPart(r *http.Request) (partPatch, error) {
+	var p partPatch
+	if err := json.NewDecoder(r.Body).Decode(&p); err != nil || p.Monitored == nil && p.Resolutions == nil {
+		return p, errors.New("need monitored or resolutions")
+	}
+	if p.Resolutions != nil {
+		return p, core.CheckResolutions(*p.Resolutions)
+	}
+	return p, nil
+}
+
+// patchSeason switches monitoring of one season on or off, and sets its quality.
 func (s *Server) patchSeason(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -591,17 +611,20 @@ func (s *Server) patchSeason(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("bad season"))
 		return
 	}
-	var body struct {
-		Monitored *bool `json:"monitored"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Monitored == nil {
-		writeErr(w, http.StatusBadRequest, errors.New("need monitored"))
+	body, err := readPart(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	if *body.Monitored {
-		err = s.Svc.MonitorSeasons(r.Context(), id, []int{season}, requester(r))
-	} else {
-		err = s.Svc.Store.SetSeasonMonitored(r.Context(), id, season, false)
+	if body.Resolutions != nil {
+		err = s.Svc.Store.SetSeasonResolutions(r.Context(), id, season, *body.Resolutions)
+	}
+	if err == nil && body.Monitored != nil {
+		if *body.Monitored {
+			err = s.Svc.MonitorSeasons(r.Context(), id, []int{season}, requester(r))
+		} else {
+			err = s.Svc.Store.SetSeasonMonitored(r.Context(), id, season, false)
+		}
 	}
 	if err != nil {
 		fail(w, err)
@@ -610,7 +633,7 @@ func (s *Server) patchSeason(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// patchEpisode switches monitoring of one episode, by its id, on or off.
+// patchEpisode does the same for one episode, by its id.
 func (s *Server) patchEpisode(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r)
 	if err != nil {
@@ -622,14 +645,18 @@ func (s *Server) patchEpisode(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, errors.New("bad episode"))
 		return
 	}
-	var body struct {
-		Monitored *bool `json:"monitored"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Monitored == nil {
-		writeErr(w, http.StatusBadRequest, errors.New("need monitored"))
+	body, err := readPart(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	if err := s.Svc.MonitorEpisode(r.Context(), id, episode, *body.Monitored); err != nil {
+	if body.Resolutions != nil {
+		err = s.Svc.Store.SetEpisodeResolutions(r.Context(), id, episode, *body.Resolutions)
+	}
+	if err == nil && body.Monitored != nil {
+		err = s.Svc.MonitorEpisode(r.Context(), id, episode, *body.Monitored)
+	}
+	if err != nil {
 		fail(w, err)
 		return
 	}

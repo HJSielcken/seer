@@ -282,7 +282,9 @@
     "only": "Only {quality}",
     "then": ", then ",
     "saved": "Preferred quality saved.",
-    "now": "Now {quality}."
+    "now": "Now {quality}.",
+    "nowSeries": "Follows the series: {quality}.",
+    "nowSeason": "Follows the season: {quality}."
   },
   "better": {
     "title": "Auto-upgrade",

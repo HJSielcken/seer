@@ -844,6 +844,7 @@ func (s *Service) target(m store.Media, season, episode int) release.Target {
 	if m.Type == "tv" {
 		eps, _ := s.Store.Episodes(context.Background(), m.ID)
 		t.Runtime = tvRuntime(eps, season, episode)
+		t.Resolutions = s.tvQuality(m, eps).of(season, episode)
 	}
 	return t
 }
@@ -1364,11 +1365,23 @@ func (s *Service) searchSeason(ctx context.Context, m store.Media, season int, a
 		s.outcomes.forget(m.ID, season)
 		rs, errs = s.SearchReleases(ctx, s.query(m, season, 0))
 	}
-	if finished && haveOrActive == 0 {
-		scored := s.evaluateToGrab(ctx, rs, m.ID, s.target(m, season, 0))
-		if len(scored) > 0 && scored[0].Accepted() {
-			best := scored[0]
-			_, err := s.Grab(ctx, m, best.Release, best.Score, best.Info.Resolution, &sn, missing)
+	quality := s.tvQuality(m, all)
+	grabPack := func() (bool, error) {
+		t := s.target(m, season, 0)
+		if t.Resolutions = quality.common(season, missing); len(t.Resolutions) == 0 {
+			return false, nil
+		}
+		scored := s.evaluateToGrab(ctx, rs, m.ID, t)
+		if len(scored) == 0 || !scored[0].Accepted() {
+			return false, nil
+		}
+		best := scored[0]
+		_, err := s.Grab(ctx, m, best.Release, best.Score, best.Info.Resolution, &sn, missing)
+		return err == nil, err
+	}
+	pack, same := finished && haveOrActive == 0, quality.same(season, missing)
+	if pack && same {
+		if ok, err := grabPack(); ok || err != nil {
 			return err
 		}
 	}
@@ -1389,6 +1402,9 @@ func (s *Service) searchSeason(ctx context.Context, m store.Media, season int, a
 			// their episodes are still missing.
 			eps := sc.Info.Episodes
 			if len(eps) == 0 {
+				if !same {
+					continue // a pack, which brings the other episodes too
+				}
 				eps = []int{ep}
 			}
 			ok := true
@@ -1397,6 +1413,7 @@ func (s *Service) searchSeason(ctx context.Context, m store.Media, season int, a
 					ok = false
 				}
 			}
+			ok = ok && (quality.same(season, eps) || slices.Contains(quality.common(season, eps), sc.Info.Resolution))
 			if !ok {
 				continue
 			}
@@ -1421,6 +1438,13 @@ func (s *Service) searchSeason(ctx context.Context, m store.Media, season int, a
 		}
 		if !ok {
 			stragglers = append(stragglers, ep)
+		}
+	}
+	// Episodes that want different qualities come one by one. Only when there
+	// are none, a pack has to do that is good for all of them.
+	if pack && !same && len(remaining) == len(missing) {
+		if ok, err := grabPack(); ok || err != nil {
+			return err
 		}
 	}
 	if feed {
