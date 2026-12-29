@@ -10,6 +10,7 @@ type Playing struct {
 	Forced   bool
 	Embedded bool   // a track inside the video
 	Tags     string // TagsIn, TagsOut, or "" without anything to take out
+	Rank     int    // the highest in a language is on when nobody chose one
 	Version  int64  // another one after the file changed
 }
 

@@ -119,6 +119,7 @@ type subtitleText struct {
 	now      []subs.Cue // the cleaned version, as it is on disk
 	progress float64    // of ErrSubtitleReading
 	sidecar  sidecar    // when it is a file
+	forced   bool       // a track with only the foreign parts
 }
 
 // subtitleText finds a subtitle of a file by its key.
@@ -165,7 +166,7 @@ func (s *Service) trackText(ctx context.Context, f store.File, number string) (s
 		return t, ErrNoSubtitle
 	}
 	track := tracks[i]
-	t.lang = s.trackLang(track)
+	t.lang, t.forced = s.trackLang(track), track.Forced
 	t.name = "Track in the video"
 	if track.Name != "" {
 		t.name += ": " + track.Name
@@ -351,7 +352,7 @@ type trackRead struct {
 // How long a request waits for a track, and how many read ones are kept.
 const (
 	trackWait  = 5 * time.Second
-	tracksKept = 40 // a whole season, some 100 kB each
+	tracksKept = 200 // a whole season with several each, some 100 kB per track
 )
 
 // readTrack reads a track in the background, because a large video without an
