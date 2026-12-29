@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -19,6 +21,7 @@ import (
 	"github.com/HJSielcken/seer/internal/config"
 	"github.com/HJSielcken/seer/internal/core"
 	"github.com/HJSielcken/seer/internal/play"
+	"github.com/HJSielcken/seer/internal/setup"
 	"github.com/HJSielcken/seer/internal/store"
 	"github.com/HJSielcken/seer/internal/webpush"
 	"github.com/HJSielcken/seer/web"
@@ -31,6 +34,14 @@ func main() {
 	}
 	logs := core.NewLogBuffer(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: level}), 5000)
 	log := slog.New(logs)
+	if len(os.Args) > 1 && os.Args[1] == "setup" {
+		id := func(key string) int { n, _ := strconv.Atoi(cmp.Or(os.Getenv(key), "1000")); return n }
+		if err := (setup.Setup{UID: id("PUID"), GID: id("PGID"), Settings: config.Default(), Log: log}).Run(); err != nil {
+			log.Error("setup", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(log, logs); err != nil {
 		log.Error("fatal", "err", err)
 		os.Exit(1)
@@ -71,6 +82,7 @@ func run(log *slog.Logger, logs *core.LogBuffer) error {
 	player := play.New(st, log, svc.Settings, svc.Jellyfin, svc.ResolveJellyfinID, env.Listen)
 	player.Files = svc
 	go player.Run(ctx)
+	go svc.SetUpJellyfin(ctx, env.SetupUser, env.SetupPassword)
 	loop := make(chan struct{})
 	go func() { svc.Run(ctx); close(loop) }()
 

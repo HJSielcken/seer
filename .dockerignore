@@ -9,3 +9,6 @@ gradle
 **/build
 .gradle
 .kotlin
+.env
+config
+data
