@@ -155,25 +155,31 @@ function Fold({ label, open: first = false, children }) {
 }
 
 // AddOwn asks for the language of your own file, and then for the file.
-function AddOwn({ wanted, onFile, onClose }) {
+export function AddOwn({ f, wanted, onDone, onClose }) {
   const [lang, setLang] = useState(wanted[0] || 'en');
   const [err, setErr] = useState(null);
   const input = useRef();
-  const chosen = (e) => {
+  const [busy, setBusy] = useState(false);
+  const chosen = async (e) => {
     const file = e.currentTarget.files[0];
     e.currentTarget.value = ''; // so the same file can be chosen again
     if (!file) return;
     if (file.size > 5e6) { setErr({ message: 'Choose a subtitle file of at most 5 MB.' }); return; }
-    onFile(lang, file);
+    setBusy(true); setErr(null);
+    try {
+      await api.post(`/files/${f.id}/subtitles/${lang}/upload`, { data: await base64(file) });
+      toast(fill(words.added, { language: languageName(lang) }));
+      onClose(); onDone();
+    } catch (x) { setErr(x); setBusy(false); }
   };
   return (
-    <Modal title="Add your own .srt" class="ask" onClose={onClose}>
+    <Modal title={words.addOwn} class="ask" busy={busy} onClose={onClose}>
       <Error error={err} />
       <label class="picker-language">Language<LanguageSelect value={lang} wanted={wanted} onChange={setLang} /></label>
       <input ref={input} type="file" accept=".srt,application/x-subrip,text/plain" hidden onChange={chosen} />
       <div class="actions">
-        <button class="plain" onClick={onClose}>Cancel</button>
-        <button class="primary" onClick={() => input.current.click()}>Choose file</button>
+        <button class="plain" disabled={busy} onClick={onClose}>Cancel</button>
+        <button class="primary" disabled={busy} onClick={() => input.current.click()}>Choose file</button>
       </div>
     </Modal>
   );
@@ -203,13 +209,6 @@ function ManageTab({ f, wanted, list: { data, error, loading }, changed, onView 
     await api.del(subtitleURL(f, b.hash, 'block'));
     toast('Subtitles unblocked.');
   });
-  const add = (lang, file) => {
-    setAdding(false);
-    act(async () => {
-      await api.post(`/files/${f.id}/subtitles/${lang}/upload`, { data: await base64(file) });
-      toast(`${languageName(lang)} subtitles added.`);
-    });
-  };
   const items = data?.items || [];
   const yours = items.filter((s) => !s.lang || !wanted.length || wanted.some((l) => sameLanguage(l, s.lang)));
   const others = items.filter((s) => !yours.includes(s));
@@ -239,7 +238,7 @@ function ManageTab({ f, wanted, list: { data, error, loading }, changed, onView 
         )}
       </div>
       <div class="picker-foot"><button disabled={busy} onClick={() => setAdding(true)}><Icon name="plus" size={16} />Add your own .srt</button></div>
-      {adding && <AddOwn wanted={wanted} onFile={add} onClose={() => setAdding(false)} />}
+      {adding && <AddOwn f={f} wanted={wanted} onDone={changed} onClose={() => setAdding(false)} />}
     </>
   );
 }

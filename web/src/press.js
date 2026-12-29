@@ -8,7 +8,8 @@ let touched = 0;
 const letGo = () => { clearTimeout(hold?.timer); hold = null; };
 
 // pressable gives the handlers of an element; onPress gets where it was.
-export const pressable = (onPress) => ({
+// onHold is for a long press, when that does something else.
+export const pressable = (onPress, onHold = onPress) => ({
   onContextMenu: (e) => {
     e.preventDefault();
     // A long press: the timer below does it, as not every browser tells.
@@ -22,7 +23,7 @@ export const pressable = (onPress) => ({
     touched = Date.now();
     letGo();
     const at = { x: e.clientX, y: e.clientY };
-    hold = { ...at, timer: setTimeout(() => { hold = null; held = true; touched = Date.now(); navigator.vibrate?.(20); onPress(at); }, HOLD) };
+    hold = { ...at, timer: setTimeout(() => { hold = null; held = true; touched = Date.now(); navigator.vibrate?.(20); onHold(at); }, HOLD) };
   },
   onPointerMove: (e) => { if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 10) letGo(); },
   onPointerUp: letGo,

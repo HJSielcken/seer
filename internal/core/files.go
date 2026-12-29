@@ -86,7 +86,7 @@ type DeletedFiles struct {
 }
 
 // ErrFilesChanged means the request names files seer no longer has.
-var ErrFilesChanged = errors.New("these files have changed. Open Manage files again")
+var ErrFilesChanged = errors.New("these files have changed. Try again")
 
 var subtitleExts = map[string]bool{".srt": true, ".ass": true, ".ssa": true, ".sub": true, ".idx": true, ".vtt": true,
 	".sup": true, ".smi": true}

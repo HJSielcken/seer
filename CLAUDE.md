@@ -33,6 +33,8 @@ request the label `screenshots` does.
 - `core/` knows nothing of Android: Kotlin for the JVM and JavaScript.
 - `app/src/main/java/nl/sielcken/seer/ui` has no Android imports: it asks the phone for things through `Platform`, whose
   one implementation is `AndroidPlatform`. It uses Compose's foundation, not Material, as the look is seer's own.
+- The files of a title are managed in the list on its page (`TitleFiles.kt`, `web/src/title-files.jsx`): what a file or folder can do is in its menu, and
+  a long press selects it. The popup Manage files, where you choose files too, is only for Clean up; the list uses its question before deleting.
 - Every dialog, drawer and menu is opened with `App.show`, `App.ask` or `MenuBtn`, and looks as `web/src/dialog.jsx` does on a phone.
 - A settings page starts short: what is rarely needed goes in a `Fold` (both apps have one), which opens by itself for Find a setting.
 - A page asks the server with `fetch`, which also loads again after any change and only while the app is on the screen.
