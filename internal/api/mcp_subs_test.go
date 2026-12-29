@@ -125,3 +125,170 @@ func TestMCPSubtitles(t *testing.T) {
 		t.Error(text, file(1))
 	}
 }
+
+// wire makes a season on disk: files are by their name, and those that are videos
+// go in the library as the episode in it.
+func wire(t *testing.T, m *mcpTest, files map[string]string) (do func(tool string, bad bool, args map[string]any) (map[string]any, string), read func(name string) string) {
+	t.Helper()
+	ctx := context.Background()
+	media := store.Media{Type: "tv", TMDBID: 1438, Title: "The Wire", Year: 2002}
+	if err := m.svc.Store.UpsertMedia(ctx, &media); err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range files {
+		path := filepath.Join(m.library, name)
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var ep int
+		if strings.HasSuffix(name, ".srt") {
+			continue
+		} else if _, err := fmt.Sscanf(name, "e%d", &ep); err != nil {
+			t.Fatal(err)
+		}
+		one := 1
+		if err := m.svc.Store.AddFile(ctx, &store.File{MediaID: media.ID, Season: &one, Episode: &ep, Path: path}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := m.session()
+	return func(tool string, bad bool, args map[string]any) (map[string]any, string) {
+			t.Helper()
+			args["mediaId"] = media.ID
+			out, text, isErr := call(t, s, tool, args)
+			if isErr != bad {
+				t.Fatalf("%s %v: %s", tool, args, text)
+			}
+			return out, text
+		}, func(name string) string {
+			b, err := os.ReadFile(filepath.Join(m.library, name))
+			if err != nil {
+				return ""
+			}
+			return string(b)
+		}
+}
+
+func TestMCPAllTracks(t *testing.T) {
+	video, err := os.ReadFile("../subs/testdata/indexed.mkv") // it says Hello
+	if err != nil {
+		t.Fatal(err)
+	}
+	const text = "1\n00:00:01,000 --> 00:00:02,000\nmcnulty\n\n2\n00:00:03,000 --> 00:00:04,000\nHello mcnulty\n"
+	files := map[string]string{
+		"e1.avi": "video", "e1.en.srt": text, "e1.1.en.srt": text, "e1.2.en.srt": text, "e1.nl.srt": text, "e1.srt": text,
+		"e2.avi": "video", "e2.en.srt": text, "e2.1.en.srt": "not a subtitle", "e2.2.en.srt": text,
+		"e3.mkv": string(video),
+		"e4.mkv": strings.Replace(string(video), "S_TEXT/UTF8", "S_HDMV/PGSX", 1), "e4.en.srt": text,
+	}
+	do, read := wire(t, newMCP(t), files)
+	names := []any{map[string]any{"find": "mcnulty", "to": "McNulty"}, map[string]any{"find": "Hello", "to": "Omar"}}
+	args := func(more map[string]any) map[string]any {
+		out := map[string]any{"season": 1, "lang": "en", "replace": names}
+		for k, v := range more {
+			out[k] = v
+		}
+		return out
+	}
+	untouched := func(which ...string) {
+		t.Helper()
+		for _, name := range which {
+			if read(name) != files[name] {
+				t.Errorf("%s changed: %q", name, read(name))
+			}
+		}
+	}
+	every := []string{"e1.en.srt", "e1.1.en.srt", "e1.2.en.srt", "e1.nl.srt", "e1.srt", "e2.en.srt", "e2.1.en.srt", "e2.2.en.srt", "e3.mkv", "e4.mkv", "e4.en.srt"}
+
+	// What doesn't go together.
+	line := []any{map[string]any{"line": 1, "text": "x"}}
+	for _, more := range []map[string]any{
+		{"tracks": "all", "episode": 1, "key": "e1.en.srt"}, {"tracks": "all", "episode": 1, "lines": line, "version": "x"}, {"tracks": "some"},
+	} {
+		if _, msg := do("edit_subtitle", true, args(more)); !strings.Contains(msg, "tracks") {
+			t.Error(msg)
+		}
+	}
+	do("restore_subtitle", true, map[string]any{"season": 1, "episode": 1, "key": "e1.en.srt", "tracks": "all"})
+
+	out, msg := do("edit_subtitle", false, args(map[string]any{"tracks": "all", "preview": true}))
+	if out["changed"] != float64(13) || !strings.Contains(msg, "mcnulty → McNulty") {
+		t.Error(msg)
+	}
+	untouched(every...)
+	if read("e3.en.srt") != "" {
+		t.Error("a preview wrote")
+	}
+
+	// Without tracks only the one that players show.
+	do("edit_subtitle", false, args(map[string]any{"episode": 1}))
+	if !strings.Contains(read("e1.en.srt"), "Omar McNulty") {
+		t.Error(read("e1.en.srt"))
+	}
+	untouched("e1.1.en.srt", "e1.2.en.srt", "e1.nl.srt", "e1.srt")
+
+	out, msg = do("edit_subtitle", false, args(map[string]any{"tracks": "all"}))
+	for _, name := range []string{"e1.en.srt", "e1.1.en.srt", "e1.2.en.srt", "e2.en.srt", "e2.2.en.srt", "e4.en.srt"} {
+		if !strings.Contains(read(name), "Omar McNulty") {
+			t.Errorf("%s: %q", name, read(name))
+		}
+	}
+	untouched("e1.nl.srt", "e1.srt", "e2.1.en.srt", "e3.mkv", "e4.mkv")
+	if !strings.Contains(read("e3.en.srt"), "Omar") || !strings.Contains(msg, "1 subtitles gave an error") {
+		t.Error(msg)
+	}
+	skipped, _ := out["skipped"].([]any)
+	if len(skipped) != 1 || skipped[0].(map[string]any)["episode"] != "S01E04" {
+		t.Errorf("skipped %v", skipped)
+	}
+	keys := map[string]map[string]any{}
+	for _, x := range out["subtitles"].([]any) {
+		x := x.(map[string]any)
+		keys[x["key"].(string)] = x
+	}
+	if x := keys["e1.2.en.srt"]; len(keys) != 8 || x["changed"] != float64(2) || x["episode"] != "S01E01" || x["version"] == nil || keys["e2.1.en.srt"]["error"] == nil {
+		t.Errorf("%v", keys)
+	}
+
+	// Once more: the track goes on in its file, and the first originals stay.
+	names = []any{map[string]any{"find": "Omar", "to": "Bunk"}}
+	if _, msg := do("edit_subtitle", false, args(map[string]any{"tracks": "all"})); !strings.Contains(read("e3.en.srt"), "Bunk") || !strings.Contains(read("e1.1.en.srt"), "Bunk McNulty") || !strings.Contains(msg, "used instead") {
+		t.Error(msg)
+	}
+	if _, msg := do("restore_subtitle", false, map[string]any{"season": 1, "lang": "en", "tracks": "all"}); !strings.Contains(msg, "Restored 7 of 7") {
+		t.Error(msg)
+	}
+	untouched(every...)
+	if read("e3.en.srt") != "" {
+		t.Error("the file of the track is still there")
+	}
+}
+
+func TestMCPWriteContent(t *testing.T) {
+	const text = "1\n00:00:01,000 --> 00:00:02,000\nmcnulty\n"
+	const fresh = "1\n00:00:01,500 --> 00:00:02,500\nMcNulty\n"
+	do, read := wire(t, newMCP(t), map[string]string{"e1.avi": "video", "e1.en.srt": text, "e2.avi": "video", "e2.en.srt": text})
+	version := func(ep int) any {
+		out, _ := do("read_subtitle", false, map[string]any{"season": 1, "episode": ep})
+		return out["subtitles"].([]any)[0].(map[string]any)["version"]
+	}
+	write := func(ep int, bad bool, more map[string]any) {
+		t.Helper()
+		more["season"], more["episode"], more["version"] = 1, ep, version(ep)
+		do("write_subtitle", bad, more)
+	}
+	for _, more := range []map[string]any{
+		{}, {"content": fresh, "srt": fresh}, {"content": "no subtitle"}, {"content": "1\n00:00:05,000 --> 00:00:02,000\nback\n"},
+		{"content": "sha256:0123abcd"}, {"srt": " sha256:0123abcd"}, {"content": "sha256:0123\n" + fresh},
+	} {
+		write(1, true, more)
+	}
+	if read("e1.en.srt") != text {
+		t.Errorf("changed: %q", read("e1.en.srt"))
+	}
+	write(1, false, map[string]any{"content": fresh})
+	write(2, false, map[string]any{"srt": fresh})
+	if read("e1.en.srt") != fresh || read("e2.en.srt") != fresh {
+		t.Errorf("%q and %q", read("e1.en.srt"), read("e2.en.srt"))
+	}
+}

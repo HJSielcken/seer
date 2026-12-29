@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -185,5 +186,32 @@ func TestEditedCues(t *testing.T) {
 	got, changed, _ = editedCues(was[1:4], []subs.Cue{was[1], was[3]})
 	if len(got) != 3 || changed != 1 || got[1].Clean != "" || !got[1].Parts[0].Removed {
 		t.Errorf("taken out: %+v", got)
+	}
+}
+
+// A track that isn't the main one doesn't take the name players go for first.
+func TestEditSecondTrack(t *testing.T) {
+	video, err := os.ReadFile("../subs/testdata/text.mp4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, f, _ := cleanSetup(t, "Dune.mp4", bytes.Replace(video, []byte("SubtitleHandler"), []byte("English Forced "), 1), nil)
+	ctx := context.Background()
+	list, err := svc.SubtitlesIn(f, "en")
+	if err != nil || len(list) != 1 || !list[0].Forced {
+		t.Fatalf("%+v %v", list, err)
+	}
+	e, err := svc.EditSubtitle(ctx, f, list[0].Key, "", func(e EditableSubtitle) ([]subs.Cue, error) {
+		e.Cues[0].Text = "Paul"
+		return e.Cues, nil
+	})
+	if err != nil || e.Key != "Dune.Edited.en.forced.srt" {
+		t.Fatalf("%+v %v", e, err)
+	}
+	if e, err := svc.EditableSubtitle(ctx, f, list[0].Key, ""); err != nil || !e.Replaced {
+		t.Errorf("%+v %v", e, err)
+	}
+	if _, err := svc.SubtitlesIn(f, "de"); !errors.Is(err, ErrNoLanguage) {
+		t.Error(err)
 	}
 }
