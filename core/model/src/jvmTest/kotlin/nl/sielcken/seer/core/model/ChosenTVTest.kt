@@ -23,5 +23,8 @@ class ChosenTVTest {
         assertEquals("own:1", tv.among(listOf(TV("3", "Living room"), TV("own:1", "Renamed")))?.id)
         assertEquals("link-3", tv.among(listOf(bedroom, TV("link-3", "Living Room")))?.id)
         assertNull(tv.among(listOf(bedroom)))
+        val browser = ChosenTV("screen:b1", "Bedroom", 0)
+        assertEquals("b1", browser.screen)
+        assertNull("a browser is no TV, also with the same name", browser.among(listOf(bedroom)))
     }
 }

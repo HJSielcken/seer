@@ -21,7 +21,7 @@ const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
 let made = '';
 // myID is how seer knows this browser among the others.
-function myID() {
+export function myID() {
   try { made ||= localStorage.getItem('seer.device') || ''; } catch { /* without it a new one each time */ }
   if (!made) {
     made = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -80,6 +80,36 @@ export function useMoving(from) {
   return moving?.from === from ? moving.to : '';
 }
 
+// follow waits until a move is over, and has done or failed(why) happen then. goes() is
+// false once something else came in its place.
+async function follow(id, name, { goes, failed, done }) {
+  for (let was = 'waiting', until = Date.now() + 360000; goes() && Date.now() < until;) {
+    let now;
+    try { now = await api.quiet('GET', `/move/${id}?was=${was}`); } catch (e) {
+      if (e instanceof TypeError) { await sleep(2000); continue; } // the network is away for a moment
+      failed(e.message);
+      return;
+    }
+    if (!goes()) return;
+    if (now.state === 'tap' && was !== 'tap') toast(fill(w.pressPlay, { device: name }));
+    was = now.state;
+    if (was === 'failed') { failed(now.error); return; }
+    if (was === 'done') { toast(fill(w.playingOn, { tv: name })); done(); return; }
+  }
+}
+
+let sent = ''; // the last one that sendTo started
+// sendTo starts a movie or an episode on a phone or browser that has seer open.
+export async function sendTo(screen, name, { mediaId, season, episode, position }) {
+  const failed = (why) => toast(why, true);
+  try {
+    const { id } = await api.quiet('POST', '/move', { to: { screen }, mediaId, season, episode, position });
+    sent = id;
+    toast(fill(w.startingOn, { device: name }));
+    await follow(id, name, { goes: () => sent === id, failed, done: () => {} });
+  } catch (e) { failed(e.message); }
+}
+
 const placeOf = (from) => from.device || from.link || 'here';
 const stays = (why) => toast(fill(w.notMoved, { why }), true);
 
@@ -101,35 +131,32 @@ async function moveTo(from, to, state, done) {
       if (!await castHere({ mediaId, season, episode, position, audio: audio < 0 ? undefined : audio, subtitle, move: m.id })) { setMoving(null); return; }
     } catch (e) { setMoving(null); stays(e.message); return; }
   }
-  for (let was = 'waiting', until = Date.now() + 360000; moving === mine && Date.now() < until;) {
-    let now;
-    try { now = await api.quiet('GET', `/move/${m.id}?was=${was}`); } catch (e) {
-      if (e instanceof TypeError) { await sleep(2000); continue; } // the network is away for a moment
-      stays(e.message);
-      break;
-    }
-    if (moving !== mine) return; // another device was chosen
-    if (now.state === 'tap' && was !== 'tap') toast(fill(w.pressPlay, { device: to.name }));
-    was = now.state;
-    if (was === 'failed') { stays(now.error); break; }
-    if (was === 'done') {
-      toast(fill(w.playingOn, { tv: to.name }));
+  await follow(m.id, to.name, {
+    goes: () => moving === mine, // or another device was chosen
+    failed: stays,
+    done: () => {
       if (!onTV) choosePlayer(to.device || to.chrome ? { id: to.device || fromChrome, name: to.name } : null);
       done?.();
       changes.count++; changes.listeners.forEach((f) => f()); // the bars show it at once
-      break;
-    }
-  }
+    },
+  });
   if (moving === mine) setMoving(null);
 }
 
 // ---------------------------------------------------------------- the list
 
+// OpenThere says how a phone or browser gets in the list.
+export const OpenThere = () => may('watch') && <p class="muted small devices-hint">{w.openThere}</p>;
+
+// useScreens gives the other phones and browsers that have seer open.
+export const useScreens = () => useFetch(may('watch') ? `/screens?self=${myID()}` : null, 5000).data || [];
+export const aboutScreen = (s) => [w[s.kind], s.title && fill(w.playsNow, { title: s.title })].filter(Boolean).join('\n');
+
 // Devices lists where what plays can go on, with where it is now ticked. onPick comes when
 // somebody chose, and done once it plays there.
 export function Devices({ from, state, onPick, done }) {
   const { data: tvs } = useFetch(may('cast') ? '/cast' : null, 5000);
-  const { data: screens } = useFetch(may('watch') ? `/screens?self=${myID()}` : null, 5000);
+  const screens = useScreens();
   const casts = tvs?.casts || [];
   const here = !from.device;
   // Chrome only asks for a TV right after a press, so its script comes first.
@@ -144,7 +171,7 @@ export function Devices({ from, state, onPick, done }) {
       key: d.id === from.device ? 'now' : `tv ${d.id}`, name: d.name, about: aboutTV(d, casts), to: { device: d.id },
       on: casts.find((c) => c.device.id === d.id && c.play && !c.error)?.play.title,
     })),
-    ...(screens || []).map((s) => ({ key: `screen ${s.id}`, name: s.name, about: [w[s.kind], s.title && fill(w.playsNow, { title: s.title })].filter(Boolean).join('\n'), to: { screen: s.id }, on: s.title })),
+    ...screens.map((s) => ({ key: `screen ${s.id}`, name: s.name, about: aboutScreen(s), to: { screen: s.id }, on: s.title })),
     ...(ready ? [{ key: 'chrome', name: devices.length ? w.anotherTV : w.findTV, about: w.chromeLooks, to: { chrome: true } }] : []),
   ];
   const pick = async (key) => {
@@ -165,7 +192,7 @@ export function Devices({ from, state, onPick, done }) {
   return (
     <>
       <Choice label={w.devices} options={rows.map((r) => [r.key, r.name, r.about])} value="now" onPick={pick} />
-      {may('watch') && <p class="muted small devices-hint">{w.openThere}</p>}
+      <OpenThere />
     </>
   );
 }

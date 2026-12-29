@@ -50,6 +50,7 @@ class Mover(private val app: App) {
 
     private var now by mutableStateOf<OnTheWay?>(null)
     private var following: Job? = null
+    private var sending: Job? = null
     private var got = "" // the last one that came here
 
     /** How seer knows this phone among the others. */
@@ -98,26 +99,41 @@ class Mover(private val app: App) {
                     put("mediaId", move.mediaId); put("season", move.season); put("episode", move.episode); put("position", move.position); put("subtitle", move.subtitle); put("move", move.id)
                     if (move.audio >= 0) put("audio", move.audio)
                 })
-                follow(move.id, to, done)
+                follow(move.id, to.name, { app.toast(w.notMoved(it), true) }) {
+                    app.player.choose(to.tv?.let { TV(it, to.name) })
+                    done()
+                    app.client.changed() // the bars show it at once
+                }
             } catch (e: CancellationException) { throw e } catch (e: Exception) { app.toast(w.notMoved(problem(e)), true) } finally { if (now === mine) now = null }
         }
     }
 
-    private suspend fun follow(id: String, to: Target, done: () -> Unit) {
+    /** Starts a movie or an episode on a phone or browser that has seer open. */
+    fun send(screen: String, name: String, mediaId: Long, season: Int, episode: Int, at: Double?) {
+        sending?.cancel()
+        sending = app.scope.launch {
+            try {
+                val body = buildJsonObject {
+                    putJsonObject("to") { put("screen", screen) }
+                    put("mediaId", mediaId); put("season", season); put("episode", episode); at?.let { put("position", it) }
+                }
+                val move = SeerJson.decodeFromJsonElement<Moving>(app.client.quiet("POST", "/move", body))
+                app.toast(w.startingOn(name))
+                follow(move.id, name, { app.toast(it, true) }) { }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { app.toast(problem(e), true) }
+        }
+    }
+
+    /** Waits until a move is over. */
+    private suspend fun follow(id: String, name: String, failed: (String) -> Unit, done: () -> Unit) {
         var was = Moving.WAITING
         val since = TimeSource.Monotonic.markNow()
         while (since.elapsedNow().inWholeMinutes < 6) {
             val move = try { app.client.get<Moving>("/move/$id?was=$was") } catch (e: Unreachable) { delay(2_000); continue } // the network is away for a moment
-            if (move.state == Moving.TAP && was != Moving.TAP) app.toast(w.pressPlay(to.name))
+            if (move.state == Moving.TAP && was != Moving.TAP) app.toast(w.pressPlay(name))
             was = move.state
-            if (was == Moving.FAILED) { app.toast(w.notMoved(move.error), true); return }
-            if (was == Moving.DONE) {
-                app.toast(w.playingOn(to.name))
-                app.player.choose(to.tv?.let { TV(it, to.name) })
-                done()
-                app.client.changed() // the bars show it at once
-                return
-            }
+            if (was == Moving.FAILED) { failed(move.error); return }
+            if (was == Moving.DONE) { app.toast(w.playingOn(name)); done(); return }
         }
     }
 
@@ -126,7 +142,7 @@ class Mover(private val app: App) {
     internal fun List(from: PlaysAt, state: () -> JsonObject, onPick: () -> Unit, done: () -> Unit) {
         val tvs = tvs()
         val watches = app.can(Permission.WATCH)
-        val screens = fetchList<OpenScreen>(if (watches) "/screens?self=$id" else null, 5_000).data.orEmpty()
+        val screens = screens()
         val targets = buildList {
             if (from.tv == null || watches) add(Target(w.thisDevice, w.android))
             tvs.devices.forEach { tv -> add(Target(tv.name, tvs.about(tv), tv = tv.id, on = tvs.casts.find { it.device.id == tv.id && it.error.isEmpty() }?.play?.title.orEmpty())) }
@@ -143,7 +159,7 @@ class Mover(private val app: App) {
                 go(from, to, how, done)
             }
         }
-        if (watches) Small(w.openThere, Modifier.padding(start = 4.dp, end = 4.dp, top = 10.dp))
+        OpenThere()
     }
 
     @Serializable
@@ -151,6 +167,17 @@ class Mover(private val app: App) {
 
     private companion object { const val KEY = "device" }
 }
+
+/** The other phones and browsers that have seer open. */
+@Composable
+internal fun screens(): List<OpenScreen> {
+    val app = LocalApp.current
+    return fetchList<OpenScreen>(if (app.can(Permission.WATCH)) "/screens?self=${app.mover.id}" else null, 5_000).data.orEmpty()
+}
+
+/** How a phone or browser gets in the list. */
+@Composable
+internal fun OpenThere() { if (LocalApp.current.can(Permission.WATCH)) Small(w.openThere, Modifier.padding(start = 4.dp, end = 4.dp, top = 10.dp)) }
 
 /** The list of devices, to have what plays at [from] go on on another one. [state] is how it plays on this phone. */
 @Composable

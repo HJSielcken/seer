@@ -436,7 +436,7 @@ private fun PlayerScreen(watch: Watch) {
         val fill = filled && width > height
         Box(Modifier.fillMaxSize().pointerInput(Unit) {
             detectTapGestures(onDoubleTap = { at -> if (at.x < size.width / 2) watch.skip(-10.0) else watch.skip(30.0); wake() }) {
-                if (panel != null && panel != PanelKind.DETAILS) panel = null
+                if (panel != null) panel = null
                 else if (active && watch.video.state.value.playing) active = false else wake()
             }
         }.pointerInput(Unit) {

@@ -520,9 +520,12 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
   // Clicking the picture shows the controls on a touch screen, and pauses with a mouse.
   const tap = (e) => {
     if (swiped.current) { swiped.current = false; return; }
-    if (panel && panel !== 'details') { setPanel(''); return; }
+    if (panel) { setPanel(''); return; }
     if (e.pointerType === 'touch') { if (active && !state.paused) { clearTimeout(hiding.current); setActive(false); } else wake(); } else if (p) toggle();
   };
+
+  // The bars don't pause the video, but beside their buttons is outside the panel too.
+  const bar = (e) => { e.stopPropagation(); if (panel && !e.target.closest('button, input')) setPanel(''); };
 
   return (
     <>
@@ -545,7 +548,7 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
           <div class="actions"><button type="button" class="solid" onClick={() => { retried.current = 0; start(); }}>Try again</button><button type="button" onClick={back}>Back</button></div>
         </div>
       )}
-      <div class="player-top" onClick={(e) => e.stopPropagation()} inert={!shown}>
+      <div class="player-top" onClick={bar} inert={!shown}>
         <button type="button" class="icon plain" aria-label="Back" title="Back" onClick={back}><Icon name="left" size={26} /></button>
         <div class="grow"><strong>{p?.title}</strong>{(goesTo || p?.line) && <span class="small">{goesTo ? fillIn(strings.play.startsOn, { device: goesTo }) : p.line}</span>}</div>
         {p && button('Playback details', 'info', 'details')}
@@ -560,7 +563,7 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
       )}
       {p && !error && (
         // Out of the way while you place the subtitles.
-        <div class={`player-foot ${panel === 'subtitles' ? 'away' : ''}`} onClick={(e) => e.stopPropagation()} inert={!shown || panel === 'subtitles'}>
+        <div class={`player-foot ${panel === 'subtitles' ? 'away' : ''}`} onClick={bar} inert={!shown || panel === 'subtitles'}>
           <Slider value={aim ?? state.time} max={p.duration} buffered={state.buffered} onChange={seek} onHold={(on) => wake(on ? 60000 : 3000)} />
           <div class="player-buttons">
             {/* A touch screen has these in the middle of the picture. */}

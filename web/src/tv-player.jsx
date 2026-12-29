@@ -317,8 +317,8 @@ function Playing({ p }) {
 
   // The pointer of an LG remote does the same as in player.jsx.
   const tap = (e) => {
-    if (e.target.closest('button, input, .player-top, .player-foot, .player-panel, .up-next')) return;
-    if (panel && panel !== 'details') setPanel(''); else { wake(); toggle(); }
+    if (e.target.closest('button, input, .player-panel, .up-next')) return;
+    if (panel) setPanel(''); else if (e.target.closest('.player-top, .player-foot')) return; else { wake(); toggle(); }
   };
   const point = () => { if (Date.now() - awayAt.current > 1500) wake(); };
 

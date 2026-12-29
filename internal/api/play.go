@@ -283,6 +283,9 @@ func (s *Server) openScreen(w http.ResponseWriter, r *http.Request) {
 // moveVideo has a video go on on another device.
 func (s *Server) moveVideo(w http.ResponseWriter, r *http.Request) {
 	var body struct {
+		MediaID  int64      `json:"mediaId"` // these three when it plays nowhere yet
+		Season   int        `json:"season"`
+		Episode  int        `json:"episode"`
 		From     play.Place `json:"from"`
 		To       play.Place `json:"to"`
 		Audio    *int       `json:"audio"`
@@ -298,7 +301,7 @@ func (s *Server) moveVideo(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, errors.New("you may not play there"))
 		return
 	}
-	m, err := s.Play.Move(r.Context(), u, play.MoveRequest{From: body.From, To: body.To, Wish: play.Request{Audio: body.Audio, Subtitle: body.Subtitle, Position: body.Position, Paused: body.Paused}})
+	m, err := s.Play.Move(r.Context(), u, play.MoveRequest{From: body.From, To: body.To, Wish: play.Request{MediaID: body.MediaID, Season: body.Season, Episode: body.Episode, Audio: body.Audio, Subtitle: body.Subtitle, Position: body.Position, Paused: body.Paused}})
 	if err != nil {
 		fail(w, err)
 		return

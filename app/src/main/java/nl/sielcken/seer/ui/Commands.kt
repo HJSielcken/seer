@@ -49,7 +49,7 @@ private fun App.commands(): List<Command> = buildList {
     if (session.loginRequired) open(Strings.Pages.profile, "user", "profile email notifications ${user.name}", "/profile")
     open(Strings.Hidden.title, "hide", "blocklist hide unhide show again", "/profile/hidden")
     if (can(Permission.DOWNLOADS)) open(Strings.Pages.blocked, "x", "blocklist unblock", "/downloads/blocked")
-    if (can(Permission.CAST)) act(Strings.Play.choosePlayer, "cast", "cast chromecast tv connect player") { choosePlayer() }
+    if (can(Permission.CAST) || can(Permission.WATCH)) act(Strings.Play.choosePlayer, "cast", "cast phone browser chromecast tv connect player") { choosePlayer() }
     if (can(Permission.DOWNLOADS)) {
         act(w.pauseAll, "pause") { pauseDownloads(false) }
         act(w.resumeAll, "play") { pauseDownloads(true) }
