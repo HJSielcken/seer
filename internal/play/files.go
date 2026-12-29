@@ -75,6 +75,7 @@ func (p *Player) withFiles(ctx context.Context, s *session, src jellyfin.Source,
 	slashes := func(s string) string { return strings.ReplaceAll(s, `\`, "/") }
 	video := slashes(src.Path)
 	name := strings.TrimSuffix(path.Base(video), path.Ext(video))
+	s.Video = name
 	inside := slices.DeleteFunc(slices.Clone(found), func(f subs.Playing) bool { return !f.Embedded })
 	var tracks []int // in list
 	for _, x := range src.Streams {
@@ -107,14 +108,14 @@ func merge(list []Track, found []subs.Playing) []Track {
 			continue // it is gone, or made again below
 		}
 		if i >= 0 {
-			t.Tags, t.Label, t.Source, t.version = found[i].Tags, found[i].Label, found[i].Source, found[i].Version
+			t.Tags, t.Label, t.Source, t.rank, t.version = found[i].Tags, found[i].Label, found[i].Source, found[i].Rank, found[i].Version
 			listed[t.Key] = true
 		}
 		rest = append(rest, t)
 	}
 	for _, f := range found {
 		if !f.Embedded && !listed[f.Key] {
-			own = append(own, Track{Index: ownIndex(f.Key), Name: f.Name, Label: f.Label, Source: f.Source, Lang: f.Lang, Forced: f.Forced, Key: f.Key, Tags: f.Tags, version: f.Version})
+			own = append(own, Track{Index: ownIndex(f.Key), Name: f.Name, Label: f.Label, Source: f.Source, Lang: f.Lang, Forced: f.Forced, Key: f.Key, Tags: f.Tags, rank: f.Rank, version: f.Version})
 		}
 	}
 	return append(append([]Track{}, own...), rest...)
@@ -209,7 +210,7 @@ func (p *Player) changed(ctx context.Context, s *session, c Changed) (Subtitles,
 	}
 	s.mu.Unlock()
 	if out.Subtitle != c.Subtitle {
-		p.choose(ctx, s, out.Subtitle)
+		p.swap(ctx, s, out.Subtitle)
 	}
 	if now, ok := byIndex(list, out.Subtitle); ok && c.Same && !now.Image && now.Delay != was.Delay {
 		if err := p.setDelay(ctx, s, Delay{now.Index, was.Delay}); err != nil {

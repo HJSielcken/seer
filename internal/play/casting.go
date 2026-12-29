@@ -595,7 +595,11 @@ func (c *casting) toNext() {
 	// The same languages. The tracks have other numbers in another file.
 	lang := func(l []Track, index int) *string { t, _ := byIndex(l, index); return &t.Lang }
 	was, _ := byIndex(s.subtitles(), s.Subtitle)
-	r.like = &was
+	// One that was on by itself says nothing about the next episode, which may
+	// have a better one.
+	usual, ok := byLang(s.subtitles(), was.Lang)
+	picked, byHand := c.p.chosen(context.Background(), s, s.subtitles())
+	r.like, r.usual = &was, ok && usual.Index == s.Subtitle && !(byHand && picked == s.Subtitle)
 	r.AudioLang, r.SubtitleLang, r.Audio, r.Subtitle, r.Quality = lang(s.AudioTracks, s.Audio), lang(s.subtitles(), s.Subtitle), nil, nil, s.Quality
 	c.ask, c.loading = r, true
 	c.mu.Unlock()
@@ -791,7 +795,7 @@ func (c *casting) control(ctx context.Context, action string, v Control) error {
 func (c *casting) tracks(ctx context.Context, v Control) error {
 	conn, s := c.link()
 	if v.Subtitle != nil {
-		c.p.choose(ctx, s, *v.Subtitle)
+		c.p.pick(ctx, s, *v.Subtitle)
 	}
 	if v.Audio != nil && *v.Audio != s.Audio || v.Quality != nil && *v.Quality != s.Quality {
 		c.again(func(r *Request) {

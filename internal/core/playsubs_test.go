@@ -76,3 +76,41 @@ func TestPlayingSubtitlesAlike(t *testing.T) {
 		t.Errorf("labels %v", got)
 	}
 }
+
+// Who plays a file sees the subtitle that seer would edit.
+func TestPlaysWhatIsEdited(t *testing.T) {
+	line := "1\n00:00:01,000 --> 00:00:02,000\nHi\n"
+	video, err := os.ReadFile("../subs/testdata/indexed.mkv") // with an English track
+	if err != nil {
+		t.Fatal(err)
+	}
+	for want, files := range map[string][]string{
+		"Dune.en.srt":     {"Dune.1.en.srt", "Dune.2.en.srt", "Dune.en.srt"},
+		"Dune.1.en.srt":   {"Dune.1.en.srt", "Dune.en.forced.srt", "Dune.en.hi.srt"},
+		"Dune.en.hi.srt":  {"Dune.en.forced.srt", "Dune.en.hi.srt"},
+		"Dune.Web.en.srt": {"Dune.Web.en.srt"},
+		"track:1":         {"Dune.en.forced.srt"},
+	} {
+		have := map[string]string{}
+		for _, name := range files {
+			have[name] = line
+		}
+		svc, f, _ := cleanSetup(t, "Dune.mkv", video, have)
+		if got, err := svc.pickSubtitle(f, "en"); err != nil || got != want {
+			t.Errorf("%v: edits %s, %v", files, got, err)
+		}
+		list, err := svc.PlayingSubtitles(context.Background(), f.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		best := subs.Playing{}
+		for _, p := range list {
+			if !p.Forced && p.Lang == "en" && p.Rank > best.Rank {
+				best = p
+			}
+		}
+		if best.Key != want {
+			t.Errorf("%v: plays %s, want %s", files, best.Key, want)
+		}
+	}
+}

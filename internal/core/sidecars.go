@@ -109,25 +109,29 @@ func looseSubtitles(video string) []sidecar {
 	return out
 }
 
-// sidecarFor returns the .srt next to a video in a language, if any. The one
-// seer writes itself goes first, complete ones go before forced ones, and
-// ordinary ones before those named as being for the hearing-impaired.
+// rank tells which .srt of a language to use, the highest first. The one seer
+// writes itself goes first, complete ones go before forced ones, and ordinary
+// ones before those named as being for the hearing-impaired.
+func (c sidecar) rank(video, lang string) int {
+	switch {
+	case c.path == subtitlePath(store.File{Path: video}, lang):
+		return 5
+	case c.Forced:
+		return 2
+	case c.HI:
+		return 3
+	}
+	return 4
+}
+
+// sidecarFor returns the .srt next to a video in a language, if any.
 func sidecarFor(video, lang string) string {
 	best, bestRank := "", 0
 	for _, c := range sidecars(video) {
 		if !subs.SameLanguage(c.Lang, lang) {
 			continue
 		}
-		rank := 3
-		switch {
-		case c.path == subtitlePath(store.File{Path: video}, lang):
-			rank = 4
-		case c.Forced:
-			rank = 1
-		case c.HI:
-			rank = 2
-		}
-		if rank > bestRank {
+		if rank := c.rank(video, lang); rank > bestRank {
 			best, bestRank = c.path, rank
 		}
 	}
