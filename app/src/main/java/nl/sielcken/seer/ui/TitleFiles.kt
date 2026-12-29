@@ -38,7 +38,6 @@ import nl.sielcken.seer.core.model.bytes
 import nl.sielcken.seer.core.model.episodeCode
 import nl.sielcken.seer.core.model.fileTitle
 import nl.sielcken.seer.core.model.fileTree
-import nl.sielcken.seer.core.model.languageName
 import nl.sielcken.seer.core.model.sizeOr0
 
 private val w = Strings.Files
@@ -75,11 +74,10 @@ fun TitleFiles(media: Media, files: List<MediaFile>, found: ManagedFiles?, wante
     fun fileMenu(f: MediaFile): List<MenuItem> {
         if (f.id in gone) return menu(listOf(f))
         val s = Strings.Subtitles
-        val (there, missing) = wanted.partition { f.has(it) }
-        fun names(l: List<String>) = l.joinToString(", ") { languageName(it) }.ifEmpty { null }
+        val missing = wanted.firstOrNull { !f.has(it) }
         val subtitles = listOf(
-            MenuItem(s.manage, "subtitle", names(there)) { app.subtitles(f, wanted, canFind) },
-            MenuItem(s.search, "search", names(missing)?.let { Strings.Title.subtitleMissing(it) }) { app.subtitles(f, wanted, canFind, missing.firstOrNull() ?: wanted.firstOrNull() ?: "en") },
+            MenuItem(s.manage, "subtitle") { app.subtitles(f, wanted, canFind) },
+            MenuItem(s.search, "search") { app.subtitles(f, wanted, canFind, missing ?: wanted.firstOrNull() ?: "en") },
             MenuItem(s.addOwn, "plus") { app.addSubtitle(f, wanted) },
         )
         return listOf(

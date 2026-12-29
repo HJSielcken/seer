@@ -5,7 +5,7 @@ import { createContext } from 'preact';
 import { useContext, useEffect, useState } from 'preact/hooks';
 import { bytes } from './api.js';
 import { fileTree } from './file-tree.js';
-import { epCode, languageName, plural } from './format.js';
+import { epCode, plural } from './format.js';
 import { Icon } from './icons.jsx';
 import { ItemMenu, Menu } from './menu.jsx';
 import { pressable } from './press.js';
@@ -41,11 +41,10 @@ export function TitleFiles({ files, found, wanted, canFind, manage, onDetails, o
     { label: w.deleteMenu, icon: 'trash', danger: true, run: () => act('delete', list) },
   ];
   const toolsOf = (list) => [{ label: w.select, icon: 'select', run: () => toggle(list) }];
-  const names = (f, there) => wanted.filter((l) => isThere(f, l) === there).map(languageName).join(', ');
   const itemsOfFile = (f) => [
     !gone.has(f.id) && { label: strings.subtitles.title, icon: 'subtitle', items: [
-      { label: strings.subtitles.manage, icon: 'subtitle', hint: names(f, true), run: () => setDialog({ f, what: 'manage' }) },
-      { label: strings.subtitles.search, icon: 'search', hint: names(f, false) && fill(strings.title.subtitleMissing, { language: names(f, false) }), run: () => setDialog({ f, what: 'search' }) },
+      { label: strings.subtitles.manage, icon: 'subtitle', run: () => setDialog({ f, what: 'manage' }) },
+      { label: strings.subtitles.search, icon: 'search', run: () => setDialog({ f, what: 'search' }) },
       { label: strings.subtitles.addOwn, icon: 'plus', run: () => setDialog({ f, what: 'add' }) },
     ] },
     !gone.has(f.id) && { label: strings.common.details, icon: 'info', run: () => onDetails(f) },
