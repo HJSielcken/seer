@@ -33,6 +33,7 @@ type fakeJellyfin struct {
 	mu    sync.Mutex
 	calls []string // what changes something, and what was asked of the video
 	lost  bool     // it forgot the series
+	seen  string   // when the first episode was watched
 	mp4   bool     // its files are MP4, which every TV plays
 }
 
@@ -51,7 +52,7 @@ func (f *fakeJellyfin) has(call string) bool {
 }
 
 func newJellyfin(t *testing.T) *fakeJellyfin {
-	f := &fakeJellyfin{}
+	f := &fakeJellyfin{seen: "2026-12-01T20:00:00Z"}
 	episode := func(n int, more string) string {
 		return fmt.Sprintf(`{"Id":"e%d","Name":"file name %d","Type":"Episode","Path":"/media/e%d.mkv","SeriesId":"show","SeasonId":"s1","ParentIndexNumber":1,"IndexNumber":%d,"RunTimeTicks":600000000,"UserData":{%s}}`, n, n, n, n, more)
 	}
@@ -78,6 +79,12 @@ func newJellyfin(t *testing.T) *fakeJellyfin {
 			fmt.Fprint(w, `{"Items":[{"Id":"film","Type":"Movie"},{"Id":"new","Type":"Series","ProviderIds":{"Tmdb":"2"}},{"Id":"x","Type":"Movie","ProviderIds":{"Tmdb":"2"}}],"TotalRecordCount":3}`)
 			return
 		}
+		if r.URL.Query().Get("Filters") == "IsPlayed" {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			fmt.Fprintf(w, `{"Items":[%s]}`, episode(1, `"Played":true,"LastPlayedDate":"`+f.seen+`"`))
+			return
+		}
 		if r.URL.Query().Get("ParentId") == "show" {
 			fmt.Fprintf(w, `{"Items":[%s,%s,%s],"TotalRecordCount":3}`, episode(1, watched), episode(2, ""), episode(3, ""))
 			return
@@ -85,7 +92,7 @@ func newJellyfin(t *testing.T) *fakeJellyfin {
 		fmt.Fprint(w, `{"Items":[{"Id":"film","Type":"Movie","RunTimeTicks":60000000000,"UserData":{"PlaybackPositionTicks":12000000000,"LastPlayedDate":"2026-12-02T20:00:00Z"}}],"TotalRecordCount":1}`)
 	})
 	mux.HandleFunc("GET /UserItems/Resume", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"Items":[{"Id":"film","Type":"Movie","RunTimeTicks":60000000000,"UserData":{"PlaybackPositionTicks":12000000000}},{"Id":"other","Type":"Movie"}]}`)
+		fmt.Fprint(w, `{"Items":[{"Id":"film","Type":"Movie","RunTimeTicks":60000000000,"UserData":{"PlaybackPositionTicks":12000000000,"LastPlayedDate":"2026-12-02T20:00:00Z"}},{"Id":"other","Type":"Movie"}]}`)
 	})
 	mux.HandleFunc("GET /Shows/NextUp", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, `{"Items":[%s]}`, episode(2, ""))
@@ -256,6 +263,13 @@ func TestWhereYouAre(t *testing.T) {
 	list, err := l.Continue(ctx, kid)
 	if err != nil || len(list) != 2 || list[0].MediaID != l.film || list[0].Position != 1200 || list[1].Line != "S01E02 Second" {
 		t.Fatalf("continue = %+v %v", list, err)
+	}
+	// A series watched later than the movie goes before it.
+	l.jf.mu.Lock()
+	l.jf.seen = "2026-12-03T20:00:00Z"
+	l.jf.mu.Unlock()
+	if list, err = l.Continue(ctx, kid); err != nil || len(list) != 2 || list[0].Line != "S01E02 Second" || list[0].Position != 0 || list[1].MediaID != l.film {
+		t.Fatalf("continue, series last = %+v %v", list, err)
 	}
 	one, two := 1, 2
 	for _, x := range []struct {

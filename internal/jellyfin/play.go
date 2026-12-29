@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -139,17 +140,51 @@ func (c *Client) PlayItems(ctx context.Context, userID string, q url.Values) ([]
 	return c.items(ctx, q)
 }
 
-// Continue is what a user is halfway in, the last one first, and then the next
-// episode of the series they follow.
+// Continue is what a user is halfway in and the next episode of the series they
+// follow, together with what they watched last first.
 func (c *Client) Continue(ctx context.Context, userID string) ([]Item, error) {
-	var resume, next struct {
+	var resume, next, seen struct {
 		Items []Item `json:"Items"`
 	}
 	if err := c.req(ctx, http.MethodGet, "/UserItems/Resume", url.Values{"userId": {userID}, "mediaTypes": {"Video"}, "limit": {"24"}, "enableUserData": {"true"}, "fields": {"Path"}}, &resume); err != nil {
 		return nil, err
 	}
-	err := c.req(ctx, http.MethodGet, "/Shows/NextUp", url.Values{"userId": {userID}, "limit": {"24"}, "enableResumable": {"false"}, "enableUserData": {"true"}, "fields": {"Path"}}, &next)
-	return append(resume.Items, next.Items...), err
+	if err := c.req(ctx, http.MethodGet, "/Shows/NextUp", url.Values{"userId": {userID}, "limit": {"24"}, "enableResumable": {"false"}, "enableUserData": {"true"}, "fields": {"Path"}}, &next); err != nil {
+		return resume.Items, err
+	}
+	// Nobody watched a next episode yet, so it counts from the last one they
+	// did watch of its series.
+	err := c.req(ctx, http.MethodGet, "/Items", url.Values{"userId": {userID}, "Recursive": {"true"}, "IncludeItemTypes": {"Episode"}, "Filters": {"IsPlayed"},
+		"SortBy": {"DatePlayed"}, "SortOrder": {"Descending"}, "Limit": {"300"}, "enableUserData": {"true"}, "enableImages": {"false"}, "enableTotalRecordCount": {"false"}}, &seen)
+	return lastFirst(resume.Items, next.Items, seen.Items), err
+}
+
+// lastFirst puts what is halfway and the next episodes in one list. What has no
+// date comes last, in the order Jellyfin gave it.
+func lastFirst(resume, next, seen []Item) []Item {
+	watched := map[string]time.Time{}
+	for _, it := range seen {
+		if at := it.UserData.LastPlayedDate.Time; at.After(watched[it.SeriesID]) {
+			watched[it.SeriesID] = at
+		}
+	}
+	type dated struct {
+		Item
+		at time.Time
+	}
+	var all []dated
+	for _, it := range resume {
+		all = append(all, dated{it, it.UserData.LastPlayedDate.Time})
+	}
+	for _, it := range next {
+		all = append(all, dated{it, watched[it.SeriesID]})
+	}
+	slices.SortStableFunc(all, func(a, b dated) int { return b.at.Compare(a.at) })
+	out := make([]Item, len(all))
+	for i, x := range all {
+		out[i] = x.Item
+	}
+	return out
 }
 
 // SetPosition remembers how far a user is in an item.

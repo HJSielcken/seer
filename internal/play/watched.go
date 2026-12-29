@@ -25,7 +25,7 @@ type Going struct {
 }
 
 // Continue lists what somebody is halfway in, and the next episode of the
-// series they follow. Of a series it has one.
+// series they follow, what they watched last first. Of a series it has one.
 func (p *Player) Continue(ctx context.Context, u store.User) ([]Going, error) {
 	out := []Going{}
 	if !p.Settings().Play.Enabled || !p.Jellyfin().Configured() {
