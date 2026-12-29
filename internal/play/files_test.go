@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/HJSielcken/seer/internal/jellyfin"
 	"github.com/HJSielcken/seer/internal/subs"
@@ -177,5 +178,114 @@ func TestDeletedFilesDontPlay(t *testing.T) {
 	}
 	if m, _ := l.Store.Media(ctx, l.shown); m.JellyfinID != "" {
 		t.Errorf("seer keeps the old id %q", m.JellyfinID)
+	}
+}
+
+// Somebody edits the text of a subtitle, such as Claude, while others watch.
+func TestSubtitleEditedWhilePlaying(t *testing.T) {
+	l, ctx := newLab(t, nil), context.Background()
+	inside := []subs.Playing{{Key: "track:3", Lang: "en", Embedded: true}, {Key: "track:4", Lang: "nl", Embedded: true}}
+	files := &fakeFiles{list: inside}
+	l.Files = files
+	p, err := l.Start(ctx, kid, Request{MediaID: l.film})
+	if err != nil {
+		t.Fatal(err)
+	}
+	asks := func(want bool) {
+		t.Helper()
+		if edited, err := l.Seen(ctx, kid, p.ID, Report{Position: 5}); err != nil || edited != want {
+			t.Fatalf("edited = %v, %v", edited, err)
+		}
+	}
+	asks(false)
+	l.SubtitleEdited(8, "track:3", "other.en.srt")
+	asks(false)
+
+	// A track becomes a file, which is edited again before the browser asks.
+	files.list = append([]subs.Playing{{Key: "film.en.srt", Lang: "en", Version: 5}}, inside...)
+	files.text = "1\n00:00:01,000 --> 00:00:02,500\nMcNulty\n"
+	l.SubtitleEdited(7, "track:3", "film.en.srt")
+	l.SubtitleEdited(7, "film.en.srt", "film.en.srt")
+	asks(true)
+	asks(true) // the answer may have been lost
+	now, err := l.SubtitlesChanged(ctx, kid, p.ID, Changed{Subtitle: 3})
+	if err != nil || now.Subtitle != ownIndex("film.en.srt") {
+		t.Fatalf("now %+v, %v", now, err)
+	}
+	asks(false)
+
+	// Another one than the one that is on.
+	l.SubtitleEdited(7, "film.en.srt", "film.en.srt")
+	if other, err := l.SubtitlesChanged(ctx, kid, p.ID, Changed{Subtitle: 4}); err != nil || other.Subtitle != 4 {
+		t.Errorf("other %+v, %v", other, err)
+	}
+
+	// The original comes back.
+	files.list = inside
+	l.SubtitleEdited(7, "film.en.srt", "")
+	if back, err := l.SubtitlesChanged(ctx, kid, p.ID, Changed{Subtitle: now.Subtitle}); err != nil || back.Subtitle != 3 {
+		t.Errorf("back %+v, %v", back, err)
+	}
+}
+
+func TestSubtitleEditedOnTV(t *testing.T) {
+	was := settle
+	settle = 10 * time.Millisecond
+	defer func() { settle = was }()
+	for _, own := range []bool{true, false} {
+		l, ctx := newLab(t, nil), context.Background()
+		files := &fakeFiles{text: "1\n00:00:01,000 --> 00:00:02,500\nmcnulty\n", list: []subs.Playing{{Key: "film.en.srt", Lang: "en", Version: 5}, {Key: "film.nl.srt", Lang: "nl", Version: 5}}}
+		l.Files = files
+		tv, id := l.newTV(t)
+		if own {
+			l.settings.Play.CastApp = ownID
+			tv.Opens = []string{ownID}
+		}
+		on, other := ownIndex("film.en.srt"), ownIndex("film.nl.srt")
+		if err := l.Cast(ctx, kid, id, Request{MediaID: l.film, Subtitle: &on}); err != nil {
+			t.Fatal(err)
+		}
+		until(t, "playing", func() bool { return l.cast().State == "playing" })
+		address := func(index int) string {
+			l.mu.Lock()
+			c := l.casts[id]
+			l.mu.Unlock()
+			t, _ := byIndex(c.current().subtitles(), index)
+			return t.URL
+		}
+		before := address(on)
+		files.list[0].Version = 6
+		l.SubtitleEdited(7, "film.en.srt", "film.en.srt")
+		until(t, "the new text", func() bool {
+			c := l.cast()
+			return c.State == "playing" && address(on) != before && c.Playback.Subtitle == on
+		})
+		loads := map[bool]int{true: 1, false: 2}[own]
+		if own {
+			until(t, "the TV to hear it", func() bool { return len(tv.Said()) == 1 })
+		}
+		if n := len(tv.Loads()); n != loads {
+			t.Errorf("own %v: %d loads", own, n)
+		}
+
+		// One that is not on doesn't stop the video, until somebody picks it.
+		before = address(other)
+		files.list[1].Version = 7
+		l.SubtitleEdited(7, "film.nl.srt", "film.nl.srt")
+		if own {
+			until(t, "the other", func() bool { return address(other) != before })
+		} else {
+			time.Sleep(100 * time.Millisecond)
+		}
+		if n := len(tv.Loads()); n != loads {
+			t.Errorf("own %v: %d loads for one that is not on", own, n)
+		}
+		if err := l.Control(ctx, id, "tracks", Control{Subtitle: &other}); err != nil {
+			t.Fatal(err)
+		}
+		until(t, "the other one on", func() bool {
+			c := l.cast()
+			return c.State == "playing" && c.Playback.Subtitle == other && address(other) != before
+		})
 	}
 }

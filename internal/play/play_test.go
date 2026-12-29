@@ -365,11 +365,11 @@ func TestPlayInBrowser(t *testing.T) {
 	if resp, _ := http.Get(l.web.URL + "/play/" + p.ID + "/master.m3u8"); resp.StatusCode != http.StatusNotFound {
 		t.Error("the address of a browser works without signing in")
 	}
-	if err := l.Seen(ctx, store.User{ID: "other"}, p.ID, Report{}); !errors.Is(err, ErrNoPlay) {
+	if _, err := l.Seen(ctx, store.User{ID: "other"}, p.ID, Report{}); !errors.Is(err, ErrNoPlay) {
 		t.Errorf("somebody else = %v", err)
 	}
 
-	if err := l.Seen(ctx, kid, p.ID, Report{Position: 30}); err != nil || !l.jf.has("position kid e2 30") {
+	if _, err := l.Seen(ctx, kid, p.ID, Report{Position: 30}); err != nil || !l.jf.has("position kid e2 30") {
 		t.Errorf("position not saved: %v %v", err, l.jf.calls)
 	}
 	at := 57.0
@@ -377,7 +377,7 @@ func TestPlayInBrowser(t *testing.T) {
 		t.Errorf("not marked as watched: %v %v", err, l.jf.calls)
 	}
 	until(t, "stop converting", func() bool { return l.jf.has("stop seer-" + p.ID[:16]) })
-	if err := l.Seen(ctx, kid, p.ID, Report{}); !errors.Is(err, ErrNoPlay) {
+	if _, err := l.Seen(ctx, kid, p.ID, Report{}); !errors.Is(err, ErrNoPlay) {
 		t.Errorf("after stopping = %v", err)
 	}
 
@@ -389,7 +389,7 @@ func TestPlayInBrowser(t *testing.T) {
 	if err := l.End(ctx, l.Watching(From{})[0].ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := l.Seen(ctx, kid, p.ID, Report{}); !errors.Is(err, ErrStopped) {
+	if _, err := l.Seen(ctx, kid, p.ID, Report{}); !errors.Is(err, ErrStopped) {
 		t.Errorf("ended = %v", err)
 	}
 	if _, err := l.Start(ctx, store.User{ID: "blocked"}, Request{MediaID: l.film}); !errors.Is(err, jellyfin.ErrNotVisible) {
@@ -698,7 +698,7 @@ func TestLogsWhatHappens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := l.Seen(ctx, kid, pb.ID, Report{Position: 5, Happened: "stands still\nat 0:05"}); err != nil {
+	if _, err := l.Seen(ctx, kid, pb.ID, Report{Position: 5, Happened: "stands still\nat 0:05"}); err != nil {
 		t.Fatal(err)
 	}
 	c := l.newCasting(cast.Device{Name: "Living room"}, kid, Request{})

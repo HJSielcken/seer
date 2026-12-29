@@ -190,6 +190,8 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
     init {
         start()
         scope.launch { while (true) { delay(10_000); if (video.state.value.playing) tell() } }
+        // What changed in the subtitles while it was paused shows right away.
+        scope.launch { snapshotFlow { video.state.value.playing }.collect { if (it) tell() } }
         // Leaving the app stops the picture, not your place in it. From the notification it goes on, as sound. This is not
         // in the page, which stands still while nobody sees it.
         scope.launch { snapshotFlow { app.platform.visible.value }.collect { if (!it) { video.pause(); tell() } } }
@@ -234,7 +236,11 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
             chosen?.let { put("subtitle", JsonPrimitive(it)) } // the subtitle, for the next time on any screen
         })
         app.scope.launch {
-            try { app.client.quiet("POST", "/play/$id/progress", body) } catch (e: ApiError) {
+            try {
+                val said = app.client.quiet("POST", "/play/$id/progress", body)
+                // Somebody changed the text of a subtitle, such as Claude.
+                if (!gone && p?.id == id && (said as? JsonObject)?.containsKey("subtitles") == true) changed("", false)
+            } catch (e: ApiError) {
                 if (gone || p?.id != id) return@launch
                 if (e.status == 410) { video.pause(); error = e.message } // somebody stopped it
                 else if (e.status == 404) again(e.message.orEmpty())
@@ -279,10 +285,10 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
     }
 
     private fun show(index: Int) {
-        subtitle = index
-        cues = emptyList()
-        reading?.cancel()
         val url = p?.subtitles?.find { it.index == index }?.url.orEmpty()
+        if (subtitle != index || url.isEmpty()) cues = emptyList() // or the old text stays until the new one is there
+        subtitle = index
+        reading?.cancel()
         if (url.isEmpty()) return
         reading = scope.launch {
             try { cues = readCues(app.client.text(url)) } catch (e: CancellationException) { throw e } catch (e: Exception) { app.toast(w.noSubtitleSent, true) }
@@ -301,6 +307,7 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
             val was = old.subtitles.find { it.index == on }
             val to = now.subtitles.find { it.index == now.subtitle }
             p = old.copy(subtitles = now.subtitles)
+            if (subtitle != on) return@launch // they chose another one meanwhile
             if (now.subtitle != on) app.remember(Remembered.SUBTITLES, to?.lang.orEmpty())
             if (now.subtitle != on && (was?.image == true || to?.image == true)) start(subtitle = now.subtitle)
             else if (now.subtitle != on || to?.url != was?.url) show(now.subtitle)

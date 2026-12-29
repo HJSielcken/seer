@@ -108,8 +108,11 @@ function useCues(p) {
   const [cues, setCues] = useState([]);
   const url = p.subtitles?.find((t) => t.index === p.subtitle && !t.image)?.url;
   const from = url && at(p.origin, url);
+  const on = useRef(); // the old text stays until the new one is there
   useEffect(() => {
-    setCues([]);
+    const which = `${p.content} ${p.subtitle}`;
+    if (!from || on.current !== which) setCues([]);
+    on.current = which;
     if (!from) return;
     let gone = false;
     fetch(from).then((r) => (r.ok ? r.text() : '')).then((text) => { if (!gone) setCues(parseVTT(text)); }, () => {});
