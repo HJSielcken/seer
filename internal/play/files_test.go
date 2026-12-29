@@ -193,7 +193,7 @@ func TestSubtitleEditedWhilePlaying(t *testing.T) {
 	}
 	asks := func(want bool) {
 		t.Helper()
-		if edited, err := l.Seen(ctx, kid, p.ID, Report{Position: 5}); err != nil || edited != want {
+		if edited, err := l.Seen(ctx, kid, p.ID, Report{Position: 5}); err != nil || edited.Subtitles != want {
 			t.Fatalf("edited = %v, %v", edited, err)
 		}
 	}

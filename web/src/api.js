@@ -4,8 +4,9 @@ import { onTV } from './webos.js';
 export const session = { user: null, onUnauthorized: null };
 export const isAdmin = () => !!session.user?.admin;
 // can(p) mirrors the server's permission check.
-// A TV doesn't play on another TV.
-export const can = (p) => !!session.user && !(onTV && p === 'cast') && (session.user.admin || (session.user.permissions || []).includes(p) || (session.user.permissions || []).includes('admin'));
+// A TV has no bars and remotes of other TVs, so there nobody can cast. may(p) is without that.
+export const may = (p) => !!session.user && (session.user.admin || (session.user.permissions || []).includes(p) || (session.user.permissions || []).includes('admin'));
+export const can = (p) => !(onTV && p === 'cast') && may(p);
 
 // ApiError is the server saying what is wrong: not a mistake in the web app.
 export class ApiError extends Error {}

@@ -82,6 +82,7 @@ class App(val platform: Platform, val scope: CoroutineScope, val format: Format 
     val casting = OwnCasting(this)
     val playing = PlayingNews(this)
     val player = ChosenPlayer(this)
+    val mover = Mover(this)
 
     var stage by mutableStateOf(Stage.LOADING)
         private set

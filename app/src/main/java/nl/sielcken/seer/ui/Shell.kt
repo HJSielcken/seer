@@ -90,9 +90,12 @@ private fun Pages(app: App) {
     LaunchedEffect(visible) { if (visible) app.player.refresh() }
     LaunchedEffect(visible, casts) { app.platform.tvs.look(visible && casts) }
     LaunchedEffect(casts) { if (casts) app.platform.tvs.link.collect { if (it != null) app.casting.resume(it) } }
+    // While the app is on the screen, a video can come here from another device.
+    val watches = app.can(Permission.WATCH)
+    LaunchedEffect(visible, watches, app.client) { if (visible && watches) app.mover.listen() }
     val watching = entry.route.substringBefore('?').split('/').filter { it.isNotEmpty() }.takeIf { it.size == 4 && it[0] == "watch" }?.drop(1)?.map { it.toLongOrNull() ?: 0 }
     if (watching != null && app.can(Permission.WATCH)) {
-        key(entry.key) { PlayerPage(watching[0], watching[1].toInt(), watching[2].toInt(), entry.route.substringAfter("?at=", "").toDoubleOrNull()) }
+        key(entry.key) { PlayerPage(watching[0], watching[1].toInt(), watching[2].toInt(), param(entry.route, "at").toDoubleOrNull(), param(entry.route, "move").ifEmpty { null }) }
         return
     }
     Column(Modifier.fillMaxSize().imePadding()) {

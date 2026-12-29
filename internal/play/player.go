@@ -50,15 +50,19 @@ type Player struct {
 	// Files knows the files that play. It can be nil.
 	Files Files
 	// Listen is the address seer listens on, for its port.
-	Listen string
-	Finder *cast.Finder
-	lg     lgTVs
+	Listen  string
+	Finder  *cast.Finder
+	lg      lgTVs
+	answers time.Duration // see answersIn
 
 	resumed sync.Once
 
 	mu       sync.Mutex
 	sessions map[string]*session
 	stopped  map[string]time.Time // by somebody else
+	moves    map[string]*move
+	moved    map[string]time.Time   // playbacks that went on on another device
+	open     map[string]*openScreen // by person and ID: phones and browsers that have seer open
 	casts    map[string]*casting
 	viewer   string // a Jellyfin administrator, see person
 	bars     map[string]Bars
@@ -68,8 +72,8 @@ type Player struct {
 
 // New makes a player. Run starts looking for TVs.
 func New(st *store.Store, log *slog.Logger, settings func() config.Settings, jf func() *jellyfin.Client, resolve func(context.Context, *store.Media), listen string) *Player {
-	p := &Player{Store: st, Log: log, Settings: settings, Jellyfin: jf, Resolve: resolve, Listen: listen,
-		sessions: map[string]*session{}, stopped: map[string]time.Time{}, casts: map[string]*casting{}, bars: map[string]Bars{}, noOwn: map[string]time.Time{}}
+	p := &Player{answers: answersIn, Store: st, Log: log, Settings: settings, Jellyfin: jf, Resolve: resolve, Listen: listen,
+		sessions: map[string]*session{}, stopped: map[string]time.Time{}, moves: map[string]*move{}, moved: map[string]time.Time{}, open: map[string]*openScreen{}, casts: map[string]*casting{}, bars: map[string]Bars{}, noOwn: map[string]time.Time{}}
 	p.Finder = &cast.Finder{Log: log,
 		Enabled:   func() bool { s := settings().Play; return s.Enabled && s.Cast },
 		Addresses: func() []string { return append(slices.Clone(settings().Play.Chromecasts), p.lg.hosts()...) }}
@@ -104,6 +108,8 @@ func (p *Player) Run(ctx context.Context) {
 }
 
 func (p *Player) sweep() {
+	p.sweepMoves()
+	p.sweepScreens()
 	p.mu.Lock()
 	var old []*session
 	for _, s := range p.sessions {
@@ -140,6 +146,10 @@ type Request struct {
 	Paused       bool     `json:"paused"`
 	App          bool     `json:"app"` // the Android app asks, not a browser
 	From         From     `json:"-"`
+	// Move is the ID of the move that brings it here, see Player.Move.
+	Move string `json:"move"`
+	// Instead is the playback this one takes the place of, as with another quality.
+	Instead string `json:"instead"`
 
 	like  *Track // the subtitle of the episode before
 	usual bool   // nobody chose it: it was on by itself
@@ -232,6 +242,7 @@ type session struct {
 	App      bool   `json:"app"`
 	from     From
 	host     string // the name of the computer, when the network knows it
+	moved    string // the move that brought it here
 
 	mu     sync.Mutex
 	paused bool
@@ -239,6 +250,8 @@ type session struct {
 	fetch  time.Time // the TV got a bit of the video
 	asked  int       // how many things the TV asked for
 	saved  time.Time
+	put    float64           // the position that was saved last
+	ended  bool              // it goes on on another device, which says where it is
 	done   bool              // marked as watched
 	pieces map[string]string // of an HLS video, by the name seer gives them
 	cues   map[int][]cue
@@ -451,10 +464,23 @@ func (p *Player) Info(ctx context.Context, u store.User, mediaID int64) (Info, e
 // Start makes a playback for a browser or app.
 func (p *Player) Start(ctx context.Context, u store.User, r Request) (Playback, error) {
 	r.Device = r.Device.clean()
+	if p.isMoved(r.Instead) {
+		return Playback{}, ErrMoved // its stream broke off as it went on elsewhere
+	}
+	m := p.move(r.Move)
+	if m.done() {
+		m, r.Move = nil, "" // the page is loaded again
+	}
+	if m != nil {
+		was := m.request(p)
+		r.Position, r.Audio, r.Subtitle = cmp.Or(r.Position, was.Position), cmp.Or(r.Audio, was.Audio), cmp.Or(r.Subtitle, was.Subtitle)
+	}
 	s, err := p.start(ctx, u, r, "", "")
 	if err != nil {
+		m.fail(err)
 		return Playback{}, err
 	}
+	p.takesOver(r.Instead, s.ID)
 	return s.Playback, nil
 }
 
@@ -480,7 +506,7 @@ func (p *Player) start(ctx context.Context, u store.User, r Request, tv, base st
 		return nil, ErrNoFile
 	}
 	it := items[i]
-	s := &session{UserID: u.ID, UserName: u.Name, Viewer: viewer, Own: own, Item: it.ID, TV: tv, Screen: r.Device, App: r.App, from: r.From, seen: time.Now()}
+	s := &session{UserID: u.ID, UserName: u.Name, Viewer: viewer, Own: own, Item: it.ID, TV: tv, Screen: r.Device, App: r.App, from: r.From, moved: r.Move, seen: time.Now()}
 	s.ID, s.MediaID, s.Title, s.Poster, s.Backdrop = newID(), m.ID, m.Title, m.PosterPath, m.BackdropPath
 	s.On = cmp.Or(tv, r.Device.name())
 	if m.Type == "tv" {
@@ -498,6 +524,9 @@ func (p *Player) start(ctx context.Context, u store.User, r Request, tv, base st
 	}
 	if s.Duration > 0 && s.Position > s.Duration-5 {
 		s.Position = 0
+	}
+	if r.Position == nil {
+		s.put = s.Position
 	}
 	s.Style = p.Style(ctx, u.ID)
 	p.mu.Lock()
@@ -842,6 +871,9 @@ func (p *Player) find(u store.User, id string) (*session, error) {
 	if _, ok := p.stopped[id]; ok {
 		return nil, ErrStopped
 	}
+	if _, ok := p.moved[id]; ok {
+		return nil, ErrMoved
+	}
 	s := p.sessions[id]
 	if s == nil || s.TV != "" || s.UserID != u.ID {
 		return nil, ErrNoPlay
@@ -859,14 +891,36 @@ type Report struct {
 	Happened string `json:"happened"`
 	// Subtitle is the one somebody just chose, -1 for none.
 	Subtitle *int `json:"subtitle"`
+	// Plays is true when there is picture and sound, and Tap when the browser first
+	// wants somebody to press Play. Both are for what moved here.
+	Plays bool `json:"plays"`
+	Tap   bool `json:"tap"`
 }
 
-// Seen takes in where a browser is. edited tells that the text of a subtitle changed
-// meanwhile, so it has to ask for them again (SubtitlesChanged).
-func (p *Player) Seen(ctx context.Context, u store.User, id string, r Report) (edited bool, err error) {
+// Said is what a browser hears when it tells where it is.
+type Said struct {
+	// Subtitles is true when the text of a subtitle changed meanwhile, so it has to ask
+	// for them again (SubtitlesChanged).
+	Subtitles bool `json:"subtitles,omitempty"`
+	// Position is where to go on, for what moved here from a device that played on
+	// while this one started.
+	Position float64 `json:"position,omitempty"`
+}
+
+// Seen takes in where a browser is.
+func (p *Player) Seen(ctx context.Context, u store.User, id string, r Report) (Said, error) {
 	s, err := p.find(u, id)
 	if err != nil {
-		return false, err
+		return Said{}, err
+	}
+	to, err := p.started(ctx, s, r)
+	if err != nil {
+		return Said{}, err
+	}
+	if m := p.move(s.moved); m != nil {
+		if x, _ := m.news(); x.State != moveDone {
+			return Said{}, nil // until it plays here, the other device says where it is
+		}
 	}
 	if r.Bars != nil && r.Bars.ok() {
 		p.mu.Lock()
@@ -879,19 +933,31 @@ func (p *Player) Seen(ctx context.Context, u store.User, id string, r Report) (e
 	if r.Subtitle != nil {
 		p.pick(ctx, s, *r.Subtitle)
 	}
-	p.at(ctx, s, r.Position, r.Paused, false)
-	return s.edited(), nil
+	if to >= 0 {
+		r.Position = to
+	}
+	p.at(ctx, s, r.Position, r.Paused, r.Plays)
+	return Said{Subtitles: s.edited(), Position: max(to, 0)}, nil
 }
 
 // at remembers where the video is, in Jellyfin too. now saves it at once.
 func (p *Player) at(ctx context.Context, s *session, position float64, paused, now bool) {
 	s.mu.Lock()
+	if s.ended {
+		s.mu.Unlock()
+		return
+	}
 	moved := position != s.Position
 	turned := paused != s.paused
 	s.Position, s.paused, s.seen = position, paused, time.Now()
 	save := s.Own && (now || turned || time.Since(s.saved) >= saveEvery-time.Second) && (moved || turned || now) && s.Duration > 0
+	// A player that stood still says nothing new. Meanwhile somebody may have gone on
+	// with it on another device, and Jellyfin has that.
+	if position == s.put {
+		save = false
+	}
 	if save {
-		s.saved = time.Now()
+		s.saved, s.put = time.Now(), position
 	}
 	// The same limits as Jellyfin's own: the first bit doesn't count, and with
 	// only the credits left it is done.
@@ -929,6 +995,7 @@ func (p *Player) Stop(ctx context.Context, u store.User, id string, position *fl
 	if position != nil {
 		p.at(ctx, s, *position, true, true)
 	}
+	p.closed(s)
 	p.drop(s)
 	return nil
 }

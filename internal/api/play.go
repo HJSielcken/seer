@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/HJSielcken/seer/internal/core"
 	"github.com/HJSielcken/seer/internal/play"
 	"github.com/HJSielcken/seer/internal/store"
 )
@@ -38,6 +39,13 @@ func (s *Server) playRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/play/{id}/{part...}", func(w http.ResponseWriter, r *http.Request) {
 		s.Play.Serve(w, r, currentUser(r), r.PathValue("id"), r.PathValue("part"))
 	})
+	// For the list of devices, see play.Move.
+	mux.HandleFunc("GET /api/screens", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, s.Play.Screens(currentUser(r), r.URL.Query().Get("self")))
+	})
+	mux.HandleFunc("POST /api/screens/open", s.openScreen)
+	mux.HandleFunc("POST /api/move", s.moveVideo)
+	mux.HandleFunc("GET /api/move/{id}", s.videoMoved)
 	mux.HandleFunc("GET /api/playing", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.Play.Watching(s.from(r))) })
 	mux.HandleFunc("DELETE /api/playing/{id}", s.endPlaying)
 	mux.HandleFunc("GET /api/cast", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.Play.TVs()) })
@@ -81,7 +89,7 @@ func (s *Server) tvPlayer(w http.ResponseWriter, r *http.Request) {
 // isPlaying tells the calls apart that a player makes all the time.
 func isPlaying(r *http.Request) bool {
 	p := r.URL.Path
-	return strings.HasPrefix(p, "/api/cast/links/") || strings.HasPrefix(p, "/api/tv/") || strings.HasPrefix(p, "/api/play/") && (r.Method == http.MethodGet || strings.HasSuffix(p, "/progress"))
+	return strings.HasPrefix(p, "/api/cast/links/") || strings.HasPrefix(p, "/api/tv/") || strings.HasPrefix(p, "/api/move/") || p == "/api/screens/open" || strings.HasPrefix(p, "/api/play/") && (r.Method == http.MethodGet || strings.HasSuffix(p, "/progress"))
 }
 
 func readBody(w http.ResponseWriter, r *http.Request, v any) bool {
@@ -206,13 +214,13 @@ func (s *Server) playProgress(w http.ResponseWriter, r *http.Request) {
 	if !readBody(w, r, &rep) {
 		return
 	}
-	edited, err := s.Play.Seen(r.Context(), currentUser(r), r.PathValue("id"), rep)
+	said, err := s.Play.Seen(r.Context(), currentUser(r), r.PathValue("id"), rep)
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	if edited {
-		writeJSON(w, map[string]bool{"subtitles": true})
+	if said != (play.Said{}) {
+		writeJSON(w, said)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -257,6 +265,58 @@ func (s *Server) stopPlay(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// openScreen is a phone or browser that has seer open, and waits for a video.
+func (s *Server) openScreen(w http.ResponseWriter, r *http.Request) {
+	var o play.OpenOn
+	if !readBody(w, r, &o) {
+		return
+	}
+	o.From = s.from(r)
+	m, err := s.Play.Open(r.Context(), currentUser(r), o)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]*play.Moving{"move": m}) // one that failed isn't handed out
+}
+
+// moveVideo has a video go on on another device.
+func (s *Server) moveVideo(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		From     play.Place `json:"from"`
+		To       play.Place `json:"to"`
+		Audio    *int       `json:"audio"`
+		Subtitle *int       `json:"subtitle"`
+		Position *float64   `json:"position"`
+		Paused   bool       `json:"paused"`
+	}
+	if !readBody(w, r, &body) {
+		return
+	}
+	u := currentUser(r)
+	if (body.From.TV != "" || body.To.TV != "") && !u.Can(store.PermCast) || body.To.TV == "" && !u.Can(store.PermWatch) && !u.Can(store.PermCast) || body.To.Screen != "" && !u.Can(store.PermWatch) {
+		writeErr(w, http.StatusForbidden, errors.New("you may not play there"))
+		return
+	}
+	m, err := s.Play.Move(r.Context(), u, play.MoveRequest{From: body.From, To: body.To, Wish: play.Request{Audio: body.Audio, Subtitle: body.Subtitle, Position: body.Position, Paused: body.Paused}})
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, m)
+}
+
+// videoMoved tells how that goes, as soon as there is news.
+func (s *Server) videoMoved(w http.ResponseWriter, r *http.Request) {
+	m, err := s.Play.Moved(r.Context(), currentUser(r), r.PathValue("id"), r.URL.Query().Get("was"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	m.Error = core.Sentence(m.Error)
+	writeJSON(w, m)
+}
+
 func (s *Server) endPlaying(w http.ResponseWriter, r *http.Request) {
 	if err := s.Play.End(r.Context(), r.PathValue("id")); err != nil {
 		fail(w, err)
@@ -277,11 +337,12 @@ type castRequest struct {
 	SubtitleLang *string  `json:"subtitleLang"`
 	Quality      string   `json:"quality"`
 	Position     *float64 `json:"position"`
+	Move         string   `json:"move"`
 }
 
 func (c castRequest) request() play.Request {
 	return play.Request{MediaID: c.MediaID, Season: c.Season, Episode: c.Episode, Audio: c.Audio, Subtitle: c.Subtitle,
-		AudioLang: c.AudioLang, SubtitleLang: c.SubtitleLang, Quality: c.Quality, Position: c.Position}
+		AudioLang: c.AudioLang, SubtitleLang: c.SubtitleLang, Quality: c.Quality, Position: c.Position, Move: c.Move}
 }
 
 func (s *Server) startCast(w http.ResponseWriter, r *http.Request) {

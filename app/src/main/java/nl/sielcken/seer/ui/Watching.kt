@@ -93,7 +93,6 @@ import nl.sielcken.seer.core.model.part
 import nl.sielcken.seer.core.model.quality
 import nl.sielcken.seer.core.model.state
 import nl.sielcken.seer.core.model.text
-import nl.sielcken.seer.core.model.watchRoute
 import nl.sielcken.seer.core.model.with
 
 private val w = Strings.Play
@@ -375,12 +374,6 @@ private class Control(val app: App, val cast: Cast, val now: Double) {
     fun press(action: String, body: JsonObject = JsonObject(emptyMap())) = app.launch { app.client.post("/cast/$tv/$action", body) }
     fun toggle() = press(if (cast.isPaused) "play" else "pause")
     fun seek(position: Double) = press("seek", buildJsonObject { put("position", position.coerceAtLeast(0.0)) })
-    fun here() = app.launch {
-        val p = cast.play ?: return@launch
-        app.client.post("/cast/$tv/stop")
-        app.player.choose(null)
-        app.go(watchRoute(p.mediaId, p.season, p.episode, now))
-    }
 }
 
 /** Counts on between two answers of the server. */
@@ -437,7 +430,7 @@ internal fun App.remote(tv: String, onClosed: () -> Unit = {}) = show(onClosed =
 }
 
 /** What is behind the row under the remote. */
-private enum class RemotePart { SUBTITLES, QUALITY, DETAILS }
+private enum class RemotePart { SUBTITLES, QUALITY, DEVICES, DETAILS }
 
 /** The remote is play and volume. The rest is behind the row under them, on a screen of its own. */
 @Composable
@@ -466,8 +459,9 @@ private fun Remote(sheet: Sheet, cast: Cast) {
     val both = p.audioTracks.size > 1 // sound beside the quality
     val open = part
     if (open == null) {
+        val to = app.mover.goesTo(PlaysAt(tv = cast.device.id))
         SheetFrame(sheet, p.title, p.line, under = {
-            Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Icon("casting", 16.dp, color = colours.muted); Small(cast.device.name) }
+            Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Icon("casting", 16.dp, color = colours.muted); Small(if (to.isEmpty()) cast.device.name else "${cast.device.name}. ${w.startsThere(to)}…") }
         }) {
             if (cast.error.isNotEmpty()) ErrorBox(cast.error)
             RemoteControls(sheet, cast, p, control)
@@ -475,7 +469,7 @@ private fun Remote(sheet: Sheet, cast: Cast) {
                 Ink(colours.muted) {
                     if (p.subtitles.isNotEmpty() || p.file != 0L && app.can(Permission.LIBRARY)) MoreBtn("subtitle", w.subtitles) { part = RemotePart.SUBTITLES }
                     MoreBtn("tune", w.quality) { part = RemotePart.QUALITY }
-                    if (app.can(Permission.WATCH)) MoreBtn("screen", w.playHere) { sheet.close(); control.here() }
+                    MoreBtn("devices", w.devices) { part = RemotePart.DEVICES }
                     MoreBtn("info", Strings.Common.details) { part = RemotePart.DETAILS }
                 }
             }
@@ -484,7 +478,7 @@ private fun Remote(sheet: Sheet, cast: Cast) {
     }
     val back = { part = null }
     app.platform.Back(app.sheets.lastOrNull() === sheet, back)
-    val title = when (open) { RemotePart.SUBTITLES -> w.subtitles; RemotePart.QUALITY -> if (both) w.options else w.quality; RemotePart.DETAILS -> w.details }
+    val title = when (open) { RemotePart.SUBTITLES -> w.subtitles; RemotePart.QUALITY -> if (both) w.options else w.quality; RemotePart.DEVICES -> w.devices; RemotePart.DETAILS -> w.details }
     key(open) {
         SheetFrame(sheet, title, back = back) {
             when (open) {
@@ -501,6 +495,10 @@ private fun Remote(sheet: Sheet, cast: Cast) {
                         Part(w.quality)
                     }
                     Choices(p.qualityChoices, p.quality) { control.press("tracks", buildJsonObject { put("quality", it) }) }
+                }
+                RemotePart.DEVICES -> {
+                    Devices(PlaysAt(tv = cast.device.id), onPick = back)
+                    if (app.player.tv?.name == cast.device.name) Disconnect(sheet::close)
                 }
                 RemotePart.DETAILS -> PlaybackDetails(p, listOf(w.startedBy to cast.user))
             }
