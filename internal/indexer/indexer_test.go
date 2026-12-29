@@ -95,21 +95,26 @@ func TestLatest(t *testing.T) {
 			w.Write([]byte(`{"torrents_count":9000,"limit":100,"page":1,"torrents":[
 				{"hash":"bb","title":"Show S01E02 1080p WEB h264 EZTV","imdb_id":"903747","season":"1","episode":"2","seeds":4,"size_bytes":"5"},
 				{"hash":"cc","title":"Other S01E02 1080p WEB h264 EZTV","imdb_id":"0","season":"1","episode":"2","seeds":4,"size_bytes":"5"}]}`))
-		case "/precompiled/data_top100_recent.json":
-			w.Write([]byte(`[{"id":1,"name":"New.2026.1080p","info_hash":"DD","leechers":3,"seeders":9,"size":800,"category":207,"imdb":null},
-				{"id":2,"name":"An album","info_hash":"EE","leechers":3,"seeders":9,"size":800,"category":101}]`))
+		case "/q.php":
+			switch r.URL.Query().Get("q") {
+			case "category:200":
+				w.Write([]byte(`[{"id":"1","name":"New.2026.1080p","info_hash":"DD","leechers":"3","seeders":"9","size":"800","category":"207","imdb":""}]`))
+			case "category:200:1":
+				w.Write([]byte(`[{"id":"2","name":"Show.S01E02.1080p","info_hash":"EE","leechers":"3","seeders":"0","size":"800","category":"208","imdb":""}]`))
+			}
 		case "/api":
 			w.Write([]byte(`<rss><channel><item><title>New.2026.1080p</title><link>magnet:?xt=urn:btih:` + strings.Repeat("f", 40) + `</link></item></channel></rss>`))
 		}
 	}))
 	defer srv.Close()
 	for _, c := range []struct {
-		feed Feed
-		want int
-	}{{&YTS{BaseURL: srv.URL}, 1}, {&EZTV{BaseURL: srv.URL}, 2}, {&Apibay{BaseURL: srv.URL}, 1}, {&Torznab{URL: srv.URL}, 1}} {
+		feed     Feed
+		want     int
+		requests int
+	}{{&YTS{BaseURL: srv.URL}, 1, 1}, {&EZTV{BaseURL: srv.URL}, 2, 1}, {&Apibay{BaseURL: srv.URL}, 2, 2}, {&Torznab{URL: srv.URL}, 1, 1}} {
 		asked = nil
 		rs, err := c.feed.Latest(context.Background())
-		if err != nil || len(rs) != c.want || len(asked) != 1 {
+		if err != nil || len(rs) != c.want || len(asked) != c.requests {
 			t.Errorf("%T: %+v %v, asked %v", c.feed, rs, err, asked)
 		}
 		if _, ok := c.feed.(*EZTV); ok && (rs[0].IMDBID != "tt0903747" || rs[1].IMDBID != "") {
@@ -118,6 +123,48 @@ func TestLatest(t *testing.T) {
 		if _, ok := c.feed.(*Apibay); ok && rs[0].Seeders != 9 {
 			t.Errorf("%+v", rs[0])
 		}
+	}
+}
+
+func TestApibayLatest(t *testing.T) {
+	const (
+		a    = `{"id":"1","name":"A.2026.1080p","info_hash":"AA","leechers":"0","seeders":"0","size":"1","category":"207","imdb":""}`
+		b    = `{"id":"2","name":"B.S01E01.1080p","info_hash":"BB","leechers":"0","seeders":"0","size":"1","category":"208","imdb":""}`
+		c    = `{"id":"3","name":"C.2026.2160p","info_hash":"CC","leechers":"0","seeders":"0","size":"1","category":"211","imdb":""}`
+		none = `[{"id":"0","name":"No results returned","info_hash":"0000000000000000000000000000000000000000","leechers":"0","seeders":"0","size":"0","category":"0","imdb":""}]`
+	)
+	for _, tc := range []struct {
+		name          string
+		first, second string // empty for an error
+		want          string
+		fails         bool
+	}{
+		{"both pages", "[" + a + "]", "[" + b + "," + c + "]", "aa bb cc", false},
+		{"first page fails", "", "[" + b + "]", "", true},
+		{"second page fails", "[" + a + "," + b + "]", "", "aa bb", false},
+		{"on both pages", "[" + a + "," + b + "]", "[" + b + "," + c + "]", "aa bb cc", false},
+		{"nothing on the second page", "[" + a + "]", none, "aa", false},
+		{"nothing at all", none, none, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body := map[string]string{"category:200": tc.first, "category:200:1": tc.second}[r.URL.Query().Get("q")]
+				if body == "" {
+					http.NotFound(w, r)
+					return
+				}
+				w.Write([]byte(body))
+			}))
+			defer srv.Close()
+			rs, err := (&Apibay{BaseURL: srv.URL}).Latest(context.Background())
+			var got []string
+			for _, r := range rs {
+				got = append(got, r.InfoHash)
+			}
+			if (err != nil) != tc.fails || strings.Join(got, " ") != tc.want {
+				t.Errorf("got %q %v, want %q", got, err, tc.want)
+			}
+		})
 	}
 }
 

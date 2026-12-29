@@ -66,7 +66,7 @@ func (s *Service) useFeed(ctx context.Context, mediaID int64, found []release.Re
 }
 
 // latestReleases gathers the newest releases of the indexers that list them,
-// with one request to each.
+// with one request to each, and two to The Pirate Bay.
 func (s *Service) latestReleases(ctx context.Context) []release.Release {
 	var (
 		mu  sync.Mutex
