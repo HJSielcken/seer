@@ -305,7 +305,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
             item {
                 Column(Modifier.padding(top = bar)) {
                     if (!backdrop.isNullOrEmpty()) Box(Modifier.fillMaxWidth()) {
-                    Picture(heroPicture(backdrop), Modifier.bleed().fillMaxWidth().height(180.dp), align = BiasAlignment(0f, -.5f))
+                        Picture(heroPicture(backdrop), Modifier.bleed().fillMaxWidth().height(180.dp), align = BiasAlignment(0f, -.5f))
                         BackBtn(opened, Modifier.padding(top = 18.dp))
                         if (split) ViewSwitch(toWatch, Modifier.align(Alignment.TopEnd).padding(top = 18.dp)) { view = it }
                     } else Row(Modifier.fillMaxWidth().padding(top = 24.dp), Arrangement.SpaceBetween) {
