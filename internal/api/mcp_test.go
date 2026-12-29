@@ -551,3 +551,80 @@ func TestMCPTools(t *testing.T) {
 		t.Error(text)
 	}
 }
+
+// A movie and a series can have the same name, and the same TMDB id.
+func TestMCPJellyfinFiles(t *testing.T) {
+	m := newMCP(t)
+	s := m.session()
+	item := func(id, typ, name, tmdb string) map[string]any {
+		return map[string]any{"Id": id, "Type": typ, "Name": name, "Path": "/media/" + id, "ProviderIds": map[string]string{"Tmdb": tmdb}}
+	}
+	items := []map[string]any{
+		item("movie", "Movie", "Fargo", "348"), item("series", "Series", "Fargo", "348"),
+		item("other", "Movie", "Alien", "1"),
+	}
+	for i, season := range []int{1, 1, 2} {
+		e := item(fmt.Sprint("episode", i), "Episode", "Episode", "")
+		e["SeriesId"], e["ParentIndexNumber"], e["IndexNumber"] = "series", season, i+1
+		items = append(items, e)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q, out := r.URL.Query(), []map[string]any{}
+		for _, it := range items {
+			if it["Type"] == q.Get("IncludeItemTypes") && strings.Contains(it["Name"].(string), q.Get("searchTerm")) &&
+				(q.Get("ParentId") == "" || it["SeriesId"] == q.Get("ParentId")) {
+				out = append(out, it)
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"Items": out, "TotalRecordCount": len(out)})
+	}))
+	t.Cleanup(srv.Close)
+	cfg := m.svc.Settings()
+	cfg.Jellyfin.URL = srv.URL
+	if err := m.svc.SaveSettings(t.Context(), cfg); err != nil {
+		t.Fatal(err)
+	}
+	movie, series := store.Media{Type: "movie", TMDBID: 348, Title: "Fargo"}, store.Media{Type: "tv", TMDBID: 348, Title: "Fargo"}
+	for _, title := range []*store.Media{&movie, &series} {
+		if err := m.svc.Store.UpsertMedia(t.Context(), title); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// What is found, as type and number of files.
+	for _, c := range []struct {
+		name string
+		args map[string]any
+		want string
+	}{
+		{"name", map[string]any{"name": "Fargo"}, "movie 1, tv 3"},
+		{"name of a movie", map[string]any{"name": "Alien"}, "movie 1"},
+		{"name and season", map[string]any{"name": "Fargo", "season": 1}, "tv 2"},
+		{"name and movie", map[string]any{"name": "Fargo", "type": "movie"}, "movie 1"},
+		{"name and tv", map[string]any{"name": "Fargo", "type": "tv"}, "tv 3"},
+		{"name, tv and season", map[string]any{"name": "Fargo", "type": "tv", "season": 2}, "tv 1"},
+		{"mediaId", map[string]any{"mediaId": movie.ID}, "movie 1"},
+		{"mediaId and season", map[string]any{"mediaId": series.ID, "season": 1}, "tv 2"},
+		{"tmdbId and movie", map[string]any{"tmdbId": 348, "type": "movie"}, "movie 1"},
+		{"tmdbId and tv", map[string]any{"tmdbId": 348, "type": "tv", "season": 1}, "tv 2"},
+	} {
+		out, text, failed := call(t, s, "jellyfin_files", c.args)
+		var got []string
+		found, _ := out["found"].([]any)
+		for _, f := range found {
+			f := f.(map[string]any)
+			got = append(got, fmt.Sprint(f["type"], " ", len(f["files"].([]any))))
+		}
+		if failed || strings.Join(got, ", ") != c.want {
+			t.Errorf("%s: %q, want %q: %s", c.name, got, c.want, text)
+		}
+	}
+	for want, args := range map[string]map[string]any{
+		"type (movie or tv)":  {"tmdbId": 348},
+		"type is movie or tv": {"name": "Fargo", "type": "series"},
+	} {
+		if _, text, failed := call(t, s, "jellyfin_files", args); !failed || !strings.Contains(text, want) {
+			t.Errorf("%v: %s, want an error with %q", args, text, want)
+		}
+	}
+}

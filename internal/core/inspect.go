@@ -96,6 +96,7 @@ func (s *Service) TitlesFor(ctx context.Context, r release.Release) ([]store.Med
 // JellyfinTitle is a title as Jellyfin has it.
 type JellyfinTitle struct {
 	ID     string            `json:"id"`
+	Type   string            `json:"type"` // movie or tv
 	Name   string            `json:"name"`
 	Year   int               `json:"year"`
 	IDs    map[string]string `json:"providerIds"`
@@ -118,12 +119,29 @@ type JellyfinPath struct {
 }
 
 // InspectJellyfin finds a title in Jellyfin by its TMDB id and by its name,
-// which can differ, with its files. season limits those of a series.
+// which can differ, with its files. Without a type it looks for movies and
+// series, or only for series when a season is given. season limits the files of
+// a series.
 func (s *Service) InspectJellyfin(ctx context.Context, typ string, tmdbID int64, name string, season int) ([]JellyfinTitle, error) {
 	j := s.Jellyfin()
 	if !j.Configured() {
 		return nil, errors.New("jellyfin is not configured")
 	}
+	if typ == "" && season > 0 {
+		typ = "tv"
+	}
+	if typ == "" {
+		movies, err := s.inspectJellyfin(ctx, j, "movie", tmdbID, name, season)
+		if err != nil {
+			return nil, err
+		}
+		series, err := s.inspectJellyfin(ctx, j, "tv", tmdbID, name, season)
+		return append(movies, series...), err
+	}
+	return s.inspectJellyfin(ctx, j, typ, tmdbID, name, season)
+}
+
+func (s *Service) inspectJellyfin(ctx context.Context, j *jellyfin.Client, typ string, tmdbID int64, name string, season int) ([]JellyfinTitle, error) {
 	var found []jellyfin.Item
 	add := func(id int64, name string) error {
 		items, err := j.Find(ctx, typ, id, name)
@@ -150,7 +168,7 @@ func (s *Service) InspectJellyfin(ctx context.Context, typ string, tmdbID int64,
 	}
 	out := []JellyfinTitle{}
 	for _, it := range found[:min(len(found), 10)] {
-		t := JellyfinTitle{ID: it.ID, Name: it.Name, Year: it.ProductionYear, IDs: it.ProviderIDs, Files: []JellyfinPath{}}
+		t := JellyfinTitle{ID: it.ID, Type: typ, Name: it.Name, Year: it.ProductionYear, IDs: it.ProviderIDs, Files: []JellyfinPath{}}
 		if typ != "tv" {
 			for _, p := range it.Paths() {
 				t.Files = append(t.Files, s.jellyfinPath(ctx, p, owners))
