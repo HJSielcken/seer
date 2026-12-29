@@ -73,6 +73,10 @@ func permFor(method, path string) string {
 		return "" // the handlers look at both permissions to play
 	case path == "/api/play", strings.HasPrefix(path, "/api/play/"), strings.HasPrefix(path, "/api/tv/"):
 		return store.PermWatch
+	case strings.HasPrefix(path, "/api/screens"):
+		return store.PermWatch
+	case path == "/api/move", strings.HasPrefix(path, "/api/move/"):
+		return "" // the handler looks at where it goes
 	case path == "/api/cast", strings.HasPrefix(path, "/api/cast/"):
 		return store.PermCast
 	case strings.HasPrefix(path, "/api/playing"):

@@ -80,6 +80,15 @@ fun App.choosePlayer(then: (() -> Unit)? = null) = show { sheet ->
     val devices = state.devices
     val chosen = player.tv
     val there = chosen?.among(devices)
+    // While the TV of this phone plays, the list has that go on somewhere else.
+    val on = there?.let { tv -> state.casts.find { it.device.id == tv.id && it.error.isEmpty() }?.play }
+    if (on != null) {
+        SheetFrame(sheet, w.devices, listOf(on.title, on.line).filter { it.isNotEmpty() }.joinToString(" ")) {
+            Devices(PlaysAt(tv = there.id), onPick = sheet::close)
+            Disconnect(sheet::close)
+        }
+        return@show
+    }
     val options = buildList {
         if (can(Permission.WATCH)) add(Triple("", w.thisDevice, w.android as String?))
         // One that isn't in the list now is still what Play goes to.

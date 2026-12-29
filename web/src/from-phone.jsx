@@ -9,6 +9,7 @@
 // The network can be away for a moment, or seer restarts. The video plays on from what
 // the TV has, and this page asks again until seer is there.
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { Devices } from './devices.jsx';
 import { attach, Player } from './player.jsx';
 import { choices, remember } from './playing.js';
 import { follow } from './stuck.js';
@@ -214,7 +215,8 @@ function play(video, id, own) {
     }
     tell({ said: { type, ...more } });
   };
-  connect({ video, say, useTools: useSubtitleTools, players: {
+  const TheDevices = ({ onPick }) => <Devices from={{ link: id, content }} onPick={onPick} />;
+  connect({ video, say, useTools: useSubtitleTools, Devices: TheDevices, players: {
     play: () => video.play().catch(() => {}), pause: () => video.pause(), seek: (t) => { video.currentTime = t; },
   } });
 

@@ -56,8 +56,9 @@ fun clock(seconds: Double): String {
     return if (s >= 3600) "${s / 3600}:${two(s % 3600 / 60)}:${two(s % 60)}" else "${s / 60}:${two(s % 60)}"
 }
 
-/** The page of the player: the same address as in the web app. */
-fun watchRoute(mediaId: Long, season: Int, episode: Int, at: Double? = null) = "/watch/$mediaId/$season/$episode" + if (at == null) "" else "?at=${at.toInt()}"
+/** The page of the player: the same address as in the web app. [move] is what brings the video from another device, see [Moving]. */
+fun watchRoute(mediaId: Long, season: Int, episode: Int, at: Double? = null, move: String? = null) =
+    "/watch/$mediaId/$season/$episode" + if (move != null) "?move=$move" else if (at == null) "" else "?at=${at.toInt()}"
 
 // ------------------------------------------------------------ a playback
 
@@ -71,6 +72,10 @@ data class PlayDevice(
 data class PlayWish(
     val mediaId: Long, val season: Int, val episode: Int, val device: PlayDevice, val audio: Int? = null, val subtitle: Int? = null, val audioLang: String? = null, val subtitleLang: String? = null,
     val quality: String? = null, val position: Double? = null, val paused: Boolean = false, val app: Boolean = true,
+    /** The [Moving] that brings it here from another device. */
+    val move: String? = null,
+    /** The playback this one takes the place of, as with another quality. */
+    val instead: String? = null,
 )
 
 @Serializable
@@ -337,6 +342,33 @@ data class CastState(val devices: List<TV> = emptyList(), val casts: List<Cast> 
         val on = casts.find { it.device.id == tv.id && it.play != null && it.error.isEmpty() } ?: return tv.about
         val title = on.play!!.name
         return "${tv.about}\n${if (on.isPaused) w.pausedNow(title) else w.playsNow(title)}"
+    }
+}
+
+// ------------------------------------------------------------ on another device
+
+/** A phone or browser of the same person that has seer open. */
+@Serializable
+data class OpenScreen(val id: String, val name: String = "", val kind: String = "", val title: String = "") {
+    /** What stands under its name in the list of devices. */
+    val about get() = listOfNotNull(DeviceKind.of(kind).word, title.takeIf { it.isNotEmpty() }?.let { w.playsNow(it) }).joinToString("\n")
+}
+
+/**
+ * How a video goes to another device. The old one plays on until the new one really does. The device that asks for it with
+ * no TV or phone to go to starts it itself, with what is in here. The web app's side is `web/src/devices.jsx`.
+ */
+@Serializable
+data class Moving(
+    val id: String, val state: String = WAITING, val error: String = "", val to: String = "", val mediaId: Long = 0, val season: Int = 0, val episode: Int = 0, val position: Double = 0.0, val audio: Int = -1, val subtitle: Int = -1,
+) {
+    companion object {
+        const val WAITING = "waiting"
+
+        /** The browser there wants somebody to press Play first. */
+        const val TAP = "tap"
+        const val DONE = "done"
+        const val FAILED = "failed"
     }
 }
 

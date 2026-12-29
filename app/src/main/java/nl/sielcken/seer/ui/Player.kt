@@ -83,13 +83,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import nl.sielcken.seer.core.client.ApiError
+import nl.sielcken.seer.core.client.Unreachable
 import nl.sielcken.seer.core.model.BarFinder
 import nl.sielcken.seer.core.model.Bars
 import nl.sielcken.seer.core.model.PlayNext
@@ -100,7 +104,6 @@ import nl.sielcken.seer.core.model.SWIPE_PART
 import nl.sielcken.seer.core.model.SeerJson
 import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.SubtitleLook
-import nl.sielcken.seer.core.model.TV
 import nl.sielcken.seer.core.model.VideoCue
 import nl.sielcken.seer.core.model.at
 import nl.sielcken.seer.core.model.behind
@@ -132,10 +135,13 @@ internal val videoShade = Color.Black.copy(alpha = .72f)
 private val panelColour = Color(0xFF171A22)
 private val panelLine = Color.White.copy(alpha = .28f)
 
-private enum class PanelKind(val label: String) { SUBTITLES(w.subtitles), OPTIONS(w.options), DETAILS(w.details), TV(w.playOn) }
+private enum class PanelKind(val label: String) { SUBTITLES(w.subtitles), OPTIONS(w.options), DETAILS(w.details), DEVICES(w.devices) }
 
 /** How long the button to skip something stays by itself, in milliseconds. After that it shows along with the controls. */
 private const val SKIP_SHOWS = 5000L
+
+/** What seer says to a player whose video goes on on another device. */
+private const val MOVED = 409
 
 private enum class Past { TIME, BACK }
 
@@ -145,13 +151,16 @@ private var kept: Float? = null
 /** What a swipe up or down over the picture changes: on the left how bright, on the right how loud. */
 private enum class Swipe(val icon: String, val label: String) { BRIGHTNESS("sun", w.brightness), VOLUME("volume", w.volume) }
 
-/** The player: a video over the whole screen, with seer's own controls and subtitles. [at] is where to start, in seconds. */
+/**
+ * The player: a video over the whole screen, with seer's own controls and subtitles. [at] is where to start, in seconds, and
+ * [move] what brought the video here from another device, which plays on until it plays here.
+ */
 @Composable
-fun PlayerPage(mediaId: Long, season: Int, episode: Int, at: Double?) {
+fun PlayerPage(mediaId: Long, season: Int, episode: Int, at: Double?, move: String? = null) {
     val app = LocalApp.current
     CompositionLocalProvider(LocalPalette provides Palette.Dark, LocalInk provides Color.White) {
         val scope = rememberCoroutineScope()
-        val watch = remember { Watch(app, scope, mediaId, season, episode, at) }
+        val watch = remember { Watch(app, scope, mediaId, season, episode, at, move) }
         DisposableEffect(watch) { onDispose { watch.leave() } }
         DisposableEffect(Unit) {
             app.platform.watching(true)
@@ -165,7 +174,7 @@ fun PlayerPage(mediaId: Long, season: Int, episode: Int, at: Double?) {
 
 /** One time of watching: the playbacks the server made for it, and the phone's player with the latest. */
 @Stable
-private class Watch(val app: App, private val scope: CoroutineScope, val mediaId: Long, val season: Int, val episode: Int, private val at: Double?) : PlayingControls {
+private class Watch(val app: App, private val scope: CoroutineScope, val mediaId: Long, val season: Int, val episode: Int, private val at: Double?, private var coming: String?) : PlayingControls {
     val video = app.platform.video(app.client.base)
     var p by mutableStateOf<Playback?>(null)
         private set
@@ -192,6 +201,8 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
         scope.launch { while (true) { delay(10_000); if (video.state.value.playing) tell() } }
         // What changed in the subtitles while it was paused shows right away.
         scope.launch { snapshotFlow { video.state.value.playing }.collect { if (it) tell() } }
+        // The device it came from stops as soon as it plays here.
+        scope.launch { snapshotFlow { coming != null && plays }.collect { if (it) tell() } }
         // Leaving the app stops the picture, not your place in it. From the notification it goes on, as sound. This is not
         // in the page, which stands still while nobody sees it.
         scope.launch { snapshotFlow { app.platform.visible.value }.collect { if (!it) { video.pause(); tell() } } }
@@ -199,21 +210,33 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
     }
 
     private val position get() = video.state.value.position.takeIf { it > 0 } ?: p?.position ?: 0.0
+    private val plays get() = video.state.value.run { playing && !waiting }
+
+    /** What another device goes on with. It plays on here until it does. */
+    fun onNow() = buildJsonObject {
+        put("position", position); put("paused", !video.state.value.playing); put("subtitle", subtitle)
+        p?.audio?.takeIf { it >= 0 }?.let { put("audio", it) }
+    }
+
     private fun progress() = buildJsonObject { put("position", position); put("paused", !video.state.value.playing) }
 
     /** Asks for the video, at first or because something else is wanted. */
     fun start(audio: Int? = null, subtitle: Int? = null, quality: String? = null) {
         val old = p
         val wish = if (old == null) PlayWish(
-            mediaId, season, episode, app.platform.screen(), audioLang = app.remembered(Remembered.SOUND), subtitleLang = app.remembered(Remembered.SUBTITLES), quality = app.remembered(Remembered.QUALITY), position = at,
-        ) else PlayWish(mediaId, season, episode, app.platform.screen(), audio ?: old.audio.takeIf { it >= 0 }, subtitle ?: this.subtitle, quality = quality ?: old.quality, position = position)
+            mediaId, season, episode, app.platform.screen(), audioLang = app.remembered(Remembered.SOUND), subtitleLang = app.remembered(Remembered.SUBTITLES), quality = app.remembered(Remembered.QUALITY), position = at, move = coming,
+        ) else PlayWish(mediaId, season, episode, app.platform.screen(), audio ?: old.audio.takeIf { it >= 0 }, subtitle ?: this.subtitle, quality = quality ?: old.quality, position = position, move = coming, instead = old.id)
         error = null
         ended = false
         starting?.cancel()
+        val since = TimeSource.Monotonic.markNow()
         starting = scope.launch {
             try {
                 delaying?.join() // or the new one still has the old delay
-                val next = SeerJson.decodeFromJsonElement<Playback>(app.client.quiet("POST", "/play", SeerJson.encodeToJsonElement(wish)))
+                var said: JsonElement? = null
+                // The network can go away just as a video comes from another device, which plays on for now.
+                while (said == null) said = try { app.client.quiet("POST", "/play", SeerJson.encodeToJsonElement(wish)) } catch (e: Unreachable) { if (coming == null || since.elapsedNow().inWholeSeconds > 60) throw e; delay(2_000); null }
+                val next = SeerJson.decodeFromJsonElement<Playback>(said)
                 if (gone) { stop(next.id, 0.0); return@launch }
                 if (old != null) stop(old.id, position)
                 p = next
@@ -222,27 +245,36 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
                 show(next.subtitle)
                 video.load(app.client.base + next.url, next.type, next.position)
                 video.play()
-            } catch (e: CancellationException) { throw e } catch (e: Exception) { error = problem(e) }
+            } catch (e: CancellationException) { throw e } catch (e: Exception) { if (e is ApiError && e.status == MOVED) moved() else error = problem(e) }
         }
     }
+
+    /** It goes on on another device. */
+    fun moved() { if (!gone) { gone = true; app.back() } }
 
     private fun stop(id: String, position: Double) = app.scope.launch { runCatching { app.client.quiet("POST", "/play/$id/stop", buildJsonObject { put("position", position) }) } }
 
     /** Tells seer where it is, so it goes on from there on any screen. */
     fun tell(found: Bars? = null, chosen: Int? = null) {
         val id = p?.id ?: return
+        val starts = coming != null && plays
         val body = JsonObject(progress() + buildMap {
+            if (starts) put("plays", JsonPrimitive(true))
             found?.let { put("bars", SeerJson.encodeToJsonElement(it)) }
             chosen?.let { put("subtitle", JsonPrimitive(it)) } // the subtitle, for the next time on any screen
         })
         app.scope.launch {
             try {
                 val said = app.client.quiet("POST", "/play/$id/progress", body)
+                if (starts && p?.id == id) { coming = null; app.player.choose(null) }
+                // It played on there while it started here.
+                (said as? JsonObject)?.get("position")?.jsonPrimitive?.doubleOrNull?.let { if (!gone && p?.id == id) seek(it) }
                 // Somebody changed the text of a subtitle, such as Claude.
                 if (!gone && p?.id == id && (said as? JsonObject)?.containsKey("subtitles") == true) changed("", false)
             } catch (e: ApiError) {
                 if (gone || p?.id != id) return@launch
-                if (e.status == 410) { video.pause(); error = e.message } // somebody stopped it
+                if (e.status == MOVED) moved()
+                else if (e.status == 410) { video.pause(); error = e.message } // somebody stopped it
                 else if (e.status == 404) again(e.message.orEmpty())
             } catch (e: CancellationException) { throw e } catch (e: Exception) { /* the next time */ }
         }
@@ -370,8 +402,7 @@ private fun PlayerScreen(watch: Watch) {
     var declined by remember { mutableStateOf(false) } // the next episode, during these credits
     var past by remember { mutableStateOf<Past?>(null) } // why the button to skip this part went
     LaunchedEffect(swiping) { if (!swiping) { delay(700); swiped = null } }
-    val onTVs = tvs()
-    val devices = onTVs.devices
+    val to = app.mover.goesTo(PlaysAt())
     val shown = active || !state.playing || held || (panel != null && panel != PanelKind.DETAILS) // details can stay while you watch
     fun wake() { active = true; touched++ }
     fun back() = app.back()
@@ -459,11 +490,12 @@ private fun PlayerScreen(watch: Watch) {
                 IconBtn("left", Strings.Common.back, kind = Kind.PLAIN, size = 26.dp) { back() }
                 Column(Modifier.weight(1f)) {
                     Head(p?.title.orEmpty(), size = Size.h4, lines = 2)
-                    if (!p?.line.isNullOrEmpty()) Small(p.line, color = Color.White, lines = 1)
+                    val line = if (to.isEmpty()) p?.line else w.startsOn(to)
+                    if (!line.isNullOrEmpty()) Small(line, color = Color.White, lines = if (to.isEmpty()) 1 else 2)
                 }
                 fun open(to: PanelKind) { panel = if (panel == to) null else to; wake() }
                 if (p != null) IconBtn("info", w.details, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.DETAILS) }
-                if (canCast()) IconBtn("cast", w.playOn, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.TV) }
+                if (p != null) IconBtn("devices", w.devices, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.DEVICES) }
             }
         }
         // In the middle, where you touch the picture anyway. On a low screen a bit higher, above the subtitles.
@@ -530,18 +562,7 @@ private fun PlayerScreen(watch: Watch) {
                         w.ready to w.ahead((state.buffered - state.position).roundToInt().coerceAtLeast(0)),
                         if (state.shown > 0) w.frames to w.skipped(state.skipped, state.shown + state.skipped) else null,
                     ))
-                    PanelKind.TV -> if (devices.isEmpty()) Txt(w.noTV, color = colours.muted) else Choices(devices.map { Triple(it.id, it.name, onTVs.about(it)) }, null) { id ->
-                        panel = null
-                        watch.video.pause()
-                        app.launch {
-                            app.castTo(TV(id, devices.find { it.id == id }?.name ?: w.theTV)) {
-                                put("mediaId", watch.mediaId); put("season", watch.season); put("episode", watch.episode); put("position", state.position)
-                                if (p.audio >= 0) put("audio", p.audio)
-                                put("subtitle", watch.subtitle)
-                            }
-                            back()
-                        }
-                    }
+                    PanelKind.DEVICES -> Devices(PlaysAt(play = p.id), watch::onNow, { panel = null }, watch::moved)
                 }
             }
         }

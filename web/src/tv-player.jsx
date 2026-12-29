@@ -25,6 +25,7 @@ let video; // the element
 let players; // plays, pauses and seeks
 let say = () => {}; // tells seer something
 let useTools = () => ({}); // the buttons to download a subtitle, where the page has them
+let Devices = null; // the list to go on on another device: the page of a Chromecast isn't signed in
 let loaded = false; // whether there is a picture of the video that was asked for last
 
 let playing = ''; // the address of the video, by which seer knows it
@@ -61,7 +62,7 @@ async function lookAtTime() {
 
 // connect tells which element the video is in, and what plays it.
 export function connect(to) {
-  ({ video, players, say, useTools = useTools } = to);
+  ({ video, players, say, useTools = useTools, Devices = null } = to);
   video.addEventListener('loadeddata', () => { loaded = true; });
   for (const e of ['loadeddata', 'seeked', 'playing']) video.addEventListener(e, lookAtTime);
 }
@@ -213,7 +214,7 @@ function Playing({ p }) {
     for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 1 && v.buffered.end(i) >= v.currentTime) return Math.floor(v.buffered.end(i));
     return 0;
   }, []);
-  const [panel, setPanel] = useState(''); // subtitles, options or details
+  const [panel, setPanel] = useState(''); // subtitles, options, devices or details
   const [tab, setTab] = useState('choose'); // of the subtitles
   const [active, setActive] = useState(true); // the controls show
   const [away, setAway] = useState(false); // Back put them away, also while the video is paused
@@ -307,7 +308,7 @@ function Playing({ p }) {
   const setDelay = (delay) => change('delay', { subtitles: p.subtitles.map((t) => (t === track ? { ...t, delay } : t)) }, { subtitle: p.subtitle, delay });
 
   const pauses = paused ? words.play : words.pause;
-  const names = { subtitles: words.subtitles, options: words.options, details: words.details };
+  const names = { subtitles: words.subtitles, options: words.options, details: words.details, devices: words.devices };
   const tabbed = panel === 'subtitles' && p.subtitles?.length > 0;
   const close = <button type="button" class="icon plain" aria-label="Close" onClick={() => setPanel('')}><Icon name="x" /></button>;
   const button = (name, icon, does, size = 24, more = '') => <button type="button" class={`icon plain ${more}`} aria-label={name} onClick={does}><Icon name={icon} size={size} /></button>;
@@ -332,6 +333,7 @@ function Playing({ p }) {
           {button('Back', 'left', () => ask('stop'), 26)}
           <div class="grow"><strong>{p.title}</strong>{p.line && <span class="small">{p.line}</span>}</div>
           {p.details && opens('info', 'details')}
+          {Devices && opens('devices', 'devices')}
         </div>
         {!ended && (
           <div class={`player-foot ${panel === 'subtitles' ? 'away' : ''}`} inert={!shown || panel === 'subtitles'}>
@@ -362,6 +364,7 @@ function Playing({ p }) {
                 <Choice label="Quality" options={qualityOptions(p)} value={p.quality} onPick={(quality) => { ask('tracks', { quality }); setPanel(''); }} />
               </>
             )}
+            {panel === 'devices' && <Devices onPick={() => setPanel('')} />}
             {panel === 'details' && <Details p={p} more={[
               ['Shown as', video.videoWidth > 0 && `${video.videoWidth}x${video.videoHeight}`],
               ['Ready', `${Math.max(0, buffered - now)} seconds ahead`],
