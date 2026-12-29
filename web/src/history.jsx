@@ -2,10 +2,12 @@
 // steps. The page of one title shows the steps right away.
 import { useState } from 'preact/hooks';
 import { bytes, can } from './api.js';
-import { Drawer, Error, Facts, Filters, Thumb } from './components.jsx';
+import { Drawer, Error, Facts, Filters, SectionToggle, Thumb } from './components.jsx';
 import { addDays, clock, dateTime, day, epNumbers, iso, plural, qualityName, releaseKind, seasonName, sourceName, today } from './format.js';
+import { titleHistoryPath } from './ahead.js';
 import { useFetch } from './hooks.js';
 import { Icon } from './icons.jsx';
+import { strings } from './strings.js';
 import { Releases } from './releases.jsx';
 
 const kinds = {
@@ -165,13 +167,48 @@ function Title({ events }) {
   );
 }
 
-// History lists everything, or what happened to one title. onFilter shows the
-// choice of filters above the list.
-export function History({ mediaId, filter = '', onFilter }) {
+// Day is what happened to one title on a day, on its page: the last of it, and
+// opened its steps.
+function Day({ name, events }) {
+  const [open, setOpen] = useState(false);
+  const [what, more] = summary(events);
+  const main = events.find((e) => e.kind !== 'subtitle') || events[0];
+  return (
+    <div class={`season ${open ? 'open' : ''}`}>
+      <div class="season-head">
+        <SectionToggle open={open} title={name} line={isBad(main) ? <span class="bad">{joined([what, more])}</span> : joined([what, more])} onToggle={() => setOpen(!open)} />
+      </div>
+      {open && <Steps events={events} />}
+    </div>
+  );
+}
+
+const fewDays = 3;
+
+// TitleHistory is what happened to one title, a row for each day. It starts
+// with the last few.
+export function TitleHistory({ mediaId }) {
+  const [limit, setLimit] = useState(100);
+  const [all, setAll] = useState(false);
+  const { data, error } = useFetch(titleHistoryPath(mediaId, limit), 15000, { keep: true });
+  const days = byDay(data || []);
+  const older = data?.length >= limit;
+  return (
+    <div class="title-history">
+      <Error error={error} />
+      {data && !data.length && <p class="muted">{strings.history.nothing}</p>}
+      {(all ? days : days.slice(0, fewDays)).map(([d, titles]) => <Day key={d} name={dayName(d)} events={titles.flat()} />)}
+      {(all ? older : days.length > fewDays || older) && <button class="more-history" onClick={() => (all ? setLimit(limit + 100) : setAll(true))}>{strings.history.showMore}</button>}
+    </div>
+  );
+}
+
+// History lists everything. onFilter shows the choice of filters above the
+// list.
+export function History({ filter = '', onFilter }) {
   const [limit, setLimit] = useState(100);
   const q = new URLSearchParams({ limit });
   if (filter) q.set('kind', filterKinds[filter]);
-  if (mediaId) q.set('media', mediaId);
   const { data, error } = useFetch(`/history?${q}`, 15000, { keep: true });
   return (
     <div class="history">
@@ -181,7 +218,7 @@ export function History({ mediaId, filter = '', onFilter }) {
       {byDay(data || []).map(([d, titles]) => (
         <section key={d}>
           <h3 class="history-day">{dayName(d)}</h3>
-          {titles.map((events) => (mediaId ? <Steps key={d} events={events} /> : <Title key={events[0].mediaId || events[0].title} events={events} />))}
+          {titles.map((events) => <Title key={events[0].mediaId || events[0].title} events={events} />)}
         </section>
       ))}
       {data && data.length >= limit && <button class="more-history" onClick={() => setLimit(limit + 100)}>Show more</button>}

@@ -27,7 +27,12 @@ const picture = (src) => { if (src && !navigator.connection?.saveData) new Image
 
 // playPath is what can be played of a title, for who may.
 export const playPath = (id) => (id && (can('watch') || can('cast')) ? `/play/info/${id}` : null);
-const plays = (id) => { const path = playPath(id); return path && get(path); };
+export const titleHistoryPath = (id, limit = 100) => `/history?limit=${limit}&media=${id}`;
+// What can't be played opens to manage, with its history.
+const plays = async (id) => {
+  const path = playPath(id);
+  if (!(path && (await get(path))?.next)) await get(titleHistoryPath(id));
+};
 
 // films are the others of its collection.
 const films = (type, tmdbId) => type === 'movie' && get(`/collections/of/${tmdbId}`);

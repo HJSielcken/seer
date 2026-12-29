@@ -392,7 +392,9 @@ label.pick { cursor: pointer; }
 .picking { cursor: pointer; }
 .files .savebar { margin-top: 14px; }
 .files .savebar > .grow { padding-left: 4px; }
-.folder-path { min-height: var(--c3); border-top: 1px solid var(--line); }
+.folder-path { min-height: var(--c3); border-top: 2px solid var(--edge); }
+.folder-path + .season { border-top: 1px solid var(--line); }
+.title-history .history-steps { padding-bottom: 8px; }
 .folder { border-top: 1px solid var(--line); }
 .folder-head { flex: 1; min-width: 0; border: 0; padding: 0; justify-content: flex-start; gap: 10px; min-height: var(--c3); text-align: left; }
 .folder-head strong { flex: 1; min-width: 0; font-weight: 600; }
@@ -833,12 +835,10 @@ html:has(dialog[open]) { overflow: hidden; }
   .hero-main > h1 { grid-column: 2; align-self: end; font-size: var(--h2); }
   .hero .actions, .hero .lead { margin: 0; }
   .hero .actions > :not(.menu) { flex: 1 1 26%; padding: 0 6px; }
-  /* Auto-download and Pick download share a row, whatever the width. */
-  .hero .actions.movie > :is(.auto, .auto + button) { flex-basis: 40%; }
+  /* Of a movie, Auto-download is where Play is and Pick download where Trailer is. */
+  .hero .actions.movie > .auto:has(+ button) { flex-basis: 100%; }
   .hero .actions > .primary { flex-basis: 100%; }
   .missing-search > button { justify-self: stretch; }
-  /* With Pick download in the box above, the menu fits beside the rest. */
-  .hero .actions.movie:not(:has(> :nth-child(4))) > :is(.auto, .auto + button) { flex-basis: 26%; }
   @media (min-width: 360px) { .hero .actions > .auto { gap: 6px; white-space: nowrap; } }
   .strip, .legend.of-strip { display: none; }
   .season-title { flex: 1; min-width: 0; }

@@ -4,8 +4,9 @@
 import { createContext } from 'preact';
 import { useContext, useEffect, useState } from 'preact/hooks';
 import { bytes } from './api.js';
-import { fileTree } from './file-tree.js';
+import { asRows, fileTree } from './file-tree.js';
 import { epCode, plural } from './format.js';
+import { SectionToggle } from './components.jsx';
 import { Icon } from './icons.jsx';
 import { ItemMenu, Menu } from './menu.jsx';
 import { pressable } from './press.js';
@@ -42,7 +43,9 @@ const isThere = (f, l) => !!f.subtitles?.[l] && f.subtitles[l] !== 'missing';
 export function TitleFiles({ files, found, wanted, manage, onDetails, onSubtitles, onAct }) {
   const [picked, setPicked] = useState(null); // ids, while selecting
   const [menu, setMenu] = useState(null); // {at, name, items} of a right click
-  const tree = fileTree(files);
+  const shared = fileTree(files);
+  const tree = asRows(shared);
+  const alone = tree !== shared; // the one folder has the menu
   const gone = new Set((found?.files || []).filter((f) => f.missing).map((f) => f.id));
   const chosen = picked ? files.filter((f) => picked.includes(f.id)) : [];
 
@@ -75,10 +78,10 @@ export function TitleFiles({ files, found, wanted, manage, onDetails, onSubtitle
   return (
     <List.Provider value={{ picked, toggle, press, itemsOf, itemsOfFile, toolsOf, manage, wanted, gone }}>
       <div class="folder-path folder-line small muted">
-        <Box files={files} name={tree.path} /><Icon name="folder" size={16} /><span class="wrap grow">{tree.path}</span>
-        {manage && !picked && <Menu small label={fill(strings.common.moreFor, { name: tree.path.split('/').at(-1) || tree.path })} items={itemsOf(files)} tools={toolsOf(files)} />}
+        {!alone && <Box files={files} name={tree.path} />}<Icon name="folder" size={16} /><span class="wrap grow">{tree.path}</span>
+        {manage && !picked && !alone && <Menu small label={fill(strings.common.moreFor, { name: tree.path.split('/').at(-1) || tree.path })} items={itemsOf(files)} tools={toolsOf(files)} />}
       </div>
-      {tree.folders.map((d) => <Folder key={d.path} d={d} />)}
+      {tree.folders.map((d) => <Folder key={d.path} d={d} top />)}
       {tree.here.map((f) => <FileRow key={f.id} f={f} />)}
       {unknown.length > 0 && <p class="muted small">{fill(w.unknown, { episodes: unknown.slice(0, 6).map((e) => epCode(e.season, e.episode)).join(', ') + (unknown.length > 6 ? ` ${fill(strings.subtitles.andMore, { n: unknown.length - 6 })}` : '') })}</p>}
       {picked && (
@@ -104,20 +107,21 @@ function Box({ files, name }) {
   return <input type="checkbox" aria-label={`${w.select} ${name}`} checked={n === files.length} indeterminate={n > 0 && n < files.length} onClick={(e) => e.stopPropagation()} onChange={() => toggle(files)} />;
 }
 
-function Folder({ d }) {
+// Folder at the top looks as a season does, and one inside it as a line.
+function Folder({ d, top }) {
   const { picked, press, itemsOf, toolsOf, manage } = useContext(List);
   const [open, setOpen] = useState(false);
   return (
-    <div class="folder">
-      <div class="folder-line pressable" {...press(d.files, d.name, itemsOf(d.files))}>
+    <div class={top ? `season ${open ? 'open' : ''}` : 'folder'}>
+      <div class={`${top ? 'season-head' : 'folder-line'} pressable`} {...press(d.files, d.name, itemsOf(d.files))}>
         <Box files={d.files} name={d.name} />
-        <button class="folder-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {top ? <SectionToggle open={open} title={d.name} line={summary(d.files)} onToggle={() => setOpen(!open)} /> : <button class="folder-head" aria-expanded={open} onClick={() => setOpen(!open)}>
           <Icon name={open ? 'open' : 'right'} size={16} /><Icon name="folder" size={20} /><strong class="wrap">{d.name}</strong>
           <span class="muted small nowrap">{summary(d.files)}</span>
-        </button>
+        </button>}
         {manage && !picked && <Menu small label={fill(strings.common.moreFor, { name: d.name })} items={itemsOf(d.files)} tools={toolsOf(d.files)} />}
       </div>
-      {open && <div class="folder-files">{d.folders.map((x) => <Folder key={x.path} d={x} />)}{d.here.map((f) => <FileRow key={f.id} f={f} />)}</div>}
+      {open && <div class={top ? 'episodes' : 'folder-files'}>{d.folders.map((x) => <Folder key={x.path} d={x} />)}{d.here.map((f) => <FileRow key={f.id} f={f} />)}</div>}
     </div>
   );
 }

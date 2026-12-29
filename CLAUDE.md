@@ -38,6 +38,8 @@ request the label `screenshots` does.
 - `core/` knows nothing of Android: Kotlin for the JVM and JavaScript.
 - `app/src/main/java/nl/sielcken/seer/ui` has no Android imports: it asks the phone for things through `Platform`, whose
   one implementation is `AndroidPlatform`. It uses Compose's foundation, not Material, as the look is seer's own.
+- Manage of a title looks as Watch does: a plain line for how it is doing, the description, one blue button, and Seasons, Files and History as
+  sections whose rows open alike (`SectionRow` in `Parts.kt`, `SectionToggle` in `components.jsx`). The tag Ready is only in Manage.
 - The files of a title are managed in the list on its page (`TitleFiles.kt`, `web/src/title-files.jsx`): what a file or folder can do is in its menu, and
   a long press selects it. The popup Manage files, where you choose files too, is only for Clean up; the list uses its question before deleting.
 - Every dialog, drawer and menu is opened with `App.show`, `App.ask` or `MenuBtn`, and looks as `web/src/dialog.jsx` does on a phone.
