@@ -22,6 +22,10 @@ Put what both need in one place instead of writing it twice:
 | Icons | `core/model`: `SeerIcons.kt`, the same as `web/src/icons.jsx` (`SyncTest` compares every shape). What CSS draws itself, such as the arrow of a select, uses `--open`, `--check` and `--x` in `style.css` |
 | Answers of the server | `core/model`: `Media.kt`, `Downloads.kt`, `People.kt`, `Files.kt`; the calls are in `core/client` |
 
+A title opens complete, in the view it stays in: to watch what can be played, else to manage. Both apps have the pages of the
+titles in view at hand for that, with their answers and the pictures at the top (`web/src/ahead.js`; the app's `ui/Ahead.kt`). What
+the page of a title asks for when it opens goes in both, and in the app a new list of titles calls `LoadAhead`.
+
 Not all of the web app reads `en.json` yet. Move a text there when you touch it.
 
 The web app on a phone (760px and narrower in `style.css`) is the example for how the Android app looks: compare a

@@ -27,6 +27,8 @@ type Client struct {
 	HTTP     *http.Client
 
 	recommended recommendedCache
+	movies      recentCache[Movie]
+	shows       recentCache[Show]
 }
 
 func New(apiKey, language, region string) *Client {

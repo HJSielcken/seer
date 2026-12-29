@@ -169,6 +169,7 @@ fun SkeletonGrid(n: Int) = Column(verticalArrangement = Arrangement.spacedBy(18.
 
 @Composable
 private fun LibraryCard(m: Media, sort: LibrarySort, status: Boolean, picked: Boolean?, onLong: () -> Unit, onTap: () -> Unit) = Box {
+    LoadAhead("/media/${m.id}")
     val rating = sort == LibrarySort.RATING
     Card(
         m.posterPath, m.title, m.year, m.type.takeIf { !rating }, if (status) m.status else "", if (rating) m.rating else 0.0, small = true,
@@ -183,6 +184,7 @@ private fun LibraryRow(m: Media, sort: LibrarySort, status: Boolean, picked: Boo
     Modifier.fillMaxWidth().lineBottom(colours.line).heightIn(min = 68.dp).tap(onLong = onLong, onTap = onTap).padding(vertical = 6.dp),
     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
 ) {
+    LoadAhead("/media/${m.id}")
     if (picked != null) CheckMark(picked)
     Thumb(m.posterPath, width = 36.dp)
     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {

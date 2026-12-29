@@ -48,6 +48,7 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -99,6 +100,7 @@ import nl.sielcken.seer.core.model.facts
 import nl.sielcken.seer.core.model.fileTitle
 import nl.sielcken.seer.core.model.heading
 import nl.sielcken.seer.core.model.icon
+import nl.sielcken.seer.core.model.isPlayable
 import nl.sielcken.seer.core.model.isWhole
 import nl.sielcken.seer.core.model.items
 import nl.sielcken.seer.core.model.key
@@ -131,7 +133,8 @@ private val w = Strings.Title
 @Composable
 fun TitlePage(mediaId: Long?, type: String?, tmdbId: Long?) {
     val app = LocalApp.current
-    var known by rememberSaveable { mutableStateOf(mediaId) }
+    // The last answer may tell already, so a page that is at hand is complete at once.
+    var known by rememberSaveable { mutableStateOf(mediaId ?: app.client.kept<TmdbPage>("/tmdb/$type/$tmdbId")?.library?.media?.id?.takeIf { it > 0 }) }
     val library = fetch<MediaPage>(known?.let { "/media/$it" }, 5000)
     val m = library.data?.media
     val kind = type ?: m?.type
@@ -146,10 +149,21 @@ fun TitlePage(mediaId: Long?, type: String?, tmdbId: Long?) {
     val item = tmdb.data?.title
     val error = if (known != null) library.error else if (lost && !all.waiting) tmdb.error else null
     val waiting = if (known != null || found != null) library.data == null else tmdb.data == null
+    // The page appears complete, so it waits for all three, but not for long. It starts in the view it stays in: to watch
+    // what can be played, else to manage.
+    val play = fetch<PlayInfo>(app.playPath(known), 30_000)
+    var patience by remember { mutableStateOf(2) }
+    LaunchedEffect(Unit) { delay(1200); patience = 1; delay(2800); patience = 0 }
+    val has = library.data?.media?.isPlayable == true
+    var shown by remember { mutableStateOf(false) }
+    val more = !shown && (tmdb.waiting && patience == 2 || app.playPath(known) != null && play.waiting && patience > (if (has) 0 else 1))
     when {
         error != null && library.data == null && item == null -> PageList { item { BackBtn(mediaId != null); ErrorBox(error) } }
-        waiting || kind == null || number == null -> TitleSkeleton()
-        else -> TitleContent(library.data, item, kind, number, tmdb.error, mediaId != null, library::reload)
+        waiting || more || kind == null || number == null -> TitleSkeleton()
+        else -> {
+            LaunchedEffect(Unit) { shown = true }
+            TitleContent(library.data, item, play.data, kind, number, tmdb.error, mediaId != null, library::reload)
+        }
     }
 }
 
@@ -180,7 +194,7 @@ fun TitleSkeleton() = PageList {
 private class TitleButton(val what: TitleAction, val label: String, val hint: String? = null, val lead: Boolean = what.lead, val run: () -> Unit)
 
 @Composable
-private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbId: Long, tmdbError: String?, opened: Boolean, reload: suspend () -> Unit) {
+private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, type: String, tmdbId: Long, tmdbError: String?, opened: Boolean, reload: suspend () -> Unit) {
     val app = LocalApp.current
     val client = app.client
     val format = app.format
@@ -206,11 +220,10 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
     val favorite = favoriteOf(m, state?.hasFiles == true)
     // What can be played, and where you are in it.
     val canWatch = app.can(Permission.WATCH)
-    val play = fetch<PlayInfo>(if (m != null && (canWatch || app.can(Permission.CAST))) "/play/info/$id" else null, 30_000).data
     val next = play?.next
     val watching = next != null && (canWatch || canCast())
     // Who manages the library has two views of it: to watch, and to manage.
-    var view by rememberSaveable { mutableStateOf("watch") }
+    var view by rememberSaveable { mutableStateOf(if (play?.next != null) "watch" else "manage") }
     val split = watching && manage
     val toWatch = watching && (!split || view != "manage")
     val toManage = !toWatch
@@ -283,7 +296,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, type: String, tmdbI
         item {
             Column(Modifier.padding(top = bar)) {
                 if (!backdrop.isNullOrEmpty()) Box(Modifier.fillMaxWidth()) {
-                    Picture(tmdbPicture(backdrop, "w780"), Modifier.bleed().fillMaxWidth().height(180.dp), align = BiasAlignment(0f, -.5f))
+                    Picture(heroPicture(backdrop), Modifier.bleed().fillMaxWidth().height(180.dp), align = BiasAlignment(0f, -.5f))
                     BackBtn(opened, Modifier.padding(top = 18.dp))
                     if (split) ViewSwitch(toWatch, Modifier.align(Alignment.TopEnd).padding(top = 18.dp)) { view = it }
                 } else Row(Modifier.fillMaxWidth().padding(top = 24.dp), Arrangement.SpaceBetween) {
