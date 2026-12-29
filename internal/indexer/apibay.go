@@ -56,9 +56,34 @@ func (a *Apibay) Search(ctx context.Context, q Query) ([]release.Release, error)
 	return a.parse(body, q.Type)
 }
 
-// Latest lists the videos among the 100 torrents that were added last.
+// Latest lists the 100 videos that were added last. They come 50 to a page,
+// which at busy times is less than what is added between two polls, so it reads
+// two. Without the second page, the first is still worth having.
 func (a *Apibay) Latest(ctx context.Context) ([]release.Release, error) {
-	body, err := getBody(ctx, a.HTTP, strings.TrimRight(a.BaseURL, "/")+"/precompiled/data_top100_recent.json")
+	out, err := a.newest(ctx, "category:200")
+	if err != nil {
+		return nil, err
+	}
+	more, err := a.newest(ctx, "category:200:1")
+	if err != nil {
+		return out, nil
+	}
+	seen := map[string]bool{}
+	for _, r := range out {
+		seen[r.InfoHash] = true
+	}
+	for _, r := range more {
+		// One that was added in between moves others to the second page.
+		if !seen[r.InfoHash] {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+// newest reads one page of the newest torrents of a category.
+func (a *Apibay) newest(ctx context.Context, page string) ([]release.Release, error) {
+	body, err := getBody(ctx, a.HTTP, strings.TrimRight(a.BaseURL, "/")+"/q.php?q="+page)
 	if err != nil {
 		return nil, err
 	}
