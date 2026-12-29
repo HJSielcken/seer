@@ -27,6 +27,8 @@ Everybody else only sees what there is to watch or request.
   remembers it for the next time, on any screen. Subtitles made of pictures can't have one.
 - seer remembers which subtitle you chose for a file, or that you wanted none, also on
   another screen. Another title starts with the language you chose last.
+  With several subtitles in that language it takes the file named after the video with only
+  the language behind it (`<video>.en.srt`), which is also the one seer cleans and edits.
 - **Download** in the same panel finds another subtitle for what is playing, and
   **Remove HI tags** takes out what is for the hearing-impaired
   ([more](subtitles.md)). The player waits meanwhile, and shows the new text

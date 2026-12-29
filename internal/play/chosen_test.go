@@ -57,3 +57,46 @@ func TestRemembersTheSubtitle(t *testing.T) {
 	l.Files = &fakeFiles{}
 	cast(track)
 }
+
+// Without a choice the file seer writes itself is on, whatever the order. What
+// was on by itself isn't taken along to the next episode, what was chosen is.
+func TestUsualSubtitle(t *testing.T) {
+	l, ctx := newLab(t, nil), context.Background()
+	first, main := subs.Playing{Key: "film.1.en.srt", Name: "1", Lang: "eng", Rank: 4}, subs.Playing{Key: "film.en.srt", Name: "main", Lang: "eng", Rank: 5}
+	files := &fakeFiles{list: []subs.Playing{first}}
+	l.Files = files
+	tv, id := l.newTV(t)
+	english := "eng"
+	cast := func(want string) {
+		t.Helper()
+		n := len(tv.Loads())
+		if err := l.Cast(ctx, kid, id, Request{MediaID: l.shown, Season: 1, Episode: 2, SubtitleLang: &english}); err != nil {
+			t.Fatal(err)
+		}
+		until(t, "playing", func() bool { return len(tv.Loads()) > n && l.cast().State == "playing" })
+		if got := l.cast().Playback.Subtitle; got != ownIndex(want) {
+			t.Errorf("subtitle %d, want %s", got, want)
+		}
+	}
+	next := func(want string) {
+		t.Helper()
+		if err := l.Control(ctx, id, "next", Control{}); err != nil {
+			t.Fatal(err)
+		}
+		until(t, "the next episode", func() bool { c := l.cast(); return c.State == "playing" && c.Playback.Episode == 3 })
+		if got := l.cast().Playback.Subtitle; got != ownIndex(want) {
+			t.Errorf("the next episode has %d, want %s", got, want)
+		}
+	}
+	cast(first.Key) // the only one
+	files.list = []subs.Playing{first, main}
+	next(main.Key)
+	cast(main.Key)
+
+	index := ownIndex(first.Key)
+	if err := l.Control(ctx, id, "tracks", Control{Subtitle: &index}); err != nil {
+		t.Fatal(err)
+	}
+	cast(first.Key)
+	next(first.Key)
+}

@@ -141,7 +141,8 @@ type Request struct {
 	App          bool     `json:"app"` // the Android app asks, not a browser
 	From         From     `json:"-"`
 
-	like *Track // the subtitle of the episode before
+	like  *Track // the subtitle of the episode before
+	usual bool   // nobody chose it: it was on by itself
 }
 
 // Track is a sound or subtitle track to choose.
@@ -167,6 +168,7 @@ type Track struct {
 	Label  string `json:"label,omitempty"`
 	Source string `json:"source,omitempty"`
 
+	rank    int   // see subs.Playing
 	version int64 // of the file, for its address
 }
 
@@ -601,9 +603,17 @@ func (p *Player) ask(ctx context.Context, s *session, r Request, q Quality) erro
 		if t, ok := byLang(subtitles, *r.SubtitleLang); ok && *r.SubtitleLang != "" {
 			s.Subtitle = t.Index
 		}
-		if r.like != nil {
+		if r.like != nil && !r.usual {
 			if t, ok := alike(subtitles, *r.like); ok {
 				s.Subtitle = t.Index
+			}
+		} else if r.like != nil {
+			// Which one they chose in this language counts, but not another
+			// language or none, as they are watching with this one.
+			if index, ok := p.chosen(ctx, s, subtitles); ok {
+				if t, ok := byIndex(subtitles, index); ok && subs.SameLanguage(t.Lang, r.like.Lang) {
+					s.Subtitle = index
+				}
 			}
 		} else if index, ok := p.chosen(ctx, s, subtitles); ok {
 			s.Subtitle = index
@@ -775,16 +785,17 @@ func alike(l []Track, was Track) (Track, bool) {
 }
 
 // byLang finds a track in a language, rather a whole one than one for only the
-// foreign parts, and rather text than pictures.
+// foreign parts, and rather text than pictures. Among those the one seer edits
+// and cleans goes first (subs.Playing.Rank), as the order of Jellyfin says nothing.
 func byLang(l []Track, lang string) (Track, bool) {
 	best, found := Track{}, false
 	cost := func(t Track) int {
-		n := 0
+		n := -t.rank
 		if t.Forced {
-			n += 2
+			n += 200
 		}
 		if t.Image {
-			n++
+			n += 100
 		}
 		return n
 	}
