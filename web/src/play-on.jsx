@@ -45,7 +45,21 @@ export function choosePlayer(to) {
   tell();
 }
 
-function usePlayer() {
+// steers tells whether this browser is connected with a TV that plays something, so
+// that the bar shows what somebody started on the TV itself.
+export function steers(cast, devices) {
+  const to = player();
+  return !!to && (devices.find((d) => d.id === to.id) || devices.find((d) => d.name === to.name))?.id === cast.device.id;
+}
+
+// aboutTV is what stands under a TV: what plays with it, and what is on it now.
+export function aboutTV(tv, casts) {
+  const on = casts.find((c) => c.device.id === tv.id && c.play && !c.error);
+  if (!on) return tvLine(tv);
+  return `${tvLine(tv)}\n${fill(on.state === 'paused' ? w.pausedNow : w.playsNow, { title: [on.play.title, on.play.line].filter(Boolean).join(' ') })}`;
+}
+
+export function usePlayer() {
   const [, redraw] = useState();
   useEffect(() => { watchers.add(redraw); return () => watchers.delete(redraw); }, []);
   useRefresh((returned) => { if (returned) again(); });
@@ -93,14 +107,14 @@ export async function castTo(to, request) {
 
 // Players lists this device (unless only the TVs are asked for), the TVs of seer
 // and, in Chrome, a way to look for another one. onPick gets a TV, or null for
-// this device; onBusy comes before Chrome asks.
+// this device, and whether something plays there; onBusy comes before Chrome asks.
 export function Players({ tvsOnly, value, onPick, onBusy }) {
-  const { devices } = useTVs();
+  const { devices, casts } = useTVs();
   // Chrome only asks for a TV right after a press, so its script comes first.
   const [ready, setReady] = useState(false);
   useEffect(() => { if (chrome()) load().then(() => setReady(true), () => {}); }, []);
   const pick = async (id) => {
-    if (id !== fromChrome) { onPick(devices.find((d) => d.id === id) || (value?.id === id ? value : null)); return; }
+    if (id !== fromChrome) { onPick(devices.find((d) => d.id === id) || (value?.id === id ? value : null), casts.some((c) => c.device.id === id)); return; }
     onBusy?.();
     try {
       const name = await connectHere();
@@ -112,7 +126,7 @@ export function Players({ tvsOnly, value, onPick, onBusy }) {
     } catch (e) { toast(e.message, true); }
   };
   const chosen = value && (devices.find((d) => d.id === value.id) || devices.find((d) => d.name === value.name));
-  const options = devices.map((d) => [d.id, d.name, tvLine(d)]);
+  const options = devices.map((d) => [d.id, d.name, aboutTV(d, casts)]);
   // One that isn't in the list now is still what Play goes to.
   if (value && !chosen) options.unshift([value.id === fromChrome ? 'chosen' : value.id, value.name]);
   if (!tvsOnly) options.unshift(['', w.thisDevice, w.browser]);
@@ -126,6 +140,10 @@ export function Players({ tvsOnly, value, onPick, onBusy }) {
   );
 }
 
+let showRemote = () => {};
+// onRemote is for the bars of the TVs, which have the remotes (remote.jsx).
+export const onRemote = (fn) => { showRemote = fn; };
+
 let open = () => {};
 // openPlayers asks where to play. then runs once a TV is chosen.
 export const openPlayers = (then) => open({ then });
@@ -137,11 +155,12 @@ export function PlayersHost() {
   useEffect(() => { open = setAsked; return () => { open = () => {}; }; }, []);
   if (!asked) return null;
   const close = () => setAsked(null);
-  const pick = (to) => {
+  const pick = (to, plays) => {
     close();
     if (chosen?.id === fromChrome && to?.id !== fromChrome) letGo().catch(() => {});
     choosePlayer(to);
     if (to && asked.then) asked.then();
+    else if (to && plays) showRemote(to.id);
     else toast(to ? fill(w.playsOnTV, { tv: to.name }) : w.playsHere);
   };
   return (

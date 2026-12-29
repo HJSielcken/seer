@@ -49,6 +49,7 @@ func (s *Server) playRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/cast/links/{key}", s.castAnswer)
 	// For seer's app on an LG TV, see play.AppOpen.
 	mux.HandleFunc("POST /api/tv/app", s.appOnTV)
+	mux.HandleFunc("POST /api/tv/play", s.playOnTV)
 	mux.HandleFunc("GET /api/tv/links/{key}", s.castOrders)
 	mux.HandleFunc("POST /api/tv/links/{key}", s.castAnswer)
 	// Outside /api: a TV can't sign in, the address itself is the key.
@@ -316,6 +317,27 @@ func (s *Server) appOnTV(w http.ResponseWriter, r *http.Request) {
 	}
 	from, _, _ := net.SplitHostPort(r.RemoteAddr)
 	key, err := s.Play.AppOpen(r.Context(), currentUser(r), a, from)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]string{"key": key})
+}
+
+// playOnTV is somebody who pressed Play in the app on the TV itself.
+func (s *Server) playOnTV(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		App    play.AppOnTV `json:"app"`
+		Paused bool         `json:"paused"`
+		castRequest
+	}
+	if !readBody(w, r, &body) {
+		return
+	}
+	req := body.request()
+	req.Paused = body.Paused
+	from, _, _ := net.SplitHostPort(r.RemoteAddr)
+	key, err := s.Play.AppPlays(r.Context(), currentUser(r), body.App, from, req)
 	if err != nil {
 		fail(w, err)
 		return

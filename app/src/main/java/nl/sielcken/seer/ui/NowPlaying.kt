@@ -90,7 +90,7 @@ class PlayingNews(private val app: App) {
 
     /** What the server says is on the TVs. */
     fun heard(state: CastState) {
-        val yours = state.casts.filter { it.user == app.user.name }.mapNotNull(::nowPlaying)
+        val yours = state.steered(app.player.tv).filter { it.byTV || it.user == app.user.name }.mapNotNull(::nowPlaying)
         onTV = yours.find { it.playing } ?: yours.firstOrNull()
         tell()
     }

@@ -54,6 +54,8 @@ type Player struct {
 	Finder *cast.Finder
 	lg     lgTVs
 
+	resumed sync.Once
+
 	mu       sync.Mutex
 	sessions map[string]*session
 	stopped  map[string]time.Time // by somebody else
@@ -75,10 +77,18 @@ func New(st *store.Store, log *slog.Logger, settings func() config.Settings, jf 
 	return p
 }
 
+// Resume goes on with what was on the TVs before seer restarted. It comes before
+// seer listens, or a TV that asks what to do hears that it is over.
+func (p *Player) Resume(ctx context.Context) {
+	p.resumed.Do(func() {
+		p.readLGs(ctx)
+		p.resume(ctx)
+	})
+}
+
 // Run looks for TVs and forgets browsers that are gone.
 func (p *Player) Run(ctx context.Context) {
-	p.readLGs(ctx)
-	p.resume(ctx)
+	p.Resume(ctx)
 	go p.watchLGs(ctx)
 	go p.Finder.Run(ctx)
 	t := time.NewTicker(time.Minute)

@@ -7,7 +7,7 @@ import { useCommands } from './commands.js';
 import { Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { Choice } from './choice.jsx';
-import { choosePlayer, watchHref } from './play-on.jsx';
+import { choosePlayer, onRemote, steers, usePlayer, watchHref } from './play-on.jsx';
 import { Details, Slider, Subtitles } from './player-parts.jsx';
 import { fill, strings } from './strings.js';
 import { useSubtitleTools } from './subtitle-tools.jsx';
@@ -36,14 +36,18 @@ function useRemote(cast, reload) {
 }
 
 export function CastBars() {
-  const { casts, reload } = useTVs();
+  const { casts: all, devices, reload } = useTVs();
+  const [open, setOpen] = useState(''); // the TV whose remote is open
+  usePlayer();
   useEffect(() => { serve(); }, []); // what this browser casts goes on after a reload
+  useEffect(() => { onRemote(setOpen); return () => onRemote(() => {}); }, []);
+  // What somebody watches on the TV itself is only there for who connects with it.
+  const casts = all.filter((c) => !c.byTV || steers(c, devices));
   if (!casts.length) return null;
-  return <div class="castbars">{casts.map((c) => <CastBar key={c.device.id} cast={c} reload={reload} />)}</div>;
+  return <div class="castbars">{casts.map((c) => <CastBar key={c.device.id} cast={c} reload={reload} open={open === c.device.id} setOpen={(on) => setOpen(on ? c.device.id : '')} />)}</div>;
 }
 
-function CastBar({ cast, reload }) {
-  const [open, setOpen] = useState(false);
+function CastBar({ cast, reload, open, setOpen }) {
   const r = useRemote(cast, reload);
   const p = cast.play;
   useCommands([

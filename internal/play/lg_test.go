@@ -208,3 +208,110 @@ func TestAppNeedsAnAddress(t *testing.T) {
 		}
 	}
 }
+
+func (l *lgLab) plays(t *testing.T, r Request) *ownTV {
+	t.Helper()
+	key, err := l.AppPlays(context.Background(), tvUser, AppOnTV{ID: lgID, Addresses: []string{"127.0.0.1"}, Model: "OLED55C34LA",
+		Device: Device{Containers: []string{"mp4", "mkv"}, Video: []string{"h264"}, Audio: []string{"aac", "eac3"}}}, "", r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &ownTV{t: t, l: l.lab, key: key, user: tvUser, takesAll: true}
+}
+
+// What somebody starts on the TV itself is there for every phone to steer.
+func TestSteersWhatTheTVStarted(t *testing.T) {
+	t.Parallel()
+	l := newLG(t)
+	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
+	at := 20.0
+	o := l.plays(t, Request{MediaID: l.shown, Season: 1, Episode: 2, Position: &at})
+	go o.listen(ctx)
+	until(t, "playing", func() bool { return l.cast().State == "playing" })
+	c, all := l.cast(), l.TVs()
+	if !c.ByTV || c.User != tvUser.Name || c.Position < 20 || len(all.Devices) != 1 || all.Devices[0].ID != c.TV.ID {
+		t.Errorf("cast = %+v, devices = %+v", c, all.Devices)
+	}
+	if err := l.Control(ctx, c.TV.ID, "pause", Control{}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "paused", func() bool { return l.cast().State == "paused" })
+
+	// Playing something else there takes its place, and only that is there.
+	second := l.plays(t, Request{MediaID: l.film})
+	go second.listen(ctx)
+	until(t, "the movie", func() bool { c := l.cast(); return c.State == "playing" && c.Playback.MediaID == l.film })
+	if _, err := l.Orders(ctx, tvUser, o.key, 0); err == nil {
+		t.Error("the first video is still there")
+	}
+
+	// A phone sends something: the same page plays it, and now it is of the phone.
+	if err := l.Cast(ctx, kid, c.TV.ID, Request{MediaID: l.shown, Season: 1, Episode: 1}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the episode", func() bool { return second.loads() == 2 && l.cast().State == "playing" })
+	if c := l.cast(); c.ByTV || c.User != kid.Name || len(l.TVs().Casts) != 1 {
+		t.Errorf("cast = %+v", c)
+	}
+}
+
+func TestTVHearsWhyItFails(t *testing.T) {
+	t.Parallel()
+	l := newLG(t)
+	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
+	o := l.plays(t, Request{MediaID: l.shown, Season: 9, Episode: 9})
+	go o.listen(ctx)
+	until(t, "the reason", func() bool {
+		o.mu.Lock()
+		defer o.mu.Unlock()
+		for _, m := range o.got {
+			if v, ok := m["message"].(map[string]any); ok && v["type"] == "FAILED" && v["error"] == ErrNoFile.Error() && v["season"] == 9 {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+// The network of the TV goes away for longer than seer needs to call it gone.
+func TestTVIsAwayForAMoment(t *testing.T) {
+	t.Parallel()
+	l := newLG(t)
+	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
+	o := l.plays(t, Request{MediaID: l.film})
+	time.Sleep(awayAfter + 2*time.Second)
+	if c := l.cast(); c.Error != "" {
+		t.Fatalf("it gave up: %s", c.Error)
+	}
+	go o.listen(ctx)
+	until(t, "playing", func() bool { return l.cast().State == "playing" })
+	if o.loads() != 1 {
+		t.Errorf("%d loads", o.loads())
+	}
+}
+
+func TestTVGoesOnAfterRestart(t *testing.T) {
+	t.Parallel()
+	l := newLG(t)
+	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
+	o := l.plays(t, Request{MediaID: l.film})
+	go o.listen(ctx)
+	until(t, "kept", func() bool {
+		var list []keptCast
+		_ = l.Store.PlayState(ctx, "casts", &list)
+		return len(list) == 1
+	})
+	again := newLab(t, l.Store)
+	again.Resume(ctx)
+	// The first thing the TV asks is answered.
+	if err := again.Answered(tvUser, o.key, Answer{Status: &o.st}); err != nil {
+		t.Fatal(err)
+	}
+	if c := again.cast(); !c.ByTV || c.State != "playing" {
+		t.Errorf("cast = %+v", c)
+	}
+}

@@ -26,6 +26,7 @@ func TestPlayPermissions(t *testing.T) {
 		{"POST", "/api/cast/tv/stop", false, true, false},
 		{"GET", "/api/cast/links/x", false, true, false},
 		{"POST", "/api/tv/app", true, false, false},
+		{"POST", "/api/tv/play", true, false, false},
 		{"GET", "/api/tv/links/x", true, false, false},
 		{"GET", "/api/playing", false, false, false},
 		{"DELETE", "/api/playing/x", false, false, false},

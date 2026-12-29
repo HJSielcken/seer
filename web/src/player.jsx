@@ -149,10 +149,11 @@ const swipePart = 0.7;
 // What goes along to the next episode: how bright the picture is.
 let onward = null;
 
-export function Player({ mediaId, season, episode, at }) {
+// failed is why it could not start: then it waits for Try again.
+export function Player({ mediaId, season, episode, at, failed }) {
   const video = useRef(), screen = useRef();
   const [p, setP] = useState(null); // the playback
-  const [error, setError] = useState('');
+  const [error, setError] = useState(failed || '');
   const [state, setState] = useState({ paused: true, waiting: true, time: 0, buffered: 0, volume: 1, muted: false });
   const [panel, setPanel] = useState(''); // subtitles, options, details or tv
   const [tab, setTab] = useState('choose'); // of the subtitles
@@ -195,7 +196,7 @@ export function Player({ mediaId, season, episode, at }) {
     } catch (e) { setError(e.message); }
   };
   useEffect(() => {
-    start();
+    if (!failed) start();
     // Loading the page again goes on from where you are, not from here.
     if (at !== undefined) history.replaceState(null, '', location.hash.split('?')[0]);
   }, []);
