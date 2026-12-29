@@ -309,6 +309,8 @@ data class Cast(
     val fixedVolume: Boolean = false,
     /** The TV asks whether seer may open its app there. */
     val allow: Boolean = false,
+    /** Somebody started it on the TV itself. Only who is connected with the TV sees it, see [CastState.steered]. */
+    val byTV: Boolean = false,
 ) {
     val isReady get() = state != "loading" && error.isEmpty() && play != null
     val isPaused get() = state == "paused"
@@ -317,7 +319,17 @@ data class Cast(
 
 /** `/api/cast`. [app] is the ID of seer's own player for the TV, or nothing for Google's. [off] is when the settings don't allow TVs. */
 @Serializable
-data class CastState(val devices: List<TV> = emptyList(), val casts: List<Cast> = emptyList(), val app: String = "", val off: Boolean = false)
+data class CastState(val devices: List<TV> = emptyList(), val casts: List<Cast> = emptyList(), val app: String = "", val off: Boolean = false) {
+    /** What to show a bar for: everything that somebody sent to a TV, and what somebody watches on the TV itself when that is the [chosen] one. */
+    fun steered(chosen: ChosenTV?) = casts.filter { !it.byTV || chosen?.among(devices)?.id == it.device.id }
+
+    /** What stands under a TV: what plays with it, and what is on it now. The same as `aboutTV` in `web/src/play-on.jsx`. */
+    fun about(tv: TV): String {
+        val on = casts.find { it.device.id == tv.id && it.play != null && it.error.isEmpty() } ?: return tv.about
+        val title = on.play!!.name
+        return "${tv.about}\n${if (on.isPaused) w.pausedNow(title) else w.playsNow(title)}"
+    }
+}
 
 /** Who watches what, for whoever may change the settings. */
 @Serializable

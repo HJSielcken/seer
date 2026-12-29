@@ -111,6 +111,10 @@ subtitles, the next episode and the buttons on the TV are the same as for any TV
 
 - Open seer once on the TV after you installed or updated it, with somebody signed in who has the
   permission **Watch**. From then on seer knows that the TV has the app.
+- What somebody started on the TV itself can be steered too. Under **Connect to TV** stands what
+  each TV plays. Choose the TV and its remote opens, while the video plays on. From then on that
+  phone or browser has the bar and the remote, and in the app the notification, until you choose
+  **This device** again. Where you were is kept for who is signed in on the TV.
 - While seer is open on the TV, the video starts there right away. Otherwise seer opens it, and turns
   the TV on when that is off but still in the network. The first time the TV asks whether seer may
   connect: say yes with its remote. After a no, seer asks again after a month.
@@ -118,7 +122,11 @@ subtitles, the next episode and the buttons on the TV are the same as for any TV
   plays what you send while it is open.
 - A TV that has Google Cast as well is in the list once. When the app doesn't open, seer casts to
   the TV as before, and tries the app again after 5 minutes.
-- Where you were is kept for who pressed Play, not for who is signed in on the TV.
+- Where you were is kept for who pressed Play on the phone, not for who is signed in on the TV.
+- When the network drops or seer restarts, the video plays on from what the TV already has, and goes
+  on from the same place once seer is back. Phones can steer it again within seconds.
+- When playing on TVs is off in the settings, or seer doesn't know the address of the TV, the app on
+  the TV plays by itself and phones don't see it.
 
 ## Who watches what
 

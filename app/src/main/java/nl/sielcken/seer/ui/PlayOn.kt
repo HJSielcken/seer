@@ -76,21 +76,24 @@ internal suspend fun App.castTo(to: TV, wish: JsonObjectBuilder.() -> Unit) {
 
 /** Asks where to play. [then] runs once a TV is chosen. */
 fun App.choosePlayer(then: (() -> Unit)? = null) = show { sheet ->
-    val devices = tvs().devices
+    val state = tvs()
+    val devices = state.devices
     val chosen = player.tv
     val there = chosen?.among(devices)
     val options = buildList {
         if (can(Permission.WATCH)) add(Triple("", w.thisDevice, w.android as String?))
         // One that isn't in the list now is still what Play goes to.
         if (chosen != null && there == null) add(Triple(chosen.id, chosen.name, null))
-        devices.forEach { add(Triple(it.id, it.name, it.about)) }
+        devices.forEach { add(Triple(it.id, it.name, state.about(it))) }
     }
     SheetFrame(sheet, w.choosePlayer) {
         Choices(options, (there?.id ?: chosen?.id).orEmpty()) { id ->
             val to = devices.find { it.id == id } ?: chosen?.takeIf { it.id == id }?.let { TV(it.id, it.name) }
             sheet.close()
             player.choose(to)
-            if (to != null && then != null) then() else toast(if (to != null) w.playsOnTV(to.name) else w.playsHere)
+            if (to != null && then != null) then()
+            else if (to != null && state.casts.any { it.device.id == to.id }) remote(to.id)
+            else toast(if (to != null) w.playsOnTV(to.name) else w.playsHere)
         }
         if (devices.isEmpty()) Txt(w.noTV, color = colours.muted)
     }

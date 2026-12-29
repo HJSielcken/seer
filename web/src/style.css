@@ -1237,7 +1237,7 @@ html:has(.playing) { overflow: hidden; scrollbar-gutter: auto; }
 .sub-style > .small { padding: 0; }
 .choice { display: flex; flex-direction: column; }
 .choice button { border: 0; justify-content: flex-start; text-align: left; padding: 8px 4px; gap: 10px; }
-.choice small { display: block; font-weight: 400; font-size: var(--t2); opacity: .8; }
+.choice small { display: block; white-space: pre-line; font-weight: 400; font-size: var(--t2); opacity: .8; }
 
 .play-details p { margin: 0 0 8px; }
 .play-details dl { margin: 0; font-size: var(--t2); }

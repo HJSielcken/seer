@@ -24,6 +24,7 @@ let show = () => {}; // set by the page below
 let video; // the element
 let players; // plays, pauses and seeks
 let say = () => {}; // tells seer something
+let useTools = () => ({}); // the buttons to download a subtitle, where the page has them
 let loaded = false; // whether there is a picture of the video that was asked for last
 
 let playing = ''; // the address of the video, by which seer knows it
@@ -60,7 +61,7 @@ async function lookAtTime() {
 
 // connect tells which element the video is in, and what plays it.
 export function connect(to) {
-  ({ video, players, say } = to);
+  ({ video, players, say, useTools = useTools } = to);
   video.addEventListener('loadeddata', () => { loaded = true; });
   for (const e of ['loadeddata', 'seeked', 'playing']) video.addEventListener(e, lookAtTime);
 }
@@ -294,6 +295,12 @@ function Playing({ p }) {
     if (to?.image || track?.image) ask('tracks', { subtitle }); // the video starts again
     else change('tracks', { subtitle }, { subtitle }, 0);
   };
+  const goesOn = useRef(false); // once the dialog over the picture closes
+  const tools = useTools({
+    p, track, changed: (what) => ask('subtitles', what),
+    onOpen: () => { goesOn.current = !video.paused; players.pause(); },
+    onClose: () => { if (goesOn.current) players.play(); },
+  });
   const setDelay = (delay) => change('delay', { subtitles: p.subtitles.map((t) => (t === track ? { ...t, delay } : t)) }, { subtitle: p.subtitle, delay });
 
   const pauses = paused ? words.play : words.pause;
@@ -312,6 +319,8 @@ function Playing({ p }) {
   const point = () => { if (Date.now() - awayAt.current > 1500) wake(); };
 
   return (
+    <>
+    {tools.dialog}
     <div class={`player ${shown ? '' : 'idle'}`} onClick={tap} onPointerMove={point}>
       {p.style && <Subtitle p={p} lift={shown && panel !== 'subtitles' ? (240 / page) * 100 : 0} example={panel === 'subtitles' && (canMove(track) || (!track && tab !== 'choose'))} />}
       <div class="tv-over" style={{ zoom: innerHeight / page }}>
@@ -340,7 +349,7 @@ function Playing({ p }) {
           <div class={`player-panel ${panel === 'details' ? 'watching' : ''}`} role="dialog" aria-label={names[panel]}>
             {!tabbed && <div class="player-panel-head"><h2>{names[panel]}</h2>{close}</div>}
             {panel === 'subtitles' && (
-              <Subtitles p={p} value={p.subtitle} tab={tab} onTab={setTab} onPick={pickSubtitle} close={tabbed && close} style={p.style} delay={track?.delay || 0}
+              <Subtitles p={p} value={p.subtitle} tab={tab} onTab={setTab} onPick={pickSubtitle} tools={tools.buttons} close={tabbed && close} style={p.style} delay={track?.delay || 0}
                 onChange={(style) => change('style', { style }, { style })} onDelay={setDelay} />
             )}
             {panel === 'options' && (
@@ -362,6 +371,7 @@ function Playing({ p }) {
           : skippable && !skippable.last && (!past || (past === 'time' && shown)) && <button type="button" class="player-skip" onClick={() => { wake(); seek(skippable.end); }}><Icon name="skip" size={16} />{skipLabel(skippable)}</button>}
       </div>
     </div>
+    </>
   );
 }
 

@@ -48,6 +48,9 @@ type Cast struct {
 	Counting bool `json:"counting,omitempty"`
 	// Fixed is true when the volume can't change, as with an amplifier behind the TV.
 	Fixed bool `json:"fixedVolume,omitempty"`
+	// ByTV is true for what somebody started on the TV itself. The apps show that to
+	// who connects with the TV.
+	ByTV bool `json:"byTV,omitempty"`
 }
 
 // Casts is the state of everything that has to do with TVs.
@@ -78,6 +81,7 @@ type casting struct {
 	way     int // see sendBest
 	loading bool
 	allow   bool // the TV asks for permission
+	byTV    bool // somebody started it on the TV itself
 	error   string
 	loaded  Style           // the style its subtitle files were made for
 	heights int             // the subtitle it has for every height, see tvTracks
@@ -101,6 +105,7 @@ type keptCast struct {
 	Key, Owner, Base string
 	Own              bool   // it runs seer's own player
 	LG               string // the ID of the LG TV whose app plays
+	ByTV             bool
 }
 
 func (c *casting) current() *session { c.mu.Lock(); defer c.mu.Unlock(); return c.s }
@@ -142,7 +147,7 @@ func (p *Player) TVs() Casts {
 func (c *casting) state() Cast {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	out := Cast{TV: TV{c.tv.ID, c.tv.Name, c.p.modelOf(c.tv), c.kind(), c.tv.Host()}, State: "loading", User: c.user.Name, Error: c.error, Allow: c.allow}
+	out := Cast{TV: TV{c.tv.ID, c.tv.Name, c.p.modelOf(c.tv), c.kind(), c.tv.Host()}, State: "loading", User: c.user.Name, Error: c.error, Allow: c.allow, ByTV: c.byTV}
 	if c.s != nil {
 		c.s.mu.Lock()
 		pb := c.s.Playback
@@ -211,7 +216,7 @@ func (p *Player) Cast(ctx context.Context, u store.User, device string, r Reques
 	if c != nil {
 		// The TV is on already: this takes the place of what it plays.
 		c.mu.Lock()
-		c.user, c.ask, c.way, c.error = u, r, sendBest, ""
+		c.user, c.ask, c.way, c.error, c.byTV = u, r, sendBest, "", false
 		c.mu.Unlock()
 		go c.load(context.WithoutCancel(ctx), true)
 		return nil
@@ -638,7 +643,13 @@ func (c *casting) fail(err error) {
 	c.p.Log.Warn("playing on a TV failed", "tv", c.tv.Name, "model", c.tv.Model, "address", c.tv.Address(), "err", err)
 	c.mu.Lock()
 	c.error = err.Error()
+	conn, byTV, r := c.conn, c.byTV, c.ask
 	c.mu.Unlock()
+	if byTV { // who is in front of the TV sees it there, and can try again
+		go func() {
+			_ = conn.Say(context.Background(), map[string]any{"type": "FAILED", "error": err.Error(), "mediaId": r.MediaID, "season": r.Season, "episode": r.Episode})
+		}()
+	}
 	time.AfterFunc(15*time.Second, func() {
 		c.mu.Lock()
 		still := c.error != ""
@@ -886,7 +897,7 @@ func (p *Player) keepCasts() {
 		c.mu.Lock()
 		if c.s != nil && !c.loading {
 			k := keptCast{ID: c.tv.ID, Name: c.tv.Name, Model: c.tv.Model, Host: c.tv.Host(), Port: c.tv.Port(), User: c.user, Ask: c.ask,
-				Way: c.way, Loaded: c.loaded, Heights: c.heights, Delays: c.delays, Session: c.s.kept()}
+				Way: c.way, Loaded: c.loaded, Heights: c.heights, Delays: c.delays, Session: c.s.kept(), ByTV: c.byTV}
 			if lg, ok := c.conn.(*lgScreen); ok {
 				k.LG = lg.id
 			}
@@ -919,7 +930,7 @@ func (p *Player) resume(ctx context.Context) {
 			continue
 		}
 		c := p.newCasting(cast.Device{ID: k.ID, Name: k.Name, Model: k.Model}.At(k.Host, k.Port), k.User, k.Ask)
-		c.s, c.way, c.loaded, c.heights, c.delays = k.Session, k.Way, k.Loaded, k.Heights, k.Delays
+		c.s, c.way, c.loaded, c.heights, c.delays, c.byTV = k.Session, k.Way, k.Loaded, k.Heights, k.Delays, k.ByTV
 		if k.Key != "" { // the browser or app goes on asking for orders
 			r := newRelay(k.Key, k.Owner, k.Base, c)
 			r.own = k.Own
@@ -927,7 +938,7 @@ func (p *Player) resume(ctx context.Context) {
 			r.s.Store(k.Session)
 			c.conn = r
 			if k.LG != "" {
-				s := &lgScreen{relay: r, id: k.LG}
+				s := c.newLG(r, k.LG, nil)
 				c.conn = s
 				if tv, ok := p.lg.at("", k.LG); ok && tv.Key != "" {
 					go c.followLG(s, tv)

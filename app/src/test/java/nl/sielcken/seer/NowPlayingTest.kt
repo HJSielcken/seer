@@ -6,6 +6,7 @@ import nl.sielcken.seer.core.client.HttpAnswer
 import nl.sielcken.seer.core.client.HttpTransport
 import nl.sielcken.seer.core.model.Cast
 import nl.sielcken.seer.core.model.CastState
+import nl.sielcken.seer.core.model.ChosenTV
 import nl.sielcken.seer.core.model.PlayNext
 import nl.sielcken.seer.core.model.Playback
 import nl.sielcken.seer.core.model.TV
@@ -63,6 +64,18 @@ class NowPlayingTest {
         assertTrue(platform.told.isEmpty())
         app.playing.heard(CastState(casts = listOf(cast("Bedroom", "paused"), cast("Kitchen"))))
         assertEquals("the one that plays comes first", "id of Kitchen", platform.told.single().first!!.tv!!.id)
+    }
+
+    @Test
+    fun whatSomebodyWatchesOnTheTVItself() {
+        val state = CastState(listOf(TV("lg", "Bedroom"), TV("tv", "Kitchen")), listOf(Cast(TV("lg", "Bedroom"), "paused", play = Playback(title = "The Cartographers", line = "S01E02 Second"), byTV = true)))
+        assertEquals("nobody is connected with it", emptyList<Cast>(), state.steered(null))
+        assertEquals(emptyList<Cast>(), state.steered(ChosenTV("tv", "Kitchen", 0)))
+        assertEquals(state.casts, state.steered(ChosenTV("lg", "Bedroom", 0)))
+        assertEquals("webOS\nPaused: The Cartographers S01E02 Second", state.about(TV("lg", "Bedroom", kind = "webos")))
+        assertEquals("Chromecast", state.about(TV("tv", "Kitchen", kind = "chromecast")))
+        app.playing.heard(state)
+        assertTrue(platform.told.isEmpty())
     }
 
     @Test

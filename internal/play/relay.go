@@ -83,6 +83,7 @@ type RelayStatus struct {
 type relay struct {
 	key, owner, base string
 	own              bool
+	patient          bool // a video waits for a TV whose network is away for a moment
 	changed          func()
 	said             func(json.RawMessage)
 	s                atomic.Pointer[session] // what it plays
@@ -183,7 +184,7 @@ func (r *relay) ask(ctx context.Context, m map[string]any) error {
 			r.mu.Lock()
 			here := r.here()
 			r.mu.Unlock()
-			if !here {
+			if !here && !(r.patient && m["type"] == "LOAD") {
 				return errAway
 			}
 		}

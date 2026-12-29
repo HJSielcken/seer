@@ -29,8 +29,8 @@ request gets a debug APK in a comment, and the screenshots with the label
 `webos/` is a small app that asks where seer is and opens the web app there. So nearly
 everything about the TV is in the web app, and only runs on a TV: `web/src/webos.js`
 (the TV and its player), `tv-home.jsx` (its Home), `arrows.js` (the remote), `webos.css` (sizes) and `pick.jsx`
-(choosing from a list). `from-phone.jsx` plays what somebody sends to the TV; the server's side is
-`internal/play/lg.go`. How that looks is in `tv-player.jsx`, which the player for Chromecasts (`web/tv`) uses too.
+(choosing from a list). `from-phone.jsx` plays what somebody sends to the TV and what somebody starts there; the server's side is
+`internal/play/lg.go`. Only when seer can't steer the TV, `player.jsx` plays there. How that looks is in `tv-player.jsx`, which the player for Chromecasts (`web/tv`) uses too.
 
 `cd web && npm ci && cd .. && node webos/build.mjs 0.2.0` makes
 `out/nl.sielcken.seer_0.2.0_all.ipk`. The **LG TV**

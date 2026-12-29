@@ -50,8 +50,9 @@ request the label `screenshots` does.
 ## The app for LG TVs
 
 `webos/` only asks for the address of seer and opens the web app there, so the TV shows the web app itself, with the class
-`on-tv` on `<html>` and `onTV` (`web/src/webos.js`) in the code. What somebody sends to a TV has a screen of its own, `web/src/tv-player.jsx`: in this app
-`from-phone.jsx` plays it with LG's player, and on a Chromecast `web/tv` does with Google's. It looks and works
+`on-tv` on `<html>` and `onTV` (`web/src/webos.js`) in the code. What plays on a TV has a screen of its own, `web/src/tv-player.jsx`: in this app
+`from-phone.jsx` plays it with LG's player, both what a phone sends and what somebody starts on the TV (`WatchOnTV`; `player.jsx` is only for when
+seer can't steer the TV), and on a Chromecast `web/tv` does with Google's. It looks and works
 as the player of this app: what they share is in `web/src/player-parts.jsx`, `style.css` and `webos.css`, and a change to the controls in
 `player.jsx` goes in `tv-player.jsx` too.
 
@@ -66,6 +67,10 @@ as the player of this app: what they share is in `web/src/player-parts.jsx`, `st
 - LG's player can get stuck without an error. `stuck.js` has seer log each pause and stop of both players, with the cause ("the video
   on the TV"). It never picks a simpler version, and loads the video again only when somebody pressed Play and nothing happens.
 - webOS 24 is Chrome 108, 25 is 120 and 26 is 132: don't use what is newer.
+- What somebody started on the TV itself has `byTV` in `/api/cast`. The apps name it in the list of TVs, and show its bar and remote only to who chose that TV
+  (`steers` in `play-on.jsx`, `CastState.steered`).
+- The network can go away and seer can restart at any moment. `from-phone.jsx` then asks again, loads the video again only when that broke, and
+  connects anew when seer forgot it. Keep it that way: only an order to stop, or a 404 while nothing was lost, ends a video.
 - A TV is in the list of TVs once. seer knows an LG TV with the app and the Chromecast in it by their address (`devices` in
   `internal/play/lg.go`), and so does the phone (`CastState.with`). seer opens the app over the network (`internal/webos`) and casts when that fails.
 - What is only for a TV and its remote has no counterpart in the Android app.

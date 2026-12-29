@@ -20,7 +20,7 @@ import { Hidden } from './hidden.jsx';
 import { Problems } from './problems.jsx';
 import { Cleanup } from './cleanup.jsx';
 import { Player } from './player.jsx';
-import { FromPhone, useWaitForPhone } from './from-phone.jsx';
+import { FromPhone, useWaitForPhone, WatchOnTV } from './from-phone.jsx';
 import { CastBars } from './remote.jsx';
 import { Offline, startApp, turnOff } from './push.jsx';
 import { Spinner } from './components.jsx';
@@ -196,7 +196,7 @@ function App() {
       setAuth((old) => (!a.user ? { ...a, needLogin: true } : JSON.stringify(a) === JSON.stringify(old) ? old : a));
     }, () => {});
   });
-  useWaitForPhone(onTV && !!auth?.user && can('watch') && !route.startsWith('/from-phone/'));
+  useWaitForPhone(onTV && !!auth?.user && can('watch') && !/^\/(from-phone|watch)\//.test(route)); // WatchOnTV does it by itself
   if (!auth) return <div class="boot"><Spinner /></div>;
   if (auth.offline) return <Offline onRetry={load} />;
   if (auth.needLogin) { const SignIn = isWide() ? WideLogin : Login; return <SignIn jellyfin={auth.jellyfin !== false} onDone={() => load()} />; }
@@ -205,10 +205,11 @@ function App() {
   const logout = async () => { await turnOff(); await api.post('/auth/logout'); session.user = null; clearCache(); setAuth({ needLogin: true }); };
 
   let page, m;
-  if (onTV && (m = route.match(/^\/from-phone\/(\w+)$/))) return <><FromPhone key={m[1]} id={m[1]} /><Overlays /></>;
+  if (onTV && (m = route.match(/^\/from-phone\/(\w+)$/))) return <><FromPhone key={m[1]} id={m[1]} /><Overlays /><SelectPicker /></>;
   if ((m = route.match(/^\/watch\/(\d+)\/(\d+)\/(\d+)/)) && can('watch')) {
     const at = new URLSearchParams(route.split('?')[1]).get('at');
-    return <><Player key={route} mediaId={Number(m[1])} season={Number(m[2])} episode={Number(m[3])} at={at ? Number(at) : undefined} /><Overlays />{onTV && <SelectPicker />}</>;
+    const Watch = onTV ? WatchOnTV : Player;
+    return <><Watch key={route} mediaId={Number(m[1])} season={Number(m[2])} episode={Number(m[3])} at={at ? Number(at) : undefined} /><Overlays />{onTV && <SelectPicker />}</>;
   }
   if ((m = route.match(/^\/tmdb\/(movie|tv)\/(\d+)/))) page = <Title key={route} type={m[1]} tmdbId={Number(m[2])} from={from} />;
   else if ((m = route.match(/^\/media\/(\d+)/))) page = <Title key={route} mediaId={Number(m[1])} from={from} />;

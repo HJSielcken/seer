@@ -248,9 +248,9 @@ func (p *Player) lgHost(a AppOnTV, from string) string {
 	return ""
 }
 
-// AppOpen is the app on an LG TV that waits for something to play. It gives the
-// key to get it with (Orders), or "" when nobody wanted anything for a while.
-func (p *Player) AppOpen(ctx context.Context, u store.User, a AppOnTV, from string) (string, error) {
+// meet takes in what the app on an LG TV says of itself, and gives the address of
+// the TV.
+func (p *Player) meet(a AppOnTV, from string) (string, error) {
 	if st := p.Settings().Play; !st.Enabled || !st.Cast {
 		return "", ErrCastOff
 	}
@@ -263,7 +263,6 @@ func (p *Player) AppOpen(ctx context.Context, u store.User, a AppOnTV, from stri
 	}
 	a.Device, a.Less = a.Device.clean(), a.Less.clean()
 	a.Device.OpenLink, a.Less.OpenLink = true, true
-	wait := &lgWait{u.ID, make(chan string, 1)}
 	p.lg.mu.Lock()
 	i := slices.IndexFunc(p.lg.list, func(t *lgTV) bool { return t.ID == a.ID })
 	if i < 0 {
@@ -287,7 +286,6 @@ func (p *Player) AppOpen(ctx context.Context, u store.User, a AppOnTV, from stri
 	if keep {
 		tv.Seen = time.Now()
 	}
-	tv.open = append(tv.open, wait)
 	p.lg.mu.Unlock()
 	if moved {
 		p.Log.Info("seer's app is on an LG TV", "address", host)
@@ -296,6 +294,17 @@ func (p *Player) AppOpen(ctx context.Context, u store.User, a AppOnTV, from stri
 	if keep {
 		p.keepLGs()
 	}
+	return host, nil
+}
+
+// AppOpen is the app on an LG TV that waits for something to play. It gives the
+// key to get it with (Orders), or "" when nobody wanted anything for a while.
+func (p *Player) AppOpen(ctx context.Context, u store.User, a AppOnTV, from string) (string, error) {
+	if _, err := p.meet(a, from); err != nil {
+		return "", err
+	}
+	wait := &lgWait{u.ID, make(chan string, 1)}
+	p.lg.change(a.ID, func(t *lgTV) { t.open = append(t.open, wait) })
 	p.appIsBack(a.ID)
 	end := time.NewTimer(pollFor)
 	defer end.Stop()
@@ -305,18 +314,59 @@ func (p *Player) AppOpen(ctx context.Context, u store.User, a AppOnTV, from stri
 	case <-end.C:
 	case <-ctx.Done():
 	}
-	p.lg.mu.Lock()
-	tv.open = slices.DeleteFunc(tv.open, func(w *lgWait) bool { return w == wait })
-	if ctx.Err() == nil {
-		tv.heard = time.Now()
-	}
-	p.lg.mu.Unlock()
+	p.lg.change(a.ID, func(t *lgTV) {
+		t.open = slices.DeleteFunc(t.open, func(w *lgWait) bool { return w == wait })
+		if ctx.Err() == nil {
+			t.heard = time.Now()
+		}
+	})
 	select {
 	case key := <-wait.key: // just now
 		return key, nil
 	default:
 		return "", ctx.Err()
 	}
+}
+
+// AppPlays plays what somebody chose in the app on the TV itself. It goes the same way
+// as what a phone sends there, so every phone and browser can steer it. The app gets the
+// key for its orders.
+func (p *Player) AppPlays(ctx context.Context, u store.User, a AppOnTV, from string, r Request) (string, error) {
+	host, err := p.meet(a, from)
+	if err != nil {
+		return "", err
+	}
+	tv, _ := p.lg.at("", a.ID)
+	d, ok := p.castAt(host)
+	if !ok {
+		d = cast.Device{ID: lgPrefix + a.ID, Name: lgName}.At(host, 0)
+	}
+	// The app has the screen now, so nothing else plays there.
+	p.mu.Lock()
+	var old []*casting
+	for _, c := range p.casts {
+		conn, _ := c.link()
+		if s, ok := conn.(*lgScreen); ok && s.id == a.ID || c.tv.ID == d.ID || c.tv.Host() == host {
+			old = append(old, c)
+		}
+	}
+	p.mu.Unlock()
+	for _, c := range old {
+		c.finish()
+	}
+	c := p.newCasting(d, u, r)
+	c.loading, c.byTV = true, true
+	s := c.newLG(newRelay(newID(), u.ID, "", c), a.ID, nil)
+	c.conn = s
+	p.mu.Lock()
+	p.casts[d.ID] = c
+	p.mu.Unlock()
+	if tv.Key != "" {
+		go c.followLG(s, tv)
+	}
+	go c.follow()
+	go c.load(context.WithoutCancel(ctx), true)
+	return s.key, nil
 }
 
 // appIsBack ends what was on a TV whose app started again since.
@@ -341,16 +391,45 @@ func (p *Player) appIsBack(id string) {
 type lgScreen struct {
 	*relay
 	id string
+	c  *casting
 
-	at sync.Mutex
-	tv *webos.TV
+	at    sync.Mutex
+	tv    *webos.TV
+	tries int       // to connect for the volume, since that last worked
+	next  time.Time // when to try again
+}
+
+func (c *casting) newLG(r *relay, id string, tv *webos.TV) *lgScreen {
+	r.own, r.patient = true, true
+	return &lgScreen{relay: r, id: id, c: c, tv: tv, next: time.Now().Add(lgRedial)}
+}
+
+// lgRedial is how long seer waits before it connects again for the volume. It gets
+// longer when that doesn't work.
+const lgRedial = 20 * time.Second
+
+// Refresh also connects with the TV again, when that broke.
+func (s *lgScreen) Refresh(ctx context.Context) error {
+	if tv, ok := s.c.p.lg.at("", s.id); ok && tv.Key != "" && !s.away() {
+		s.at.Lock()
+		again := (s.tv == nil || s.tv.Closed()) && time.Now().After(s.next)
+		if again {
+			s.tries++
+			s.next = time.Now().Add(lgRedial << min(s.tries, 5))
+		}
+		s.at.Unlock()
+		if again {
+			go s.c.followLG(s, tv)
+		}
+	}
+	return s.relay.Refresh(ctx)
 }
 
 func (s *lgScreen) remote() *webos.TV { s.at.Lock(); defer s.at.Unlock(); return s.tv }
 
 func (s *lgScreen) use(tv *webos.TV) {
 	s.at.Lock()
-	s.tv = tv
+	s.tv, s.tries = tv, 0
 	s.at.Unlock()
 	select {
 	case <-s.done: // it was over before the TV answered
@@ -462,8 +541,7 @@ func (c *casting) inApp(ctx context.Context, tv lgTV) (screen, error) {
 		}
 	}
 	key := newID()
-	s := &lgScreen{relay: newRelay(key, w.user, "", c), id: tv.ID, tv: remote}
-	s.own = true
+	s := c.newLG(newRelay(key, w.user, "", c), tv.ID, remote)
 	c.mu.Lock()
 	c.conn = s
 	c.mu.Unlock()
@@ -481,6 +559,12 @@ func (c *casting) followLG(s *lgScreen, tv lgTV) {
 	remote, err := c.dialLG(ctx, tv, false)
 	if err != nil {
 		c.p.Log.Debug("no volume of the TV", "tv", c.tv.Name, "err", err)
+		if errors.Is(err, context.Canceled) || errors.Is(err, webos.ErrRefused) {
+			// It wants to ask somebody, and not every time.
+			s.at.Lock()
+			s.next = time.Now().Add(askAgain)
+			s.at.Unlock()
+		}
 		return
 	}
 	s.use(remote)

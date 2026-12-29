@@ -103,7 +103,7 @@ fun tvs(): CastState {
     var busy by remember { mutableStateOf(false) }
     val heard = fetch<CastState>(if (app.can(Permission.CAST)) "/cast" else null, if (busy) 2_000 else 15_000).data
     val state = heard ?: CastState()
-    LaunchedEffect(heard) { heard?.let(app.playing::heard) }
+    LaunchedEffect(heard, app.player.tv) { heard?.let(app.playing::heard) }
     val nearby by app.platform.tvs.nearby
     LaunchedEffect(state.app) { app.platform.tvs.player = state.app }
     LaunchedEffect(state.casts.isEmpty()) { busy = state.casts.isNotEmpty() }
@@ -396,7 +396,7 @@ private fun counting(cast: Cast): Double {
 
 /** A bar for each TV that plays something, on every page. */
 @Composable
-fun CastBars() = Column { tvs().casts.forEach { cast -> key(cast.device.id) { CastBar(cast) } } }
+fun CastBars() = Column { tvs().steered(LocalApp.current.player.tv).forEach { cast -> key(cast.device.id) { CastBar(cast) } } }
 
 @Composable
 private fun CastBar(cast: Cast) {

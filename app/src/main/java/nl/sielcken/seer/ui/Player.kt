@@ -363,7 +363,8 @@ private fun PlayerScreen(watch: Watch) {
     var declined by remember { mutableStateOf(false) } // the next episode, during these credits
     var past by remember { mutableStateOf<Past?>(null) } // why the button to skip this part went
     LaunchedEffect(swiping) { if (!swiping) { delay(700); swiped = null } }
-    val devices = tvs().devices
+    val onTVs = tvs()
+    val devices = onTVs.devices
     val shown = active || !state.playing || held || (panel != null && panel != PanelKind.DETAILS) // details can stay while you watch
     fun wake() { active = true; touched++ }
     fun back() = app.back()
@@ -522,7 +523,7 @@ private fun PlayerScreen(watch: Watch) {
                         w.ready to w.ahead((state.buffered - state.position).roundToInt().coerceAtLeast(0)),
                         if (state.shown > 0) w.frames to w.skipped(state.skipped, state.shown + state.skipped) else null,
                     ))
-                    PanelKind.TV -> if (devices.isEmpty()) Txt(w.noTV, color = colours.muted) else Choices(devices.map { Triple(it.id, it.name, it.about) }, null) { id ->
+                    PanelKind.TV -> if (devices.isEmpty()) Txt(w.noTV, color = colours.muted) else Choices(devices.map { Triple(it.id, it.name, onTVs.about(it)) }, null) { id ->
                         panel = null
                         watch.video.pause()
                         app.launch {

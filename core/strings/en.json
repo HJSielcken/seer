@@ -1430,6 +1430,8 @@
     "noScreen": "{tv} has no screen.",
     "theTV": "the TV",
     "playingOn": "Playing on {tv}.",
+    "playsNow": "Playing: {title}",
+    "pausedNow": "Paused: {title}",
     "playHere": "Play here",
     "stop": "Stop",
     "startedBy": "Started by",
