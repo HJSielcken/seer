@@ -600,7 +600,7 @@ func (p *Player) negotiate(ctx context.Context, s *session, r Request) error {
 }
 
 func (p *Player) ask(ctx context.Context, s *session, r Request, q Quality) error {
-	ask := jellyfin.PlayRequest{UserID: s.Viewer, Audio: r.Audio, MaxBits: q.bits, Profile: r.Device.profile(q)}
+	ask := jellyfin.PlayRequest{UserID: s.Viewer, MaxBits: q.bits, Profile: r.Device.profile(q)}
 	none := -1
 	ask.Subtitle = &none
 	j := p.Jellyfin()
@@ -617,7 +617,14 @@ func (p *Player) ask(ctx context.Context, s *session, r Request, q Quality) erro
 	src := info.Sources[i]
 	again := i > 0
 	audio := tracks(src, "Audio")
-	if r.Audio == nil && r.AudioLang != nil && *r.AudioLang != "" {
+	if r.Audio != nil {
+		// Jellyfin only listens to the number of a track together with the ID of the
+		// file, which the first answer gives. Without it, it goes by its own choice
+		// and may send the whole file, where a screen plays the first track.
+		if _, ok := byIndex(audio, *r.Audio); ok {
+			ask.Audio, again = r.Audio, true
+		}
+	} else if r.AudioLang != nil && *r.AudioLang != "" {
 		if t, ok := byLang(audio, *r.AudioLang); ok && (src.DefaultAudio == nil || *src.DefaultAudio != t.Index) {
 			ask.Audio, again = &t.Index, true
 		}
@@ -887,7 +894,8 @@ type Report struct {
 	Paused   bool    `json:"paused"`
 	// Bars are those in the video, once the browser has seen them.
 	Bars *Bars `json:"bars"`
-	// Happened is why the video on a TV paused or stood still, for the log.
+	// Happened is why the video on a TV paused or stood still, or why a browser
+	// could not show it, for the log.
 	Happened string `json:"happened"`
 	// Subtitle is the one somebody just chose, -1 for none.
 	Subtitle *int `json:"subtitle"`
@@ -913,6 +921,13 @@ func (p *Player) Seen(ctx context.Context, u store.User, id string, r Report) (S
 	if err != nil {
 		return Said{}, err
 	}
+	if r.Happened != "" {
+		if s.Screen.OpenLink {
+			p.happened(s.On, s.Title, r.Happened)
+		} else {
+			p.Log.Warn("a browser could not show the video", "on", s.On, "title", s.Title, "episode", s.Line, "video", s.Details.Sent.Video, "converts", s.Converts, "what", fmt.Sprintf("%.200q", r.Happened))
+		}
+	}
 	to, err := p.started(ctx, s, r)
 	if err != nil {
 		return Said{}, err
@@ -926,9 +941,6 @@ func (p *Player) Seen(ctx context.Context, u store.User, id string, r Report) (S
 		p.mu.Lock()
 		p.bars[s.Item] = *r.Bars
 		p.mu.Unlock()
-	}
-	if r.Happened != "" {
-		p.happened(s.On, s.Title, r.Happened)
 	}
 	if r.Subtitle != nil {
 		p.pick(ctx, s, *r.Subtitle)

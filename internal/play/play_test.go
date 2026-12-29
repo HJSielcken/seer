@@ -101,6 +101,7 @@ func newJellyfin(t *testing.T) *fakeJellyfin {
 		var ask struct {
 			UserID  string `json:"UserId"`
 			Audio   *int   `json:"AudioStreamIndex"`
+			Source  string `json:"MediaSourceId"`
 			Profile struct {
 				Transcoding []struct{ AudioCodec string } `json:"TranscodingProfiles"`
 				Direct      []struct{ Container string }  `json:"DirectPlayProfiles"`
@@ -112,7 +113,7 @@ func newJellyfin(t *testing.T) *fakeJellyfin {
 			return
 		}
 		audio := 1
-		if ask.Audio != nil {
+		if ask.Audio != nil && ask.Source == "src" { // as Jellyfin does: without the file it ignores the track
 			audio = *ask.Audio
 		}
 		id, length := r.PathValue("id"), 60*jellyfin.Ticks
@@ -122,6 +123,9 @@ func newJellyfin(t *testing.T) *fakeJellyfin {
 		kind, direct, why := "mkv", false, "ContainerNotSupported,AudioCodecNotSupported"
 		if f.mp4 {
 			kind, direct, why = "mp4", strings.Contains(ask.Profile.Direct[0].Container, "mp4"), "ContainerNotSupported"
+			if audio != 1 { // only the first track plays from the whole file
+				direct, why = false, "SecondaryAudioNotSupported"
+			}
 		}
 		fmt.Fprintf(w, `{"PlaySessionId":"ps","MediaSources":[{"Id":"src","Path":"/media/film.mkv","Container":"%s","SupportsDirectPlay":%t,"Bitrate":5000000,"RunTimeTicks":%d,"DefaultAudioStreamIndex":1,
 			"TranscodingUrl":"/videos/%s/master.m3u8?AudioCodec=%s&AudioStreamIndex=%d&SegmentContainer=mp4&ApiKey=%s&TranscodeReasons=%s",
@@ -688,6 +692,30 @@ func TestLogsWhatTVAsksFor(t *testing.T) {
 	}
 }
 
+// The sound somebody picks is what they hear, also when their screen could play
+// the file as it is.
+func TestPicksSound(t *testing.T) {
+	t.Parallel()
+	l, ctx := newLab(t, nil), context.Background()
+	l.jf.mp4 = true
+	device := Device{Containers: []string{"mp4"}, Video: []string{"h264"}, Audio: []string{"aac", "eac3"}}
+	for _, x := range []struct {
+		pick, plays int
+		direct      bool
+	}{{1, 1, true}, {2, 2, false}, {9, 1, true}} {
+		p, err := l.Start(ctx, kid, Request{MediaID: l.film, Audio: &x.pick, Device: device})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Audio != x.plays || p.Direct != x.direct {
+			t.Errorf("picked %d: plays %d, direct %v", x.pick, p.Audio, p.Direct)
+		}
+		if s, _ := l.find(kid, p.ID); !x.direct && !strings.Contains(s.Upstream, fmt.Sprintf("AudioStreamIndex=%d&", x.plays)) {
+			t.Errorf("picked %d: asks Jellyfin for %s", x.pick, s.Upstream)
+		}
+	}
+}
+
 // A page on a TV tells why its video stopped, for the log.
 func TestLogsWhatHappens(t *testing.T) {
 	t.Parallel()
@@ -701,9 +729,15 @@ func TestLogsWhatHappens(t *testing.T) {
 	if _, err := l.Seen(ctx, kid, pb.ID, Report{Position: 5, Happened: "stands still\nat 0:05"}); err != nil {
 		t.Fatal(err)
 	}
+	if pb, err = l.Start(ctx, kid, Request{MediaID: l.film, Device: Device{Name: "Chrome on Windows"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Seen(ctx, kid, pb.ID, Report{Position: 5, Happened: "no picture"}); err != nil {
+		t.Fatal(err)
+	}
 	c := l.newCasting(cast.Device{Name: "Living room"}, kid, Request{})
 	c.said(json.RawMessage(`{"type":"HAPPENED","what":"paused by the phone"}`))
-	for _, want := range []string{"on=webos", `tv="LG TV"`, "stands still", `tv="Living room"`, "paused by the phone"} {
+	for _, want := range []string{"on=webos", `tv="LG TV"`, "stands still", "level=WARN", `on="Chrome on Windows"`, "no picture", `tv="Living room"`, "paused by the phone"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("no %s in %s", want, out.String())
 		}

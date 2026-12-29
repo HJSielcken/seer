@@ -16,6 +16,10 @@ Everybody else only sees what there is to watch or request.
 - Jellyfin sends the video, and converts only what the screen can't play. **Playback
   details** in the player (or `i`) and in the remote of a TV say what is converted and
   why. Converting 4K takes a strong server or hardware conversion in Jellyfin.
+- Some browsers say that they can play a file and then don't. When the original doesn't start
+  within 15 seconds (60 when nothing of it came in), or breaks, seer lets Jellyfin convert the
+  picture, and the log has a line `a browser could not show the video` with why. Choose
+  **Original** under Quality to try it again.
 - seer passes the video on, so the browser never gets a key or address of Jellyfin.
 - Subtitles have a size, a height, a font, a colour, an outline, a shadow and a background,
   which count everywhere. Drag the text up or down, or use **Adjust** and **Style** behind
