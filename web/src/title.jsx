@@ -5,11 +5,11 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, img, bytes, can } from './api.js';
 import { hero, playPath } from './ahead.js';
 import { cached, clearCache, isTitle, useFetch, usePatience, useWide, useParam } from './hooks.js';
-import { asInSettings, BackButton, Badge, betterChoices, BetterDialog, Drawer, Error, ExtLinks, HitCard, isLeftAlone, Poster, QualityDialog, qualityName, Scroller, Skeleton, Seg } from './components.jsx';
+import { asInSettings, BackButton, betterChoices, BetterDialog, Error, ExtLinks, HitCard, isLeftAlone, Poster, QualityDialog, qualityName, Scroller, SectionToggle, Skeleton, Seg, statusLabel } from './components.jsx';
 import { pages, useCommands } from './commands.js';
 import { ask, toast } from './dialog.jsx';
 import { DownloadList } from './activity.jsx';
-import { History } from './history.jsx';
+import { TitleHistory } from './history.jsx';
 import { useFavoriteItem } from './favorite.js';
 import { setHidden, useHidden } from './hidden.jsx';
 import { Icon } from './icons.jsx';
@@ -36,7 +36,7 @@ function Action({ a, primary, busy }) {
   const inside = <><Icon name={a.icon} size={16} />{a.label}</>;
   return a.href
     ? <a class={`button ${cls}`} href={a.href} {...(a.href.startsWith('#') ? {} : { target: '_blank', rel: 'noreferrer' })}>{inside}</a>
-    : <button class={cls} disabled={busy} title={a.hint} onClick={a.run}>{inside}</button>;
+    : <button class={cls} disabled={busy || a.off} title={a.hint} onClick={a.run}>{inside}</button>;
 }
 
 const newTab = (href) => () => window.open(href, '_blank', 'noreferrer');
@@ -167,6 +167,10 @@ function summary(m, active, releases) {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+// statusLine is how a title is doing, in the place where Watch says how far you
+// are: "Ready, 2 of 2 episodes". more is what summary says.
+const statusLine = (m, more) => `${more ? fill(strings.title.statusLine, { status: statusLabel(m.status), more: more.charAt(0).toLowerCase() + more.slice(1) }) : statusLabel(m.status)}${isLeftAlone(m) ? strings.title.autoOff : ''}`;
+
 // useTitle loads both halves of a title: media is what seer has of it (null
 // when it isn't in the library), tmdb everything else. One doesn't wait for
 // the other, and the library half works without TMDB.
@@ -204,7 +208,6 @@ export function Title({ from, ...at }) {
   const { data, m, item, type, tmdbId, tmdbError, error, loading, start, playable, reloadPlayable, reload } = useTitle(at);
   const id = m?.id;
   const [manual, setManual] = useState(null); // {season, episode}
-  const [showFiles, setShowFiles] = useState(null); // null until it is opened or closed
   const [managing, setManaging] = useState(null); // {what: move or delete, files, done}
   const [subtitles, setSubtitles] = useState(null); // {f, what}: the dialog that is open for a file
   const [looking, setLooking] = useState(null); // the file whose details are open
@@ -214,7 +217,6 @@ export function Title({ from, ...at }) {
   const [settingQuality, setSettingQuality] = useState(null); // {about, path, value, inSettings}: of the title, a season or an episode
   const [settingBetter, setSettingBetter] = useState(false);
   const [reporting, setReporting] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
   const [trailer, setTrailer] = useState(false);
   const [open, setOpen] = useState({});
   const [busy, setBusy] = useState(false);
@@ -300,14 +302,6 @@ export function Title({ from, ...at }) {
   // Search now only looks for what is missing, so it hides when nothing is.
   const searchable = m && manage && canSearch(data);
   const canManageFiles = manage && (files.length > 0 || m?.hasFile || episodes.some((e) => e.hasFile));
-  // Jellyfin has this movie, but seer lists no file: ask where it is.
-  const lost = manage && type === 'movie' && m?.hasFile && data && !files.length;
-  // Which files are gone, and what only Jellyfin knows of.
-  const { data: found, reload: findAgain } = useFetch(lost || (showFiles && canManageFiles) ? `/media/${id}/files` : null);
-  const theirs = lost && found?.jellyfin;
-  useEffect(() => { if (lost && found?.files.length) reload(); }, [lost, found]);
-  const filesOpen = showFiles ?? !!theirs;
-
   // Who manages the library monitors. Others request what isn't here, isn't
   // looked for, and wasn't asked for yet.
   const running = !!item?.next_episode_to_air || item?.status === 'Returning Series';
@@ -331,6 +325,13 @@ export function Title({ from, ...at }) {
   const split = watching && manage;
   const toWatch = watching && (!split || view !== 'manage');
   const toManage = !toWatch;
+  // Jellyfin has this movie, but seer lists no file: ask where it is.
+  const lost = manage && type === 'movie' && m?.hasFile && data && !files.length;
+  // Which files are gone, and what only Jellyfin knows of.
+  const { data: found, reload: findAgain } = useFetch(lost || (toManage && canManageFiles) ? `/media/${id}/files` : null);
+  const theirs = lost && found?.jellyfin;
+  useEffect(() => { if (lost && found?.files.length) reload(); }, [lost, found]);
+
   // To watch, only what can be played is listed. The rest is under Manage, or behind Request.
   const shown = toWatch ? episodes.filter(progress) : episodes;
   const shownSeasons = seasons.filter((sn) => shown.some((e) => e.season === sn));
@@ -345,11 +346,11 @@ export function Title({ from, ...at }) {
     (toWatch || !split) && links?.jellyfin && { label: 'Open in Jellyfin', icon: 'link', words: 'watch play', lead: !watching, href: links.jellyfin },
     review && { label: pending.length > 1 ? 'Review requests' : 'Review request', icon: 'requests', words: 'approve decline', lead: true, href: '#/requests?show=pending' },
     canRequest && { label: requestLabel, icon: 'plus', lead: true, run: request },
+    searchable && toManage && { label: strings.title.downloadNow, icon: 'search', words: 'search find missing', lead: true, off: isBusy, run: search },
     m && manage && toManage && { label: `Turn ${m.monitored ? 'off' : 'on'} auto-download`, icon: 'activity', words: 'monitor unmonitor', lead: true, auto: true, run: monitor },
     m && manage && toManage && type === 'movie' && { label: 'Pick download', icon: 'list', words: 'choose release manual search by hand', lead: !moviePick, hidden: moviePick, calm: true, run: () => pick(0, 0) },
     !m && manage && { label: 'Add to library', icon: 'library', words: 'track', lead: true, calm: true, run: addOnly },
     (toWatch || !split) && rich.trailer && { label: 'Trailer', icon: 'play', lead: true, calm: true, trailer: true },
-    searchable && toManage && { label: 'Download now', icon: 'search', words: 'search find missing', run: search },
     m && manage && toManage && { label: strings.quality.title, icon: 'settings', hint: m.resolutions?.length ? qualityName(m.resolutions) : asInSettings(data.defaultResolutions), words: 'resolution', run: () => setSettingQuality({ about: title, path: `/media/${id}`, value: m.resolutions, inSettings: data.defaultResolutions?.length ? fill(strings.quality.now, { quality: qualityName(data.defaultResolutions) }) : '' }) },
     m && manage && toManage && { label: strings.better.title, icon: 'up', hint: betterChoices[m.upgrades || ''][0], words: 'upgrade replace', run: () => setSettingBetter(true) },
     ...(type === 'movie' ? ofFiles(files) : []),
@@ -364,7 +365,7 @@ export function Title({ from, ...at }) {
 
   useCommands([
     ...actions.filter((a) => !a.trailer).map((a) => (a.items ? { ...a.items[0], label: a.label } : a)).map((a) => ({ ...a, label: a.label === 'Open in Jellyfin' ? a.label : `${a.label}: ${title}`, run: a.run || (a.href.startsWith('#') ? () => { location.hash = a.href; } : newTab(a.href)) })),
-    canManageFiles && { label: 'Manage files', icon: 'trash', words: 'delete move movie series season episode disk space', run: () => { setView('manage'); setShowFiles(true); setTimeout(() => document.querySelector('.files-section')?.scrollIntoView({ block: 'start' }), 100); } },
+    canManageFiles && { label: 'Manage files', icon: 'trash', words: 'delete move movie series season episode disk space', run: () => { setView('manage'); setTimeout(() => document.querySelector('.files-section')?.scrollIntoView({ block: 'start' }), 100); } },
     rich.trailer && { label: trailer ? 'Close the trailer' : 'Play the trailer', icon: 'play', run: () => setTrailer(!trailer) },
   ]);
 
@@ -449,8 +450,7 @@ export function Title({ from, ...at }) {
         </>
       )}
       head={<>
-        {m && (toManage || m.status !== 'available') && <p class="inline"><Badge status={m.status} />{isLeftAlone(m) && <span class="muted">Auto-download off</span>}</p>}
-        {m ? lead && (toManage || m.status !== 'available') && <p class="lead">{lead}</p> : item.tagline && <p class="tagline">{item.tagline}</p>}
+        {m ? (toManage || m.status !== 'available') && <p class={`where ${m.status === 'declined' ? 'bad' : ''}`}>{statusLine(m, lead)}</p> : item.tagline && <p class="tagline">{item.tagline}</p>}
         {type === 'movie' && missing && <MissingSearch state={state} outcome={outcome(0)} onPick={manage && (() => pick(0, 0))} />}
         {toWatch && (next.position > 0 || seen) && (
           <div class="where">
@@ -458,7 +458,7 @@ export function Title({ from, ...at }) {
             <span>{next.position > 0 ? [type === 'tv' && nextName, left(next)].filter(Boolean).join(', ') : 'You watched this'}</span>
           </div>
         )}
-        {(toWatch || !split) && <p class="overview">{item?.overview || m?.overview}</p>}
+        <p class="overview">{item?.overview || m?.overview}</p>
         <div class={`actions ${type}`}>
           {buttons.map((a, i) => (a.trailer
             ? <button key={a.label} aria-expanded={trailer} onClick={() => setTrailer(!trailer)}><Icon name={trailer ? 'x' : 'play'} size={16} />Trailer</button>
@@ -514,14 +514,12 @@ export function Title({ from, ...at }) {
         return (
           <div class={`season ${isOpen ? 'open' : ''}`} key={sn}>
             <div class="season-head">
-              <button class="season-toggle" aria-expanded={isOpen} onClick={() => setOpen({ ...open, [sn]: !isOpen })}>
-                <Icon name={isOpen ? 'open' : 'right'} />
-                <span class="season-title"><strong>{name}</strong>
-                  <span class="muted small">{toWatch ? [plural(listed.length, 'episode'), watchedOf(listed, progress)].filter(Boolean).join(', ')
-                    : `${fill(strings.title.seasonState, { have, all: eps.length })}${unaired ? fill(strings.title.notOutYet, { n: unaired }) : ''}${seasonState(eps)}`}</span></span>
+              <SectionToggle open={isOpen} title={name} onToggle={() => setOpen({ ...open, [sn]: !isOpen })}
+                line={toWatch ? [plural(listed.length, 'episode'), watchedOf(listed, progress)].filter(Boolean).join(', ')
+                    : `${fill(strings.title.seasonState, { have, all: eps.length })}${unaired ? fill(strings.title.notOutYet, { n: unaired }) : ''}${seasonState(eps)}`}>
  {toManage && <span class="strip" aria-hidden="true">{eps.map((e) => <i key={e.id} class={`cell ${epState(e)}`} />)}</span>}
                 {!waits && label && (toManage || label !== 'have') && <span class={`tag ${label}`}>{epLabels[label]}</span>}
-              </button>
+              </SectionToggle>
               {waits && !pending.some(whole) && <span class="tag">Waiting for approval</span>}
               {!waits && !manage && can('request') && sn > 0 && eps.some((e) => !e.hasFile && !isOn(e))
                 && <button disabled={busy} aria-label={`Request ${name.toLowerCase()}`} onClick={() => requestNow([sn])}><Icon name="plus" size={16} />Request</button>}
@@ -558,19 +556,18 @@ export function Title({ from, ...at }) {
 
       {toManage && (files.length > 0 || canManageFiles) && (
         <div class="files-section">
-          <Drawer title={`Files (${files.length || (theirs ? 1 : 0)})`} open={filesOpen} onToggle={() => setShowFiles(!filesOpen)}>
-            <div class="files">
-              {theirs && <JellyfinFile f={theirs} onMove={() => setBringing(true)} />}
-              {files.length > 0 && <TitleFiles files={files} found={found} wanted={subtitleLanguages} manage={manage}
-                onDetails={setLooking} onSubtitles={setSubtitles} onAct={(what, list, done) => setManaging({ what, files: list, done })} />}
-              {!files.length && !theirs && found && <p>{fill(strings.files.cantFind, { title })}</p>}
-            </div>
-          </Drawer>
+          <h2>{strings.title.files}</h2>
+          <div class="files">
+            {theirs && <JellyfinFile f={theirs} onMove={() => setBringing(true)} />}
+            {files.length > 0 && <TitleFiles files={files} found={found} wanted={subtitleLanguages} manage={manage}
+              onDetails={setLooking} onSubtitles={setSubtitles} onAct={(what, list, done) => setManaging({ what, files: list, done })} />}
+            {!files.length && !theirs && found && <p>{fill(strings.files.cantFind, { title })}</p>}
+          </div>
         </div>
       )}
       {subtitles && <SubtitleDialog {...subtitles} wanted={subtitleLanguages} canFind={canFindSubtitles} onClose={() => setSubtitles(null)} reload={reload} />}
       {looking && <FileDetails file={looking} title={fileTitle(title, looking)} onClose={() => setLooking(null)} />}
-      {m && toManage && <Drawer title="History" open={showHistory} onToggle={() => setShowHistory(!showHistory)}><History mediaId={id} /></Drawer>}
+      {m && toManage && <><h2>{strings.title.history}</h2><TitleHistory mediaId={id} /></>}
 
       {m && !wide && <div class="about"><h2>About</h2>{about}</div>}
       {!item && tmdbError && <p class="muted">Cast and similar titles are not available: {tmdbError.message}</p>}

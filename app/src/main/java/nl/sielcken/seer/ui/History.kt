@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -94,10 +95,13 @@ private fun HistoryDays(events: List<HistoryLine>) {
     Column { days.forEach { (date, titles) -> DayHead(date); titles.forEach { TitleRow(it) } } }
 }
 
-/** What happened to one title: its steps right away. */
+private const val FEW_DAYS = 3
+
+/** What happened to one title, a row for each day. It starts with the last few. */
 @Composable
 fun TitleHistory(mediaId: Long) {
     var limit by remember { mutableStateOf(100) }
+    var all by rememberSaveable { mutableStateOf(false) }
     val history = fetchList<HistoryLine>(historyPath(limit = limit, mediaId = mediaId), 15_000, keep = true)
     val format = LocalApp.current.format
     history.error?.let { ErrorBox(it) }
@@ -105,8 +109,18 @@ fun TitleHistory(mediaId: Long) {
     val events = history.data ?: return
     if (events.isEmpty()) Txt(w.nothing, color = colours.muted)
     val days = remember(events) { byDay(events, format) }
-    days.forEach { (date, titles) -> DayHead(date); titles.forEach { Steps(it, false) } }
-    if (events.size >= limit) Btn(w.showMore, Modifier.fillMaxWidth().padding(top = 16.dp)) { limit += 100 }
+    (if (all) days else days.take(FEW_DAYS)).forEach { (date, titles) -> key(date) { DayRow(date, titles.flatten()) } }
+    val older = events.size >= limit
+    if (older || !all && days.size > FEW_DAYS) Btn(w.showMore, Modifier.fillMaxWidth().padding(top = 16.dp)) { if (all) limit += 100 else all = true }
+}
+
+/** The last thing that happened that day, and opened its steps. */
+@Composable
+private fun DayRow(date: LocalDate, events: List<HistoryLine>) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val (what, more) = summary(events)
+    SectionRow(open, LocalApp.current.format.dayName(date), listOf(what, more).filter { it.isNotEmpty() }.joinToString(" · "), { open = !open }, tint = if (mainOf(events).isBad) colours.bad else null)
+    if (open) Column(Modifier.padding(bottom = 8.dp)) { Steps(events, false) }
 }
 
 @Composable

@@ -22,3 +22,11 @@ export function fileTree(files, above = 0) {
     folders: [...deeper.values()].map((list) => fileTree(list, path.length)).sort(byName),
   };
 }
+
+// asRows is a tree of which the page shows the folders as rows. When there is
+// none inside, that is the shared folder itself, in the one above.
+export function asRows(tree) {
+  if (tree.folders.length || tree.path === '/') return tree;
+  const parts = tree.path.split('/');
+  return { ...tree, path: parts.slice(0, -1).join('/') || '/', here: [], folders: [{ ...tree, name: parts.at(-1) }] };
+}

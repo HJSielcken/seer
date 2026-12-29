@@ -191,7 +191,7 @@ fun TitleSkeleton() = PageList {
 }
 
 /** A button or a row of the menu. */
-private class TitleButton(val what: TitleAction, val label: String, val hint: String? = null, val lead: Boolean = what.lead, val items: List<MenuItem> = emptyList(), val run: () -> Unit = {})
+private class TitleButton(val what: TitleAction, val label: String, val hint: String? = null, val lead: Boolean = what.lead, val enabled: Boolean = true, val items: List<MenuItem> = emptyList(), val run: () -> Unit = {})
 
 @Composable
 private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, type: String, tmdbId: Long, tmdbError: String?, opened: Boolean, reload: suspend () -> Unit) {
@@ -209,8 +209,6 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
     val state = remember(data, today) { data?.let { TitleState(it, today) } }
     var busy by remember { mutableStateOf(false) }
     val openSeasons = remember { mutableStateMapOf<Int, Boolean>() }
-    var showFiles by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    var showHistory by rememberSaveable { mutableStateOf(false) }
 
     val waiting = fetchList<SeerRequest>(if (canRequest) "/requests?status=pending" else null, 15_000).data.orEmpty()
     val own = fetchList<SeerRequest>(if (canRequest) "/requests?user=${escaped(app.user.id)}" else null, 15_000).data.orEmpty()
@@ -234,7 +232,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
     // Jellyfin has this movie, but seer lists no file: ask where it is.
     val lost = manage && movie && m?.hasFile == true && data.files.isEmpty()
     // Which files are gone, and what only Jellyfin knows of.
-    val found = fetch<ManagedFiles>(if (lost || manage && showFiles == true) "/media/$id/files" else null).data
+    val found = fetch<ManagedFiles>(if (lost || manages && state?.hasFiles == true) "/media/$id/files" else null).data
     val theirs = found?.jellyfin.takeIf { lost }
     var picked by remember { mutableStateOf<Set<Long>?>(null) } // the files that are selected
     // Those that are moved or deleted are no longer, and without any left it is over.
@@ -272,11 +270,11 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
         if (canRequest && !(m != null && manage) && (state?.hasMore(item) ?: true) && own.none { it.isWhole }) {
             add(TitleButton(TitleAction.REQUEST, if (m?.monitored == true || own.isNotEmpty()) w.requestMore else w.request) { if (movie) act { app.requestMovie(tmdbId); null } else app.requestSeries(tmdbId, title) })
         }
+        if (m != null && manages && state?.canSearch == true) add(TitleButton(TitleAction.SEARCH, w.downloadNow, enabled = !state.searching) { act { client.post("/media/$id/search"); w.searchingFor(title) } })
         if (m != null && manages) add(TitleButton(TitleAction.AUTO, w.autoDownload) { monitor() })
         if (m != null && manages && movie && !moviePick) add(TitleButton(TitleAction.PICK, w.pick) { pickMovie() })
         if (m == null && manage) add(TitleButton(TitleAction.ADD, w.addToLibrary) { act { client.post("/library", buildJsonObject { put("type", type); put("tmdbId", tmdbId) }); w.added(title) } })
         if (toWatch || !split) item?.rich?.trailer?.takeIf { it.isNotEmpty() }?.let { key -> add(TitleButton(TitleAction.TRAILER, w.trailer) { app.platform.open("https://www.youtube.com/watch?v=$key") }) }
-        if (m != null && manages && state?.canSearch == true) add(TitleButton(TitleAction.SEARCH, w.downloadNow) { act { client.post("/media/$id/search"); w.searchingFor(title) } })
         if (m != null && manages) add(TitleButton(TitleAction.QUALITY, Strings.Quality.title, if (m.resolutions.isEmpty()) Quality.asInSettings(data.defaultResolutions) else Quality.name(m.resolutions)) { app.pickQuality(m.title, "/media/$id", m.resolutions, data.defaultResolutions, Strings.Quality::now) })
         if (m != null && manages) add(TitleButton(TitleAction.BETTER, Strings.Better.title, Better.of(m).label) { app.pickBetter(m) })
         // Usually one file. With more versions of the movie, the size tells them apart.
@@ -289,7 +287,6 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
         if (m != null && manages) add(TitleButton(TitleAction.REMOVE, w.remove) { app.removeTitle(m, state?.active?.size ?: 0) })
     }
 
-    val besides = toWatch || !split
     val about: @Composable () -> Unit = {
         if (item != null) TitleFacts(item, movie, data?.releases, data?.episodes.orEmpty()) else data?.releases?.let { Dates(it.cinema, it.digital, it.physical) }
         Streaming(item?.rich?.providers)
@@ -325,12 +322,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
                         )
                     }
                     Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(16.dp)) {
-                        val news = toManage || m?.status != "available"
-                        if (m != null && news) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Badge(m.status)
-                            if (!m.monitored && m.status !in setOf("unmonitored", "pending", "declined")) Txt(Strings.Status.autoOff, color = c.muted)
-                        }
-                        if (state != null) state.summary(format).takeIf { news }.orEmpty().takeIf { it.isNotEmpty() }?.let { Txt(it) }
+                        if (state != null) { if (toManage || m?.status != "available") Strong(state.status(format), color = if (m?.status == "declined") c.bad else LocalInk.current) }
                         else item?.tagline?.takeIf { it.isNotEmpty() }?.let { Txt(it, size = Size.t4, color = c.muted) }
                         if (movie && state?.isMissing == true) MissingBox(data?.search, state.outcome(0), if (manage) pickMovie else null)
                         if (toWatch && (next.position > 0 || play.allSeen)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -338,7 +330,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
                             val name = if (movie) "" else listOf(episodeCode(next.season, next.episode), data?.episodes?.find { it.season == next.season && it.episode == next.episode }?.title.orEmpty()).filter { it.isNotEmpty() }.joinToString(" ")
                             Strong(if (next.position > 0) listOf(name, next.left).filter { it.isNotEmpty() }.joinToString(", ") else Strings.Play.youWatched, Modifier.weight(1f, false))
                         }
-                        if (besides) (item?.overview?.ifEmpty { null } ?: m?.overview).takeIf { !it.isNullOrEmpty() }?.let { Txt(it) }
+                        (item?.overview?.ifEmpty { null } ?: m?.overview).takeIf { !it.isNullOrEmpty() }?.let { Txt(it) }
                         TitleButtons(actions, title, movie, m?.monitored == true, busy)
                         if (m == null) Column { about() }
                     }
@@ -383,14 +375,17 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
                 val files = data.files
                 val canManage = manage && state?.hasFiles == true || manage && files.isNotEmpty()
                 if (toManage && (files.isNotEmpty() || canManage)) {
-                    val open = showFiles ?: (theirs != null)
-                    Drawer(w.files(maxOf(files.size, if (theirs != null) 1 else 0)), open, { showFiles = !open; picked = null }) {
+                    SectionTitle(w.files, Modifier.padding(top = 40.dp, bottom = 14.dp))
+                    Column {
                         if (theirs != null) JellyfinFileRow(theirs) { app.moveHere(m, theirs) }
                         if (files.isNotEmpty()) TitleFiles(m, files, found, data.subtitleLanguages, data.canFindSubtitles, manage, picked, { picked = it }) { app.deleteFiles(m, data.episodes, state?.active?.size ?: 0, it) }
                         else if (theirs == null && found != null) Txt(Strings.Files.cantFind(title))
                     }
                 }
-                if (toManage) Drawer(w.history, showHistory, { showHistory = !showHistory }) { TitleHistory(id) }
+                if (toManage) {
+                    SectionTitle(w.history, Modifier.padding(top = 40.dp, bottom = 14.dp))
+                    Column { TitleHistory(id) }
+                }
                 SectionTitle(w.about, Modifier.padding(top = 40.dp, bottom = 14.dp))
                 about()
             }
@@ -422,18 +417,18 @@ private fun TitleButtons(actions: List<TitleButton>, title: String, movie: Boole
     val menu = actions.filter { !it.lead }.map { MenuItem(it.label, it.what.icon, it.hint, it.what.danger, items = it.items, run = it.run) }
     val big = lead.firstOrNull()?.takeIf { !it.what.calm && it.what != TitleAction.AUTO }
     val rest = lead - listOfNotNull(big).toSet()
-    val children = lead.size + if (menu.isEmpty()) 0 else 1
-    // Auto-download and Pick download share a row when there is more than fits in one.
-    val rows = if (movie && children >= 4 && rest.size > 2) listOf(rest.take(2), rest.drop(2)) else if (rest.isEmpty() && menu.isNotEmpty()) listOf(emptyList()) else rest.chunked(3)
+    val auto = rest.indexOfFirst { it.what == TitleAction.AUTO }
+    // Of a movie, Auto-download is where Play is and Pick download where Trailer is.
+    val rows = if (movie && auto >= 0 && auto < rest.lastIndex) listOf(rest.take(auto), listOf(rest[auto]), rest.drop(auto + 1)).filter { it.isNotEmpty() } else if (rest.isEmpty() && menu.isNotEmpty()) listOf(emptyList()) else rest.chunked(3)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (big != null) Btn(big.label, Modifier.fillMaxWidth(), Kind.PRIMARY, big.what.icon, !busy, onTap = big.run)
+        if (big != null) Btn(big.label, Modifier.fillMaxWidth(), Kind.PRIMARY, big.what.icon, !busy && big.enabled, onTap = big.run)
         rows.forEachIndexed { i, row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { a ->
                     if (a.what == TitleAction.AUTO) BtnBox(
                         Modifier.weight(1.4f).semantics { toggleableState = ToggleableState(monitored) }, enabled = !busy, padding = 6.dp, onTap = a.run,
                     ) { Txt(a.label, weight = FontWeight.SemiBold, lines = 1); SwitchMark(monitored, small = true) }
-                    else Btn(a.label, Modifier.weight(1f), icon = a.what.icon, enabled = !busy, padding = 6.dp, onTap = a.run)
+                    else Btn(a.label, Modifier.weight(1f), icon = a.what.icon, enabled = !busy && a.enabled, padding = 6.dp, onTap = a.run)
                 }
                 if (i == rows.lastIndex) MenuBtn(Strings.Common.moreFor(title), menu)
             }
@@ -515,15 +510,9 @@ private fun SeasonHead(m: Media, state: TitleState, season: Int, open: Boolean, 
     val gettable = season > 0 && eps.any { !it.hasFile && !state.isOn(it) }
     val waits = asked != false
     fun monitor(yes: Boolean) = app.launch { app.client.patch("/media/${m.id}/seasons/$season", buildJsonObject { put("monitored", yes) }) }
-    Row(Modifier.fillMaxWidth().lineTop(colours.edge, 2.dp).padding(vertical = 4.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).heightIn(min = Size.c3).tap(onTap = onToggle).padding(vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            Icon(if (open) "open" else "right")
-            Column(Modifier.weight(1f)) {
-                Head(seasonName(season))
-                Small(if (viewer.manages) state.line(season) else state.watchLine(season, play), Modifier.padding(top = 2.dp))
-            }
+    SectionRow(open, seasonName(season), if (viewer.manages) state.line(season) else state.watchLine(season, play), onToggle, beside = {
             if (!waits) state.label(season)?.takeIf { viewer.manages || it != EpisodeState.HAVE }?.let { Tag(it.label, tone = it.tone) }
-        }
+    }) {
         if (asked == true) Tag(Strings.Status.pending)
         if (!waits && !manage && app.can(Permission.REQUEST) && gettable) Btn(w.request, icon = "plus", padding = 12.dp) { onRequest() }
         val items = if (viewer.manages) {

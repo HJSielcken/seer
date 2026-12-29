@@ -579,6 +579,30 @@ fun Drawer(title: String, open: Boolean, onToggle: () -> Unit, modifier: Modifie
         if (open) content()
     }
 
+/**
+ * A row of a title's page that opens: a season, a folder or a day. [line] says what is in it. [beside] is part of what
+ * you tap, and [start] and [end] aren't.
+ */
+@Composable
+fun SectionRow(
+    open: Boolean, title: String, line: String, onToggle: () -> Unit, onLong: (() -> Unit)? = null, thin: Boolean = false, tint: Color? = null,
+    start: (@Composable () -> Unit)? = null, beside: (@Composable () -> Unit)? = null, end: (@Composable RowScope.() -> Unit)? = null,
+) = Row(Modifier.fillMaxWidth().lineTop(if (thin) colours.line else colours.edge, if (thin) 1.dp else 2.dp).padding(vertical = 4.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    start?.invoke()
+    Row(
+        Modifier.weight(1f).heightIn(min = Size.c3).tap(onLong = onLong, onTap = onToggle).semantics { stateDescription = if (open) "open" else "closed" }.padding(vertical = 6.dp),
+        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+    ) {
+        Icon(if (open) "open" else "right")
+        Column(Modifier.weight(1f)) {
+            Head(title)
+            Small(line, Modifier.padding(top = 2.dp), color = tint ?: colours.muted)
+        }
+        beside?.invoke()
+    }
+    end?.invoke(this)
+}
+
 /** Two columns of a name and what it is. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

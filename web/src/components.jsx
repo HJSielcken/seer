@@ -10,9 +10,10 @@ const labels = {
   wanted: 'Searching', notfound: 'Not found yet', space: 'No disk space', waiting: 'Waiting for release', unmonitored: 'Not downloaded', pending: 'Waiting for approval', declined: 'Declined',
 };
 
+export const statusLabel = (status) => labels[status] || status;
 export function Badge({ status }) {
   if (!status) return null;
-  return <span class={`tag ${status}`}>{labels[status] || status}</span>;
+  return <span class={`tag ${status}`}>{statusLabel(status)}</span>;
 }
 
 // isLeftAlone tells that seer has something of a title but looks for nothing
@@ -272,6 +273,18 @@ export function Drawer({ title, open, onToggle, children, small }) {
       <button class="drawer-head" aria-expanded={open} onClick={onToggle}><Icon name={open ? 'open' : 'right'} size={small ? 14 : 18} />{title}</button>
       {open && children}
     </div>
+  );
+}
+
+// SectionToggle opens a row of a title's page: a season, a folder or a day.
+// line says what is in it, and children go after that.
+export function SectionToggle({ open, title, line, onToggle, children }) {
+  return (
+    <button class="season-toggle" aria-expanded={open} onClick={onToggle}>
+      <Icon name={open ? 'open' : 'right'} />
+      <span class="season-title"><strong>{title}</strong><span class="muted small">{line}</span></span>
+      {children}
+    </button>
   );
 }
 

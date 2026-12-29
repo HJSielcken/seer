@@ -11,6 +11,13 @@ class FileFolder(val path: String, val name: String, val files: List<MediaFile>,
 /** The deepest folder that all [files] share, with the folders in it. A folder with only a folder in it is one with that. */
 fun fileTree(files: List<MediaFile>): FileFolder = folder(files, 0)
 
+/** What the page shows as rows are the folders in this one. When there is none, that is this folder itself, in the one above. */
+fun FileFolder.asRows(): FileFolder {
+    if (folders.isNotEmpty() || path == "/") return this
+    val row = FileFolder(path, path.substringAfterLast('/'), files, here, folders)
+    return FileFolder(path.substringBeforeLast('/').ifEmpty { "/" }, "", files, emptyList(), listOf(row))
+}
+
 private fun folder(files: List<MediaFile>, above: Int): FileFolder {
     val dirs = files.map { it.path.split('/').dropLast(1) }
     val shared = dirs.reduceOrNull { a, b -> a.zip(b).takeWhile { (x, y) -> x == y }.map { it.first } }.orEmpty()

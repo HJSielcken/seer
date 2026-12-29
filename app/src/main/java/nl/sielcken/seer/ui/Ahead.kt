@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
+import nl.sielcken.seer.core.model.HistoryLine
 import nl.sielcken.seer.core.model.MOVIE
 import nl.sielcken.seer.core.model.MediaPage
 import nl.sielcken.seer.core.model.MovieCollection
@@ -80,7 +81,10 @@ class Ahead internal constructor(private val app: App) {
         films.await()
     }
 
-    private suspend fun plays(id: Long) { app.playPath(id)?.let { get<PlayInfo>(it) } }
+    /** What can't be played opens to manage, with its history. */
+    private suspend fun plays(id: Long) {
+        if (app.playPath(id)?.let { get<PlayInfo>(it) }?.next == null) get<List<HistoryLine>>(historyPath(mediaId = id))
+    }
 
     /** The others of its collection; null when there are none. */
     private suspend fun films(type: String, tmdbId: Long) { if (type == MOVIE) get<MovieCollection?>("/collections/of/$tmdbId") }

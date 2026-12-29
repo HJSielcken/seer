@@ -94,7 +94,7 @@ class ScreenshotTest(private val shot: Shot) {
     companion object {
         private val manage = Strings.Pages.manage
         private val more = Strings.Common.moreFor(TITLE)
-        private val files = "Files (1)"
+        private val files = "The Salt Lantern (2026)"
         private val FILE_MENU = Strings.Common.moreFor("The Salt Lantern (2026) 1080p.mkv")
         private val SUBS = Strings.Subtitles.title
 
@@ -122,7 +122,7 @@ class ScreenshotTest(private val shot: Shot) {
             shot("15-cleanup", "/cleanup", dark = true), shot("16-users", "/users"), shot("17-user", "/users/u2", tall = 1500),
             shot("18-profile", "/profile", tall = 1500), shot("18-hidden", "/profile/hidden"), shot("19-system", "/system", tall = 2300),
             shot("20-movie", "/media/1", tall = 1800), shot("20-movie-dark", "/media/1", dark = true),
-            shot("21-movie-manage", "/media/1", manage, files, tall = 1300), shot("22-movie-menu", "/media/1", more),
+            shot("21-movie-manage", "/media/1", manage, files, tall = 1300), shot("21-movie-history", "/media/1", manage, Strings.Time.yesterday, tall = 1300), shot("22-movie-menu", "/media/1", more),
             shot("23-movie-manage-menu", "/media/1", manage, more), shot("24-report", "/media/1", more, Strings.Title.report),
             shot("25-file-menu", "/media/1", manage, files, FILE_MENU),
             shot("25-move-file", "/media/1", manage, files, FILE_MENU, Strings.Files.moveMenu, "North of Quiet", dark = true),
@@ -133,8 +133,8 @@ class ScreenshotTest(private val shot: Shot) {
             shot("28-subtitles-delete", "/media/1", manage, files, FILE_MENU, SUBS, Strings.Subtitles.manage, Strings.Common.delete),
             shot("29-pick-download", "/media/4", Strings.Title.pick, tall = 1000),
             shot("30-series", "/media/2", dark = true, tall = 2000), shot("31-series-manage", "/media/2", manage, tall = 2000),
-            shot("31-series-files", "/media/2", manage, "Files (4)", "Season 01", tall = 2700),
-            shot("31-series-files-select", "/media/2", manage, "Files (4)", "Season 01", HOLD + "Tidewater Station S01E01.mkv", "Tidewater Station S01E02.mkv", dark = true, tall = 2700),
+            shot("31-series-files", "/media/2", manage, "Season 01", tall = 2700),
+            shot("31-series-files-select", "/media/2", manage, "Season 01", HOLD + "Tidewater Station S01E01.mkv", "Tidewater Station S01E02.mkv", dark = true, tall = 2700),
             shot("31-series-episode-menu", "/media/2", Strings.Common.moreFor(Strings.Title.episode(2)), dark = true, tall = 2000),
             shot("31-series-episode-manage", "/media/2", manage, Strings.Common.moreFor(Strings.Title.episode(2)), dark = true, tall = 2000),
             shot("31-series-season-manage", "/media/2", manage, Strings.Common.moreFor("Season 2"), tall = 2000),
