@@ -57,7 +57,8 @@ type Place struct {
 	Link   string `json:"link"`   // the app on an LG TV that asks, by the key of its orders
 }
 
-// MoveRequest is what the list of devices asks. Without To, the device that asks
+// MoveRequest is what the list of devices asks. Without From, a phone or browser starts
+// what Wish says, as somebody pressed Play for it on another one. Without To, the device that asks
 // starts the video itself: here, or on a TV that only it can reach.
 type MoveRequest struct {
 	From Place `json:"from"`
@@ -234,7 +235,10 @@ func (p *Player) move(id string) *move {
 // Move has a video go on on another device. It returns at once: Moved tells how it goes.
 func (p *Player) Move(ctx context.Context, u store.User, r MoveRequest) (Moving, error) {
 	m := &move{id: newID(), user: u, state: moveWaits, more: make(chan struct{}), at: time.Now()}
+	starts := r.From == Place{}
 	switch {
+	case starts && r.To.Screen != "" && r.Wish.MediaID > 0:
+		m.wish = Request{MediaID: r.Wish.MediaID, Season: r.Wish.Season, Episode: r.Wish.Episode, Position: r.Wish.Position}
 	case r.From.Play != "":
 		s, err := p.find(u, r.From.Play)
 		if err != nil {
@@ -283,7 +287,7 @@ func (p *Player) Move(ctx context.Context, u store.User, r MoveRequest) (Moving,
 	p.mu.Lock()
 	var instead []*casting
 	for _, x := range p.moves { // they picked another device while the first one starts
-		if x.from == m.from && x.play == m.play {
+		if !starts && x.from == m.from && x.play == m.play {
 			x.mu.Lock()
 			x.called = x.state != moveDone
 			x.mu.Unlock()
@@ -366,6 +370,9 @@ func (p *Player) handOver(ctx context.Context, m *move) (at float64, ok bool) {
 	p.Log.Info("it goes on on another device", "to", m.to, "user", m.user.Name)
 	if m.from != nil {
 		return m.from.leave(ctx), true
+	}
+	if m.play == "" {
+		return 0, true // it played nowhere before
 	}
 	p.mu.Lock()
 	s := p.sessions[m.play]

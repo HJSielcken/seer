@@ -254,3 +254,31 @@ func TestOldPlayerKeepsQuiet(t *testing.T) {
 		t.Error("it saved the same position again")
 	}
 }
+
+// Somebody pressed Play for another phone or browser, and nothing played yet.
+func TestStartOnScreen(t *testing.T) {
+	t.Parallel()
+	l := newLab(t, nil)
+	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
+	got := l.openOn(ctx, phoneID)
+	until(t, "the phone in the list", func() bool { return len(l.Screens(kid, laptopID)) == 1 })
+	where := 700.0
+	m, err := l.Move(ctx, kid, MoveRequest{To: Place{Screen: phoneID}, Wish: Request{MediaID: l.film, Position: &where}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	order := <-got
+	p := l.here(t, Request{Move: order.ID})
+	if order.MediaID != l.film || p.Position != 700 {
+		t.Errorf("it plays %d from %v", order.MediaID, p.Position)
+	}
+	if _, err := l.Seen(ctx, kid, p.ID, Report{Position: 701, Plays: true}); err != nil {
+		t.Fatal(err)
+	}
+	l.goes(t, m, moveDone)
+	l.here(t, Request{}) // another player still starts
+	if _, err := l.Move(ctx, kid, MoveRequest{To: Place{Screen: "laptop0000000009"}, Wish: Request{MediaID: l.film}}); err == nil {
+		t.Error("it starts on a browser that isn't there")
+	}
+}

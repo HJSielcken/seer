@@ -49,7 +49,7 @@ export function allCommands({ me, loginRequired, logout }) {
     loginRequired && { group: 'Go to', label: 'My settings', icon: 'user', words: `profile email notifications ${me.name}`, run: go('/profile') },
     { group: 'Go to', label: strings.hidden.title, icon: 'hide', words: 'blocklist hide unhide show again', run: go('/profile/hidden') },
     can('manage_downloads') && { group: 'Go to', label: 'Blocked downloads', icon: 'x', words: 'blocklist unblock', run: go('/downloads/blocked') },
-    can('cast') && !onTV && { group: 'Do', label: strings.play.choosePlayer, icon: 'cast', words: 'cast chromecast tv connect player', run: () => openPlayers() },
+    (can('cast') || can('watch')) && !onTV && { group: 'Do', label: strings.play.choosePlayer, icon: 'cast', words: 'cast phone browser chromecast tv connect player', run: () => openPlayers() },
     can('manage_downloads') && { group: 'Do', label: 'Pause all downloads', icon: 'pause', run: () => pauseDownloads(false) },
     can('manage_downloads') && { group: 'Do', label: 'Resume all downloads', icon: 'play', run: () => pauseDownloads(true) },
     settings && { group: 'Do', label: 'Import library from Jellyfin', icon: 'refresh', words: 'sync scan', run: async () => { await api.post('/jellyfin/sync'); toast('Jellyfin import started.'); } },
