@@ -75,6 +75,7 @@ func (p *Player) withFiles(ctx context.Context, s *session, src jellyfin.Source,
 	slashes := func(s string) string { return strings.ReplaceAll(s, `\`, "/") }
 	video := slashes(src.Path)
 	name := strings.TrimSuffix(path.Base(video), path.Ext(video))
+	s.Video = name
 	inside := slices.DeleteFunc(slices.Clone(found), func(f subs.Playing) bool { return !f.Embedded })
 	var tracks []int // in list
 	for _, x := range src.Streams {
@@ -209,7 +210,7 @@ func (p *Player) changed(ctx context.Context, s *session, c Changed) (Subtitles,
 	}
 	s.mu.Unlock()
 	if out.Subtitle != c.Subtitle {
-		p.choose(ctx, s, out.Subtitle)
+		p.swap(ctx, s, out.Subtitle)
 	}
 	if now, ok := byIndex(list, out.Subtitle); ok && c.Same && !now.Image && now.Delay != was.Delay {
 		if err := p.setDelay(ctx, s, Delay{now.Index, was.Delay}); err != nil {

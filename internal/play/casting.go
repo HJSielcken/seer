@@ -795,7 +795,7 @@ func (c *casting) control(ctx context.Context, action string, v Control) error {
 func (c *casting) tracks(ctx context.Context, v Control) error {
 	conn, s := c.link()
 	if v.Subtitle != nil {
-		c.p.choose(ctx, s, *v.Subtitle)
+		c.p.pick(ctx, s, *v.Subtitle)
 	}
 	if v.Audio != nil && *v.Audio != s.Audio || v.Quality != nil && *v.Quality != s.Quality {
 		c.again(func(r *Request) {

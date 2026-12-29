@@ -224,6 +224,7 @@ type session struct {
 	Backdrop string `json:"backdrop"`
 	Item     string `json:"item"`
 	Source   string `json:"source"`
+	Video    string `json:"video"`    // the name of its file, without what kind it is
 	Encoding string `json:"encoding"` // Jellyfin's id of the conversion
 	Upstream string `json:"upstream"` // address in Jellyfin, without the key
 	TV       string `json:"tv"`       // its name, "" in a browser
@@ -593,32 +594,8 @@ func (p *Player) ask(ctx context.Context, s *session, r Request, q Quality) erro
 		}
 	}
 	subtitles := p.withFiles(ctx, s, src, tracks(src, "Subtitle"))
-	s.Subtitle, s.Source = none, src.ID
-	switch {
-	case r.Subtitle != nil:
-		if t, ok := byRequest(subtitles, *r.Subtitle); ok {
-			s.Subtitle = t.Index
-		}
-	case r.SubtitleLang != nil:
-		if t, ok := byLang(subtitles, *r.SubtitleLang); ok && *r.SubtitleLang != "" {
-			s.Subtitle = t.Index
-		}
-		if r.like != nil && !r.usual {
-			if t, ok := alike(subtitles, *r.like); ok {
-				s.Subtitle = t.Index
-			}
-		} else if r.like != nil {
-			// Which one they chose in this language counts, but not another
-			// language or none, as they are watching with this one.
-			if index, ok := p.chosen(ctx, s, subtitles); ok {
-				if t, ok := byIndex(subtitles, index); ok && subs.SameLanguage(t.Lang, r.like.Lang) {
-					s.Subtitle = index
-				}
-			}
-		} else if index, ok := p.chosen(ctx, s, subtitles); ok {
-			s.Subtitle = index
-		}
-	}
+	s.Source = src.ID // which what they chose is kept by
+	s.Subtitle = p.subtitleFor(ctx, s, r, subtitles)
 	if t, ok := byIndex(subtitles, s.Subtitle); ok && t.Image {
 		ask.Subtitle, again = &t.Index, true
 	}
@@ -773,6 +750,57 @@ func byIndex(l []Track, index int) (Track, bool) {
 	return l[i], true
 }
 
+// subtitleFor is the subtitle to start with: the one asked for, or else what they
+// chose last for the season or the file, or else one in their language. -1 is none.
+func (p *Player) subtitleFor(ctx context.Context, s *session, r Request, list []Track) int {
+	const none = -1
+	if r.Subtitle != nil {
+		if t, ok := byRequest(list, *r.Subtitle); ok {
+			return t.Index
+		}
+		return none
+	}
+	index, chosen := p.chosen(ctx, s, list)
+	inLanguage := func(lang string) bool {
+		t, ok := byIndex(list, index)
+		return chosen && ok && subs.SameLanguage(t.Lang, lang)
+	}
+	if v := p.picked(ctx, s); v != nil && !slices.Contains(v.Except, fileOf(s)) {
+		if v.Off {
+			return none
+		}
+		if t, ok := v.find(s, list); ok {
+			return t.Index
+		}
+		if inLanguage(v.Track.Lang) {
+			return index
+		}
+		if t, ok := byLang(list, v.Track.Lang); ok && v.Track.Lang != "" {
+			return t.Index
+		}
+	}
+	switch {
+	case r.like != nil && !r.usual:
+		if t, ok := alike(list, *r.like); ok {
+			return t.Index
+		}
+	case r.like != nil:
+		// Which one they chose in this language counts, but not another
+		// language or none, as they are watching with this one.
+		if inLanguage(r.like.Lang) {
+			return index
+		}
+	case chosen:
+		return index
+	}
+	if r.SubtitleLang != nil && *r.SubtitleLang != "" {
+		if t, ok := byLang(list, *r.SubtitleLang); ok {
+			return t.Index
+		}
+	}
+	return none
+}
+
 // alike finds the same subtitle in the file of another episode.
 func alike(l []Track, was Track) (Track, bool) {
 	i := slices.IndexFunc(l, func(t Track) bool {
@@ -849,7 +877,7 @@ func (p *Player) Seen(ctx context.Context, u store.User, id string, r Report) (e
 		p.happened(s.On, s.Title, r.Happened)
 	}
 	if r.Subtitle != nil {
-		p.choose(ctx, s, *r.Subtitle)
+		p.pick(ctx, s, *r.Subtitle)
 	}
 	p.at(ctx, s, r.Position, r.Paused, false)
 	return s.edited(), nil
@@ -977,7 +1005,87 @@ func (p *Player) delays(ctx context.Context, s *session) map[string]float64 {
 
 // What somebody chose is of one file, like the delays. The language alone, which
 // a screen remembers, doesn't tell apart two subtitles in the same one.
-func chosenOf(s *session) string { return "subtitle:" + s.UserID + ":" + s.Item + ":" + s.Source }
+func chosenOf(s *session) string { return "subtitle:" + s.UserID + ":" + fileOf(s) }
+
+func fileOf(s *session) string { return s.Item + ":" + s.Source }
+
+// seasonPick is the subtitle somebody chose last in a season, for its other
+// episodes too.
+type seasonPick struct {
+	Off   bool  `json:"off,omitempty"` // they wanted none
+	Track Track `json:"track"`
+	// Ending is what comes after the name of the video, like ".2.en.srt". It is
+	// the same for every episode, which a number or a name need not be.
+	Ending string `json:"ending,omitempty"`
+	// Except are the files that got another subtitle since, such as one that
+	// was downloaded for that episode alone.
+	Except []string `json:"except,omitempty"`
+}
+
+func ending(s *session, t Track) string {
+	if s.Video == "" || !t.isFile() {
+		return ""
+	}
+	return strings.TrimPrefix(t.Key, s.Video)
+}
+
+// find is the same subtitle in the file of any episode.
+func (v seasonPick) find(s *session, list []Track) (Track, bool) {
+	if v.Ending == "" {
+		return alike(list, v.Track)
+	}
+	i := slices.IndexFunc(list, func(t Track) bool { return ending(s, t) == v.Ending })
+	if i < 0 {
+		return Track{}, false
+	}
+	return list[i], true
+}
+
+func seasonOf(s *session) string {
+	return fmt.Sprintf("season:%s:%d:%d", s.UserID, s.MediaID, s.Season)
+}
+
+// picked is what they chose in this season, nil when they didn't. A movie has none.
+func (p *Player) picked(ctx context.Context, s *session) *seasonPick {
+	if s.Episode == 0 {
+		return nil
+	}
+	var v *seasonPick
+	if err := p.Store.PlayState(ctx, seasonOf(s), &v); err != nil {
+		p.Log.Warn("read which subtitle was chosen for the season", "err", err)
+		return nil
+	}
+	return v
+}
+
+func (p *Player) keepPick(ctx context.Context, s *session, v *seasonPick) {
+	if err := p.Store.KeepPlayState(ctx, seasonOf(s), v); err != nil {
+		p.Log.Warn("remember the subtitle for the season", "err", err)
+	}
+}
+
+// pick remembers the subtitle somebody chose, for this file and for the rest of
+// the season.
+func (p *Player) pick(ctx context.Context, s *session, index int) {
+	t, ok := byIndex(s.subtitles(), index)
+	if !ok && index >= 0 {
+		return
+	}
+	p.choose(ctx, s, index)
+	if s.Episode > 0 {
+		p.keepPick(ctx, s, &seasonPick{Off: index < 0, Track: t, Ending: ending(s, t)})
+	}
+}
+
+// swap remembers a subtitle that came in the place of another, for this file
+// alone: the other episodes don't have it.
+func (p *Player) swap(ctx context.Context, s *session, index int) {
+	p.choose(ctx, s, index)
+	if v := p.picked(ctx, s); v != nil && !slices.Contains(v.Except, fileOf(s)) {
+		v.Except = append(v.Except, fileOf(s))
+		p.keepPick(ctx, s, v)
+	}
+}
 
 // choose remembers the subtitle somebody chose, for the next time they play this
 // file on any screen. -1 is none.

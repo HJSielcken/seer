@@ -376,11 +376,12 @@ export function Player({ mediaId, season, episode, at, failed }) {
     delaying.current = delaying.current.then(() => api.quiet('POST', `/play/${id}/delay`, { subtitle, delay: next })).catch((e) => toast(e.message, true));
   };
 
-  const pickSubtitle = (index, list = p.subtitles) => {
+  const pickSubtitle = (index, list = p.subtitles, tell = true) => {
     screen.current.querySelector('.player-panel')?.scrollTo(0, 0); // the list can be long, and its settings are at the top
     const to = list.find((t) => t.index === index), was = p.subtitles.find((t) => t.index === subtitle);
     remember('subtitles', to?.lang || '');
-    api.quiet('POST', `/play/${p.id}/progress`, { position: video.current.currentTime || p.position, paused: video.current.paused, subtitle: index }).catch(() => {}); // for the next time, on any screen
+    // For the next time and the rest of the season, on any screen.
+    if (tell) api.quiet('POST', `/play/${p.id}/progress`, { position: video.current.currentTime || p.position, paused: video.current.paused, subtitle: index }).catch(() => {});
     if (to?.image || was?.image) { start({ subtitle: index }); return; }
     setSubtitle(index);
   };
@@ -391,7 +392,7 @@ export function Player({ mediaId, season, episode, at, failed }) {
       const got = await api.quiet('POST', `/play/${p.id}/subtitles`, { ...what, subtitle });
       if (now.current.p.id !== p.id) return;
       setP((old) => (old.id === p.id ? { ...old, subtitles: got.subtitles } : old));
-      if (got.subtitle !== subtitle && now.current.subtitle === subtitle) pickSubtitle(got.subtitle, got.subtitles);
+      if (got.subtitle !== subtitle && now.current.subtitle === subtitle) pickSubtitle(got.subtitle, got.subtitles, false); // seer knows
     } catch (e) { toast(e.message, true); }
   };
   now.current.changed = changed;
