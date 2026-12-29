@@ -425,7 +425,7 @@ func TestMCPTools(t *testing.T) {
 	}
 	pages := map[string]bool{}
 	for _, tool := range list.Tools {
-		reads := !slices.Contains([]string{"add_title", "search_now", "start_download", "cancel_download", "set_auto_download", "test_service", "edit_subtitle", "restore_subtitle"}, tool.Name)
+		reads := !slices.Contains([]string{"add_title", "search_now", "start_download", "cancel_download", "set_auto_download", "test_service", "edit_subtitle", "write_subtitle", "restore_subtitle"}, tool.Name)
 		if tool.Annotations.ReadOnlyHint != reads || *tool.Annotations.DestructiveHint != (tool.Name == "cancel_download" || tool.Name == "start_download" || tool.Name == "restore_subtitle") {
 			t.Errorf("%s has the wrong hints", tool.Name)
 		}

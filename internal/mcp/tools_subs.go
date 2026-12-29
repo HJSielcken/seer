@@ -21,6 +21,15 @@ import (
 // edit did has to fit in maxAnswer always, as it is done by then.
 const maxLines = 40_000
 
+// maxRead is the same for reading. It can be more, as an answer that is too
+// long only has to be asked for again.
+const maxRead = 65_000
+
+// jsonSize is about how much room a text takes in an answer.
+func jsonSize(text string) int {
+	return len(text) + strings.Count(text, "\n") + strings.Count(text, `"`) + 12
+}
+
 type subtitleIn struct {
 	titleIn
 	Season  *int   `json:"season,omitempty" jsonschema:"of a series; without episode it is the whole season"`
@@ -42,6 +51,7 @@ type subtitleOut struct {
 	// Lines are "number [time] text", and for an edit "number [time] was → now".
 	Lines []string `json:"lines,omitempty"`
 	// Next is the line to read on from, More how many changes aren't in Lines.
+	SRT    string      `json:"srt,omitempty"` // the lines as in the file, with their full times
 	Next   int         `json:"next,omitempty"`
 	More   int         `json:"more,omitempty"`
 	State  string      `json:"state,omitempty"`
@@ -111,6 +121,11 @@ func cueStart(c subs.Cue) string {
 	return start
 }
 
+var (
+	errHidden     = errors.New(hidden + " stands for something seer keeps out of its answers, so it can't be written")
+	errOldVersion = errors.New("this subtitle has changed since that version: read it again")
+)
+
 type wordIn struct {
 	Find string `json:"find" jsonschema:"exactly as it is there now, capitals included"`
 	To   string `json:"to"`
@@ -144,12 +159,12 @@ func (in editIn) check(files int) error {
 			return errors.New("find is empty")
 		}
 		if strings.Contains(r.To, hidden) {
-			return errors.New(hidden + " stands for something seer keeps out of its answers, so it can't be written")
+			return errHidden
 		}
 	}
 	for _, l := range in.Lines {
 		if strings.Contains(l.Text, hidden) {
-			return errors.New(hidden + " stands for something seer keeps out of its answers, so it can't be written")
+			return errHidden
 		}
 	}
 	return nil
@@ -159,7 +174,7 @@ func (in editIn) check(files int) error {
 // are empty.
 func (in editIn) apply(e core.EditableSubtitle) ([]subs.Cue, error) {
 	if len(in.Lines) > 0 && in.Version != e.Version {
-		return nil, errors.New("this subtitle has changed since that version: read it again")
+		return nil, errOldVersion
 	}
 	cues := slices.Clone(e.Cues)
 	for i, c := range cues {
@@ -192,10 +207,11 @@ func (s *Server) subtitleTools(srv *sdk.Server) {
 		subtitleIn
 		Text  string `json:"text,omitempty" jsonschema:"only lines with this in them, whatever the case; needed for a whole season"`
 		From  int    `json:"from,omitempty" jsonschema:"start at this line"`
-		Limit int    `json:"limit,omitempty" jsonschema:"how many lines, 500 by default, at most 1500"`
+		Limit int    `json:"limit,omitempty" jsonschema:"how many lines; as many as fit by default"`
+		SRT   bool   `json:"srt,omitempty" jsonschema:"give the file itself, as SRT with the full times, such as to write it back with write_subtitle; of one file, without text"`
 	}
 	tool(s, srv, "read_subtitle", "Read a subtitle", reads, "Reads the text of a subtitle of a movie or episode as players show it now, line by line as \"number [time] text\", or finds text in the subtitles of a whole season. "+
-		"An episode has about 1000 lines: next tells where to go on. A subtitle inside a video can take minutes to read the first time; call again until it is there. Subtitles that are pictures can't be read. For one file, others lists all its subtitles.",
+		"An episode has about 1000 lines, which mostly fits in one answer; next tells where to go on. A subtitle inside a video can take minutes to read the first time; call again until it is there. Subtitles that are pictures can't be read. For one file, others lists all its subtitles.",
 		func(ctx context.Context, in readIn) (any, error) {
 			m, files, err := s.subtitleFiles(ctx, in.subtitleIn)
 			if err != nil {
@@ -205,9 +221,13 @@ func (s *Server) subtitleTools(srv *sdk.Server) {
 			if len(files) > 1 && text == "" {
 				return nil, errors.New("read one file at a time, with episode or fileId, or give text to find")
 			}
+			if in.SRT && (len(files) > 1 || text != "") {
+				return nil, errors.New("srt is for one file, without text")
+			}
 			got, errs := s.readSubtitles(ctx, files, in.subtitleIn)
 			out := subtitlesOut{Title: named(m), Subtitles: []subtitleOut{}}
-			left, room := limit(in.Limit, 500, 1500), maxLines
+			left, room := limit(in.Limit, 5000, 5000), maxRead
+			var srt []subs.Cue
 			for i, f := range files {
 				o := subtitleOf(f, got[i], errs[i])
 				for n := max(in.From, 1) - 1; errs[i] == nil && n < len(got[i].Cues); n++ {
@@ -216,14 +236,24 @@ func (s *Server) subtitleTools(srv *sdk.Server) {
 						continue
 					}
 					line := fmt.Sprintf("%d [%s] %s", n+1, cueStart(c), c.Text)
-					if left == 0 || len(line) > room && len(o.Lines) > 0 {
+					if in.SRT {
+						line = string(subs.FormatSRT([]subs.Cue{c}))
+					}
+					size := jsonSize(line)
+					if left == 0 || size > room {
 						o.Next = n + 1
 						break
 					}
 					left--
-					room -= len(line)
+					room -= size
+					if in.SRT {
+						c.Number = fmt.Sprint(n + 1)
+						srt = append(srt, c)
+						continue
+					}
 					o.Lines = append(o.Lines, line)
 				}
+				o.SRT = string(subs.FormatSRT(srt))
 				if len(files) == 1 {
 					for _, x := range s.Svc.FileSubtitles(ctx, f) {
 						if x.Text {
@@ -237,7 +267,7 @@ func (s *Server) subtitleTools(srv *sdk.Server) {
 		})
 
 	tool(s, srv, "edit_subtitle", "Edit a subtitle", changes, "Changes the text of the subtitles of a movie, an episode or a whole season: replaces words everywhere, such as mcnulty by McNulty, or rewrites single lines. "+
-		"The times can't be changed. The original is kept, for restore_subtitle, and the video itself isn't touched: for a subtitle inside it, seer puts the edited one next to it, which players go for first. "+
+		"write_subtitle changes times too. The original is kept, for restore_subtitle, and the video itself isn't touched: for a subtitle inside it, seer puts the edited one next to it, which players go for first. "+
 		"To fix names: replace those that are nothing but a name at once, for a season at a time. Look first with preview at one that is also an ordinary word, such as bunk or stringer, or part of one, such as don in don't, and fix those with lines. "+
 		"Files in the state of still being read weren't changed: call again with the same input, which does no harm to the others. After lines are taken out the numbers of the rest move up, so go on with the version and numbers of a new read.",
 		func(ctx context.Context, in editIn) (any, error) {
@@ -308,6 +338,74 @@ func (s *Server) subtitleTools(srv *sdk.Server) {
 				out.Done += fmt.Sprintf(" %d files gave an error.", failed)
 			}
 			return out, nil
+		})
+
+	type writeIn struct {
+		subtitleIn
+		SRT     string `json:"srt" jsonschema:"the new lines as SRT, each with its time and text; numbers don't matter"`
+		Version string `json:"version" jsonschema:"the version that read_subtitle or the last change gave"`
+		From    int    `json:"from,omitempty" jsonschema:"with to: replace only the lines from this number"`
+		To      int    `json:"to,omitempty" jsonschema:"to this one, included"`
+		Shorter bool   `json:"shorter,omitempty" jsonschema:"it is right that many lines are gone"`
+	}
+	tool(s, srv, "write_subtitle", "Write a subtitle", changes, "Puts a complete SRT in place of a subtitle of one movie or episode, or of a part of it with from and to. For what edit_subtitle can't do: other times, added, split or merged lines, or a text that is new everywhere. "+
+		"Read it with srt first, and give every line, also those that stay as they are. The original is kept, for restore_subtitle, and the video itself isn't touched. In parts, go on with the version and the numbers that the last part gave.",
+		func(ctx context.Context, in writeIn) (any, error) {
+			m, files, err := s.subtitleFiles(ctx, in.subtitleIn)
+			if err != nil {
+				return nil, err
+			}
+			if len(files) > 1 {
+				return nil, errors.New("write one file at a time: give the episode or the fileId")
+			}
+			if strings.Contains(in.SRT, hidden) {
+				return nil, errHidden
+			}
+			fresh := subs.ParseSRT([]byte(in.SRT))
+			if len(fresh) == 0 {
+				return nil, core.ErrNotSRT
+			}
+			before := 0
+			e, err := s.Svc.EditSubtitle(ctx, files[0], in.Key, in.Lang, func(was core.EditableSubtitle) ([]subs.Cue, error) {
+				if in.Version != was.Version {
+					return nil, errOldVersion
+				}
+				before = len(was.Cues)
+				from, to := 1, before
+				if in.From != 0 || in.To != 0 {
+					from, to = in.From, in.To
+				}
+				if from < 1 || to < from || to > before {
+					return nil, fmt.Errorf("give from and to between 1 and %d", before)
+				}
+				if n := to - from + 1; !in.Shorter && len(fresh)*4 < n*3 {
+					return nil, fmt.Errorf("this has %d lines in place of %d: give all of them, or say shorter if that is right", len(fresh), n)
+				}
+				known := map[string]bool{}
+				for _, c := range was.Cues {
+					known[c.Timing] = true
+				}
+				for i, c := range fresh {
+					if !known[c.Timing] { // what was in the file may stay, however odd
+						if err := subs.CheckTiming(c.Timing); err != nil {
+							return nil, err
+						}
+					}
+					if fresh[i].Text, err = subs.CueText(c.Text); err != nil {
+						return nil, err
+					}
+				}
+				cues := slices.Concat(was.Cues[:from-1], fresh, was.Cues[to:])
+				for i := range cues {
+					cues[i].Number = ""
+				}
+				return cues, nil
+			})
+			if err != nil {
+				return nil, err
+			}
+			return subtitlesOut{Title: named(m), Subtitles: []subtitleOut{subtitleOf(files[0], e, nil)},
+				Done: fmt.Sprintf("Written. It had %d lines and has %d now.", before, len(e.Cues))}, nil
 		})
 
 	tool(s, srv, "restore_subtitle", "Restore a subtitle", removes, "Puts back the original of subtitles that were edited, of a movie, an episode or a whole season. All edits are lost, and hearing-impaired tags that were taken out before come back too.",

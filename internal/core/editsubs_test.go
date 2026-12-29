@@ -152,3 +152,27 @@ func TestEditsStay(t *testing.T) {
 		t.Fatalf("with the new video: %q", b)
 	}
 }
+
+func TestEditedCues(t *testing.T) {
+	cue := func(at, text string) subs.Cue { return subs.Cue{Timing: at + " --> x", Text: text} }
+	was := []subs.Cue{cue("1", "[bang] a"), cue("2", "b"), cue("3", "c"), cue("4", "d"), cue("5", "e")}
+	// The second is split, the third is gone, the rest is later.
+	now := []subs.Cue{cue("1", "a"), cue("2", "B"), cue("2.5", "new"), cue("14", "d"), cue("15", "E")}
+	got, changed, retimed := editedCues(was, now)
+	var lines []string
+	for _, c := range got {
+		lines = append(lines, c.Start+"|"+c.Text+"|"+c.Clean)
+	}
+	want := "1|[bang] a|a 2|b|B 2.5|c|new 14|d| 15|e|E"
+	if s := strings.Join(lines, " "); s != want || changed != 4 || retimed != 3 {
+		t.Errorf("%s, changed %d, retimed %d", s, changed, retimed)
+	}
+	got, changed, _ = editedCues(was[1:3], []subs.Cue{was[1], cue("2.5", "new"), was[2]})
+	if len(got) != 3 || changed != 1 || got[1].Text != "" || got[1].Clean != "new" || got[1].Parts == nil {
+		t.Errorf("added: %+v", got)
+	}
+	got, changed, _ = editedCues(was[1:4], []subs.Cue{was[1], was[3]})
+	if len(got) != 3 || changed != 1 || got[1].Clean != "" || !got[1].Parts[0].Removed {
+		t.Errorf("taken out: %+v", got)
+	}
+}

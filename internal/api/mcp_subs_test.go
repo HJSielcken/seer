@@ -90,6 +90,37 @@ func TestMCPSubtitles(t *testing.T) {
 	}
 	do("edit_subtitle", true, map[string]any{"season": 1, "replace": []any{map[string]any{"find": "bunk", "to": "[hidden]"}}})
 
+	// A complete file, there and back.
+	out, _ = do("read_subtitle", false, map[string]any{"season": 1, "episode": 2, "srt": true})
+	srt2, v2 := first(out)["srt"].(string), first(out)["version"]
+	if srt2 != file(2) {
+		t.Errorf("%q", srt2)
+	}
+	do("read_subtitle", true, map[string]any{"season": 1, "srt": true})
+	later := strings.ReplaceAll(srt2, "00:00:0", "00:01:0") + "\n9\n00:02:00,000 --> 00:02:01,000\nnew\n"
+	write := func(bad bool, srt string, more map[string]any) (map[string]any, string) {
+		t.Helper()
+		args := map[string]any{"season": 1, "episode": 2, "srt": srt, "version": v2}
+		for k, v := range more {
+			args[k] = v
+		}
+		return do("write_subtitle", bad, args)
+	}
+	write(true, later, map[string]any{"version": "old"})
+	write(true, "nothing", nil)
+	write(true, "1\n00:00:01,000 --> 00:00:02,000\nthe rest is missing\n", nil)
+	write(true, strings.Replace(later, "--> 00:02:01", "--> 00:01:59", 1), nil)
+	write(true, later, map[string]any{"from": 2, "to": 9})
+	out, text3 := write(false, later, nil)
+	if first(out)["totalLines"] != float64(4) || !strings.Contains(file(2), "4\n00:02:00,000 --> 00:02:01,000\nnew") || strings.Contains(file(2), "00:00:01") {
+		t.Error(text3, file(2))
+	}
+	v2 = first(out)["version"]
+	write(false, "00:01:03,000 --> 00:01:04,000\ntwo\n", map[string]any{"from": 2, "to": 2})
+	if !strings.Contains(file(2), "2\n00:01:03,000 --> 00:01:04,000\ntwo\n\n3\n") {
+		t.Error(file(2))
+	}
+
 	if _, text := do("restore_subtitle", false, map[string]any{"season": 1}); !strings.Contains(text, "Restored 2 of 3") || file(1) != original || file(2) != original {
 		t.Error(text, file(1))
 	}

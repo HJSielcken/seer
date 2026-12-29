@@ -27,9 +27,10 @@ What it can do:
   be one that a TV can't play.
 - **Find**: popular, new, coming, recommended and related titles.
 - **Edit subtitles**: read the lines of a subtitle, replace words in an episode
-  or a whole season at once, and rewrite or take out single lines. Ask for
+  or a whole season at once, and rewrite or take out single lines. It can also read a
+  complete file and write one back, with other times or lines too. Ask for
   something like "give all names in season 1 of The Wire a capital". It can show
-  what would change first, and put the original back. The times stay as they are.
+  what would change first, and put the original back.
 - **Do**: add titles, search again, start one of the downloads found, cancel
   downloads, and switch auto-download. The only way it can
   remove a file from the library is by replacing it with a download you picked for that.

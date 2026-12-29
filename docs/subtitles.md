@@ -63,7 +63,7 @@ Both are in the subtitle panel of the player and the remote too, for the subtitl
 ## Editing subtitles
 
 [Claude](claude.md) can change the text of subtitles, such as names without
-capitals. Such a subtitle says **Edited** under Manage; opening it shows the
+capitals, or write a complete file, also with other times. Such a subtitle says **Edited** under Manage; opening it shows the
 lines that changed, and **Restore original** goes back to how it was before
 editing, and before HI tags were removed.
 

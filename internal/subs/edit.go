@@ -2,6 +2,7 @@ package subs
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -63,4 +64,17 @@ func CueText(text string) (string, error) {
 		}
 	}
 	return strings.Join(lines, "\n"), nil
+}
+
+// CheckTiming tells whether a timing line is one that ends after it starts.
+func CheckTiming(timing string) error {
+	var h1, m1, s1, ms1, h2, m2, s2, ms2 int
+	_, err := fmt.Sscanf(strings.ReplaceAll(timing, ".", ","), "%d:%d:%d,%d --> %d:%d:%d,%d", &h1, &m1, &s1, &ms1, &h2, &m2, &s2, &ms2)
+	if err != nil || m1 > 59 || s1 > 59 || m2 > 59 || s2 > 59 {
+		return fmt.Errorf("%q is no time, such as 00:01:02,345 --> 00:01:04,000", timing)
+	}
+	if ((h2*60+m2)*60+s2)*1000+ms2 <= ((h1*60+m1)*60+s1)*1000+ms1 {
+		return fmt.Errorf("%q ends before it starts", timing)
+	}
+	return nil
 }

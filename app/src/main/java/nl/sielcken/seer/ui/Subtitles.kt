@@ -407,7 +407,7 @@ fun App.viewSubtitle(f: MediaFile, key: String, lang: String, onClosed: () -> Un
                     if (c.parts.isEmpty() || i in keep) Txt(plainSubtitle(c.text))
                     else {
                         val gone = SpanStyle(colours.bad, background = colours.badSoft, textDecoration = TextDecoration.LineThrough)
-                        Txt(buildAnnotatedString { c.parts.forEach { p -> if (p.removed) withStyle(gone) { append(plainSubtitle(p.text)) } else append(plainSubtitle(p.text)) } })
+                        if (c.text.isNotEmpty()) Txt(buildAnnotatedString { c.parts.forEach { p -> if (p.removed) withStyle(gone) { append(plainSubtitle(p.text)) } else append(plainSubtitle(p.text)) } })
                         val left = plainSubtitle(c.clean.orEmpty())
                         Txt(left.ifEmpty { w.nothingLeft }, Modifier.lineStart(colours.blue, 3.dp).padding(start = 13.dp), color = if (left.isEmpty()) colours.muted else LocalInk.current)
                     }

@@ -993,6 +993,7 @@
     "cleaned": "HI tags are removed from {n} of {lines}.",
     "edited": "Edited",
     "changed": "{n} of {lines} changed.",
+    "retimed": "Another time for {lines}.",
     "oneTag": "{n} of {lines} has hearing-impaired (HI) tags.",
     "tags": "{n} of {lines} have hearing-impaired (HI) tags.",
     "untick": "Untick a line to keep it as it is.",

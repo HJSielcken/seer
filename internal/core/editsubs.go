@@ -226,3 +226,108 @@ func (s *Service) madeFromTrack(ctx context.Context, f store.File, data []byte) 
 	}
 	return false, nil
 }
+
+// editedCues shows what is different between a subtitle and its edited version:
+// every cue of the original, and those that were added between them. retimed is
+// how many show at another time.
+func editedCues(was, now []subs.Cue) (out []CueView, changed, retimed int) {
+	start := func(c subs.Cue) string { s, _, _ := strings.Cut(c.Timing, " "); return s }
+	for _, p := range pairCues(was, now) {
+		if p[0] < 0 {
+			c := now[p[1]]
+			out = append(out, CueView{Start: start(c), Clean: c.Text, Parts: []subs.Part{{}}})
+			changed++
+			continue
+		}
+		c := was[p[0]]
+		v := CueView{Start: start(c), Text: c.Text}
+		if p[1] >= 0 {
+			n := now[p[1]]
+			v.Start, v.Clean = start(n), n.Text
+			if n.Timing != c.Timing {
+				retimed++
+			}
+		}
+		switch clean, parts := subs.StripHI(c.Text); {
+		case p[1] >= 0 && sameText(v.Clean, c.Text), p[1] < 0 && strings.TrimSpace(c.Text) == "":
+			v.Clean = ""
+		case parts != nil && sameText(v.Clean, clean):
+			v.Parts = parts
+			changed++
+		default:
+			v.Parts = []subs.Part{{Text: c.Text, Removed: v.Clean == ""}}
+			changed++
+		}
+		out = append(out, v)
+	}
+	return out, changed, retimed
+}
+
+// maxPairs is how much work pairCues does to find the best pairs.
+const maxPairs = 16_000_000
+
+// pairCues tells which cue became which: those with the same time or text, in
+// order, and what is left between them in order too. -1 is for a cue that was
+// taken out or added.
+func pairCues(was, now []subs.Cue) [][2]int {
+	texts := func(cues []subs.Cue) []string {
+		out := make([]string, len(cues))
+		for i, c := range cues {
+			out[i] = strings.Join(strings.Fields(reFont.ReplaceAllString(c.Text, "")), " ")
+		}
+		return out
+	}
+	a, b := texts(was), texts(now)
+	same := func(i, j int) bool { return was[i].Timing == now[j].Timing || a[i] == b[j] }
+	var out [][2]int
+	gap := func(i, iEnd, j, jEnd int) {
+		for ; i < iEnd || j < jEnd; i, j = i+1, j+1 {
+			p := [2]int{-1, -1}
+			if i < iEnd {
+				p[0] = i
+			}
+			if j < jEnd {
+				p[1] = j
+			}
+			out = append(out, p)
+		}
+	}
+	from := 0
+	for from < len(was) && from < len(now) && was[from].Timing == now[from].Timing {
+		out = append(out, [2]int{from, from})
+		from++
+	}
+	n, m := len(was)-from, len(now)-from
+	if n*m > maxPairs {
+		gap(from, len(was), from, len(now))
+		return out
+	}
+	// best[i][j] is how many pairs there are in what follows i and j.
+	best := make([]int32, (n+1)*(m+1))
+	at := func(i, j int) int { return i*(m+1) + j }
+	for i := n - 1; i >= 0; i-- {
+		for j := m - 1; j >= 0; j-- {
+			if same(from+i, from+j) {
+				best[at(i, j)] = best[at(i+1, j+1)] + 1
+			} else {
+				best[at(i, j)] = max(best[at(i+1, j)], best[at(i, j+1)])
+			}
+		}
+	}
+	i, j, gi, gj := 0, 0, 0, 0
+	for i < n && j < m {
+		switch {
+		case same(from+i, from+j):
+			gap(from+gi, from+i, from+gj, from+j)
+			out = append(out, [2]int{from + i, from + j})
+			i, j = i+1, j+1
+			gi, gj = i, j
+		case best[at(i+1, j)] >= best[at(i, j+1)]:
+			i++
+		default:
+			j++
+		}
+	}
+	gap(from+gi, len(was), from+gj, len(now))
+	return out
+}

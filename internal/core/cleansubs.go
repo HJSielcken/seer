@@ -36,6 +36,7 @@ type SubtitleView struct {
 	Tagged  int       `json:"tagged"`  // cues with something to take out
 	Cleaned bool      `json:"cleaned"` // the cleaned version is in use
 	Edited  bool      `json:"edited"`  // so is one with other changes; Tagged counts those too
+	Retimed int       `json:"retimed"` // cues that show at another time than in the original
 	Cues    []CueView `json:"cues"`
 }
 
@@ -187,6 +188,10 @@ func (s *Service) ViewSubtitle(ctx context.Context, f store.File, key string) (S
 	}
 	if err != nil {
 		return v, err
+	}
+	if t.Edited {
+		v.Cues, v.Tagged, v.Retimed = editedCues(t.cues, t.now)
+		return v, nil
 	}
 	now := t.now
 	for _, c := range t.cues {

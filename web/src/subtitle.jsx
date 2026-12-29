@@ -61,7 +61,7 @@ export function SubtitleView({ f, item, onChanged, onClose }) {
       <Error error={error || err} />
       {ready && (
         <div class="picker-bar">
-          <p>{data.edited ? fill(strings.subtitles.changed, { n: data.tagged, lines: plural(data.cues.length, 'line') }) : !data.tagged ? 'No hearing-impaired (HI) tags found.'
+          <p>{data.edited ? fill(strings.subtitles.changed, { n: data.tagged, lines: plural(data.cues.length, 'line') }) + (data.retimed ? ` ${fill(strings.subtitles.retimed, { lines: plural(data.retimed, 'line') })}` : '') : !data.tagged ? 'No hearing-impaired (HI) tags found.'
             : data.cleaned ? `HI tags are removed from ${data.tagged} of ${plural(data.cues.length, 'line')}.`
             : `${data.tagged} of ${plural(data.cues.length, 'line')} ${data.tagged === 1 ? 'has' : 'have'} hearing-impaired (HI) tags.${keep.length ? ` You keep ${keep.length}.` : ' Untick a line to keep it as it is.'}`}</p>
           {data.tagged > 0 && <Switch label="Only show changes" checked={changes} onChange={setChanges} />}
