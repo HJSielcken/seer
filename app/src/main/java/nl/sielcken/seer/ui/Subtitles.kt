@@ -359,7 +359,7 @@ private fun MadeFor(s: FoundSubtitle, color: Color = LocalInk.current) = Row(hor
 // ------------------------------------------------------------ what one says
 
 /**
- * The lines with tags struck out and what is left of them, and the switch between the original and the cleaned version.
+ * The lines with tags struck out and what is left of them, and the switch between the original and the cleaned or edited version.
  * [onChanged] gets the key of the cleaned one, or nothing for the original.
  */
 fun App.viewSubtitle(f: MediaFile, key: String, lang: String, onClosed: () -> Unit = {}, onChanged: (String) -> Unit = {}) = show(onClosed = onClosed) { sheet ->
@@ -385,7 +385,7 @@ fun App.viewSubtitle(f: MediaFile, key: String, lang: String, onClosed: () -> Un
             Txt(data.line + if (data.tagged == 0 || data.cleaned) "" else " " + if (keep.isEmpty()) w.untick else w.keeping(keep.size))
             if (data.tagged > 0) SwitchRow(w.onlyChanges, changes) { changes = it }
         }),
-        foot = if (!ready || data.tagged == 0) null else ({
+        foot = if (!ready || data.tagged == 0 && !data.edited) null else ({
             if (data.cleaned) Btn(w.restore, Modifier.fillMaxWidth(), enabled = !sheet.busy) { change("restore", w.restored) }
             else Btn(w.removeTags, Modifier.fillMaxWidth(), Kind.PRIMARY, enabled = !sheet.busy && keep.size < data.tagged) { change("clean", w.tagsRemoved) }
         }),

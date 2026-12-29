@@ -343,12 +343,12 @@ func (s *Service) replaceFiles(ctx context.Context, d store.Download, before []s
 	}
 }
 
-// moveSubtitles gives the subtitles that seer didn't download the name of the
-// new file. It reports whether they are all safe.
+// moveSubtitles gives the subtitles that seer didn't download, and those
+// that were edited, the name of the new file. It reports whether they are all safe.
 func (s *Service) moveSubtitles(ctx context.Context, old store.File, dst string) bool {
 	base := trimExt(old.Path)
 	for _, it := range s.FileSubtitles(ctx, old) {
-		if it.Loose || it.Source == SubEmbedded || it.Downloaded {
+		if it.Loose || it.Source == SubEmbedded || it.Downloaded && it.Source != SubEdited {
 			continue
 		}
 		c, ok := findSidecar(old, it.Key)
@@ -356,7 +356,7 @@ func (s *Service) moveSubtitles(ctx context.Context, old store.File, dst string)
 			continue
 		}
 		data, err := os.ReadFile(c.path)
-		if o, oerr := s.Store.SubtitleOriginal(ctx, old.ID, originalKey(old, c.path, c.Lang)); oerr == nil {
+		if o, oerr := s.Store.SubtitleOriginal(ctx, old.ID, originalKey(old, c.path, c.Lang)); oerr == nil && !o.Edited {
 			if o.Source == SubEmbedded {
 				continue // made from the old video
 			}

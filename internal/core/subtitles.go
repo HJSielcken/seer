@@ -23,6 +23,7 @@ const (
 	SubSidecar    = "sidecar"
 	SubDownloaded = "downloaded"
 	SubCleaned    = "cleaned" // without what is for the hearing-impaired
+	SubEdited     = "edited"  // with other changes
 	SubMissing    = "missing"
 )
 
@@ -102,7 +103,7 @@ func (s *Service) processSubtitles(ctx context.Context, f store.File, fetch bool
 		// Players prefer the file next to the video.
 		if side != "" && (!isForced(f.Path, side) || !embedded) {
 			result[lang] = SubSidecar
-			if was := f.Subtitles[lang]; was == SubDownloaded || was == SubCleaned {
+			if was := f.Subtitles[lang]; was == SubDownloaded || was == SubCleaned || was == SubEdited {
 				result[lang] = was
 			}
 			continue

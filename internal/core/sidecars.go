@@ -33,7 +33,7 @@ type SubtitleItem struct {
 	// video, or "track:<number>".
 	Key    string `json:"key"`
 	Lang   string `json:"lang"`   // "" when the name doesn't tell
-	Source string `json:"source"` // embedded, sidecar, downloaded or cleaned
+	Source string `json:"source"` // embedded, sidecar, downloaded, cleaned or edited
 	Name   string `json:"name"`   // file name, or title of the track
 	HI     bool   `json:"hi"`
 	Forced bool   `json:"forced"`
@@ -175,8 +175,11 @@ func (s *Service) FileSubtitles(ctx context.Context, f store.File) []SubtitleIte
 		it := SubtitleItem{Key: c.key, Lang: c.Lang, Source: SubSidecar, Name: c.key,
 			HI: read.hi, Forced: c.Forced, Text: true, Lines: read.lines, Loose: c.loose}
 		if o, err := s.Store.SubtitleOriginal(ctx, f.ID, originalKey(f, c.path, c.Lang)); err == nil {
-			it.HI = false // what is left in it was left on purpose
-			it.Source, it.Downloaded = SubCleaned, o.Source == SubDownloaded || s.Store.SubtitleDownloaded(ctx, subtitleHash(o.Data))
+			it.Source = SubEdited
+			if !o.Edited {
+				it.Source, it.HI = SubCleaned, false // what is left in it was left on purpose
+			}
+			it.Downloaded = o.Source == SubDownloaded || s.Store.SubtitleDownloaded(ctx, subtitleHash(o.Data))
 		} else if f.Subtitles[c.Lang] == SubDownloaded && c.path == subtitlePath(f, c.Lang) || s.Store.SubtitleDownloaded(ctx, read.hash) {
 			it.Source, it.Downloaded = SubDownloaded, true
 		}
@@ -361,7 +364,7 @@ func (s *Service) updateSubtitle(ctx context.Context, fileID int64, lang, source
 			was = SubSidecar
 		} else if source != "" {
 			was = source
-		} else if was != SubDownloaded && was != SubCleaned {
+		} else if was != SubDownloaded && was != SubCleaned && was != SubEdited {
 			was = SubSidecar
 		}
 		f.Subtitles[lang] = was

@@ -60,5 +60,19 @@ Both are in the subtitle panel of the player and the remote too, for the subtitl
   tags in at least 1 in 50 lines. Their original is kept too. Other subtitles,
   such as those that came with the video, stay as they are.
 
+## Editing subtitles
+
+[Claude](claude.md) can change the text of subtitles, such as names without
+capitals. Such a subtitle says **Edited** under Manage; opening it shows the
+lines that changed, and **Restore original** goes back to how it was before
+editing, and before HI tags were removed.
+
+- seer doesn't replace an edited subtitle by a better one it finds. When the
+  video gets a better version, the edited subtitle goes along with it, without
+  its original.
+- For a track inside the video, the edited one goes next to the video.
+- Pictures and styled subtitles can't be edited.
+- Remove HI tags before editing; afterwards that takes restoring the original.
+
 `go run ./dev/subscan /data/Movies /data/Series` tries the rules on a whole
 library without changing anything.

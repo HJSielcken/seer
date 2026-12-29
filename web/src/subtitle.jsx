@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, can } from './api.js';
 import { useFetch, useSearch } from './hooks.js';
 import { Error, SearchStatus, Site, Spinner, Switch } from './components.jsx';
-import { strings } from './strings.js';
+import { fill, strings } from './strings.js';
 import { ask, Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { languageName, plural, sourceName } from './format.js';
@@ -34,7 +34,7 @@ function Cue({ c, kept, onKeep }) {
 }
 
 // SubtitleView shows the lines with tags struck out and what is left of them,
-// and switches between the original and the cleaned version. onChanged gets the
+// and switches between the original and the cleaned or edited version. onChanged gets the
 // key of the cleaned one, or nothing for the original.
 export function SubtitleView({ f, item, onChanged, onClose }) {
   const title = item.lang ? `${languageName(item.lang)} subtitles` : 'Subtitles';
@@ -61,7 +61,7 @@ export function SubtitleView({ f, item, onChanged, onClose }) {
       <Error error={error || err} />
       {ready && (
         <div class="picker-bar">
-          <p>{!data.tagged ? 'No hearing-impaired (HI) tags found.'
+          <p>{data.edited ? fill(strings.subtitles.changed, { n: data.tagged, lines: plural(data.cues.length, 'line') }) : !data.tagged ? 'No hearing-impaired (HI) tags found.'
             : data.cleaned ? `HI tags are removed from ${data.tagged} of ${plural(data.cues.length, 'line')}.`
             : `${data.tagged} of ${plural(data.cues.length, 'line')} ${data.tagged === 1 ? 'has' : 'have'} hearing-impaired (HI) tags.${keep.length ? ` You keep ${keep.length}.` : ' Untick a line to keep it as it is.'}`}</p>
           {data.tagged > 0 && <Switch label="Only show changes" checked={changes} onChange={setChanges} />}
@@ -72,7 +72,7 @@ export function SubtitleView({ f, item, onChanged, onClose }) {
         {data?.reading && <><Spinner /><p class="muted">Reading from the video{data.progress > 0 ? `, ${Math.round(data.progress * 100)}%` : ''}</p></>}
         {cues.map((c) => <Cue key={c.i} c={c} kept={keep.includes(c.i)} onKeep={data.cleaned ? null : () => toggle(c.i)} />)}
       </div>
-      {ready && data.tagged > 0 && (
+      {ready && (data.tagged > 0 || data.edited) && (
         <div class="picker-foot">
           {data.cleaned
             ? <button disabled={busy} onClick={() => change('restore', 'The original subtitles are back.')}>Restore original</button>
@@ -99,7 +99,8 @@ function LanguageSelect({ value, wanted, onChange }) {
   );
 }
 
-const sources = { embedded: 'In the video', sidecar: 'Separate file', downloaded: 'Downloaded by seer', cleaned: 'HI tags removed' };
+const words = strings.subtitles;
+const sources = { embedded: words.embedded, sidecar: words.sidecar, downloaded: words.downloaded, cleaned: words.tagsRemoved.replace(/\.$/, ''), edited: words.edited };
 
 const base64 = (file) => new Promise((resolve, reject) => {
   const r = new FileReader();
@@ -117,7 +118,7 @@ function labelOf(s, f) {
   }
   const video = f.path.split('/').pop().replace(/\.[^.]+$/, '');
   const words = s.name.slice(video.length).split('.').slice(1, -1);
-  return words.filter((w) => !/^(forced|foreign|hi|sdh|cc|cleaned|default)$/i.test(w) && w.toLowerCase() !== s.lang && !/^[a-z]{2,3}(-[a-z]{2,4})?$/i.test(w)).join(' ');
+  return words.filter((w) => !/^(forced|foreign|hi|sdh|cc|cleaned|edited|default)$/i.test(w) && w.toLowerCase() !== s.lang && !/^[a-z]{2,3}(-[a-z]{2,4})?$/i.test(w)).join(' ');
 }
 
 const count = (n, one) => `${n.toLocaleString('en')} ${n === 1 ? one : `${one}s`}`;

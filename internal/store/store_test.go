@@ -149,8 +149,8 @@ func TestSizeLimitsBecomePerHour(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	before := len(migrations) - 11
-	if _, err := s.db.Exec(`ALTER TABLE downloads DROP COLUMN upgradable; ALTER TABLE media DROP COLUMN upgrades; ALTER TABLE downloads DROP COLUMN arrived; DROP TABLE removed_titles; DROP TABLE hidden_titles; DROP TABLE play_state; DROP TABLE mcp_tokens; DROP TABLE mcp_connections; DROP TABLE mcp_key; ALTER TABLE media DROP COLUMN alt_titles; ALTER TABLE media DROP COLUMN alt_titles_at; ALTER TABLE files DROP COLUMN found; DROP TABLE wrong_releases; ALTER TABLE downloads DROP COLUMN file_map; ALTER TABLE media DROP COLUMN runtime; ALTER TABLE episodes DROP COLUMN runtime; ALTER TABLE downloads DROP COLUMN dismissed;
+	before := len(migrations) - 12
+	if _, err := s.db.Exec(`ALTER TABLE subtitle_originals DROP COLUMN edited; ALTER TABLE downloads DROP COLUMN upgradable; ALTER TABLE media DROP COLUMN upgrades; ALTER TABLE downloads DROP COLUMN arrived; DROP TABLE removed_titles; DROP TABLE hidden_titles; DROP TABLE play_state; DROP TABLE mcp_tokens; DROP TABLE mcp_connections; DROP TABLE mcp_key; ALTER TABLE media DROP COLUMN alt_titles; ALTER TABLE media DROP COLUMN alt_titles_at; ALTER TABLE files DROP COLUMN found; DROP TABLE wrong_releases; ALTER TABLE downloads DROP COLUMN file_map; ALTER TABLE media DROP COLUMN runtime; ALTER TABLE episodes DROP COLUMN runtime; ALTER TABLE downloads DROP COLUMN dismissed;
 		INSERT INTO settings (id, data) VALUES (1, '{"profile":{"minSeeders":3,"movieMinMB":500,"movieMaxMB":30000,"episodeMinMB":10,"episodeMaxMB":0}}');
 		UPDATE schema_version SET version = ?`, before); err != nil {
 		t.Fatal(err)
@@ -198,7 +198,7 @@ func TestMigrationAddsMissingHistory(t *testing.T) {
 	if err := s.AddEvent(ctx, &Event{Kind: "upgraded", MediaID: m.ID, Title: "Ugly Betty (2006)", Detail: "known"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.Exec(`ALTER TABLE downloads DROP COLUMN upgradable; ALTER TABLE media DROP COLUMN upgrades; ALTER TABLE downloads DROP COLUMN arrived; DROP TABLE removed_titles; DROP TABLE hidden_titles; DROP TABLE play_state; DROP TABLE mcp_tokens; DROP TABLE mcp_connections; DROP TABLE mcp_key; ALTER TABLE media DROP COLUMN alt_titles; ALTER TABLE media DROP COLUMN alt_titles_at; ALTER TABLE files DROP COLUMN found; DROP TABLE wrong_releases; ALTER TABLE downloads DROP COLUMN file_map; ALTER TABLE downloads DROP COLUMN dismissed; UPDATE schema_version SET version = version - 10`); err != nil {
+	if _, err := s.db.Exec(`ALTER TABLE subtitle_originals DROP COLUMN edited; ALTER TABLE downloads DROP COLUMN upgradable; ALTER TABLE media DROP COLUMN upgrades; ALTER TABLE downloads DROP COLUMN arrived; DROP TABLE removed_titles; DROP TABLE hidden_titles; DROP TABLE play_state; DROP TABLE mcp_tokens; DROP TABLE mcp_connections; DROP TABLE mcp_key; ALTER TABLE media DROP COLUMN alt_titles; ALTER TABLE media DROP COLUMN alt_titles_at; ALTER TABLE files DROP COLUMN found; DROP TABLE wrong_releases; ALTER TABLE downloads DROP COLUMN file_map; ALTER TABLE downloads DROP COLUMN dismissed; UPDATE schema_version SET version = version - 11`); err != nil {
 		t.Fatal(err)
 	}
 	s.Close()

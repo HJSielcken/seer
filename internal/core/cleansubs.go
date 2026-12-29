@@ -1,7 +1,6 @@
 package core
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -36,6 +35,7 @@ type SubtitleView struct {
 	HI      bool      `json:"hi"`
 	Tagged  int       `json:"tagged"`  // cues with something to take out
 	Cleaned bool      `json:"cleaned"` // the cleaned version is in use
+	Edited  bool      `json:"edited"`  // so is one with other changes; Tagged counts those too
 	Cues    []CueView `json:"cues"`
 }
 
@@ -180,7 +180,7 @@ func (s *Service) trackText(ctx context.Context, f store.File, number string) (s
 // ViewSubtitle shows a subtitle of a file and what cleaning takes out.
 func (s *Service) ViewSubtitle(ctx context.Context, f store.File, key string) (SubtitleView, error) {
 	t, err := s.subtitleText(ctx, f, key)
-	v := SubtitleView{Name: t.name, Cleaned: t.cleaned, Cues: []CueView{}}
+	v := SubtitleView{Name: t.name, Cleaned: t.cleaned, Edited: t.Edited, Cues: []CueView{}}
 	if errors.Is(err, ErrSubtitleReading) {
 		v.Reading, v.Progress = true, t.progress
 		return v, nil
@@ -260,15 +260,10 @@ func (s *Service) CleanSubtitle(ctx context.Context, f store.File, key string, k
 		if !subs.ValidLanguage(t.lang) {
 			return "", ErrSubtitleLanguage
 		}
-		s.forgetOriginals(ctx, f)
-		keys, err := s.Store.SubtitleOriginalKeys(ctx, f.ID)
-		if err != nil {
+		if made, err := s.madeFromTrack(ctx, f, t.Data); err != nil {
 			return "", err
-		}
-		for _, k := range keys {
-			if o, err := s.Store.SubtitleOriginal(ctx, f.ID, k); err == nil && o.Source == SubEmbedded && bytes.Equal(o.Data, t.Data) {
-				return "", ErrAlreadyCleaned
-			}
+		} else if made {
+			return "", ErrAlreadyCleaned
 		}
 		dst = freeSubtitlePath(f, "Cleaned", t.lang)
 	} else {
@@ -292,7 +287,7 @@ func (s *Service) CleanSubtitle(ctx context.Context, f store.File, key string, k
 	return fileKey(f, dst), s.updateSubtitle(ctx, f.ID, t.lang, ownSource(f, dst, t.lang, SubCleaned))
 }
 
-// RestoreSubtitle goes back to the subtitle from before cleaning.
+// RestoreSubtitle goes back to the subtitle from before cleaning and editing.
 func (s *Service) RestoreSubtitle(ctx context.Context, f store.File, key string) error {
 	s.filesMu.Lock()
 	defer s.filesMu.Unlock()
@@ -345,7 +340,7 @@ type trackRead struct {
 // How long a request waits for a track, and how many read ones are kept.
 const (
 	trackWait  = 5 * time.Second
-	tracksKept = 4
+	tracksKept = 40 // a whole season, some 100 kB each
 )
 
 // readTrack reads a track in the background, because a large video without an
