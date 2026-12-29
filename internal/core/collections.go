@@ -33,7 +33,7 @@ func (s *Service) MovieCollection(ctx context.Context, movieID int64) (c tmdb.Co
 	id, hit := s.films.of[movieID]
 	s.films.mu.Unlock()
 	if !hit || s.Now().Sub(id.at) > collectionTTL {
-		mv, err := s.TMDB().Movie(ctx, movieID)
+		mv, err := s.TMDB().RecentMovie(ctx, movieID)
 		if err != nil {
 			return c, false, err
 		}

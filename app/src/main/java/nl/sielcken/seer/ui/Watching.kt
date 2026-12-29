@@ -139,6 +139,7 @@ fun ContinueWatching(list: List<Continuing>) {
             PlayerBtn()
         }
         Scroller("continue", list, 232.dp) { x ->
+            LoadAhead("/media/${x.mediaId}")
             Column {
                 Box(
                     Modifier.fillMaxWidth().aspectRatio(16 / 9f).clip(rounded).background(colours.sunk)

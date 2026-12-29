@@ -385,7 +385,7 @@ func (s *Server) tmdbMovie(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	m, err := s.Svc.TMDB().Movie(r.Context(), id)
+	m, err := s.Svc.TMDB().RecentMovie(r.Context(), id)
 	if err != nil {
 		fail(w, err)
 		return
@@ -401,7 +401,7 @@ func (s *Server) tmdbShow(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
-	sh, err := s.Svc.TMDB().Show(r.Context(), id)
+	sh, err := s.Svc.TMDB().RecentShow(r.Context(), id)
 	if err != nil {
 		fail(w, err)
 		return

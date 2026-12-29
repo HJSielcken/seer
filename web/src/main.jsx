@@ -30,6 +30,7 @@ import { PaletteHost, openPalette } from './palette.jsx';
 import { managers, visiblePages } from './commands.js';
 import { finish, finishLabel, isLive } from './format.js';
 import { reportTo } from './reporting.js';
+import { startAhead } from './ahead.js';
 import { startArrows } from './arrows.js';
 import { useOpenHere } from './devices.jsx';
 import { PlayerItem, PlayersHost } from './play-on.jsx';
@@ -44,6 +45,7 @@ import './webos.css';
 initTheme();
 startApp();
 startArrows();
+startAhead();
 
 function ThemeSwitch() {
   const { choice } = useTheme();

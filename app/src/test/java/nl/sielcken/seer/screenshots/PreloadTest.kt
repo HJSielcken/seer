@@ -40,9 +40,9 @@ class PreloadTest {
         val app = App(platform, scope, Format())
         app.start()
         compose.setContent { Seer(app, seerFonts) }
-        compose.waitUntil(5000) { platform.preloaded.isNotEmpty() }
+        compose.waitUntil(5000) { platform.preloaded.any { "/w92/" in it } }
         assertEquals(listOf("movie", "tv"), asked)
-        assertEquals(10, platform.preloaded.size)
+        assertEquals(10, platform.preloaded.count { "/w92/" in it })
         scope.cancel()
     }
 }

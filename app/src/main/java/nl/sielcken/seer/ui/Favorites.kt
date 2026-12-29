@@ -69,6 +69,7 @@ fun FavoritesPage() {
             Txt(if (liked?.own != true) w.noAccount else if (all.isEmpty()) w.nothing else w.noneOfType, color = colours.muted)
         }
         grid(items, key = { it.id }) { m ->
+            LoadAhead("/media/${m.id}")
             Card(m.posterPath, m.title, m.year, m.type, if (m.isPlayable) "" else m.status, 0.0, small = true, lines = 1, onLong = { app.libraryMenu(m, null) { app.change(listOf(m), it, {}, {}) } }) {
                 app.go("/media/${m.id}")
             }

@@ -42,12 +42,14 @@ fun Card(poster: String, title: String, year: Int, type: String?, status: String
 @Composable
 fun HitCard(r: Found, showType: Boolean = false, small: Boolean = false, rating: Boolean = true) {
     val app = LocalApp.current
+    LoadAhead("/tmdb/${r.type}/${r.tmdbId}")
     Card(r.posterPath, r.title, r.year, r.type.takeIf { showType }, r.status, if (rating) r.voteAverage else 0.0, small = small, line = r.character) { app.go("/tmdb/${r.type}/${r.tmdbId}") }
 }
 
 @Composable
 fun MediaCard(m: Media, showType: Boolean = false) {
     val app = LocalApp.current
+    LoadAhead("/media/${m.id}")
     Card(m.posterPath, m.title, m.year, m.type.takeIf { showType }, m.status, m.rating, small = true) { app.go("/media/${m.id}") }
 }
 

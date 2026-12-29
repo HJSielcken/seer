@@ -1,9 +1,10 @@
 // The page of a title: what seer does with it and has of it, then everything
 // TMDB knows about it.
 import { Fragment } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { api, img, bytes, can } from './api.js';
-import { cached, clearCache, isTitle, useFetch, useWide, useParam } from './hooks.js';
+import { hero, playPath } from './ahead.js';
+import { cached, clearCache, isTitle, useFetch, usePatience, useWide, useParam } from './hooks.js';
 import { asInSettings, BackButton, Badge, betterChoices, BetterDialog, Drawer, Error, ExtLinks, HitCard, isLeftAlone, Poster, QualityDialog, qualityName, Scroller, Skeleton, Seg } from './components.jsx';
 import { pages, useCommands } from './commands.js';
 import { ask, toast } from './dialog.jsx';
@@ -56,7 +57,7 @@ export function Back({ from, known }) {
 function TitlePage({ back, tools, poster, backdrop, title, year, head, side, children }) {
   return (
     <section class="full title-page">
-      {backdrop ? <div class="banner">{back}{tools}<img class="backdrop" src={img(backdrop, 'w1280')} alt="" /></div> : tools ? <div class="title-tools">{back}{tools}</div> : back}
+      {backdrop ? <div class="banner">{back}{tools}<img class="backdrop" src={hero(backdrop)} alt="" /></div> : tools ? <div class="title-tools">{back}{tools}</div> : back}
       <div class={side ? 'with-side' : ''}>
         <div class="main-col">
           <div class={`hero ${backdrop ? 'over' : ''}`}>
@@ -182,16 +183,25 @@ function useTitle({ mediaId, type, tmdbId }) {
   const library = useFetch(lost ? '/library?hidden=1' : null);
   const found = tmdb.data ? tmdb.data.library?.media.id : library.data?.find((x) => x.type === kind && x.tmdbId === number)?.id;
   useEffect(() => { if (found) setKnown(found); }, [found]);
+  const play = useFetch(playPath(known), 30000);
+  const patient = !usePatience();
+  const veryPatient = !usePatience(4000);
+  const has = m?.hasFile || m?.episodeFiles > 0;
+  const loading = known || found ? !media.data : !tmdb.data;
+  const waiting = (!tmdb.data && !tmdb.error && patient) || (!!playPath(known) && !play.data && !play.error && (has ? veryPatient : patient));
+  const start = useRef(null);
+  if (!loading && !waiting) start.current ??= play.data?.next ? 'watch' : 'manage';
   return {
     data: media.data, m, item: tmdb.data?.movie || tmdb.data?.show, type: kind, tmdbId: number, tmdbError: tmdb.error,
     error: known ? media.error : lost && !library.loading ? tmdb.error : null,
-    loading: known || found ? !media.data : !tmdb.data,
+    loading: loading || !start.current, start: start.current,
+    playable: play.data, reloadPlayable: play.reload,
     reload: () => Promise.all([media.reload(), tmdb.reload()]),
   };
 }
 
 export function Title({ from, ...at }) {
-  const { data, m, item, type, tmdbId, tmdbError, error, loading, reload } = useTitle(at);
+  const { data, m, item, type, tmdbId, tmdbError, error, loading, start, playable, reloadPlayable, reload } = useTitle(at);
   const id = m?.id;
   const [manual, setManual] = useState(null); // {season, episode}
   const [showFiles, setShowFiles] = useState(null); // null until it is opened or closed
@@ -308,7 +318,6 @@ export function Title({ from, ...at }) {
   const review = can('manage_requests') && pending.length > 0;
 
   // What can be played, and where you are in it.
-  const { data: playable, reload: reloadPlayable } = useFetch(m && (can('watch') || can('cast')) ? `/play/info/${id}` : null, 30000);
   const progress = (e) => playable?.items.find((x) => x.season === e.season && x.episode === e.episode);
   const next = playable?.next;
   const toPlay = next && `${next.position ? 'Resume' : 'Play'}${type === 'tv' ? ` ${epCode(next.season, next.episode)}` : ''}`;
@@ -318,7 +327,7 @@ export function Title({ from, ...at }) {
   const castable = useCanCast();
   const watching = next && (can('watch') || castable);
   // Who manages the library has two views of it: to watch, and to manage.
-  const [view, setView] = useParam('view', 'watch', { replace: true });
+  const [view, setView] = useParam('view', start || 'watch', { replace: true });
   const split = watching && manage;
   const toWatch = watching && (!split || view !== 'manage');
   const toManage = !toWatch;

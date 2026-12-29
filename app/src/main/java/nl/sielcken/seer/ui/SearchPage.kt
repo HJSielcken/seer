@@ -131,7 +131,8 @@ fun SearchPage() {
 }
 
 @Composable
-private fun Result(r: Found, onTap: () -> Unit) =
+private fun Result(r: Found, onTap: () -> Unit) {
+    LoadAhead("/tmdb/${r.type}/${r.tmdbId}")
     Row(Modifier.fillMaxWidth().lineBottom(colours.line).tap(onTap = onTap).padding(vertical = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Thumb(r.posterPath)
         Column(Modifier.weight(1f)) {
@@ -140,6 +141,7 @@ private fun Result(r: Found, onTap: () -> Unit) =
         }
         Badge(r.status)
     }
+}
 
 @Composable
 private fun BigField(value: TextFieldValue, onValue: (TextFieldValue) -> Unit, focus: FocusRequester, onDone: () -> Unit) {

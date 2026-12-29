@@ -142,6 +142,7 @@ private fun Day(day: LocalDate, today: Boolean, live: List<Download>, entries: L
     }
     val slots: @Composable () -> Unit = {
         live.take(4).forEachIndexed { j, d ->
+            LoadAhead("/media/${d.mediaId}")
             val held = d.isPaused || (d.inTrouble && app.format.finish(d) == null)
             Slot(
                 if (j < 2 || !today) d.posterPath else "", d.mediaTitle.ifEmpty { d.title },
@@ -151,6 +152,7 @@ private fun Day(day: LocalDate, today: Boolean, live: List<Download>, entries: L
         }
         if (live.size > 4) LinkBtn(words.moreInDownloads(live.size - 4), size = Size.t2) { app.go("/downloads") }
         shown.forEach { e ->
+            LoadAhead("/media/${e.mediaId}")
             Slot(e.posterPath, e.title, e.label, today = today, bar = coming[e]?.let { it to e.progressLabel(it) }, state = {
                 if (e.hasFile && e in coming) Small(e.haveLabel, color = c.text) else if (e.hasFile) Badge("available") else if (!e.monitored && e !in coming) Small(Strings.Status.autoOff)
             }) { app.go("/media/${e.mediaId}") }
@@ -218,6 +220,7 @@ private fun Ranked(row: HomeRow) {
 private fun RankedRow(rank: Int, r: Found, onTap: () -> Unit) {
     val app = LocalApp.current
     var busy by remember(r.tmdbId) { mutableStateOf(false) }
+    LoadAhead("/tmdb/${r.type}/${r.tmdbId}")
     Row(Modifier.fillMaxWidth().lineTop(colours.line).padding(vertical = 10.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Head("$rank", Modifier.width(32.dp), Size.h2, FontWeight.ExtraBold, align = TextAlign.Center)
         Row(Modifier.weight(1f).tap(onTap = onTap), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
