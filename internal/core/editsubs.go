@@ -2,9 +2,11 @@ package core
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,12 +19,16 @@ import (
 var (
 	ErrNothingLeft = errors.New("nothing would be left of this subtitle")
 	ErrNotEdited   = errors.New("this subtitle was not edited")
+	ErrNoLanguage  = errors.New("this file has no subtitle in this language")
+	ErrReplaced    = errors.New("there is already a changed version of this subtitle next to the video: change that one")
 )
 
 // EditableSubtitle is a subtitle as it is in use now, to read and edit.
 type EditableSubtitle struct {
 	Key, Lang string
 	Edited    bool
+	// Replaced is a track inside the video with a changed version next to it.
+	Replaced bool
 	// Version changes with every change to the text.
 	Version string
 	Cues    []subs.Cue // without empty ones, so their places stay the same after writing them
@@ -96,7 +102,44 @@ func (s *Service) pickSubtitle(f store.File, lang string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return "", errors.New("this file has no subtitle in this language")
+	return "", ErrNoLanguage
+}
+
+// SubtitlesIn lists every subtitle of a file in one language, the one players
+// show first. Without a language it is the first one of Settings that the file
+// has. With an error it can still list those next to the video.
+func (s *Service) SubtitlesIn(f store.File, lang string) ([]SubtitleItem, error) {
+	langs := []string{lang}
+	if lang == "" {
+		langs = append(s.SubtitleLanguages(), "en")
+	}
+	tracks, err := subtitleTracks(f.Path)
+	if err != nil {
+		err = fmt.Errorf("seer can't look for subtitles inside the video: %w", err)
+	}
+	for _, l := range langs {
+		var out []SubtitleItem
+		for _, c := range append(sidecars(f.Path), looseSubtitles(f.Path)...) {
+			if subs.SameLanguage(c.Lang, l) {
+				out = append(out, SubtitleItem{Key: c.key, Lang: c.Lang, Source: SubSidecar, Name: c.key, Forced: c.Forced, Text: true, Loose: c.loose})
+			}
+		}
+		for _, t := range tracks {
+			if subs.SameLanguage(t.Language, l) {
+				out = append(out, SubtitleItem{Key: trackKey(t), Lang: s.trackLang(t), Source: SubEmbedded, Name: t.Name, Forced: t.Forced, Text: t.Text()})
+			}
+		}
+		if len(out) == 0 {
+			continue
+		}
+		first, _ := s.pickSubtitle(f, l)
+		if i := slices.IndexFunc(out, func(x SubtitleItem) bool { return x.Key == first }); i > 0 {
+			x := out[i]
+			out = slices.Insert(slices.Delete(out, i, i+1), 0, x)
+		}
+		return out, err
+	}
+	return nil, cmp.Or(err, ErrNoLanguage)
 }
 
 // EditableSubtitle reads a subtitle of a file: by its key, or else the one in
@@ -129,6 +172,9 @@ func (s *Service) editable(ctx context.Context, f store.File, key, lang string) 
 	}
 	if len(e.Cues) == 0 {
 		return e, t, ErrNotSRT
+	}
+	if strings.HasPrefix(key, "track:") {
+		e.Replaced = s.replaced(ctx, f, t.Data)
 	}
 	e.Version = subtitleVersion(e.Cues)
 	return e, t, nil
@@ -165,9 +211,12 @@ func (s *Service) EditSubtitle(ctx context.Context, f store.File, key, lang stri
 		if made, err := s.madeFromTrack(ctx, f, t.Data); err != nil {
 			return e, err
 		} else if made {
-			return e, errors.New("there is already a changed version of this subtitle next to the video: change that one")
+			return e, ErrReplaced
 		}
 		dst = freeSubtitlePath(f, "Edited", t.lang)
+		if main, _ := s.pickSubtitle(f, t.lang); t.forced || main != e.Key {
+			dst = secondSubtitlePath(f, t.lang, t.forced)
+		}
 	}
 	ok, original := originalKey(f, dst, t.lang), t.SubtitleOriginal
 	original.Edited = true
@@ -226,6 +275,32 @@ func (s *Service) madeFromTrack(ctx context.Context, f store.File, data []byte) 
 		}
 	}
 	return false, nil
+}
+
+// replaced is madeFromTrack for who only looks: it forgets nothing.
+func (s *Service) replaced(ctx context.Context, f store.File, data []byte) bool {
+	return slices.ContainsFunc(sidecars(f.Path), func(c sidecar) bool {
+		o, err := s.Store.SubtitleOriginal(ctx, f.ID, originalKey(f, c.path, c.Lang))
+		return err == nil && o.Source == SubEmbedded && bytes.Equal(o.Data, data)
+	})
+}
+
+// secondSubtitlePath is where the edited version goes of a track that isn't the
+// main one in its language. The main name would have players show it first.
+func secondSubtitlePath(f store.File, lang string, forced bool) string {
+	if forced {
+		lang += ".forced"
+	}
+	for n := 1; ; n++ {
+		label := "Edited"
+		if n > 1 {
+			label = fmt.Sprintf("Edited %d", n)
+		}
+		dst := fmt.Sprintf("%s.%s.%s.srt", trimExt(f.Path), label, lang)
+		if _, err := os.Lstat(dst); errors.Is(err, os.ErrNotExist) {
+			return dst
+		}
+	}
 }
 
 // editedCues shows what is different between a subtitle and its edited version:

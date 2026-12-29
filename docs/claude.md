@@ -27,7 +27,8 @@ What it can do:
   be one that a TV can't play.
 - **Find**: popular, new, coming, recommended and related titles.
 - **Edit subtitles**: read the lines of a subtitle, replace words in an episode
-  or a whole season at once, and rewrite or take out single lines. It can also read a
+  or a whole season at once, in the subtitle that players show or in every one of that
+  language, and rewrite or take out single lines. It can also read a
   complete file and write one back, with other times or lines too. Ask for
   something like "give all names in season 1 of The Wire a capital". It can show
   what would change first, and put the original back. A video that plays
