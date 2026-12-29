@@ -162,6 +162,10 @@ type Track struct {
 	// it ("in") or put back ("out").
 	Key  string `json:"key,omitempty"`
 	Tags string `json:"tags,omitempty"`
+	// Label is what to call a file next to the video, better than Jellyfin's
+	// name, and Source is where a subtitle comes from (core.SubtitleItem).
+	Label  string `json:"label,omitempty"`
+	Source string `json:"source,omitempty"`
 
 	version int64 // of the file, for its address
 }

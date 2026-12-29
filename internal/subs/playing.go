@@ -5,6 +5,8 @@ type Playing struct {
 	Key      string // of core.SubtitleItem
 	Lang     string
 	Name     string // what tells it apart from others in its language
+	Label    string // its language and what tells it apart, without where it comes from; "" for a track
+	Source   string // of core.SubtitleItem
 	Forced   bool
 	Embedded bool   // a track inside the video
 	Tags     string // TagsIn, TagsOut, or "" without anything to take out

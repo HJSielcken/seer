@@ -6,7 +6,7 @@ import { Choice } from './choice.jsx';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { castTo, Players, useCanCast } from './play-on.jsx';
-import { canMove, choices, cleanDelay, filled, placeSubtitle, qualityNames, remember, showPlaying, skipAt, skipLabel, stepDelay, trackName, usualStyle } from './playing.js';
+import { canMove, choices, cleanDelay, filled, placeSubtitle, qualityOptions, remember, showPlaying, skipAt, skipLabel, stepDelay, trackName, usualStyle } from './playing.js';
 import { parseVTT, positionAt, screenBars, skipShows, styled } from './screen.jsx';
 import { Spinner } from './components.jsx';
 import { Details, Slider, Subtitles, useAim } from './player-parts.jsx';
@@ -571,7 +571,7 @@ export function Player({ mediaId, season, episode, at, failed }) {
               {p.audioTracks.length > 1 && <><h3>Sound</h3><Choice label="Sound" options={p.audioTracks.map((t) => [t.index, trackName(t)])} value={p.audio}
                 onPick={(audio) => { remember('sound', p.audioTracks.find((t) => t.index === audio)?.lang || ''); start({ audio }); setPanel(''); }} /></>}
               <h3>Quality</h3>
-              <Choice label="Quality" options={p.qualities.map((q) => [q, qualityNames[q]])} value={p.quality} onPick={(quality) => { remember('quality', quality); start({ quality }); setPanel(''); }} />
+              <Choice label="Quality" options={qualityOptions(p)} value={p.quality} onPick={(quality) => { remember('quality', quality); start({ quality }); setPanel(''); }} />
             </>
           )}
           {panel === 'details' && <Details p={p} more={[

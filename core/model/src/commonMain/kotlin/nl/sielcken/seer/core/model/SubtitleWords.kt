@@ -19,8 +19,12 @@ fun SubtitleItem.extra(videoPath: String): String {
     return words.filter { !marks.matches(it) && !it.equals(lang, true) && !code.matches(it) }.joinToString(" ")
 }
 
+/** Where a subtitle comes from. */
+fun subtitleSource(source: String): String =
+    when (source) { "embedded" -> w.embedded; "sidecar" -> w.sidecar; "downloaded" -> w.downloaded; "cleaned" -> w.tagsRemoved.trimEnd('.'); "edited" -> w.edited; else -> source }
+
 fun SubtitleItem.line(videoPath: String): String = dotted(
-    when (source) { "embedded" -> w.embedded; "sidecar" -> w.sidecar; "downloaded" -> w.downloaded; "cleaned" -> w.tagsRemoved.trimEnd('.'); "edited" -> w.edited; else -> source },
+    subtitleSource(source),
     extra(videoPath), if (lines > 0) Count.lines(lines) else "", if (!text) w.images else "",
 )
 

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -434,72 +436,141 @@ internal fun App.remote(tv: String, onClosed: () -> Unit = {}) = show(onClosed =
     if (cast != null) Remote(sheet, cast)
 }
 
+/** What is behind the row under the remote. */
+private enum class RemotePart { SUBTITLES, QUALITY, DETAILS }
+
+/** The remote is play and volume. The rest is behind the row under them, on a screen of its own. */
 @Composable
 private fun Remote(sheet: Sheet, cast: Cast) {
     val app = LocalApp.current
     val p = cast.play
     val now = counting(cast)
     val control = Control(app, cast, now)
+    var part by remember { mutableStateOf<RemotePart?>(null) }
     var look by remember(p?.id) { mutableStateOf(p?.style ?: SubtitleLook()) }
     var delayed by remember(p?.id, p?.subtitle) { mutableStateOf<Double?>(null) } // until the TV has it
     var tab by remember { mutableStateOf(SubtitleTab.CHOOSE) }
-    var volume by remember { mutableStateOf<Float?>(null) }
     // Pressing a button a few times is one change for the TV.
     LaunchedEffect(look) { if (p != null && look != p.style) { delay(300); control.press("style", buildJsonObject { put("style", SeerJson.encodeToJsonElement(look)) }) } }
     LaunchedEffect(delayed) {
         val to = delayed
         if (p != null && to != null) { delay(300); control.press("delay", buildJsonObject { put("subtitle", p.subtitle); put("delay", to) }) }
     }
-    SheetFrame(sheet, cast.device.name, p?.name) {
-        if (cast.error.isNotEmpty()) ErrorBox(cast.error)
-        else if (!cast.isReady || p == null) Txt(if (cast.allow) w.allowHint(cast.device.name) else w.startingNow, color = colours.muted)
-        if (!cast.isReady || p == null) return@SheetFrame
-        TimeLine(now, p.duration) { control.seek(it) }
-        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-            RoundBtn("back10", w.back10, 28.dp) { control.seek(now - 10) }
-            RoundBtn(if (cast.isPaused) "play" else "pause", if (cast.isPaused) w.play else w.pause, 30.dp, Kind.PRIMARY) { control.toggle() }
-            RoundBtn("on30", w.on30, 28.dp) { control.seek(now + 30) }
-            p.next?.let { RoundBtn("skip", w.next(it.title), 26.dp) { control.press("next") } }
+    if (!cast.isReady || p == null) {
+        SheetFrame(sheet, p?.title ?: cast.device.name, p?.line) {
+            if (cast.error.isNotEmpty()) ErrorBox(cast.error)
+            else Txt(if (cast.allow) w.allowHint(cast.device.name) else w.startingNow, color = colours.muted)
         }
-        p.skipAt(now)?.let { skip ->
-            Btn(if (skip.last) w.nextEpisode else skip.label, Modifier.fillMaxWidth().padding(bottom = 10.dp), icon = "skip") { if (skip.last) control.press("next") else control.seek(skip.end) }
-        }
-        if (cast.counting) Btn(w.notNow, Modifier.fillMaxWidth().padding(bottom = 10.dp)) { control.press("stay") }
-        if (!cast.fixedVolume) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-            IconBtn(if (cast.muted) "mute" else "volume", if (cast.muted) w.soundOn else w.soundOff, kind = Kind.PLAIN, size = 22.dp) { control.press("mute", buildJsonObject { put("muted", !cast.muted) }) }
-            val loud = volume ?: cast.volume.toFloat()
-            Slide(loud, w.volume, Modifier.weight(1f), onHold = { volume = it }) { v ->
-                app.launch { try { app.client.post("/cast/${cast.device.id}/volume", buildJsonObject { put("volume", v.toDouble()) }) } finally { volume = null } }
-            }
-            Txt("${(loud * 100).roundToInt()}%", size = Size.t2, weight = FontWeight.SemiBold)
-        }
-        Row(Modifier.padding(top = 12.dp), Arrangement.spacedBy(8.dp)) {
-            if (app.can(Permission.WATCH)) Btn(w.playHere, Modifier.weight(1f), icon = "screen") { sheet.close(); control.here() }
-            Btn(w.stop, Modifier.weight(1f), icon = "stop") { sheet.close(); control.press("stop") }
-        }
-        if (p.subtitles.isNotEmpty() || p.file != 0L && app.can(Permission.LIBRARY)) {
-            Part(w.subtitles)
-            Subtitles(p, p.subtitle, tab, { tab = it }, look, delayed ?: p.delayOf(p.subtitle), { delayed = it }, { look = it }, {
-                SubtitleTools(p, p.subtitles.find { it.index == p.subtitle }) { key, same -> control.press("subtitles", buildJsonObject { put("key", key); put("same", same) }) }
-            }) { i ->
-                app.remember(Remembered.SUBTITLES, p.subtitles.find { it.index == i }?.lang.orEmpty())
-                control.press("tracks", buildJsonObject { put("subtitle", i) })
+        return
+    }
+    val both = p.audioTracks.size > 1 // sound beside the quality
+    val open = part
+    if (open == null) {
+        SheetFrame(sheet, p.title, p.line, under = {
+            Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Icon("casting", 16.dp, color = colours.muted); Small(cast.device.name) }
+        }) {
+            if (cast.error.isNotEmpty()) ErrorBox(cast.error)
+            RemoteControls(sheet, cast, p, control)
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp).lineTop(colours.line).padding(top = 6.dp)) {
+                Ink(colours.muted) {
+                    if (p.subtitles.isNotEmpty() || p.file != 0L && app.can(Permission.LIBRARY)) MoreBtn("subtitle", w.subtitles) { part = RemotePart.SUBTITLES }
+                    MoreBtn("tune", w.quality) { part = RemotePart.QUALITY }
+                    if (app.can(Permission.WATCH)) MoreBtn("screen", w.playHere) { sheet.close(); control.here() }
+                    MoreBtn("info", Strings.Common.details) { part = RemotePart.DETAILS }
+                }
             }
         }
-        if (p.audioTracks.size > 1) {
-            Part(w.sound)
-            Choices(p.soundChoices, p.audio) { control.press("tracks", buildJsonObject { put("audio", it) }) }
+        return
+    }
+    val back = { part = null }
+    app.platform.Back(app.sheets.lastOrNull() === sheet, back)
+    val title = when (open) { RemotePart.SUBTITLES -> w.subtitles; RemotePart.QUALITY -> if (both) w.options else w.quality; RemotePart.DETAILS -> w.details }
+    key(open) {
+        SheetFrame(sheet, title, back = back) {
+            when (open) {
+                RemotePart.SUBTITLES -> Subtitles(p, p.subtitle, tab, { tab = it }, look, delayed ?: p.delayOf(p.subtitle), { delayed = it }, { look = it }, {
+                    SubtitleTools(p, p.subtitles.find { it.index == p.subtitle }) { key, same -> control.press("subtitles", buildJsonObject { put("key", key); put("same", same) }) }
+                }) { i ->
+                    app.remember(Remembered.SUBTITLES, p.subtitles.find { it.index == i }?.lang.orEmpty())
+                    control.press("tracks", buildJsonObject { put("subtitle", i) })
+                }
+                RemotePart.QUALITY -> {
+                    if (both) {
+                        Part(w.sound)
+                        Choices(p.soundChoices, p.audio) { control.press("tracks", buildJsonObject { put("audio", it) }) }
+                        Part(w.quality)
+                    }
+                    Choices(p.qualityChoices, p.quality) { control.press("tracks", buildJsonObject { put("quality", it) }) }
+                }
+                RemotePart.DETAILS -> PlaybackDetails(p, listOf(w.startedBy to cast.user))
+            }
         }
-        Part(w.quality)
-        Choices(p.qualityChoices, p.quality) { control.press("tracks", buildJsonObject { put("quality", it) }) }
-        Part(w.details)
-        PlaybackDetails(p, listOf(w.startedBy to cast.user))
     }
 }
 
 @Composable
-private fun RoundBtn(icon: String, label: String, size: Dp, kind: Kind = Kind.PLAIN, onTap: () -> Unit) =
-    BtnBox(Modifier.width(54.dp), kind, height = 54.dp, padding = 0.dp, label = label, onTap = onTap) { Icon(icon, size) }
+private fun RemoteControls(sheet: Sheet, cast: Cast, p: Playback, control: Control) {
+    val app = LocalApp.current
+    val now = control.now
+    // As high with a button as without one, so nothing moves when the intro is over.
+    Row(Modifier.fillMaxWidth().heightIn(min = Size.c2), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { if (!cast.counting) Small(w.endsAt(app.format.clock(app.format.now() + (p.duration - now).seconds))) }
+        if (cast.counting) Btn(w.notNow) { control.press("stay") }
+        p.skipAt(now)?.let { skip ->
+            Btn(if (skip.last) w.nextEpisode else skip.label, kind = Kind.SOLID, icon = "skip") { if (skip.last) control.press("next") else control.seek(skip.end) }
+        }
+    }
+    TimeLine(now, p.duration) { control.seek(it) }
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        RoundBtn("stop", w.stop, 26.dp) { sheet.close(); control.press("stop") }
+        RoundBtn("back10", w.back10, 34.dp) { control.seek(now - 10) }
+        RoundBtn(if (cast.isPaused) "play" else "pause", if (cast.isPaused) w.play else w.pause, 40.dp, 84.dp, Kind.PRIMARY) { control.toggle() }
+        RoundBtn("on30", w.on30, 34.dp) { control.seek(now + 30) }
+        val next = p.next
+        if (next == null) Box(Modifier.size(60.dp)) else RoundBtn("skip", w.next(next.title), 28.dp) { control.press("next") }
+    }
+    if (!cast.fixedVolume) TVVolume(cast, control)
+}
+
+@Composable
+private fun TVVolume(cast: Cast, control: Control) {
+    var volume by remember { mutableStateOf<Float?>(null) } // until the TV has it
+    val loud = volume ?: cast.volume.toFloat()
+    fun sound(to: Float) { volume = (to * 100).roundToInt().coerceIn(0, 100) / 100f }
+    LaunchedEffect(volume) {
+        val to = volume ?: return@LaunchedEffect
+        delay(300)
+        control.press("volume", buildJsonObject { put("volume", (to * 100).roundToInt() / 100.0) })
+        delay(2_000) // the next answer of the server has it
+        volume = null
+    }
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        BtnBox(kind = Kind.PLAIN, padding = 0.dp, label = if (cast.muted) w.soundOn else w.soundOff, onTap = { control.press("mute", buildJsonObject { put("muted", !cast.muted) }) }) {
+            Icon(if (cast.muted) "mute" else "volume", 20.dp)
+            Strong(w.volume, Modifier.padding(end = 8.dp))
+        }
+        Strong("${(loud * 100).roundToInt()}%")
+    }
+    Row(Modifier.fillMaxWidth().clip(rounded).background(colours.card), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+        RoundBtn("minus", w.quieter, 26.dp) { sound(loud - .02f) }
+        Slide(loud, w.volume, Modifier.weight(1f), onHold = ::sound, onDone = ::sound)
+        RoundBtn("plus", w.louder, 26.dp) { sound(loud + .02f) }
+    }
+}
+
+@Composable
+private fun RoundBtn(icon: String, label: String, size: Dp, box: Dp = 60.dp, kind: Kind = Kind.PLAIN, onTap: () -> Unit) =
+    BtnBox(Modifier.width(box), kind, height = box, padding = 0.dp, label = label, onTap = onTap) { Icon(icon, size) }
+
+/** One of the row under the remote. */
+@Composable
+private fun RowScope.MoreBtn(icon: String, word: String, onTap: () -> Unit) =
+    BtnBox(Modifier.weight(1f), Kind.PLAIN, height = 60.dp, padding = 2.dp, label = word, onTap = onTap) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, 22.dp)
+            Txt(word, size = Size.t1, weight = FontWeight.SemiBold, leading = 1.2f, lines = 1)
+        }
+    }
 
 /** The name of a part of a panel. */
 @Composable

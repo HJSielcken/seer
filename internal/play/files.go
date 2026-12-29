@@ -106,14 +106,14 @@ func merge(list []Track, found []subs.Playing) []Track {
 			continue // it is gone, or made again below
 		}
 		if i >= 0 {
-			t.Tags, t.version = found[i].Tags, found[i].Version
+			t.Tags, t.Label, t.Source, t.version = found[i].Tags, found[i].Label, found[i].Source, found[i].Version
 			listed[t.Key] = true
 		}
 		rest = append(rest, t)
 	}
 	for _, f := range found {
 		if !f.Embedded && !listed[f.Key] {
-			own = append(own, Track{Index: ownIndex(f.Key), Name: f.Name, Lang: f.Lang, Forced: f.Forced, Key: f.Key, Tags: f.Tags, version: f.Version})
+			own = append(own, Track{Index: ownIndex(f.Key), Name: f.Name, Label: f.Label, Source: f.Source, Lang: f.Lang, Forced: f.Forced, Key: f.Key, Tags: f.Tags, version: f.Version})
 		}
 	}
 	return append(append([]Track{}, own...), rest...)

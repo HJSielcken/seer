@@ -9,9 +9,10 @@ import { Icon } from './icons.jsx';
 import { Choice } from './choice.jsx';
 import { choosePlayer, onRemote, steers, usePlayer, watchHref } from './play-on.jsx';
 import { Details, Slider, Subtitles } from './player-parts.jsx';
+import { clock as timeOfDay } from './format.js';
 import { fill, strings } from './strings.js';
 import { useSubtitleTools } from './subtitle-tools.jsx';
-import { clock, control, qualityNames, remember, skipAt, skipLabel, trackName, useNow, useTVs } from './playing.js';
+import { clock, control, qualityOptions, remember, skipAt, skipLabel, trackName, useNow, useTVs } from './playing.js';
 
 const w = strings.play;
 const states = { loading: w.starting, buffering: w.loading, playing: w.on, paused: w.paused };
@@ -80,67 +81,109 @@ function CastBar({ cast, reload, open, setOpen }) {
   );
 }
 
+// The remote is play and volume. The rest is behind the row under them, on a
+// screen of its own.
 function Remote({ cast, r, onClose }) {
   const p = cast.play;
+  const [screen, setScreen] = useState(''); // subtitles, quality or details
   const [style, setStyle] = useState(p?.style);
-  const [volume, setVolume] = useState(null);
-  const [delay, setDelay] = useState(null); // until the TV has it
+  const [volume, setVolume] = useState(null); // until the TV has it
+  const [delay, setDelay] = useState(null); // the same
   const [tab, setTab] = useState('choose'); // of the subtitles
-  const sending = useRef(), delaying = useRef();
+  const styling = useRef(), delaying = useRef(), sounding = useRef(), body = useRef(), from = useRef('');
   // Pressing a button a few times is one change for the TV.
-  const later = (fn) => { clearTimeout(sending.current); sending.current = setTimeout(fn, 300); };
+  const later = (timer, fn) => { clearTimeout(timer.current); timer.current = setTimeout(fn, 300); };
   useEffect(() => { if (p?.style) setStyle(p.style); }, [p?.id]);
-  const restyle = (next) => { setStyle(next); later(() => r.press('style', { style: next })); };
+  const restyle = (next) => { setStyle(next); later(styling, () => r.press('style', { style: next })); };
   const track = p?.subtitles.find((t) => t.index === p.subtitle);
   useEffect(() => setDelay(null), [p?.id, p?.subtitle]);
-  const redelay = (next) => {
-    setDelay(next);
-    clearTimeout(delaying.current);
-    delaying.current = setTimeout(() => r.press('delay', { subtitle: p.subtitle, delay: next }), 300);
-  };
+  const redelay = (next) => { setDelay(next); later(delaying, () => r.press('delay', { subtitle: p.subtitle, delay: next })); };
   const tools = useSubtitleTools({ p, track, changed: (what) => r.press('subtitles', what) });
   const loud = volume ?? cast.volume;
+  const sound = (to) => {
+    const next = Math.min(1, Math.max(0, Math.round(to * 100) / 100));
+    setVolume(next);
+    later(sounding, async () => {
+      const mine = sounding.current;
+      await r.press('volume', { volume: next });
+      // The next answer of the server has it.
+      if (sounding.current === mine) sounding.current = setTimeout(() => setVolume(null), 1500);
+    });
+  };
+  const back = () => setScreen('');
+  // The button that had the focus is gone, so it goes to the one that leads back.
+  useEffect(() => {
+    if (!screen && !from.current) return;
+    const dialog = body.current?.closest('dialog');
+    dialog?.scrollTo(0, 0);
+    dialog?.querySelector(screen ? '.picker-head button' : `[data-screen=${from.current}]`)?.focus();
+    from.current = screen;
+  }, [screen]);
+
   const skip = skipAt(p, r.now);
+  const both = p?.audioTracks.length > 1; // sound beside the quality
+  const names = { subtitles: w.subtitles, quality: both ? w.options : w.quality, details: w.details };
+  const at = r.ready ? screen : '';
+  const button = (label, icon, size, onClick, cls = 'plain') => <button type="button" class={`icon ${cls}`} aria-label={label} title={label} onClick={onClick}><Icon name={icon} size={size} /></button>;
+  const more = (key, icon, label) => <button type="button" class="plain" data-screen={key} onClick={() => setScreen(key)}><Icon name={icon} size={22} />{label}</button>;
+  const head = at ? { title: names[at], onBack: back } : {
+    title: p?.title || cast.device.name, label: fill(w.remoteOf, { tv: cast.device.name }),
+    about: p && <>{p.line && <span class="block">{p.line}</span>}<span class="remote-tv"><Icon name="casting" size={16} />{cast.device.name}</span></>,
+  };
   return (
     <>
-    <Modal title={cast.device.name} about={p ? [p.title, p.line].filter(Boolean).join(' ') : ''} class="ask remote" onClose={onClose}>
+    <Modal {...head} class="ask remote" onClose={onClose}>
+      <div ref={body}>
       {cast.error && <p class="error">{cast.error}</p>}
       {!r.ready && !cast.error && <p class="muted">{cast.allow ? fill(w.allowHint, { tv: cast.device.name }) : w.startingNow}</p>}
-      {r.ready && (
+      {r.ready && !at && (
         <>
+          <div class="remote-line">
+            {!cast.counting && <span class="small muted">{fill(w.endsAt, { time: timeOfDay(new Date(Date.now() + (p.duration - r.now) * 1000)) })}</span>}
+            {cast.counting && <button type="button" onClick={() => r.press('stay')}>{w.notNow}</button>}
+            {skip && <button type="button" class="solid" onClick={() => (skip.last ? r.press('next') : r.seek(skip.end))}><Icon name="skip" size={16} />{skip.last ? w.nextEpisode : skipLabel(skip)}</button>}
+          </div>
           <Slider value={r.now} max={p.duration} onChange={r.seek} />
           <div class="remote-buttons">
-            <button type="button" class="icon plain" aria-label="Back 10 seconds" title="Back 10 seconds" onClick={() => r.seek(r.now - 10)}><Icon name="back10" size={28} /></button>
-            <button type="button" class="icon primary" aria-label={r.paused ? 'Play' : 'Pause'} title={r.paused ? 'Play' : 'Pause'} onClick={r.toggle}><Icon name={r.paused ? 'play' : 'pause'} size={30} /></button>
-            <button type="button" class="icon plain" aria-label={strings.play.on30} title={strings.play.on30} onClick={() => r.seek(r.now + 30)}><Icon name="on30" size={28} /></button>
-            {p.next && <button type="button" class="icon plain" aria-label={`Next: ${p.next.title}`} title={`Next: ${p.next.title}`} onClick={() => r.press('next')}><Icon name="skip" size={26} /></button>}
+            {button(w.stop, 'stop', 26, () => { onClose(); r.press('stop'); })}
+            {button(w.back10, 'back10', 34, () => r.seek(r.now - 10))}
+            {button(r.paused ? w.play : w.pause, r.paused ? 'play' : 'pause', 40, r.toggle, 'primary')}
+            {button(w.on30, 'on30', 34, () => r.seek(r.now + 30))}
+            {p.next ? button(fill(w.next, { title: p.next.title }), 'skip', 28, () => r.press('next')) : <span />}
           </div>
-          {skip && <button type="button" class="remote-skip" onClick={() => (skip.last ? r.press('next') : r.seek(skip.end))}><Icon name="skip" size={16} />{skip.last ? strings.play.nextEpisode : skipLabel(skip)}</button>}
-          {cast.counting && <button type="button" class="remote-skip" onClick={() => r.press('stay')}>{strings.play.notNow}</button>}
           {!cast.fixedVolume && (
-            <div class="timeline">
-              <button type="button" class="icon plain" aria-label={cast.muted ? 'Sound on' : 'Sound off'} title={cast.muted ? 'Sound on' : 'Sound off'} onClick={() => r.press('mute', { muted: !cast.muted })}><Icon name={cast.muted ? 'mute' : 'volume'} size={22} /></button>
-              <input type="range" min={0} max={1} step={0.02} aria-label="Volume of the TV" value={loud} style={{ '--at': `${loud * 100}%` }}
-                onInput={(e) => { const v = Number(e.currentTarget.value); setVolume(v); later(() => r.press('volume', { volume: v }).then(() => setVolume(null))); }} />
-              <span>{Math.round(loud * 100)}%</span>
+            <div class="remote-volume">
+              <div>
+                <button type="button" class="plain" aria-label={cast.muted ? w.soundOn : w.soundOff} title={cast.muted ? w.soundOn : w.soundOff} onClick={() => r.press('mute', { muted: !cast.muted })}><Icon name={cast.muted ? 'mute' : 'volume'} size={20} />{w.volume}</button>
+                <span>{Math.round(loud * 100)}%</span>
+              </div>
+              <div class="timeline">
+                {button(w.quieter, 'minus', 26, () => sound(loud - 0.02))}
+                <input type="range" min={0} max={1} step={0.01} aria-label={w.volume} value={loud} style={{ '--at': `${loud * 100}%` }} onInput={(e) => sound(Number(e.currentTarget.value))} />
+                {button(w.louder, 'plus', 26, () => sound(loud + 0.02))}
+              </div>
             </div>
           )}
           <div class="remote-more">
-            {can('watch') && <button type="button" onClick={r.here}><Icon name="screen" size={16} />Play here</button>}
-            <button type="button" onClick={() => { onClose(); r.press('stop'); }}><Icon name="stop" size={16} />Stop</button>
+            {(p.subtitles.length > 0 || tools.buttons) && more('subtitles', 'subtitle', w.subtitles)}
+            {more('quality', 'tune', w.quality)}
+            {can('watch') && <button type="button" class="plain" onClick={r.here}><Icon name="screen" size={22} />{w.playHere}</button>}
+            {more('details', 'info', strings.common.details)}
           </div>
-          {(p.subtitles.length > 0 || tools.buttons) && <>
-            <h3>Subtitles</h3>
-            <Subtitles p={p} value={p.subtitle} tab={tab} onTab={setTab} tools={tools.buttons} style={style || p.style} delay={delay ?? track?.delay ?? 0} onChange={restyle} onDelay={redelay}
-              onPick={(subtitle) => { remember('subtitles', p.subtitles.find((t) => t.index === subtitle)?.lang || ''); r.press('tracks', { subtitle }); }} />
-          </>}
-          {p.audioTracks.length > 1 && <><h3>Sound</h3><Choice label="Sound" options={p.audioTracks.map((t) => [t.index, trackName(t)])} value={p.audio} onPick={(audio) => r.press('tracks', { audio })} /></>}
-          <h3>Quality</h3>
-          <Choice label="Quality" options={p.qualities.map((q) => [q, qualityNames[q]])} value={p.quality} onPick={(quality) => r.press('tracks', { quality })} />
-          <h3>Playback details</h3>
-          <Details p={p} more={[['Started by', cast.user]]} />
         </>
       )}
+      {at === 'subtitles' && (
+        <Subtitles p={p} value={p.subtitle} tab={tab} onTab={setTab} tools={tools.buttons} style={style || p.style} delay={delay ?? track?.delay ?? 0} onChange={restyle} onDelay={redelay}
+          onPick={(subtitle) => { remember('subtitles', p.subtitles.find((t) => t.index === subtitle)?.lang || ''); r.press('tracks', { subtitle }); }} />
+      )}
+      {at === 'quality' && (
+        <>
+          {both && <><h3>{w.sound}</h3><Choice label={w.sound} options={p.audioTracks.map((t) => [t.index, trackName(t)])} value={p.audio} onPick={(audio) => r.press('tracks', { audio })} /><h3>{w.quality}</h3></>}
+          <Choice label={w.quality} options={qualityOptions(p)} value={p.quality} onPick={(quality) => r.press('tracks', { quality })} />
+        </>
+      )}
+      {at === 'details' && <Details p={p} more={[[w.startedBy, cast.user]]} />}
+      </div>
     </Modal>
     {tools.dialog}
     </>

@@ -1270,11 +1270,26 @@ html:has(.playing) { overflow: hidden; scrollbar-gutter: auto; }
 .castbar-what .small { color: var(--side-muted); font-weight: 400; }
 .castbar.bad .small { color: var(--yellow); white-space: normal; }
 .remote { width: min(480px, 100vw); }
-.remote-buttons { display: flex; justify-content: center; align-items: center; gap: 14px; margin: 10px 0; }
-.remote-skip { width: 100%; justify-content: center; margin-bottom: 10px; }
-.remote-buttons .icon { width: 54px; min-height: 54px; }
-.remote-more { display: flex; gap: 8px; margin: 12px 0 0; }
-.remote-more button { flex: 1; }
+/* The way back stands left of the edge, as an icon has room around it. */
+.picker-head.back { align-items: center; justify-content: flex-start; gap: 2px; padding-left: 8px; }
+.picker-head.back h2 { margin: 0; }
+.picker-head.back > :last-child { margin-left: auto; }
+.remote-tv { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+/* As high with a button as without one, so nothing moves when the intro is over. */
+.remote-line { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: var(--c2); }
+.remote-line .small { margin-right: auto; }
+.remote-buttons { display: flex; justify-content: space-between; align-items: center; margin: 12px 0 14px; }
+.remote-buttons > * { width: 60px; min-height: 60px; }
+.remote-buttons > .primary { width: 84px; min-height: 84px; }
+.remote-volume { font-weight: 600; font-variant-numeric: tabular-nums; }
+.remote-volume > :first-child { display: flex; align-items: center; justify-content: space-between; }
+.remote-volume > :first-child button { margin-left: -2px; padding: 0 8px 0 0; }
+.remote-volume .timeline { gap: 4px; background: var(--card); border-radius: 3px; }
+.remote-volume .timeline button { width: 60px; min-height: 60px; }
+.remote-volume .timeline input { height: 60px; }
+.remote-more { display: flex; margin: 16px 0 0; padding: 6px 0 0; border-top: 1px solid var(--line); }
+@media (max-width: 760px) { .remote { padding-bottom: calc(12px + env(safe-area-inset-bottom)); } }
+.remote-more button { flex: 1 1 0; flex-direction: column; gap: 6px; min-height: 60px; padding: 0 2px; font-size: var(--t1); line-height: 1.2; color: var(--muted); }
 .shell:has(.castbars) ~ .toasts { bottom: 86px; }
 .found-tv { margin: 6px 0; }
 @media (max-width: 760px) {

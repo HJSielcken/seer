@@ -10,7 +10,7 @@ import { move } from './arrows.js';
 import { Choice } from './choice.jsx';
 import { Spinner } from './components.jsx';
 import { Details, Slider, Subtitles, useAim } from './player-parts.jsx';
-import { canMove, qualityNames, trackName } from './playing.js';
+import { canMove, qualityOptions, trackName } from './playing.js';
 import { parseVTT, placeSubtitle, screenBars, skipAt, skipLabel, skipShows, styled } from './screen.jsx';
 import { fill, strings } from './strings.js';
 import { Icon } from './icons.jsx';
@@ -356,7 +356,7 @@ function Playing({ p }) {
               <>
                 {p.audioTracks?.length > 1 && <><h3>Sound</h3><Choice label="Sound" options={p.audioTracks.map((t) => [t.index, trackName(t)])} value={p.audio} onPick={(audio) => { ask('tracks', { audio }); setPanel(''); }} /></>}
                 <h3>Quality</h3>
-                <Choice label="Quality" options={p.qualities.map((q) => [q, qualityNames[q]])} value={p.quality} onPick={(quality) => { ask('tracks', { quality }); setPanel(''); }} />
+                <Choice label="Quality" options={qualityOptions(p)} value={p.quality} onPick={(quality) => { ask('tracks', { quality }); setPanel(''); }} />
               </>
             )}
             {panel === 'details' && <Details p={p} more={[

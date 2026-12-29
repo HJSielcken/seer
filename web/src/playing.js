@@ -31,7 +31,18 @@ export const remember = (k, v) => { try { localStorage.setItem(`seer.${k}`, v); 
 export const filled = () => remembered('fill') === '1';
 export const choices = () => ({ audioLang: remembered('sound'), subtitleLang: remembered('subtitles'), quality: remembered('quality') });
 
+const words = strings.subtitles;
+export const subtitleSources = { embedded: words.embedded, sidecar: words.sidecar, downloaded: words.downloaded, cleaned: words.tagsRemoved.replace(/\.$/, ''), edited: words.edited };
+
+// trackHint tells subtitles in the same language apart. Of a track in the video
+// nobody knows whether it is for the hearing-impaired without reading it all.
+export const trackHint = (t) => (t.image ? strings.play.image
+  : [subtitleSources[t.source], t.tags === 'in' && t.source && t.source !== 'embedded' && strings.play.hearing].filter(Boolean).join(', '));
+
+export const qualityOptions = (p) => p.qualities.map((q) => [q, qualityNames[q], q === 'original' ? strings.play.originalHint : '']);
+
 export const trackName = (t) => {
+  if (t.label) return t.label;
   const lang = t.lang && languageName(t.lang);
   return lang && !t.name.toLowerCase().includes(lang.toLowerCase()) ? `${lang}, ${t.name}` : t.name;
 };
