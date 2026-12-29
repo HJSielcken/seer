@@ -66,7 +66,18 @@ var lookupAddr = net.DefaultResolver.LookupAddr
 
 // nameHost looks for the name of the computer that plays s.
 func (p *Player) nameHost(s *session) {
-	a, err := netip.ParseAddr(s.from.Address)
+	p.hostOf(s.from.Address, func(host string) { s.mu.Lock(); s.host = host; s.mu.Unlock() })
+}
+
+// onHost is "Firefox on harmen-pc" for "Firefox on Linux".
+func onHost(name, host string) string {
+	browser, _, _ := strings.Cut(name, " on ")
+	return cmp.Or(browser, "Browser") + " on " + host
+}
+
+// hostOf looks for the name of the computer at an address.
+func (p *Player) hostOf(address string, found func(string)) {
+	a, err := netip.ParseAddr(address)
 	// The gateway of a container stands for everybody outside it.
 	if err != nil || !a.IsPrivate() || slices.Contains(gateways(), a) {
 		return
@@ -80,9 +91,7 @@ func (p *Player) nameHost(s *session) {
 	}
 	for _, n := range names {
 		if n = hostName(n, a); n != "" {
-			s.mu.Lock()
-			s.host = n
-			s.mu.Unlock()
+			found(n)
 			return
 		}
 	}

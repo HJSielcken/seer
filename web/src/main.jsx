@@ -32,6 +32,7 @@ import { finish, finishLabel, isLive } from './format.js';
 import { reportTo } from './reporting.js';
 import { startAhead } from './ahead.js';
 import { startArrows } from './arrows.js';
+import { useOpenHere } from './devices.jsx';
 import { PlayerItem, PlayersHost } from './play-on.jsx';
 import { SelectPicker } from './pick.jsx';
 import { onTV } from './webos.js';
@@ -199,6 +200,7 @@ function App() {
     }, () => {});
   });
   useWaitForPhone(onTV && !!auth?.user && can('watch') && !/^\/(from-phone|watch)\//.test(route)); // WatchOnTV does it by itself
+  useOpenHere(!onTV && !!auth?.user && can('watch'));
   if (!auth) return <div class="boot"><Spinner /></div>;
   if (auth.offline) return <Offline onRetry={load} />;
   if (auth.needLogin) { const SignIn = isWide() ? WideLogin : Login; return <SignIn jellyfin={auth.jellyfin !== false} onDone={() => load()} />; }
@@ -209,9 +211,9 @@ function App() {
   let page, m;
   if (onTV && (m = route.match(/^\/from-phone\/(\w+)$/))) return <><FromPhone key={m[1]} id={m[1]} /><Overlays /><SelectPicker /></>;
   if ((m = route.match(/^\/watch\/(\d+)\/(\d+)\/(\d+)/)) && can('watch')) {
-    const at = new URLSearchParams(route.split('?')[1]).get('at');
+    const query = new URLSearchParams(route.split('?')[1]), at = query.get('at');
     const Watch = onTV ? WatchOnTV : Player;
-    return <><Watch key={route} mediaId={Number(m[1])} season={Number(m[2])} episode={Number(m[3])} at={at ? Number(at) : undefined} /><Overlays />{onTV && <SelectPicker />}</>;
+    return <><Watch key={route} mediaId={Number(m[1])} season={Number(m[2])} episode={Number(m[3])} at={at ? Number(at) : undefined} move={query.get('move') || undefined} /><Overlays />{onTV && <SelectPicker />}</>;
   }
   if ((m = route.match(/^\/tmdb\/(movie|tv)\/(\d+)/))) page = <Title key={route} type={m[1]} tmdbId={Number(m[2])} from={from} />;
   else if ((m = route.match(/^\/media\/(\d+)/))) page = <Title key={route} mediaId={Number(m[1])} from={from} />;

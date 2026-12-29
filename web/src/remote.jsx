@@ -7,7 +7,8 @@ import { useCommands } from './commands.js';
 import { Modal, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { Choice } from './choice.jsx';
-import { choosePlayer, onRemote, steers, usePlayer, watchHref } from './play-on.jsx';
+import { Devices, useMoving } from './devices.jsx';
+import { Disconnect, onRemote, player, steers, usePlayer } from './play-on.jsx';
 import { Details, Slider, Subtitles } from './player-parts.jsx';
 import { clock as timeOfDay } from './format.js';
 import { fill, strings } from './strings.js';
@@ -27,12 +28,6 @@ function useRemote(cast, reload) {
     now, press, ready, paused: cast.state === 'paused',
     toggle: () => press(cast.state === 'paused' ? 'play' : 'pause'),
     seek: (position) => press('seek', { position: Math.max(0, position) }),
-    here: async () => {
-      const p = cast.play;
-      await press('stop');
-      choosePlayer(null);
-      location.hash = watchHref(p.mediaId, p, Math.floor(now));
-    },
   };
 }
 
@@ -85,7 +80,8 @@ function CastBar({ cast, reload, open, setOpen }) {
 // screen of its own.
 function Remote({ cast, r, onClose }) {
   const p = cast.play;
-  const [screen, setScreen] = useState(''); // subtitles, quality or details
+  const [screen, setScreen] = useState(''); // subtitles, quality, devices or details
+  const goesTo = useMoving(cast.device.id);
   const [style, setStyle] = useState(p?.style);
   const [volume, setVolume] = useState(null); // until the TV has it
   const [delay, setDelay] = useState(null); // the same
@@ -122,13 +118,13 @@ function Remote({ cast, r, onClose }) {
 
   const skip = skipAt(p, r.now);
   const both = p?.audioTracks.length > 1; // sound beside the quality
-  const names = { subtitles: w.subtitles, quality: both ? w.options : w.quality, details: w.details };
+  const names = { subtitles: w.subtitles, quality: both ? w.options : w.quality, devices: w.devices, details: w.details };
   const at = r.ready ? screen : '';
   const button = (label, icon, size, onClick, cls = 'plain') => <button type="button" class={`icon ${cls}`} aria-label={label} title={label} onClick={onClick}><Icon name={icon} size={size} /></button>;
   const more = (key, icon, label) => <button type="button" class="plain" data-screen={key} onClick={() => setScreen(key)}><Icon name={icon} size={22} />{label}</button>;
   const head = at ? { title: names[at], onBack: back } : {
     title: p?.title || cast.device.name, label: fill(w.remoteOf, { tv: cast.device.name }),
-    about: p && <>{p.line && <span class="block">{p.line}</span>}<span class="remote-tv"><Icon name="casting" size={16} />{cast.device.name}</span></>,
+    about: p && <>{p.line && <span class="block">{p.line}</span>}<span class="remote-tv"><Icon name="casting" size={16} />{goesTo ? `${cast.device.name}. ${fill(w.startsThere, { device: goesTo })}…` : cast.device.name}</span></>,
   };
   return (
     <>
@@ -167,7 +163,7 @@ function Remote({ cast, r, onClose }) {
           <div class="remote-more">
             {(p.subtitles.length > 0 || tools.buttons) && more('subtitles', 'subtitle', w.subtitles)}
             {more('quality', 'tune', w.quality)}
-            {can('watch') && <button type="button" class="plain" onClick={r.here}><Icon name="screen" size={22} />{w.playHere}</button>}
+            {more('devices', 'devices', w.devices)}
             {more('details', 'info', strings.common.details)}
           </div>
         </>
@@ -180,6 +176,12 @@ function Remote({ cast, r, onClose }) {
         <>
           {both && <><h3>{w.sound}</h3><Choice label={w.sound} options={p.audioTracks.map((t) => [t.index, trackName(t)])} value={p.audio} onPick={(audio) => r.press('tracks', { audio })} /><h3>{w.quality}</h3></>}
           <Choice label={w.quality} options={qualityOptions(p)} value={p.quality} onPick={(quality) => r.press('tracks', { quality })} />
+        </>
+      )}
+      {at === 'devices' && (
+        <>
+          <Devices from={{ device: cast.device.id }} onPick={back} />
+          {player()?.name === cast.device.name && <Disconnect onDone={onClose} />}
         </>
       )}
       {at === 'details' && <Details p={p} more={[[w.startedBy, cast.user]]} />}
