@@ -61,6 +61,9 @@ type Service struct {
 	watched  watchCache
 	lookups  jellyfinLookups
 	arr      arrImport
+	// SubtitleChanged hears that the text of a subtitle of a file changed, and which
+	// one is in its place now: "" for a track inside the video. It must not wait.
+	SubtitleChanged func(file int64, was, now string)
 	// Logs holds recent log lines for the system page (may be nil).
 	Logs *LogBuffer
 

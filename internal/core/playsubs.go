@@ -76,6 +76,13 @@ func (s *Service) PlayingSubtitles(ctx context.Context, fileID int64) ([]subs.Pl
 	return out, nil
 }
 
+// tellSubtitle has a video that plays show the new text of a subtitle.
+func (s *Service) tellSubtitle(f store.File, was, now string) {
+	if s.SubtitleChanged != nil {
+		s.SubtitleChanged(f.ID, was, now)
+	}
+}
+
 // subtitleLabel is the word seer put between the name of the video and the
 // language, like "SubVault" (see freeSubtitlePath).
 func subtitleLabel(f store.File, c sidecar) string {

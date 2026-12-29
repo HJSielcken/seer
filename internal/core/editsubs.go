@@ -184,6 +184,7 @@ func (s *Service) EditSubtitle(ctx context.Context, f store.File, key, lang stri
 	}
 	s.Log.Info("subtitle edited", "file", filepath.Base(dst))
 	go s.jellyfinChanged([]string{filepath.Dir(f.Path)})
+	s.tellSubtitle(f, e.Key, fileKey(f, dst))
 	e.Key, e.Edited, e.Cues, e.Version = fileKey(f, dst), true, cues, subtitleVersion(cues)
 	return e, s.updateSubtitle(ctx, f.ID, t.lang, ownSource(f, dst, t.lang, SubEdited))
 }

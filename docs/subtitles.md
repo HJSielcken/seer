@@ -67,6 +67,9 @@ capitals, or write a complete file, also with other times. Such a subtitle says 
 lines that changed, and **Restore original** goes back to how it was before
 editing, and before HI tags were removed.
 
+- A video that plays shows the new text without stopping: a TV right away, also seer's app
+  on an LG TV, and a browser or phone within ten seconds. A TV with Google's player loads
+  the video again at the same place, when the subtitle that is on changed.
 - seer doesn't replace an edited subtitle by a better one it finds. When the
   video gets a better version, the edited subtitle goes along with it, without
   its original.

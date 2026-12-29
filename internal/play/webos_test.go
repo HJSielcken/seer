@@ -36,7 +36,7 @@ func TestPlayInAppOnTV(t *testing.T) {
 		t.Errorf("subtitle = %d %s", code, body)
 	}
 	// It is still somebody's own: it remembers where they are, and stops with them.
-	if err := l.Seen(ctx, kid, p.ID, Report{Position: 1300}); err != nil || !l.jf.has("position kid film 1300") {
+	if _, err := l.Seen(ctx, kid, p.ID, Report{Position: 1300}); err != nil || !l.jf.has("position kid film 1300") {
 		t.Errorf("position not saved: %v %v", err, l.jf.calls)
 	}
 	if err := l.Stop(ctx, kid, p.ID, nil); err != nil {

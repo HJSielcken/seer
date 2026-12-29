@@ -81,6 +81,7 @@ func run(log *slog.Logger, logs *core.LogBuffer) error {
 	}
 	player := play.New(st, log, svc.Settings, svc.Jellyfin, svc.ResolveJellyfinID, env.Listen)
 	player.Files = svc
+	svc.SubtitleChanged = player.SubtitleEdited
 	player.Resume(ctx)
 	go player.Run(ctx)
 	go svc.SetUpJellyfin(ctx, env.SetupUser, env.SetupPassword)

@@ -371,10 +371,15 @@ func (p *Player) subtitle(ctx context.Context, s *session, index int) ([]cue, er
 	}
 	var b string
 	var err error
-	if t, _ := byIndex(s.subtitles(), index); index >= ownFrom && p.Files != nil {
+	t, _ := byIndex(s.subtitles(), index)
+	if t.isFile() && p.Files != nil {
+		// Jellyfin may still have the text from before it changed.
 		var list []subs.Cue
 		list, err = p.Files.PlayingText(ctx, s.File, t.Key)
 		cues = readCues(list)
+	}
+	if index >= ownFrom || len(cues) > 0 {
+		// Jellyfin doesn't have it, or isn't needed.
 	} else if b, err = p.text(ctx, s, fmt.Sprintf("/Videos/%s/%s/Subtitles/%d/0/Stream.vtt", url.PathEscape(s.Item), url.PathEscape(s.Source), index)); err == nil {
 		cues = readVTT(b)
 	}
@@ -385,7 +390,9 @@ func (p *Player) subtitle(ctx context.Context, s *session, index int) ([]cue, er
 	if s.cues == nil {
 		s.cues = map[int][]cue{}
 	}
-	s.cues[index] = cues
+	if now, _ := byIndex(s.Subtitles, index); now.URL == t.URL { // or it changed again
+		s.cues[index] = cues
+	}
 	s.mu.Unlock()
 	return cues, nil
 }

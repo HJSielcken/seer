@@ -814,7 +814,8 @@ func (c *casting) tracks(ctx context.Context, v Control) error {
 	id := trackID(s, *v.Subtitle, c.heights, s.Style, c.loaded, c.delays)
 	c.mu.Unlock()
 	own := conn.Own()
-	if was.Image || to.Image || id < 0 && !own {
+	// Google's player has the text from before an edit.
+	if was.Image || to.Image || !own && (id < 0 || *v.Subtitle >= 0 && s.edited()) {
 		c.again(func(r *Request) { r.Subtitle = v.Subtitle })
 		return nil
 	}

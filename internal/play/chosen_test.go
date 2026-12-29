@@ -45,13 +45,13 @@ func TestRemembersTheSubtitle(t *testing.T) {
 	if err != nil || p.Subtitle != track {
 		t.Fatalf("here it is %d, %v", p.Subtitle, err)
 	}
-	if err := l.Seen(ctx, kid, p.ID, Report{Subtitle: &none}); err != nil {
+	if _, err := l.Seen(ctx, kid, p.ID, Report{Subtitle: &none}); err != nil {
 		t.Fatal(err)
 	}
 	cast(none)
 
 	// A file that is gone leaves the language.
-	if err := l.Seen(ctx, kid, p.ID, Report{Subtitle: &file}); err != nil {
+	if _, err := l.Seen(ctx, kid, p.ID, Report{Subtitle: &file}); err != nil {
 		t.Fatal(err)
 	}
 	l.Files = &fakeFiles{}

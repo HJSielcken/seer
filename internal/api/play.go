@@ -206,8 +206,13 @@ func (s *Server) playProgress(w http.ResponseWriter, r *http.Request) {
 	if !readBody(w, r, &rep) {
 		return
 	}
-	if err := s.Play.Seen(r.Context(), currentUser(r), r.PathValue("id"), rep); err != nil {
+	edited, err := s.Play.Seen(r.Context(), currentUser(r), r.PathValue("id"), rep)
+	if err != nil {
 		fail(w, err)
+		return
+	}
+	if edited {
+		writeJSON(w, map[string]bool{"subtitles": true})
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

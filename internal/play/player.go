@@ -235,6 +235,7 @@ type session struct {
 	done   bool              // marked as watched
 	pieces map[string]string // of an HLS video, by the name seer gives them
 	cues   map[int][]cue
+	edits  []edit // of its subtitles, which its screen doesn't know yet
 
 	// What a TV got of an HLS video, see Times.
 	planned map[string]float64 // where the playlist has each piece start
@@ -817,11 +818,12 @@ type Report struct {
 	Subtitle *int `json:"subtitle"`
 }
 
-// Seen takes in where a browser is.
-func (p *Player) Seen(ctx context.Context, u store.User, id string, r Report) error {
+// Seen takes in where a browser is. edited tells that the text of a subtitle changed
+// meanwhile, so it has to ask for them again (SubtitlesChanged).
+func (p *Player) Seen(ctx context.Context, u store.User, id string, r Report) (edited bool, err error) {
 	s, err := p.find(u, id)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if r.Bars != nil && r.Bars.ok() {
 		p.mu.Lock()
@@ -835,7 +837,7 @@ func (p *Player) Seen(ctx context.Context, u store.User, id string, r Report) er
 		p.choose(ctx, s, *r.Subtitle)
 	}
 	p.at(ctx, s, r.Position, r.Paused, false)
-	return nil
+	return s.edited(), nil
 }
 
 // at remembers where the video is, in Jellyfin too. now saves it at once.
