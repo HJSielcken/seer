@@ -285,15 +285,17 @@ func (s *Server) lookTools(srv *sdk.Server) {
 		})
 
 	type jellyfinIn struct {
-		titleIn
-		Name   string `json:"name,omitempty" jsonschema:"look for this name instead"`
-		Season int    `json:"season,omitempty" jsonschema:"only this season of a series"`
+		MediaID int64  `json:"mediaId,omitempty" jsonschema:"id of a title in the library"`
+		Type    string `json:"type,omitempty" jsonschema:"movie or tv; required with tmdbId, optional with name (both when left out)"`
+		TMDBID  int64  `json:"tmdbId,omitempty" jsonschema:"TMDB id, with type; for titles that may not be in the library"`
+		Name    string `json:"name,omitempty" jsonschema:"look for this name instead"`
+		Season  int    `json:"season,omitempty" jsonschema:"only this season of a series; with a name and no type it finds series only"`
 	}
-	tool(s, srv, "jellyfin_files", "Files in Jellyfin", reads, "Which files Jellyfin has for a title, found by its TMDB id and by its name, which can differ. For each: the path in Jellyfin and in seer, whether seer can reach it on the disk, and under which title seer has it.",
+	tool(s, srv, "jellyfin_files", "Files in Jellyfin", reads, "Which files Jellyfin has for a title, found by its TMDB id and by its name, which can differ. For each: whether it is a movie or a series (tv), and per file the path in Jellyfin and in seer, whether seer can reach it on the disk, and under which title seer has it.",
 		func(ctx context.Context, in jellyfinIn) (any, error) {
 			typ, id, name := in.Type, in.TMDBID, in.Name
 			if in.MediaID > 0 || in.TMDBID > 0 {
-				m, err := s.title(ctx, in.titleIn)
+				m, err := s.title(ctx, titleIn{MediaID: in.MediaID, Type: in.Type, TMDBID: in.TMDBID})
 				if err != nil {
 					return nil, err
 				}
@@ -301,6 +303,8 @@ func (s *Server) lookTools(srv *sdk.Server) {
 				if name == "" {
 					name = m.Title
 				}
+			} else if err := validType(typ); err != nil {
+				return nil, err
 			}
 			if name == "" {
 				return nil, errors.New("give a title or a name")
