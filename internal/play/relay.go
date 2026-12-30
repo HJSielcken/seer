@@ -74,7 +74,9 @@ type RelayStatus struct {
 	Content  string  `json:"content"` // the address of what plays
 	Volume   float64 `json:"volume"`
 	Muted    bool    `json:"muted"`
-	Hidden   bool    `json:"hidden"` // another app is in front of it
+	Hidden   bool    `json:"hidden"`   // another app is in front of it
+	Fixed    bool    `json:"fixed"`    // the volume can't change
+	Counting bool    `json:"counting"` // a phone or browser offers the next episode
 }
 
 // relay is a TV that a browser or app casts to with Google's own button. That
@@ -88,17 +90,18 @@ type relay struct {
 	said             func(json.RawMessage)
 	s                atomic.Pointer[session] // what it plays
 
-	mu      sync.Mutex
-	last    int64
-	orders  []Order
-	more    chan struct{} // closed and made again with every order
-	waiting map[int64]chan string
-	polls   int
-	heard   time.Time
-	status  cast.Status
-	hidden  bool
-	err     error
-	done    chan struct{}
+	mu       sync.Mutex
+	last     int64
+	orders   []Order
+	more     chan struct{} // closed and made again with every order
+	waiting  map[int64]chan string
+	polls    int
+	heard    time.Time
+	status   cast.Status
+	hidden   bool
+	counting bool
+	err      error
+	done     chan struct{}
 }
 
 func newRelay(key, owner, base string, c *casting) *relay {
@@ -270,8 +273,8 @@ func (r *relay) hear(a Answer) {
 	r.mu.Lock()
 	r.heard = time.Now()
 	if s := a.Status; s != nil {
-		r.hidden = s.Hidden
-		r.status = cast.Status{Player: s.Player, Ended: s.Ended, Position: max(s.Position, 0), At: time.Now(), Content: s.Content, Volume: s.Volume, Muted: s.Muted}
+		r.hidden, r.counting = s.Hidden, s.Counting
+		r.status = cast.Status{Player: s.Player, Ended: s.Ended, Position: max(s.Position, 0), At: time.Now(), Content: s.Content, Volume: s.Volume, Muted: s.Muted, Fixed: s.Fixed}
 	}
 	if ch := r.waiting[a.Done]; ch != nil {
 		delete(r.waiting, a.Done)

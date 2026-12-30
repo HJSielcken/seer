@@ -78,6 +78,20 @@ class NowPlayingTest {
         assertTrue(platform.told.isEmpty())
     }
 
+    /** Another phone or browser has the same notification as a TV, for who is connected with it. */
+    @Test
+    fun aBrowser() {
+        val state = CastState(emptyList(), listOf(cast("Firefox").copy(device = TV("screen:b1", "Firefox"), byTV = true)))
+        app.playing.heard(state)
+        assertTrue(platform.told.isEmpty())
+        assertEquals(state.casts, state.steered(ChosenTV("screen:b1", "Firefox", 0)))
+        assertEquals("another browser with that name", emptyList<Cast>(), state.steered(ChosenTV("screen:b2", "Firefox", 0)))
+        app.player.choose(TV("screen:b1", "Firefox"))
+        app.playing.heard(state)
+        assertEquals(PlayingTV("screen:b1", .4), platform.told.single().first!!.tv)
+        app.player.choose(null)
+    }
+
     @Test
     fun thisPhoneGoesFirst() {
         app.playing.heard(CastState(casts = listOf(cast())))

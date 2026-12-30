@@ -64,7 +64,8 @@ type Player struct {
 	moved    map[string]time.Time   // playbacks that went on on another device
 	open     map[string]*openScreen // by person and ID: phones and browsers that have seer open
 	casts    map[string]*casting
-	viewer   string // a Jellyfin administrator, see person
+	onward   map[string]onward // by person and ID: phones and browsers between two episodes
+	viewer   string            // a Jellyfin administrator, see person
 	bars     map[string]Bars
 	noOwn    map[string]time.Time // TVs that could not open seer's own player
 	stuck    sync.Map             // by TV: the volume that stayed when seer asked for another
@@ -73,7 +74,7 @@ type Player struct {
 // New makes a player. Run starts looking for TVs.
 func New(st *store.Store, log *slog.Logger, settings func() config.Settings, jf func() *jellyfin.Client, resolve func(context.Context, *store.Media), listen string) *Player {
 	p := &Player{answers: answersIn, Store: st, Log: log, Settings: settings, Jellyfin: jf, Resolve: resolve, Listen: listen,
-		sessions: map[string]*session{}, stopped: map[string]time.Time{}, moves: map[string]*move{}, moved: map[string]time.Time{}, open: map[string]*openScreen{}, casts: map[string]*casting{}, bars: map[string]Bars{}, noOwn: map[string]time.Time{}}
+		sessions: map[string]*session{}, stopped: map[string]time.Time{}, moves: map[string]*move{}, moved: map[string]time.Time{}, open: map[string]*openScreen{}, casts: map[string]*casting{}, onward: map[string]onward{}, bars: map[string]Bars{}, noOwn: map[string]time.Time{}}
 	p.Finder = &cast.Finder{Log: log,
 		Enabled:   func() bool { s := settings().Play; return s.Enabled && s.Cast },
 		Addresses: func() []string { return append(slices.Clone(settings().Play.Chromecasts), p.lg.hosts()...) }}
@@ -150,6 +151,8 @@ type Request struct {
 	Move string `json:"move"`
 	// Instead is the playback this one takes the place of, as with another quality.
 	Instead string `json:"instead"`
+	// Here is the ID of the phone or browser in the list of devices, for its remote (Steer).
+	Here string `json:"here"`
 
 	like  *Track // the subtitle of the episode before
 	usual bool   // nobody chose it: it was on by itself
@@ -243,6 +246,9 @@ type session struct {
 	from     From
 	host     string // the name of the computer, when the network knows it
 	moved    string // the move that brought it here
+	here     string // the ID of the phone or browser, when it can be steered
+	since    time.Time
+	steer    *relay // its orders, nil when it takes none
 
 	mu     sync.Mutex
 	paused bool
@@ -529,6 +535,7 @@ func (p *Player) start(ctx context.Context, u store.User, r Request, tv, base st
 		s.put = s.Position
 	}
 	s.Style = p.Style(ctx, u.ID)
+	s.steerable(r.Here)
 	p.mu.Lock()
 	s.Bars = p.bars[s.Item]
 	p.mu.Unlock()
@@ -543,6 +550,7 @@ func (p *Player) start(ctx context.Context, u store.User, r Request, tv, base st
 	s.Skips = p.skips(ctx, s, items, i) // which needs the delays of the subtitles
 	p.mu.Lock()
 	p.sessions[s.ID] = s
+	delete(p.onward, s.UserID+" "+s.here)
 	p.mu.Unlock()
 	if s.kind() == Browser {
 		go p.nameHost(s)
@@ -903,6 +911,8 @@ type Report struct {
 	// wants somebody to press Play. Both are for what moved here.
 	Plays bool `json:"plays"`
 	Tap   bool `json:"tap"`
+	// Steered is for the remote on another device.
+	Steered *Steered `json:"steered"`
 }
 
 // Said is what a browser hears when it tells where it is.
@@ -928,6 +938,7 @@ func (p *Player) Seen(ctx context.Context, u store.User, id string, r Report) (S
 			p.Log.Warn("a browser could not show the video", "on", s.On, "title", s.Title, "episode", s.Line, "video", s.Details.Sent.Video, "converts", s.Converts, "what", fmt.Sprintf("%.200q", r.Happened))
 		}
 	}
+	s.told(r.Steered)
 	to, err := p.started(ctx, s, r)
 	if err != nil {
 		return Said{}, err
@@ -999,10 +1010,14 @@ func (p *Player) at(ctx context.Context, s *session, position float64, paused, n
 }
 
 // Stop ends a playback in a browser. position is where it was, when known.
-func (p *Player) Stop(ctx context.Context, u store.User, id string, position *float64) error {
+// next tells that the next episode starts there.
+func (p *Player) Stop(ctx context.Context, u store.User, id string, position *float64, next bool) error {
 	s, err := p.find(u, id)
 	if err != nil {
 		return err
+	}
+	if next {
+		p.goesOn(s)
 	}
 	if position != nil {
 		p.at(ctx, s, *position, true, true)
@@ -1019,8 +1034,11 @@ func (p *Player) drop(s *session) {
 	p.release(s)
 }
 
-// release lets Jellyfin stop converting.
+// release lets Jellyfin stop converting, and the player there stop asking for orders.
 func (p *Player) release(s *session) {
+	if s.steer != nil {
+		s.steer.Close()
+	}
 	if s.Direct {
 		return
 	}

@@ -25,7 +25,7 @@ data class NowPlaying(
     val title: String, val about: String, val picture: String?, val position: Double, val duration: Double, val playing: Boolean, val loading: Boolean,
     /** The next episode, when there is a button for it. */
     val next: String? = null,
-    /** The TV it plays on; null is the phone itself. */
+    /** The TV, or the other phone or browser, it plays on; null is the phone itself. */
     val tv: PlayingTV? = null,
 ) {
     /** Whether this says the same as [old] did [seconds] ago, when that has gone on by itself. */
@@ -62,7 +62,7 @@ internal fun nowPlaying(cast: Cast): NowPlaying? {
 }
 
 /**
- * Tells the phone what plays: the video on this phone, or else what you play on a TV. Nobody needs a notification of
+ * Tells the phone what plays: the video on this phone, or else what you play on a TV, or on the phone or browser you are connected with. Nobody needs a notification of
  * what somebody else in the house watches, so a TV that others use only has its bar in the app.
  */
 @Stable
@@ -81,7 +81,7 @@ class PlayingNews(private val app: App) {
                 val seen = app.client.changes.value
                 withTimeoutOrNull(EVERY) { app.client.changes.first { it != seen } }
                 try {
-                    heard(app.client.get<CastState>("/cast"))
+                    heard(app.client.get<CastState>(app.castPath ?: return@collectLatest))
                     missed = 0
                 } catch (e: CancellationException) { throw e } catch (e: Exception) { if (++missed == MISSED) heard(CastState()) }
             }

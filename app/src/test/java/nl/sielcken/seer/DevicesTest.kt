@@ -81,6 +81,7 @@ class DevicesTest {
             until("it says where it goes") { app.mover.goesTo(PlaysAt(play = "p1")) == "Firefox" }
             assertFalse(done)
             until("it plays there") { done }
+            assertEquals("the remote is that of the device it went to", "screen:s1", app.player.tv?.id)
             assertEquals("""/move {"from":{"play":"p1"},"to":{"screen":"s1"}}""", asked.first { it.startsWith("/move ") })
             assertEquals(listOf(Strings.Play.pressPlay("Firefox"), Strings.Play.playingOn("Firefox")), app.toasts.map { it.text })
             until("nothing is on its way") { app.mover.goesTo(PlaysAt()).isEmpty() }

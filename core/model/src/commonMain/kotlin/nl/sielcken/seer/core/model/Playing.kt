@@ -76,6 +76,8 @@ data class PlayWish(
     val move: String? = null,
     /** The playback this one takes the place of, as with another quality. */
     val instead: String? = null,
+    /** How seer knows this phone among the others, which can steer it. */
+    val here: String? = null,
 )
 
 @Serializable
@@ -323,7 +325,7 @@ data class Cast(
     val fixedVolume: Boolean = false,
     /** The TV asks whether seer may open its app there. */
     val allow: Boolean = false,
-    /** Somebody started it on the TV itself. Only who is connected with the TV sees it, see [CastState.steered]. */
+    /** Somebody started it on the TV itself, or it plays on a phone or browser. Only who is connected with that device sees it, see [CastState.steered]. */
     val byTV: Boolean = false,
 ) {
     val isReady get() = state != "loading" && error.isEmpty() && play != null
@@ -334,8 +336,8 @@ data class Cast(
 /** `/api/cast`. [app] is the ID of seer's own player for the TV, or nothing for Google's. [off] is when the settings don't allow TVs. */
 @Serializable
 data class CastState(val devices: List<TV> = emptyList(), val casts: List<Cast> = emptyList(), val app: String = "", val off: Boolean = false) {
-    /** What to show a bar for: everything that somebody sent to a TV, and what somebody watches on the TV itself when that is the [chosen] one. */
-    fun steered(chosen: ChosenTV?) = casts.filter { !it.byTV || chosen?.among(devices)?.id == it.device.id }
+    /** What to show a bar for: everything that somebody sent to a TV, and what somebody watches on the TV, phone or browser itself when that is the [chosen] one. */
+    fun steered(chosen: ChosenTV?) = casts.filter { !it.byTV || chosen != null && it.device.id == (if (chosen.screen != null) chosen.id else chosen.among(devices)?.id) }
 
     /** What stands under a TV: what plays with it, and what is on it now. The same as `aboutTV` in `web/src/play-on.jsx`. */
     fun about(tv: TV): String {
@@ -349,13 +351,13 @@ data class CastState(val devices: List<TV> = emptyList(), val casts: List<Cast> 
 
 /** A phone or browser of the same person that has seer open. */
 @Serializable
-data class OpenScreen(val id: String, val name: String = "", val kind: String = "", val title: String = "") {
+data class OpenScreen(val id: String, val name: String = "", val kind: String = "", val title: String = "", val paused: Boolean = false) {
     /** What stands under its name in the list of devices. */
-    val about get() = listOfNotNull(DeviceKind.of(kind).word, title.takeIf { it.isNotEmpty() }?.let { w.playsNow(it) }).joinToString("\n")
+    val about get() = listOfNotNull(DeviceKind.of(kind).word, title.takeIf { it.isNotEmpty() }?.let { if (paused) w.pausedNow(it) else w.playsNow(it) }).joinToString("\n")
 }
 
 /**
- * How a video goes to another device. The old one plays on until the new one really does. The device that asks for it with
+ * How a video goes to another device. The old one pauses at once, and stops when the new one really plays. The device that asks for it with
  * no TV or phone to go to starts it itself, with what is in here. The web app's side is `web/src/devices.jsx`.
  */
 @Serializable
