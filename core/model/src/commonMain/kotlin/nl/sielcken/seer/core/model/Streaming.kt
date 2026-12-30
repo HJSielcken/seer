@@ -21,7 +21,22 @@ data class StreamOffer(
     val few: Boolean = false,
     /** Why the device most likely can't play it, or nothing. */
     val unfit: String = "",
+    /** What seer has to convert for the device: nothing, "container", "sound" or "picture". */
+    val converts: String = "",
+    /** Converting that may go slower than it plays, as the server has no graphics chip for it. */
+    val slow: Boolean = false,
 ) {
+    val mayFail get() = unfit.isNotEmpty() || slow || few
+    val redraws get() = converts == "picture"
+
+    /** How it plays on the device. */
+    val playsHow get() = when {
+        unfit.isNotEmpty() -> unfit
+        slow -> w.slow
+        few -> w.few
+        else -> when (converts) { "container" -> w.fitsContainer; "sound" -> w.fitsSound; "picture" -> w.fitsPicture; else -> w.fits }
+    }
+
     val quality get() = qualityName(info.resolution)
     val kind get() = releaseKind(info.source, info.codec).ifEmpty { Strings.Releases.unknownKind }
     val places get() = listOf(Place(indexer, infoUrl)) + also

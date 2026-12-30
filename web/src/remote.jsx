@@ -121,7 +121,8 @@ function Remote({ cast, r, onClose }) {
 
   const skip = skipAt(p, r.now);
   const both = p?.audioTracks.length > 1; // sound beside the quality
-  const names = { subtitles: w.subtitles, quality: p?.stream ? strings.stream.torrent : both ? w.options : w.quality, devices: w.devices, details: w.details };
+  const sizes = !p?.stream || p.qualities.length > 1; // a stream may only have what it is
+  const names = { subtitles: w.subtitles, quality: p?.stream ? strings.stream.options : both ? w.options : w.quality, devices: w.devices, details: w.details };
   const at = r.ready ? screen : '';
   const button = (label, icon, size, onClick, cls = 'plain', disabled = false) => <button type="button" disabled={disabled} class={`icon ${cls}`} aria-label={label} title={label} onClick={onClick}><Icon name={icon} size={size} /></button>;
   const more = (key, icon, label) => <button type="button" class="plain" data-screen={key} onClick={() => setScreen(key)}><Icon name={icon} size={22} />{label}</button>;
@@ -180,8 +181,9 @@ function Remote({ cast, r, onClose }) {
       {at === 'quality' && (
         <>
           {torrent.line}
-          {both && <><h3>{w.sound}</h3><Choice label={w.sound} options={p.audioTracks.map((t) => [t.index, trackName(t)])} value={p.audio} onPick={(audio) => r.press('tracks', { audio })} />{!p.stream && <h3>{w.quality}</h3>}</>}
-          {!p.stream && <Choice label={w.quality} options={qualityOptions(p)} value={p.quality} onPick={(quality) => r.press('tracks', { quality })} />}
+          {both && <><h3>{w.sound}</h3><Choice label={w.sound} options={p.audioTracks.map((t) => [t.index, trackName(t)])} value={p.audio} onPick={(audio) => r.press('tracks', { audio })} /></>}
+          {sizes && (both || p.stream) && <h3>{w.quality}</h3>}
+          {sizes && <Choice label={w.quality} options={qualityOptions(p)} value={p.quality} onPick={(quality) => r.press('tracks', { quality })} />}
         </>
       )}
       {at === 'devices' && (

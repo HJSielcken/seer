@@ -51,6 +51,8 @@ type Service struct {
 
 	// Push sends to browsers that asked for it; nil when it can't.
 	Push *webpush.Client
+	// Chip tells how the graphics chip does, which converts streams. It can be nil.
+	Chip func() Check
 
 	health healthBook
 	// searches are the last ones, to see how fast indexers are.

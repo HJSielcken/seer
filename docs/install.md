@@ -68,6 +68,13 @@ a torrent. Fill in a port under Settings → Playing → Memory, speed and conne
 `"6882:6882/tcp"` and `"6882:6882/udp"` to the `ports` of seer, and forward it in your router. Take
 another one than qBittorrent has.
 
+### The graphics chip
+
+A torrent you stream that your device can't show gets another picture while it comes in. The graphics chip of an
+Intel or AMD processor does that many times faster than the processor itself. In `docker-compose.yml`, remove the `#` before
+`devices` and `group_add` of seer, and fill in the number that `getent group render` gives on your server. System in seer has a
+line **Graphics chip**, which says whether it works, or why not. Everything it takes is in the image.
+
 ### Updates
 
 The server asks GitHub every six hours for the latest release. System says when it is

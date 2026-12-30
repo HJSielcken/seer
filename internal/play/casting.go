@@ -396,6 +396,9 @@ func (c *casting) load(ctx context.Context, save bool) {
 		way := c.way
 		c.mu.Unlock()
 		r.Device, r.plain = c.playable(way), !conn.Own()
+		if r.Stream != "" {
+			r.Device.pieces, r.Device.Redraw = r.Device.pieces || way >= sendStereo, way >= sendSafe
+		}
 		s, err := c.p.start(ctx, u, r, c.tv.Name, base)
 		if err == nil {
 			if way > sendBest && s.Converts != "" {

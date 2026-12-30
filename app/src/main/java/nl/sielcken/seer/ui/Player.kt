@@ -321,12 +321,25 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
         return null
     }
 
+    private var redraw = false // seer has to convert the picture of the stream
+    private fun screen() = app.platform.screen().copy(redraw = redraw)
+
+    /** Has seer convert the picture of a stream that the phone can't show after all, once. */
+    private fun redraws(): Boolean {
+        val now = p
+        if (gone || stream == null || now == null || redraw || now.converts == "picture") return false
+        redraw = true
+        app.toast(Strings.Stream.redraws)
+        start()
+        return true
+    }
+
     /** Asks for the video, at first or because something else is wanted. */
     fun start(audio: Int? = null, subtitle: Int? = null, quality: String? = null) {
         val old = p
         val wish = if (old == null) PlayWish(
-            mediaId, season, episode, app.platform.screen(), audioLang = app.remembered(Remembered.SOUND), subtitleLang = app.remembered(Remembered.SUBTITLES), quality = app.remembered(Remembered.QUALITY), position = at, move = coming, here = app.mover.id, stream = stream,
-        ) else PlayWish(mediaId, season, episode, app.platform.screen(), audio ?: old.audio.takeIf { it >= 0 }, subtitle ?: this.subtitle, quality = quality ?: old.quality, position = position, move = coming, instead = old.id, here = app.mover.id, stream = stream)
+            mediaId, season, episode, screen(), audioLang = app.remembered(Remembered.SOUND), subtitleLang = app.remembered(Remembered.SUBTITLES), quality = app.remembered(Remembered.QUALITY), position = at, move = coming, here = app.mover.id, stream = stream,
+        ) else PlayWish(mediaId, season, episode, screen(), audio ?: old.audio.takeIf { it >= 0 }, subtitle ?: this.subtitle, quality = quality ?: old.quality, position = position, move = coming, instead = old.id, here = app.mover.id, stream = stream)
         error = null
         ended = false
         starting?.cancel()
@@ -388,7 +401,7 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
     /** seer may have restarted, or the phone slept: once again from here, but not all the time. */
     fun again(text: String) {
         if (gone) return
-        if (retried.let { it == null || it.elapsedNow().inWholeSeconds > 60 }) { retried = TimeSource.Monotonic.markNow(); start() } else error = text
+        if (retried.let { it == null || it.elapsedNow().inWholeSeconds > 60 }) { retried = TimeSource.Monotonic.markNow(); start() } else if (!redraws()) error = text
     }
 
     /** Another torrent, to go on from here. */
@@ -644,7 +657,7 @@ private fun PlayerScreen(watch: Watch) {
                     p?.next?.let { n -> IconBtn("skip", w.next(n.title), kind = Kind.PLAIN, size = 24.dp) { go(n) } }
                     Box(Modifier.weight(1f))
                     IconBtn("subtitle", w.subtitles, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.SUBTITLES) }
-                    IconBtn("tune", if (watch.stream != null) Strings.Stream.torrent else w.options, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.OPTIONS) }
+                    IconBtn("tune", if (watch.stream != null) Strings.Stream.options else w.options, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.OPTIONS) }
                     IconBtn(if (filled) "fit" else "fill", if (filled) w.whole else w.fill, kind = Kind.PLAIN, size = 24.dp) { wake(); filled = !filled; app.remember(Remembered.FILL, if (filled) "1" else "") }
                 }
             }
@@ -663,7 +676,7 @@ private fun PlayerScreen(watch: Watch) {
                 val close = @Composable { IconBtn("x", Strings.Common.close, kind = Kind.PLAIN) { panel = null } }
                 // The tabs of the subtitles stand where another panel has its name, which leaves room for what is under them.
                 if (open != PanelKind.SUBTITLES || p.subtitles.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Head(if (open == PanelKind.OPTIONS && watch.stream != null) Strings.Stream.torrent else open.label, Modifier.weight(1f).semantics { heading() }, Size.h4)
+                    Head(if (open == PanelKind.OPTIONS && watch.stream != null) Strings.Stream.options else open.label, Modifier.weight(1f).semantics { heading() }, Size.h4)
                     close()
                 }
                 when (open) {
@@ -679,7 +692,7 @@ private fun PlayerScreen(watch: Watch) {
                             Part(w.sound)
                             Choices(p.soundChoices, p.audio) { i -> app.remember(Remembered.SOUND, p.audioTracks.find { it.index == i }?.lang.orEmpty()); watch.start(audio = i); panel = null }
                         }
-                        if (watch.stream == null) {
+                        if (watch.stream == null || p.qualities.size > 1) {
                             Part(w.quality)
                             Choices(p.qualityChoices, p.quality) { app.remember(Remembered.QUALITY, it); watch.start(quality = it); panel = null }
                         }

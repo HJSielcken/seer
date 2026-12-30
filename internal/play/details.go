@@ -38,11 +38,14 @@ func tvRefused(on string) Reason {
 
 // startsFaster is seer's own reason too: the TV plays the file, but opens it
 // slowly. Nothing is wrong with the kind of file then.
-const startsFaster = "StartsFaster"
+const (
+	startsFaster = "StartsFaster"
+	startsSooner = "%s starts sooner when it gets the video in pieces"
+)
 
 func inPieces(l []Reason, on string) []Reason {
 	out := slices.DeleteFunc(slices.Clone(l), func(r Reason) bool { return r.Code == "ContainerNotSupported" })
-	return append(out, Reason{startsFaster, named("%s starts sooner when it gets the video in pieces", on)})
+	return append(out, Reason{startsFaster, named(startsSooner, on)})
 }
 
 // named puts the name of the device in a text, or "this screen" without one.
@@ -80,6 +83,8 @@ var reasonTexts = map[string]string{
 	"SecondaryAudioNotSupported":   "%s can only play the first sound track of a file",
 	"SubtitleCodecNotSupported":    "This subtitle has to go into the picture",
 	"DirectPlayError":              "Playing the file as it is failed",
+	noIndex:                        "The file doesn't tell where its picture can be cut in pieces",
+	startsFaster:                   startsSooner,
 }
 
 func reasons(list, on string) []Reason {

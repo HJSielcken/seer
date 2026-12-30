@@ -144,6 +144,10 @@ func (p *Player) serve(w http.ResponseWriter, r *http.Request, s *session, part 
 		s.serveTimes(w)
 		return
 	}
+	if s.video != nil {
+		p.serveConverted(w, r, s, part)
+		return
+	}
 	address, err := p.piece(r.Context(), s, part)
 	switch {
 	case err != nil:

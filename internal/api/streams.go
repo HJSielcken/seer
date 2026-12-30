@@ -33,6 +33,21 @@ type streamOffer struct {
 	core.StreamRelease
 	// Unfit is why it most likely can't, "" when it can.
 	Unfit string `json:"unfit,omitempty"`
+	// Converts is what seer has to convert for it: "", "container", "sound" or "picture".
+	// Slow is true when that may go slower than the video plays.
+	Converts string `json:"converts,omitempty"`
+	Slow     bool   `json:"slow,omitempty"`
+}
+
+// effort is what seer has to do to have it play there.
+func (o streamOffer) effort() int {
+	switch {
+	case o.Unfit != "":
+		return 2
+	case o.Converts == "picture":
+		return 1
+	}
+	return 0
 }
 
 // searchStreams answers a line of JSON for every indexer that is done, each with all
@@ -65,6 +80,7 @@ func (s *Server) searchStreams(w http.ResponseWriter, r *http.Request) {
 		}
 		d = d.Clean()
 	}
+	slow := s.Play.Slow()
 	send, end := inParts(w)
 	defer end()
 	err = s.Svc.SearchStreams(r.Context(), m, queryInt(r, "season"), queryInt(r, "episode"), func(st core.StreamState) {
@@ -75,18 +91,14 @@ func (s *Server) searchStreams(w http.ResponseWriter, r *http.Request) {
 			Waiting  []string      `json:"waiting"`
 		}{[]streamOffer{}, st.Errors, st.Sites, st.Waiting}
 		for _, x := range st.Releases {
-			out.Releases = append(out.Releases, streamOffer{x, play.Unfit(d, app, x.Title, x.Indexer, x.Info)})
+			o := streamOffer{StreamRelease: x}
+			o.Converts, o.Unfit = s.Play.Offer(d, app, x.Title, x.Indexer, x.Info)
+			o.Slow = slow && o.Converts == "picture"
+			out.Releases = append(out.Releases, o)
 		}
-		// The best first, but what plays goes before what doesn't.
-		slices.SortStableFunc(out.Releases, func(a, b streamOffer) int {
-			switch {
-			case (a.Unfit == "") == (b.Unfit == ""):
-				return 0
-			case a.Unfit == "":
-				return -1
-			}
-			return 1
-		})
+		// The best first, but those whose picture stays as it is go before the ones that seer
+		// has to convert, and what doesn't play comes last.
+		slices.SortStableFunc(out.Releases, func(a, b streamOffer) int { return a.effort() - b.effort() })
 		send(out)
 	})
 	if err != nil {

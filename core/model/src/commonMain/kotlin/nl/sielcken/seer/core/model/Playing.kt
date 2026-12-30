@@ -66,6 +66,8 @@ fun watchRoute(mediaId: Long, season: Int, episode: Int, at: Double? = null, mov
 @Serializable
 data class PlayDevice(
     val name: String, val containers: List<String>, val video: List<String>, val audio: List<String>, val hdr: Boolean = false, val dolbyVision: Boolean = false, val maxHeight: Int = 0, val channels: Int = 0,
+    /** The picture of a stream has to be converted, as it could not be shown. */
+    val redraw: Boolean = false,
 )
 
 @Serializable

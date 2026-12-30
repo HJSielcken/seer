@@ -13,7 +13,7 @@ import { fromChrome, openPlayers, playStream, usePlayer } from './play-on.jsx';
 import { thisDevice } from './player.jsx';
 import { useTVs } from './playing.js';
 import { Sites, WentWrong } from './releases.jsx';
-import { isStreamable, readyFor } from './streaming.js';
+import { isStreamable, mayFail, playsHow, readyFor } from './streaming.js';
 import { fill, strings } from './strings.js';
 import { onTV, tvPlayer } from './webos.js';
 
@@ -136,8 +136,8 @@ const size = (r) => [r.pack ? (r.fileSize ? fill(w.ofPack, { size: bytes(r.fileS
 
 // Fit tells whether it plays, and what may go wrong.
 const Fit = ({ r }) => {
-  const bad = r.unfit || r.few;
-  return <span class={`fit small ${bad ? 'may-fail' : ''}`}><Icon name={bad ? 'warn' : 'check'} size={16} /><span>{r.unfit || (r.few ? w.few : w.fits)}</span></span>;
+  const bad = mayFail(r);
+  return <span class={`fit small ${bad ? 'may-fail' : ''}`}><Icon name={bad ? 'warn' : 'check'} size={16} /><span>{playsHow(r)}</span></span>;
 };
 
 function Row({ r, open, onToggle, go }) {
@@ -145,7 +145,7 @@ function Row({ r, open, onToggle, go }) {
     <div class={`offer ${r.unfit ? 'unfit' : ''}`}>
       <button class="offer-head" aria-expanded={open} onClick={onToggle}>
         <b>{quality(r) || '?'}</b>
-        <span class="grow"><strong>{kind(r)}</strong><span class="muted small block">{size(r)}</span>{(r.unfit || r.few) && <Fit r={r} />}</span>
+        <span class="grow"><strong>{kind(r)}</strong><span class="muted small block">{size(r)}</span>{(mayFail(r) || r.converts === 'picture') && <Fit r={r} />}</span>
         <Icon name={open ? 'open' : 'right'} />
       </button>
       {open && <div class="offer-more"><p class="muted small wrap">{r.title}{!onTV && <><br />{strings.releases.from} <Sites r={r} /></>}</p>{go(r)}</div>}

@@ -1,5 +1,6 @@
 // What of a title can be streamed, the same as Streaming.kt in core/model.
 import { today } from './format.js';
+import { strings } from './strings.js';
 
 // isStreamable is for an episode that is out and that the library lacks.
 export const isStreamable = (e) => !e.hasFile && e.season > 0 && !!e.airDate && e.airDate <= today();
@@ -14,6 +15,13 @@ export function nextToStream(episodes, played = []) {
 
 // firstToStream is for a series that isn't in the library, of which only the seasons are known.
 export const firstToStream = (seasons = []) => (seasons.some((s) => s.season_number === 1 && s.air_date && s.air_date <= today()) ? { season: 1, episode: 1 } : undefined);
+
+// playsHow is how a release plays on the device, and mayFail tells whether that may go wrong.
+export const mayFail = (r) => !!r.unfit || !!r.slow || !!r.few;
+export function playsHow(r) {
+  const w = strings.stream;
+  return r.unfit || (r.slow && w.slow) || (r.few && w.few) || { container: w.fitsContainer, sound: w.fitsSound, picture: w.fitsPicture }[r.converts] || w.fits;
+}
 
 // readyFor is how many seconds are in memory, from where you watch.
 export const readyFor = (s) => (s.size > 0 && s.seconds > 0 ? (s.ahead / s.size) * s.seconds : 0);
