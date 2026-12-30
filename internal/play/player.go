@@ -160,6 +160,7 @@ type Request struct {
 	// Here is the ID of the phone or browser in the list of devices, for its remote (Steer).
 	Here string `json:"here"`
 
+	plain bool   // for Google's player, which reads a subtitle once
 	like  *Track // the subtitle of the episode before
 	usual bool   // nobody chose it: it was on by itself
 }
@@ -186,6 +187,9 @@ type Track struct {
 	// name, and Source is where a subtitle comes from (core.SubtitleItem).
 	Label  string `json:"label,omitempty"`
 	Source string `json:"source,omitempty"`
+	// Live is for a track in a torrent that comes in: there is more of it later, so a
+	// screen reads it again now and then.
+	Live bool `json:"live,omitempty"`
 
 	rank    int   // see subs.Playing
 	version int64 // of the file, for its address
@@ -1164,6 +1168,9 @@ func (v seasonPick) find(s *session, list []Track) (Track, bool) {
 }
 
 func seasonOf(s *session) string {
+	if s.stream != nil && s.MediaID == 0 { // it isn't in the library
+		return fmt.Sprintf("season:%s:tmdb%d:%d", s.UserID, s.stream.Source.Title.TMDBID, s.Season)
+	}
 	return fmt.Sprintf("season:%s:%d:%d", s.UserID, s.MediaID, s.Season)
 }
 

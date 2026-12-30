@@ -21,7 +21,7 @@ fun SubtitleItem.extra(videoPath: String): String {
 
 /** Where a subtitle comes from. */
 fun subtitleSource(source: String): String =
-    when (source) { "embedded" -> w.embedded; "sidecar" -> w.sidecar; "downloaded" -> w.downloaded; "cleaned" -> w.tagsRemoved.trimEnd('.'); "edited" -> w.edited; else -> source }
+    when (source) { "embedded" -> w.embedded; "sidecar" -> w.sidecar; "torrent" -> w.fromTorrent; "downloaded" -> w.downloaded; "cleaned" -> w.tagsRemoved.trimEnd('.'); "edited" -> w.edited; else -> source }
 
 fun SubtitleItem.line(videoPath: String): String = dotted(
     subtitleSource(source),

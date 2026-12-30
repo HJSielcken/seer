@@ -11,7 +11,7 @@ import { Choice } from './choice.jsx';
 import { Spinner } from './components.jsx';
 import { Details, Slider, Subtitles, useAim } from './player-parts.jsx';
 import { canMove, qualityOptions, trackName } from './playing.js';
-import { parseVTT, placeSubtitle, screenBars, skipAt, skipLabel, skipShows, styled } from './screen.jsx';
+import { placeSubtitle, readCues, screenBars, skipAt, skipLabel, skipShows, styled } from './screen.jsx';
 import { fill, strings } from './strings.js';
 import { Icon } from './icons.jsx';
 import { lookOf } from './subtitle-look.js';
@@ -107,7 +107,8 @@ function useVideo(pick, deps) {
 
 function useCues(p) {
   const [cues, setCues] = useState([]);
-  const url = p.subtitles?.find((t) => t.index === p.subtitle && !t.image)?.url;
+  const track = p.subtitles?.find((t) => t.index === p.subtitle && !t.image);
+  const url = track?.url;
   const from = url && at(p.origin, url);
   const on = useRef(); // the old text stays until the new one is there
   useEffect(() => {
@@ -115,9 +116,7 @@ function useCues(p) {
     if (!from || on.current !== which) setCues([]);
     on.current = which;
     if (!from) return;
-    let gone = false;
-    fetch(from).then((r) => (r.ok ? r.text() : '')).then((text) => { if (!gone) setCues(parseVTT(text)); }, () => {});
-    return () => { gone = true; };
+    return readCues(from, track.live, setCues, () => {});
   }, [from]);
   return cues;
 }

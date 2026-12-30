@@ -429,8 +429,20 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
         subtitle = index
         reading?.cancel()
         if (url.isEmpty()) return
+        val live = p?.subtitles?.find { it.index == index }?.live == true
         reading = scope.launch {
-            try { cues = readCues(app.client.text(url)) } catch (e: CancellationException) { throw e } catch (e: Exception) { app.toast(w.noSubtitleSent, true) }
+            var last: String? = null
+            do {
+                try {
+                    val text = app.client.text(url)
+                    if (text != last) cues = readCues(text)
+                    last = text
+                } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                    if (last == null) app.toast(w.noSubtitleSent, true)
+                    last = last.orEmpty()
+                }
+                if (live) delay(4_000) // more of the torrent has come in by then
+            } while (live)
         }
     }
 
@@ -629,7 +641,7 @@ private fun PlayerScreen(watch: Watch) {
                     fun open(to: PanelKind) { panel = if (panel == to) null else to }
                     p?.next?.let { n -> IconBtn("skip", w.next(n.title), kind = Kind.PLAIN, size = 24.dp) { go(n) } }
                     Box(Modifier.weight(1f))
-                    if (watch.stream == null || p?.subtitles?.isNotEmpty() == true) IconBtn("subtitle", w.subtitles, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.SUBTITLES) }
+                    IconBtn("subtitle", w.subtitles, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.SUBTITLES) }
                     IconBtn("tune", if (watch.stream != null) Strings.Stream.torrent else w.options, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.OPTIONS) }
                     IconBtn(if (filled) "fit" else "fill", if (filled) w.whole else w.fill, kind = Kind.PLAIN, size = 24.dp) { wake(); filled = !filled; app.remember(Remembered.FILL, if (filled) "1" else "") }
                 }

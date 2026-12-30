@@ -424,22 +424,29 @@ func (x *mkvReader) indexed() ([]block, error) {
 
 // block reads a block and reports whether it belongs to the track.
 func (x *mkvReader) block(size, clusterTime int64) (block, bool, error) {
+	b, _, ok, err := x.blockOf(size, clusterTime, func(track int64) bool { return track == x.track })
+	return b, ok, err
+}
+
+// blockOf reads a block of one of the wanted tracks, and which of them that is. It
+// skips those of the others.
+func (x *mkvReader) blockOf(size, clusterTime int64, wanted func(int64) bool) (block, int64, bool, error) {
 	end := x.pos + size
 	track, _, err := x.vint(false)
 	if err != nil {
-		return block{}, false, err
+		return block{}, 0, false, err
 	}
-	if track != x.track {
-		return block{}, false, x.skip(end - x.pos)
+	if !wanted(track) {
+		return block{}, track, false, x.skip(end - x.pos)
 	}
 	b, err := x.bytes(end - x.pos)
 	if err != nil {
-		return block{}, false, err
+		return block{}, track, false, err
 	}
 	if len(b) < 3 || b[2]&0x06 != 0 { // laced: not used for subtitles
-		return block{}, false, errNotMKV
+		return block{}, track, false, errNotMKV
 	}
-	return block{start: clusterTime + int64(int16(uint16(b[0])<<8|uint16(b[1]))), duration: -1, data: b[3:]}, true, nil
+	return block{start: clusterTime + int64(int16(uint16(b[0])<<8|uint16(b[1]))), duration: -1, data: b[3:]}, track, true, nil
 }
 
 // walk goes through every cluster. Containers are entered by just reading on,
@@ -506,6 +513,12 @@ func (x *mkvReader) report() {
 }
 
 func (x *mkvReader) cues(blocks []block, enc contentEncoding) ([]Cue, error) {
+	return blockCues(blocks, enc, x.scale, func(s string) string { return s })
+}
+
+// blockCues makes text of blocks. scale is how many ns a unit of their time is, and
+// text gets out of a block what it says.
+func blockCues(blocks []block, enc contentEncoding, scale int64, text func(string) string) ([]Cue, error) {
 	slices.SortStableFunc(blocks, func(a, b block) int { return int(min(max(a.start-b.start, -1), 1)) })
 	out := make([]Cue, 0, len(blocks))
 	for i, b := range blocks {
@@ -513,17 +526,16 @@ func (x *mkvReader) cues(blocks []block, enc contentEncoding) ([]Cue, error) {
 		if err != nil {
 			return nil, err
 		}
-		d := time.Duration(b.duration * x.scale)
+		d := time.Duration(b.duration * scale)
 		if b.duration < 0 { // until the next one, at most 5 seconds
 			d = 5 * time.Second
 			if i+1 < len(blocks) {
-				d = min(d, time.Duration((blocks[i+1].start-b.start)*x.scale))
+				d = min(d, time.Duration((blocks[i+1].start-b.start)*scale))
 			}
 		}
-		start := time.Duration(b.start * x.scale)
-		text := strings.TrimSpace(strings.TrimRight(Decode(data), "\x00"))
-		if text != "" {
-			out = append(out, Cue{Timing: srtTiming(start, start+d), Text: text})
+		start := time.Duration(b.start * scale)
+		if t := strings.TrimSpace(text(strings.TrimRight(Decode(data), "\x00"))); t != "" {
+			out = append(out, Cue{Timing: srtTiming(start, start+d), Text: t})
 		}
 	}
 	return out, nil

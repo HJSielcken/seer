@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/HJSielcken/seer/internal/config"
+	"github.com/HJSielcken/seer/internal/qbit"
 	"github.com/HJSielcken/seer/internal/release"
 	"github.com/HJSielcken/seer/internal/store"
 	"github.com/HJSielcken/seer/internal/stream"
@@ -314,6 +315,19 @@ func (s *Service) StreamSource(ctx context.Context, id string) (stream.Source, e
 	}
 	out.Magnet = "magnet:?xt=urn:btih:" + url.QueryEscape(r.InfoHash) + "&dn=" + url.QueryEscape(r.Title)
 	return out, nil
+}
+
+// TorrentLimits are the speed limits that qBittorrent keeps to now, in bytes a second. 0
+// is none.
+func (s *Service) TorrentLimits(ctx context.Context) (down, up int64, err error) {
+	qb, ok := s.Torrent().(interface {
+		Transfer(ctx context.Context) (qbit.TransferInfo, error)
+	})
+	if !ok || s.Settings().QBittorrent.URL == "" {
+		return 0, 0, nil
+	}
+	t, err := qb.Transfer(ctx)
+	return t.DLLimit, t.UPLimit, err
 }
 
 // torrentFile gets a torrent file. Some indexers lead to a magnet instead.

@@ -10,6 +10,7 @@ import (
 	"github.com/HJSielcken/seer/internal/core"
 	"github.com/HJSielcken/seer/internal/play"
 	"github.com/HJSielcken/seer/internal/stream"
+	"github.com/HJSielcken/seer/internal/subs"
 )
 
 // streamRoutes are for watching a torrent while it comes in: search, open one, ask
@@ -18,6 +19,9 @@ func (s *Server) streamRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/streams/search", s.searchStreams)
 	mux.HandleFunc("POST /api/streams", s.openStream)
 	mux.HandleFunc("GET /api/streams/{id}", s.streamStatus)
+	mux.HandleFunc("GET /api/streams/{id}/subtitles/{lang}", s.findStreamSubtitles)
+	mux.HandleFunc("POST /api/streams/{id}/subtitles/{lang}", s.chooseStreamSubtitle)
+	mux.HandleFunc("POST /api/streams/{id}/subtitles/{lang}/upload", s.addStreamSubtitle)
 	mux.HandleFunc("DELETE /api/streams/{id}", func(w http.ResponseWriter, r *http.Request) {
 		s.Play.Streams.Close(r.PathValue("id")) // not what plays
 		w.WriteHeader(http.StatusNoContent)
@@ -124,5 +128,63 @@ func (s *Server) streamStatus(w http.ResponseWriter, r *http.Request) {
 		Release string       `json:"release"`
 		Title   stream.Title `json:"title"`   // what it is of, to choose another torrent for
 		Seconds float64      `json:"seconds"` // how long the video is, 0 when not known yet
-	}{x, st.Source.Name, st.Source.Title, st.Media().Seconds()})
+		File    string       `json:"file"`
+		// To search subtitles, as in what tells about a title.
+		SubtitleLanguages []string `json:"subtitleLanguages"`
+		CanFindSubtitles  bool     `json:"canFindSubtitles"`
+	}{x, st.Source.Name, st.Source.Title, st.Media().Seconds(), st.Name(), s.Svc.SubtitleLanguages(), s.Svc.CanFindSubtitles()})
+}
+
+// The next three are what fileSubtitles and the like are for a file. What they add is
+// gone with the stream.
+
+func (s *Server) findStreamSubtitles(w http.ResponseWriter, r *http.Request) {
+	st, err := s.Play.Streams.Get(r.PathValue("id"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	send, end := inParts(w)
+	defer end()
+	if err := s.Svc.FindStreamSubtitles(r.Context(), st, r.PathValue("lang"), r.URL.Query().Get("q"), func(x core.SubtitleSearch) { send(x) }); err != nil {
+		subtitleFail(w, err)
+	}
+}
+
+func (s *Server) chooseStreamSubtitle(w http.ResponseWriter, r *http.Request) {
+	var sub subs.Subtitle
+	if !readBody(w, r, &sub) {
+		return
+	}
+	if sub.ID == "" || sub.Provider == "" {
+		writeErr(w, http.StatusBadRequest, errors.New("choose a subtitle"))
+		return
+	}
+	s.streamSubtitle(w, r, func(st *stream.Stream) (string, error) {
+		return s.Svc.ChooseStreamSubtitle(r.Context(), st, r.PathValue("lang"), sub)
+	})
+}
+
+func (s *Server) addStreamSubtitle(w http.ResponseWriter, r *http.Request) {
+	data, ok := subtitleBody(w, r)
+	if !ok {
+		return
+	}
+	s.streamSubtitle(w, r, func(st *stream.Stream) (string, error) {
+		return s.Svc.AddStreamSubtitle(st, r.PathValue("lang"), data)
+	})
+}
+
+func (s *Server) streamSubtitle(w http.ResponseWriter, r *http.Request, add func(*stream.Stream) (string, error)) {
+	st, err := s.Play.Streams.Get(r.PathValue("id"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	key, err := add(st)
+	if err != nil {
+		subtitleFail(w, err)
+		return
+	}
+	writeJSON(w, map[string]string{"key": key})
 }

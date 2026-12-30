@@ -54,6 +54,8 @@ data class StreamStatus(
     /** It takes so long that another torrent is a better idea. */
     val late: Boolean = false,
     val release: String = "", val title: StreamTitle = StreamTitle(), val seconds: Double = 0.0,
+    /** The name of the video, and what it takes to search subtitles for it. */
+    val file: String = "", val subtitleLanguages: List<String> = emptyList(), val canFindSubtitles: Boolean = false,
 ) {
     val isReady get() = state == "ready"
     val isFailed get() = state == "failed"

@@ -372,6 +372,17 @@ func (p *Player) pass(w http.ResponseWriter, r *http.Request, s *session, addres
 
 // subtitle reads a subtitle once.
 func (p *Player) subtitle(ctx context.Context, s *session, index int) ([]cue, error) {
+	if s.stream != nil {
+		t, _ := byIndex(s.subtitles(), index)
+		var list []subs.Cue
+		var err error
+		if t.isFile() {
+			list, err = s.stream.Text(ctx, t.Key)
+		} else {
+			list, err = s.stream.Inside(index)
+		}
+		return readCues(list), err
+	}
 	s.mu.Lock()
 	cues, ok := s.cues[index]
 	s.mu.Unlock()
@@ -419,6 +430,7 @@ func (p *Player) serveSubtitle(w http.ResponseWriter, r *http.Request, s *sessio
 		return
 	}
 	w.Header().Set("Content-Type", "text/vtt; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
 	q := r.URL.Query()
 	if s.TV == "" || !q.Has("position") {
 		_, _ = io.WriteString(w, writeVTT(cues, func(int) string { return "" }))

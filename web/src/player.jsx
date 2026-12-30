@@ -8,7 +8,7 @@ import { Icon } from './icons.jsx';
 import { Devices, useMoving } from './devices.jsx';
 import { choosePlayer } from './play-on.jsx';
 import { canMove, choices, cleanDelay, filled, placeSubtitle, qualityOptions, remember, showPlaying, skipAt, skipLabel, stepDelay, trackName, usualStyle } from './playing.js';
-import { parseVTT, positionAt, screenBars, skipShows, styled } from './screen.jsx';
+import { positionAt, readCues, screenBars, skipShows, styled } from './screen.jsx';
 import { Spinner } from './components.jsx';
 import { Details, Slider, Subtitles, useAim } from './player-parts.jsx';
 import { lookOf } from './subtitle-look.js';
@@ -97,11 +97,7 @@ function useCues(p, index) {
     if (on.current !== index) setCues([]);
     on.current = index;
     if (!track?.url) { setCues([]); return; }
-    const stop = new AbortController();
-    fetch(track.url, { signal: stop.signal })
-      .then(async (res) => { if (!res.ok) throw 0; setCues(parseVTT(await res.text())); })
-      .catch(() => { if (!stop.signal.aborted) toast('Jellyfin did not send the subtitle.', true); });
-    return () => stop.abort();
+    return readCues(track.url, track.live, setCues, () => toast(strings.play.noSubtitleSent, true));
   }, [track?.url]);
   return cues;
 }
@@ -730,7 +726,7 @@ export function Player({ mediaId, season, episode, stream, at, move: brought, fa
             </span>}
             {/* Out of step is what you notice while you watch, so a remote gets there at once. */}
             {onTV && canMove(track) && <button type="button" class="icon plain" aria-label={strings.tv.subtitleDelay} onClick={() => { setTab('adjust'); setPanel('subtitles'); }}><Icon name="clock" size={24} /></button>}
-            {(!stream || p.subtitles.length > 0) && button('Subtitles', 'subtitle', 'subtitles')}
+            {button('Subtitles', 'subtitle', 'subtitles')}
             {button(names.options, 'tune', 'options')}
             {!onTV && <button type="button" class="icon plain player-fill" aria-label={fill ? strings.play.whole : strings.play.fill} title={fill ? strings.play.whole : strings.play.fill} onClick={toggleFill}><Icon name={fill ? 'fit' : 'fill'} size={24} /></button>}
             {!onTV && (desktop || document.fullscreenEnabled) && <button type="button" class="icon plain" aria-label={full ? strings.play.leaveFull : strings.play.full} title={full ? strings.play.leaveFull : strings.play.full} onClick={fullscreen}><Icon name={full ? 'small' : 'full'} size={24} /></button>}

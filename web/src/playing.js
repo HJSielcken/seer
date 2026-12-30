@@ -34,7 +34,7 @@ export const filled = () => remembered('fill') === '1';
 export const choices = () => ({ audioLang: remembered('sound'), subtitleLang: remembered('subtitles'), quality: remembered('quality') });
 
 const words = strings.subtitles;
-export const subtitleSources = { embedded: words.embedded, sidecar: words.sidecar, downloaded: words.downloaded, cleaned: words.tagsRemoved.replace(/\.$/, ''), edited: words.edited };
+export const subtitleSources = { embedded: words.embedded, sidecar: words.sidecar, torrent: words.fromTorrent, downloaded: words.downloaded, cleaned: words.tagsRemoved.replace(/\.$/, ''), edited: words.edited };
 
 // trackHint tells subtitles in the same language apart. Of a track in the video
 // nobody knows whether it is for the hearing-impaired without reading it all.

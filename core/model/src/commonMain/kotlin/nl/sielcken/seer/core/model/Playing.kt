@@ -93,6 +93,8 @@ data class PlayTrack(
     @SerialName("label") val given: String = "",
     /** Where a subtitle comes from, as in [SubtitleItem]. */
     val source: String = "",
+    /** It is in a torrent that comes in, so there is more of it later: read it again now and then. */
+    val live: Boolean = false,
 ) {
     /** The language, and what the file calls it when that says more. */
     val label: String get() {
@@ -137,6 +139,8 @@ data class Playback(
     val direct: Boolean = false, val converts: String = "", val width: Int = 0, val height: Int = 0, val resolution: String = "", val hdr: Boolean = false, val duration: Double = 0.0, val position: Double = 0.0,
     val audio: Int = -1, val audioTracks: List<PlayTrack> = emptyList(), val subtitle: Int = -1, val subtitles: List<PlayTrack> = emptyList(), val quality: String = "original", val qualities: List<String> = emptyList(),
     val next: PlayNext? = null, val details: PlayDetails = PlayDetails(), val bars: Bars = Bars(), val style: SubtitleLook = SubtitleLook(), val skips: List<PlaySkip> = emptyList(),
+    /** The torrent that comes in, when it is one and not a file of the library. */
+    val stream: String = "",
     /** seer's own number of the file, or 0 when it doesn't have it. */
     val file: Long = 0,
 ) {

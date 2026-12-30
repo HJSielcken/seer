@@ -25,7 +25,7 @@ import (
 func engine(t *testing.T, bufferMB, streams int) *Engine {
 	e := &Engine{Log: slog.New(slog.DiscardHandler), Change: streamtest.Quiet,
 		Settings: func() config.Stream {
-			return config.Stream{Enabled: true, BufferMB: bufferMB, Streams: streams, UploadKB: 100}
+			return config.Stream{Enabled: true, BufferMB: bufferMB, Streams: streams}
 		}}
 	t.Cleanup(e.Stop)
 	return e

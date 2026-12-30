@@ -82,7 +82,7 @@ func run(log *slog.Logger, logs *core.LogBuffer) error {
 	}
 	player := play.New(st, log, svc.Settings, svc.Jellyfin, svc.ResolveJellyfinID, env.Listen)
 	player.Files = svc
-	player.Streams = &stream.Engine{Settings: func() config.Stream { return svc.Settings().Play.Stream }, Log: log}
+	player.Streams = &stream.Engine{Settings: func() config.Stream { return svc.Settings().Play.Stream }, Limits: svc.TorrentLimits, Log: log}
 	svc.SubtitleChanged = player.SubtitleEdited
 	player.Resume(ctx)
 	go player.Run(ctx)
