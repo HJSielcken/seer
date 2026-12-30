@@ -12,6 +12,7 @@ import (
 	"golang.org/x/text/language"
 	"golang.org/x/text/language/display"
 
+	"github.com/HJSielcken/seer/internal/cast"
 	"github.com/HJSielcken/seer/internal/jellyfin"
 	"github.com/HJSielcken/seer/internal/release"
 	"github.com/HJSielcken/seer/internal/store"
@@ -20,7 +21,7 @@ import (
 )
 
 // This file plays torrents while they come in (internal/stream). Jellyfin has no part
-// in that, so a screen gets the file as it is, or not at all.
+// in that: a screen gets the file as it is, or what seer makes of it (converting.go).
 
 // UnfitError is why a screen can't play a torrent.
 type UnfitError struct{ Why string }
@@ -42,23 +43,26 @@ func (p *Player) startStream(ctx context.Context, u store.User, r Request, tv, b
 	s.ID, s.Stream, s.MediaID, s.Season, s.Episode, s.Title, s.Line, s.Poster, s.Backdrop = newID(), st.ID, t.MediaID, t.Season, t.Episode, t.Name, t.Line, t.Poster, t.Backdrop
 	s.TitleType, s.TMDBID = t.Type, t.TMDBID
 	s.On = cmp.Or(tv, r.Device.name())
-	s.Source, s.Direct, s.Type, s.Quality, s.Qualities = src.Path, true, contentType(src.Container), qualities[0].Name, []string{qualities[0].Name}
-	s.Duration, s.Subtitle, s.Subtitles, s.Audio, s.AudioTracks = src.Seconds(), -1, []Track{}, -1, []Track{}
-	sound, why := fits(r.Device, r.App, src)
+	s.Source, s.Duration, s.Subtitle, s.Subtitles, s.Audio, s.AudioTracks = src.Path, src.Seconds(), -1, []Track{}, -1, tracks(src, "Audio")
+	audio := r.Audio
+	if audio == nil && r.AudioLang != nil && *r.AudioLang != "" {
+		if t, ok := byLang(s.AudioTracks, *r.AudioLang); ok {
+			audio = &t.Index
+		}
+	}
+	how, why := planFor(r.Device, r.App, src, audio, quality(r.Quality), p.canConvert(), st.Whole)
+	if why != "" && audio != nil && r.Audio == nil { // rather another language than nothing
+		how, why = planFor(r.Device, r.App, src, nil, quality(r.Quality), p.canConvert(), st.Whole)
+	}
 	if why != "" {
 		return nil, UnfitError{named(why, s.On)}
 	}
-	if sound != nil {
-		s.Audio = sound.Index
-		if r.Device.Mpv && r.Audio != nil {
-			s.Audio = *r.Audio
-		}
-		for _, x := range tracks(src, "Audio") {
-			// Only mpv can choose another one in the file itself.
-			if r.Device.Mpv || x.Index == s.Audio {
-				s.AudioTracks = append(s.AudioTracks, x)
-			}
-		}
+	if how.sound != nil {
+		s.Audio = how.sound.Index
+	}
+	if !r.Device.Mpv && !p.canConvert() {
+		// It is only this one, as nothing can take out another.
+		s.AudioTracks = slices.DeleteFunc(s.AudioTracks, func(x Track) bool { return x.Index != s.Audio })
 	}
 	for _, v := range src.Streams {
 		if v.Type == "Video" {
@@ -67,7 +71,32 @@ func (p *Player) startStream(ctx context.Context, u store.User, r Request, tv, b
 		}
 	}
 	s.Resolution = resolution(s.Width, s.Height)
-	s.Details = details(src, s.Audio, "", "", s.On)
+	s.Quality, s.Qualities = qualities[0].Name, []string{qualities[0].Name}
+	if !r.Device.Mpv && p.canConvert() {
+		s.Quality = how.quality.Name
+		for _, q := range qualities[1:] {
+			if q.height <= lines(s.Width, s.Height) {
+				s.Qualities = append(s.Qualities, q.Name)
+			}
+		}
+	}
+	s.only = !p.canConvert()
+	s.Direct, s.Type, s.Converts = true, contentType(src.Container), how.converts
+	s.Details = details(src, s.Audio, how.address(), how.converts, s.On)
+	if how.converts != "" {
+		w := how.want
+		w.Name, w.Starts = t.Name, st.Goes
+		if w.Input, err = st.Input(); err != nil {
+			return nil, err
+		}
+		if s.video, err = p.Convert.Open(w); err != nil {
+			return nil, err
+		}
+		s.Direct, s.Type, s.sent, s.colours = false, cast.HLS, [2]int{w.Width, w.Height}, how.colours
+		if w.CopyPicture {
+			s.sent = [2]int{s.Width, s.Height}
+		}
+	}
 	if r.Position != nil {
 		s.Position = max(*r.Position, 0)
 	}
@@ -105,7 +134,7 @@ func (p *Player) another(ctx context.Context, s *session, id string, d Device, a
 	if err := st.Started(ctx); err != nil {
 		return nil, err
 	}
-	if _, why := fits(d, app, st.Media()); why != "" {
+	if _, why := planFor(d, app, st.Media(), nil, qualities[0], p.canConvert(), st.Whole); why != "" {
 		return nil, UnfitError{named(why, name)}
 	}
 	return st, nil
@@ -168,6 +197,7 @@ const (
 	noHDR       = "%s can't show this kind of HDR"
 	noSize      = "The picture is larger than %s takes"
 	noColours   = "%s can't show this colour depth"
+	noConvert   = "seer can't convert this for %s"
 )
 
 func why(text, what string) string { return strings.ReplaceAll(text, "%c", what) }
@@ -277,15 +307,20 @@ func guess(title, indexer string, in release.Info) jellyfin.Source {
 	return src
 }
 
-// Unfit tells why a device most likely can't play a release as it is, or "" when it
-// can. seer only knows for sure once the start of it has come in.
-func Unfit(d Device, app bool, title, indexer string, in release.Info) string {
-	_, no := fits(d, app, guess(title, indexer, in))
-	if no == "" {
-		return ""
+// Offer tells how a device most likely gets a release: converts is as Playback.Converts, and
+// unfit is why it can't play it at all, "" when it can. seer only knows for sure once the
+// start of it has come in.
+func (p *Player) Offer(d Device, app bool, title, indexer string, in release.Info) (converts, unfit string) {
+	how, no := planFor(d, app, guess(title, indexer, in), nil, qualities[0], p.canConvert(), nil)
+	if no != "" {
+		return "", named(no, d.name())
 	}
-	return named(no, d.name())
+	return how.converts, ""
 }
+
+// Slow tells whether converting the picture of a release may go slower than it plays: when
+// the processor has to do it.
+func (p *Player) Slow() bool { return p.canConvert() && p.Convert.Chip().Device == "" }
 
 // DeviceOf is what a TV, phone or browser in the list of devices plays, to look what
 // fits it before it plays anything. app is as for fits. A phone or browser only says it

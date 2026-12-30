@@ -265,7 +265,7 @@ private fun StreamPicker(sheet: Sheet, type: String, tmdbId: Long, mediaId: Long
             OfferRow(o.quality.ifEmpty { "?" }, opened == o.id, o.unfit.isNotEmpty(), { opened = if (opened == o.id) "" else o.id }, {
                 Strong(o.kind, color = if (o.unfit.isEmpty()) LocalInk.current else colours.muted)
                 Small(o.sizeText)
-                if (o.unfit.isNotEmpty() || o.few) Fit(o)
+                if (o.mayFail || o.redraws) Fit(o)
             }) {
                 Column {
                     Small(o.title)
@@ -299,10 +299,10 @@ private fun Go(o: StreamOffer, enabled: Boolean, onTap: () -> Unit) = Btn(if (o.
 /** Whether it plays, and what may go wrong. */
 @Composable
 private fun Fit(o: StreamOffer) = Row(Modifier.padding(top = 3.dp), Arrangement.spacedBy(6.dp)) {
-    val bad = o.unfit.isNotEmpty() || o.few
+    val bad = o.mayFail
     val ink = if (bad) colours.muted else LocalInk.current
     Icon(if (bad) "warn" else "check", 16.dp, Modifier.padding(top = 2.dp), ink)
-    Txt(o.unfit.ifEmpty { if (o.few) w.few else w.fits }, size = Size.t2, weight = FontWeight.Medium, color = ink)
+    Txt(o.playsHow, size = Size.t2, weight = FontWeight.Medium, color = ink)
 }
 
 @Composable

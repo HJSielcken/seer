@@ -54,8 +54,8 @@ let asked;
 // tvPlayer is what LG's own player takes (webostv.developer.lge.com, AV Format).
 // Not every model has DTS, and none says so: Jellyfin converts that sound and
 // leaves the picture alone. With less, it stays with what every TV plays, for a
-// file that didn't start.
-export async function tvPlayer(less) {
+// file that didn't start. With redraw a stream gets another picture too.
+export async function tvPlayer(less, redraw = false) {
   asked ||= config(['tv.model.supportDolbyVisionHDR', 'tv.model.supportHDR']);
   const has = await asked;
   return {
@@ -66,5 +66,6 @@ export async function tvPlayer(less) {
     hdr: has['tv.model.supportHDR'] !== false,
     dolbyVision: has['tv.model.supportDolbyVisionHDR'] === true,
     channels: less ? 2 : 6,
+    redraw,
   };
 }

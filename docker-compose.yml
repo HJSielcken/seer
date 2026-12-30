@@ -21,6 +21,12 @@ services:
     volumes:
       - ./config/seer:/config
       - ${DATA_DIR:-./data}:/data
+    # Converts torrents you stream on the graphics chip of an Intel or AMD processor.
+    # The number is that of the group "render" on your server: getent group render
+    # devices:
+    #   - /dev/dri:/dev/dri
+    # group_add:
+    #   - "105"
     depends_on: &after-setup
       setup:
         condition: service_completed_successfully
@@ -39,8 +45,7 @@ services:
     volumes:
       - ./config/jellyfin:/config
       - ${DATA_DIR:-./data}:/data
-    # Converts video on the graphics chip of an Intel or AMD processor. The number
-    # is that of the group "render" on your server: getent group render
+    # Converts video on the graphics chip, the same as for seer.
     # devices:
     #   - /dev/dri:/dev/dri
     # group_add:

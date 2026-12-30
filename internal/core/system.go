@@ -214,6 +214,19 @@ func (s *Service) TestIndexers(ctx context.Context) []IndexerHealth {
 
 // ---------------------------------------------------------------- status
 
+const chipName = "Graphics chip"
+
+// ChipCheck is how the graphics chip does. A server without one is fine.
+func ChipCheck(works, missing bool, why string) Check {
+	switch {
+	case works:
+		return Check{Name: chipName, OK: true, Detail: "converts streams"}
+	case missing:
+		return Check{Name: chipName, OK: true, Detail: "none, so the processor converts streams"}
+	}
+	return Check{Name: chipName, Detail: "the processor converts streams", Problem: why}
+}
+
 // Check is the state of one dependency.
 type Check struct {
 	Name    string `json:"name"`
@@ -325,7 +338,10 @@ func (s *Service) System(ctx context.Context, dataDir string) SystemStatus {
 		sub.Detail = "off"
 	}
 	out.Checks = append(out.Checks, sub)
-	order := map[string]int{"qBittorrent": 0, "Jellyfin": 1, "TMDB": 2, "Subtitles": 3}
+	if s.Chip != nil && st.Play.Enabled && st.Play.Stream.Enabled {
+		out.Checks = append(out.Checks, s.Chip())
+	}
+	order := map[string]int{"qBittorrent": 0, "Jellyfin": 1, "TMDB": 2, "Subtitles": 3, chipName: 4}
 	for i := 1; i < len(out.Checks); i++ {
 		for j := i; j > 0 && order[out.Checks[j].Name] < order[out.Checks[j-1].Name]; j-- {
 			out.Checks[j], out.Checks[j-1] = out.Checks[j-1], out.Checks[j]

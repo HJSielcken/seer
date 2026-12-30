@@ -256,7 +256,11 @@ func TestFits(t *testing.T) {
 			t.Errorf("%s: %q, sound %d", c.name, no, got)
 		}
 	}
-	unfit := func(d Device, title, site string) string { return Unfit(d, false, title, site, release.Parse(title)) }
+	p := &Player{} // that has nothing to convert with
+	unfit := func(d Device, title, site string) string {
+		_, no := p.Offer(d, false, title, site, release.Parse(title))
+		return no
+	}
 	for title, want := range map[string]string{
 		"Film.2020.1080p.WEB-DL.DDP5.1.H.264-GRP":   "This screen doesn't play MKV files",
 		"Film (2020) [1080p] [WEBRip] [YTS.MX]":     "",

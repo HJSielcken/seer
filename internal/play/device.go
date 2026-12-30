@@ -28,6 +28,9 @@ type Device struct {
 	// Mpv is for when mpv plays it: it takes every file, with any of its tracks, and
 	// draws subtitles that are pictures by itself.
 	Mpv bool `json:"mpv"`
+	// Redraw is for a stream of which the device could not show the picture after all, so
+	// that has to be converted.
+	Redraw bool `json:"redraw"`
 	// pieces is for a TV that takes long to open a file: it gets the same picture
 	// and sound in pieces, see opensSlowly.
 	pieces bool
@@ -206,8 +209,8 @@ func opensSlowly(model string) bool {
 
 // nextWay is what to try after a way failed on s.
 func nextWay(way int, s *session) int {
-	if s.stream != nil {
-		return sendWays // there is only the file as it is
+	if s.only {
+		return sendWays
 	}
 	if way == sendBest && !slices.ContainsFunc(s.Details.Reasons, func(r Reason) bool { return r.Code == startsFaster }) {
 		return sendStereo // it had the file, or can't have it

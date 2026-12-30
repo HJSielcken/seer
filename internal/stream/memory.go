@@ -29,8 +29,9 @@ type memory struct {
 	pieces map[int]*piece
 	from   int // the window: these pieces and those up to to are wanted
 	to     int
-	free   [][]byte // of pieces that went, all of size
-	size   int64    // of a piece
+	pinned map[int]bool // those that stay as well
+	free   [][]byte     // of pieces that went, all of size
+	size   int64        // of a piece
 	closed bool
 	gone   func([]int) // told which complete pieces went
 }
@@ -92,6 +93,16 @@ func (m *memory) keep(from, to int) {
 	m.mu.Unlock()
 }
 
+// pin has pieces stay wherever somebody watches.
+func (m *memory) pin(l ...int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.pinned = map[int]bool{}
+	for _, i := range l {
+		m.pinned[i] = true
+	}
+}
+
 // holds is how many bytes it has now.
 func (m *memory) holds() int64 { m.mu.Lock(); defer m.mu.Unlock(); return m.used }
 
@@ -115,7 +126,7 @@ func (m *memory) makeRoom() (gone []int) {
 	for m.used+m.size > m.max {
 		var old *piece
 		for _, p := range m.pieces {
-			if p.b != nil && (p.index < m.from || p.index > m.to) && (old == nil || p.used.Before(old.used)) {
+			if p.b != nil && (p.index < m.from || p.index > m.to) && !m.pinned[p.index] && (old == nil || p.used.Before(old.used)) {
 				old = p
 			}
 		}

@@ -19,6 +19,7 @@ import (
 
 	"github.com/HJSielcken/seer/internal/cast"
 	"github.com/HJSielcken/seer/internal/config"
+	"github.com/HJSielcken/seer/internal/convert"
 	"github.com/HJSielcken/seer/internal/jellyfin"
 	"github.com/HJSielcken/seer/internal/store"
 	"github.com/HJSielcken/seer/internal/stream"
@@ -52,6 +53,8 @@ type Player struct {
 	Files Files
 	// Streams has the torrents that play while they come in. It can be nil.
 	Streams *stream.Engine
+	// Convert makes them into what a screen can play. It can be nil.
+	Convert *convert.Engine
 	// Listen is the address seer listens on, for its port.
 	Listen  string
 	Finder  *cast.Finder
@@ -264,6 +267,10 @@ type session struct {
 	since    time.Time
 	steer    *relay         // its orders, nil when it takes none
 	stream   *stream.Stream // the torrent it plays from, nil for a file of the library
+	video    *convert.Video // what seer makes of it, nil for the file as it is
+	sent     [2]int         // the size of its picture then
+	colours  string         // see plan
+	only     bool           // there is no other way to send this torrent
 	gone     sync.Once
 
 	mu     sync.Mutex
@@ -1069,9 +1076,14 @@ func (p *Player) release(s *session) {
 		s.steer.Close()
 	}
 	if s.stream != nil {
-		s.gone.Do(s.stream.Release)
+		s.gone.Do(func() {
+			if s.video != nil {
+				s.video.Close()
+			}
+			s.stream.Release()
+		})
 	}
-	if s.Direct {
+	if s.Direct || s.stream != nil {
 		return
 	}
 	go func() {

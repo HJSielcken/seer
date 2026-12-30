@@ -313,7 +313,7 @@ function Playing({ p }) {
   const setDelay = (delay) => change('delay', { subtitles: p.subtitles.map((t) => (t === track ? { ...t, delay } : t)) }, { subtitle: p.subtitle, delay });
 
   const pauses = paused ? words.play : words.pause;
-  const names = { subtitles: words.subtitles, options: p.stream ? strings.stream.torrent : words.options, details: words.details, devices: words.devices };
+  const names = { subtitles: words.subtitles, options: p.stream ? strings.stream.options : words.options, details: words.details, devices: words.devices };
   const tabbed = panel === 'subtitles' && p.subtitles?.length > 0;
   const close = <button type="button" class="icon plain" aria-label="Close" onClick={() => setPanel('')}><Icon name="x" /></button>;
   const button = (name, icon, does, size = 24, more = '') => <button type="button" class={`icon plain ${more}`} aria-label={name} onClick={does}><Icon name={icon} size={size} /></button>;
@@ -351,7 +351,7 @@ function Playing({ p }) {
               <span class="grow" />
               {canMove(track) && button(strings.tv.subtitleDelay, 'clock', () => { setTab('adjust'); setPanel('subtitles'); })}
               {p.subtitles && opens('subtitle', 'subtitles')}
-              {(p.stream ? torrent.line || p.audioTracks?.length > 1 : p.qualities) && opens('tune', 'options')}
+              {(p.stream ? torrent.line || p.audioTracks?.length > 1 || p.qualities?.length > 1 : p.qualities) && opens('tune', 'options')}
             </div>
           </div>
         )}
@@ -366,7 +366,7 @@ function Playing({ p }) {
               <>
                 {torrent.line}
                 {p.audioTracks?.length > 1 && <><h3>Sound</h3><Choice label="Sound" options={p.audioTracks.map((t) => [t.index, trackName(t)])} value={p.audio} onPick={(audio) => { ask('tracks', { audio }); setPanel(''); }} /></>}
-                {!p.stream && <><h3>Quality</h3>
+                {(!p.stream || p.qualities?.length > 1) && <><h3>Quality</h3>
                 <Choice label="Quality" options={qualityOptions(p)} value={p.quality} onPick={(quality) => { ask('tracks', { quality }); setPanel(''); }} /></>}
               </>
             )}

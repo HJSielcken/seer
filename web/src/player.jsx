@@ -35,14 +35,14 @@ const unplayable = new Set();
 // element itself tells.
 const matroska = () => /maybe|probably/.test(document.createElement('video').canPlayType('video/x-matroska; codecs="avc1.640028, mp4a.40.2"'));
 
-// thisDevice is what this browser plays. A torrent can't be converted, so for a stream it
-// also names what Jellyfin has no use for.
+// thisDevice is what this browser plays. For a stream it also names what Jellyfin has no use
+// for, and simple is for one of which it could not show the picture.
 export function thisDevice(simple, stream) {
   if (desktop && !simple) return mpvPlayer();
   const video = { h264: 'avc1.640028', hevc: 'hvc1.2.4.L153.B0', av1: 'av01.0.08M.10', vp9: 'vp09.00.40.08' };
   const audio = { aac: 'mp4a.40.2', mp3: 'mp4a.69', opus: 'opus', flac: 'flac', ac3: 'ac-3', eac3: 'ec-3' };
   const pick = (all, kind) => Object.keys(all).filter((k) => plays(`${kind}/mp4; codecs="${all[k]}"`));
-  if (simple) return { name: deviceName(), ...(desktop && thisComputer()), containers: ['mp4'], video: ['h264'], audio: ['aac'], hdr: false };
+  if (simple) return { name: deviceName(), ...(desktop && thisComputer()), containers: ['mp4'], video: ['h264'], audio: ['aac'], hdr: false, redraw: !!stream };
   return {
     name: deviceName(),
     containers: ['mp4', plays('video/webm; codecs="vp9,opus"') && 'webm', stream && matroska() && 'mkv'].filter(Boolean),
@@ -224,7 +224,7 @@ export function Player({ mediaId, season, episode, stream, at, move: brought, fa
 
   const other = () => anotherTorrent(now.current.title, Math.floor(video.current?.currentTime || at || 0), !brought);
 
-  const file = `${mediaId}/${season || ''}/${episode || ''}`;
+  const file = stream || `${mediaId}/${season || ''}/${episode || ''}`;
   const delaying = useRef(Promise.resolve()); // the delay that is being saved
 
   // start asks for the video, at first or because something else is wanted.
@@ -239,7 +239,7 @@ export function Player({ mediaId, season, episode, stream, at, move: brought, fa
         const tells = (s) => { now.current.title = s.title; setStatus(s); };
         if (!await untilReady(stream, tells, () => !now.current.gone)) return;
       }
-      const next = await api.quiet('POST', '/play', { ...(stream ? { stream } : { mediaId, season, episode }), here: onTV ? undefined : myID(), device: onTV ? await tvPlayer(less.current > 0) : thisDevice(unplayable.has(file), !!stream), ...wish, ...more });
+      const next = await api.quiet('POST', '/play', { ...(stream ? { stream } : { mediaId, season, episode }), here: onTV ? undefined : myID(), device: onTV ? await tvPlayer(less.current > 0, !!stream && less.current > 1) : thisDevice(unplayable.has(file), !!stream), ...wish, ...more });
       if (now.current.gone) { api.quiet('POST', `/play/${next.id}/stop`, {}).catch(() => {}); return; }
       if (old) api.quiet('POST', `/play/${old.id}/stop`, {}).catch(() => {});
       now.current.last = { position: next.position, paused: true };
@@ -267,13 +267,18 @@ export function Player({ mediaId, season, episode, stream, at, move: brought, fa
       if (why && !onTV) {
         const at = video.current?.currentTime || p.position;
         api.quiet('POST', `/play/${p.id}/progress`, { position: at, paused: true, happened: why }).catch(() => {});
+        // Once with a picture that seer or Jellyfin converts.
+        const again = () => {
+          if (p.converts === 'picture' || unplayable.has(file)) return false;
+          unplayable.add(file); toast(strings.play.converting); start();
+          return true;
+        };
         if (stream) {
           // It may have ended, as when seer restarted.
-          api.quiet('GET', `/streams/${stream}`).then(() => setError(strings.stream.cannot), (e) => setError(e.message));
+          api.quiet('GET', `/streams/${stream}`).then(() => { if (!done && !again()) setError(strings.stream.cannot); }, (e) => setError(e.message));
           return;
         }
-        // Once with a picture that Jellyfin converts.
-        if (p.converts !== 'picture' && !unplayable.has(file)) { unplayable.add(file); toast(strings.play.converting); start(); return; }
+        if (again()) return;
       }
       if (onTV && less.current < 2) { less.current++; start(); return; }
       // seer may have restarted, or the computer slept: once again from here.
@@ -649,7 +654,7 @@ export function Player({ mediaId, season, episode, stream, at, move: brought, fa
   const pauses = state.paused ? strings.play.play : strings.play.pause;
   const press = (does) => (e) => { e.stopPropagation(); wake(); does(); };
   const frames = panel === 'details' && video.current?.getVideoPlaybackQuality?.();
-  const names = { subtitles: 'Subtitles', options: stream ? strings.stream.torrent : strings.play.options, details: 'Playback details', devices: strings.play.devices };
+  const names = { subtitles: 'Subtitles', options: stream ? strings.stream.options : strings.play.options, details: 'Playback details', devices: strings.play.devices };
   const tabbed = panel === 'subtitles' && p.subtitles.length > 0;
   const close = <button type="button" class="icon plain" aria-label="Close" onClick={() => setPanel('')}><Icon name="x" /></button>;
   const button = (name, icon, more) => (
@@ -745,7 +750,7 @@ export function Player({ mediaId, season, episode, stream, at, move: brought, fa
               {stream && <TorrentLine id={stream} onOther={other} />}
               {p.audioTracks.length > 1 && <><h3>Sound</h3><Choice label="Sound" options={p.audioTracks.map((t) => [t.index, trackName(t)])} value={p.audio}
                 onPick={(audio) => { remember('sound', p.audioTracks.find((t) => t.index === audio)?.lang || ''); start({ audio }); setPanel(''); }} /></>}
-              {!stream && <><h3>Quality</h3>
+              {(!stream || p.qualities.length > 1) && <><h3>Quality</h3>
               <Choice label="Quality" options={qualityOptions(p)} value={p.quality} onPick={(quality) => { remember('quality', quality); if (quality === 'original') unplayable.delete(file); start({ quality }); setPanel(''); }} /></>}
             </>
           )}

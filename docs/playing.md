@@ -72,7 +72,7 @@ Keys: space or `k` play and pause, arrows and `j` `l` go back and on, `f` full s
 
 **Stream** on the page of a movie, series or episode that isn't in the library plays a torrent
 while it comes in, in the browser, the Android app, the app for Linux and on a TV. You choose the
-torrent: those that play on your device come first, the best of them on top. In the player,
+torrent: those that suit your device come first, the best of them on top. In the player,
 **Torrent** shows how it does and lets you take another one, from where you are. The remote and the
 app on an LG TV have it too: there the old one plays until the new one can. A Chromecast has it only on the remote.
 
@@ -86,8 +86,14 @@ app on an LG TV have it too: there the old one plays until the new one can. A Ch
 - A stream fills its memory as fast as your connection goes. When that slows down the rest of the house, set
   a speed limit in qBittorrent: streams keep to it too, also to its alternative one, unless you turn that off under
   **Memory, speed and connections**. The video needs its bit rate: 8 Mbps is 1000 KB per second.
-- seer sends the file as it is, so your device has to play it. A name doesn't tell everything: those that
-  most likely don't play are at the bottom, and you can still try them.
+- What your device doesn't play, seer converts while it comes in: another kind of file (which is no work), the
+  sound, or the picture, to at most 1080p without HDR. The list says which. Those that keep their picture are on
+  top, as they start sooner and look best. A name doesn't tell everything, so seer decides once it starts.
+  **Playback details** tell what it made of it.
+- Converting the picture takes a graphics chip of Intel or AMD in the server, which seer needs to get
+  ([how](install.md#the-graphics-chip)). Without one the processor does it, and the list warns that this may go too
+  slow. It doesn't show Dolby Vision without an HDR10 layer on a device that lacks Dolby Vision: those are at the bottom.
+- **Quality** makes the picture smaller, for a slow connection to your server, and you can choose another sound track.
 - seer connects to others by itself, not through qBittorrent. They see the address of your server, as they do for a
   download, and get a little back while you watch (at most 512 KB per second). If qBittorrent goes through a
   VPN, a stream doesn't, unless seer does too. To reach more people,

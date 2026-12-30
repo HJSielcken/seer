@@ -484,7 +484,7 @@ private fun Remote(sheet: Sheet, cast: Cast) {
     }
     val back = { part = null }
     app.platform.Back(app.sheets.lastOrNull() === sheet, back)
-    val title = when (open) { RemotePart.SUBTITLES -> w.subtitles; RemotePart.QUALITY -> if (p.stream.isNotEmpty()) Strings.Stream.torrent else if (both) w.options else w.quality; RemotePart.DEVICES -> w.devices; RemotePart.DETAILS -> w.details }
+    val title = when (open) { RemotePart.SUBTITLES -> w.subtitles; RemotePart.QUALITY -> if (p.stream.isNotEmpty()) Strings.Stream.options else if (both) w.options else w.quality; RemotePart.DEVICES -> w.devices; RemotePart.DETAILS -> w.details }
     key(open) {
         SheetFrame(sheet, title, back = back) {
             when (open) {
@@ -501,9 +501,10 @@ private fun Remote(sheet: Sheet, cast: Cast) {
                     if (both) {
                         Part(w.sound)
                         Choices(p.soundChoices, p.audio) { control.press("tracks", buildJsonObject { put("audio", it) }) }
-                        if (p.stream.isEmpty()) Part(w.quality)
                     }
-                    if (p.stream.isEmpty()) Choices(p.qualityChoices, p.quality) { control.press("tracks", buildJsonObject { put("quality", it) }) }
+                    val sizes = p.stream.isEmpty() || p.qualities.size > 1 // a stream may only have what it is
+                    if (sizes && (both || p.stream.isNotEmpty())) Part(w.quality)
+                    if (sizes) Choices(p.qualityChoices, p.quality) { control.press("tracks", buildJsonObject { put("quality", it) }) }
                 }
                 RemotePart.DEVICES -> {
                     Devices(PlaysAt(tv = cast.device.id), onPick = back)

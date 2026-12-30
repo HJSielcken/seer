@@ -19,6 +19,7 @@ import (
 
 	"github.com/HJSielcken/seer/internal/api"
 	"github.com/HJSielcken/seer/internal/config"
+	"github.com/HJSielcken/seer/internal/convert"
 	"github.com/HJSielcken/seer/internal/core"
 	"github.com/HJSielcken/seer/internal/play"
 	"github.com/HJSielcken/seer/internal/setup"
@@ -83,6 +84,12 @@ func run(log *slog.Logger, logs *core.LogBuffer) error {
 	player := play.New(st, log, svc.Settings, svc.Jellyfin, svc.ResolveJellyfinID, env.Listen)
 	player.Files = svc
 	player.Streams = &stream.Engine{Settings: func() config.Stream { return svc.Settings().Play.Stream }, Limits: svc.TorrentLimits, Log: log}
+	player.Convert = &convert.Engine{Log: log}
+	go player.Convert.Chip()
+	svc.Chip = func() core.Check {
+		c := player.Convert.Chip()
+		return core.ChipCheck(c.Device != "", c.Missing, c.Why)
+	}
 	svc.SubtitleChanged = player.SubtitleEdited
 	player.Resume(ctx)
 	go player.Run(ctx)

@@ -139,6 +139,7 @@ type Stream struct {
 	began   time.Time
 	started chan struct{} // closed once it is ready or failed
 	subs    subtitles
+	index   index
 
 	mu      sync.Mutex
 	state   string
@@ -475,6 +476,7 @@ func (s *Stream) prepare() error {
 	s.mu.Lock()
 	s.file, s.state = all[i], Reading
 	s.mu.Unlock()
+	s.pin()
 	s.watchAt(0)
 
 	ctx, cancel := context.WithTimeout(s.ctx, readTime)
@@ -654,6 +656,8 @@ type reader struct {
 	s    *Stream
 	pos  int64
 	lead bool // the buffer follows it
+	// later is how much it reads in a row before the buffer follows it.
+	later int64
 }
 
 func (s *Stream) reader(ctx context.Context, lead bool) *reader {
@@ -670,6 +674,10 @@ func (r *reader) Read(b []byte) (int, error) {
 	}
 	n, err := r.Reader.Read(b)
 	r.pos += int64(n)
+	if r.later > 0 && !r.lead {
+		r.later -= int64(n)
+		r.lead = r.later <= 0
+	}
 	return n, err
 }
 
@@ -683,7 +691,9 @@ func (r *reader) Seek(off int64, whence int) (int64, error) {
 
 // Serve sends the video, or the part of it that is asked for. It waits for what
 // isn't there yet.
-func (s *Stream) Serve(w http.ResponseWriter, r *http.Request, kind string) {
+func (s *Stream) Serve(w http.ResponseWriter, r *http.Request, kind string) { s.serve(w, r, kind, 0) }
+
+func (s *Stream) serve(w http.ResponseWriter, r *http.Request, kind string, later int64) {
 	s.mu.Lock()
 	ok := s.file != nil
 	s.mu.Unlock()
@@ -694,7 +704,8 @@ func (s *Stream) Serve(w http.ResponseWriter, r *http.Request, kind string) {
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	defer context.AfterFunc(s.ctx, cancel)()
-	rd := s.reader(ctx, true)
+	rd := s.reader(ctx, later == 0)
+	rd.later = later
 	defer rd.Close()
 	w.Header().Set("Content-Type", kind)
 	w.Header().Set("X-Accel-Buffering", "no") // nginx would first save it
@@ -719,7 +730,11 @@ func newInside(e *Engine) (*inside, error) {
 			http.NotFound(w, r)
 			return
 		}
-		s.Serve(w, r, "application/octet-stream")
+		later := int64(0)
+		if r.URL.RawQuery == converting {
+			later = nearby / 4
+		}
+		s.serve(w, r, "application/octet-stream", later)
 	})}
 	go func() { _ = srv.Serve(l) }()
 	return &inside{l, srv}, nil
