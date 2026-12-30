@@ -192,7 +192,14 @@ func TestSteerWithoutCasting(t *testing.T) {
 func TestSteerDesktop(t *testing.T) {
 	t.Parallel()
 	l := newLab(t, nil)
-	x := l.plays(l.here(t, Request{Here: phoneID, Device: Device{Name: "laptop", Kind: Desktop, OpenLink: true, Mpv: true}}))
+	starts := func(id string, d Device) Playback {
+		p, err := l.Start(context.Background(), kid, Request{MediaID: l.film, Here: id, Device: d})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	x := l.plays(starts(phoneID, Device{Name: "laptop", Kind: Desktop, OpenLink: true, Mpv: true}))
 	until(t, "it is in the list", func() bool { c := l.there(phoneID); return c != nil && c.TV.Kind == Desktop && c.TV.Name == "laptop" })
 	if err := l.Steer(context.Background(), kid, onScreen+phoneID, "pause", Control{}); err != nil {
 		t.Fatal(err)
@@ -201,7 +208,7 @@ func TestSteerDesktop(t *testing.T) {
 		t.Errorf("pause does %v", m)
 	}
 	// An LG TV has a remote of its own.
-	l.here(t, Request{Here: laptopID, Device: Device{Name: "LG TV", OpenLink: true}})
+	starts(laptopID, Device{Name: "LG TV", OpenLink: true})
 	if l.playsOn(kid, laptopID) != nil {
 		t.Error("the page on an LG TV waits for orders")
 	}
