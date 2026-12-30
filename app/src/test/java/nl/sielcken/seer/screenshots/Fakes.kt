@@ -42,7 +42,7 @@ class FakeServer(private val signedIn: Boolean, private val casting: Boolean, pr
         if (path == "/update") return HttpAnswer(200, update ?: "{}")
         if (path == "/screens/open") awaitCancellation()
         if (noTV && path == "/cast") return HttpAnswer(200, """{"devices":[],"casts":[]}""")
-        if (fixed && path == "/cast") return HttpAnswer(200, answers["/cast playing"].toString().replace(""""state":"playing"""", """"state":"playing","fixedVolume":true"""))
+        if (fixed && path == "/cast") return HttpAnswer(200, answers["/cast playing"].toString().replace(""""state":"playing"""", """"state":"playing","fixedVolume":true""").replace(Regex(""""next":\{[^}]*\}"""), """"next":null""")) // and it is the last one
         if (byTV && path == "/cast") return HttpAnswer(200, answers["/cast playing"].toString().replace(""""state":"playing"""", """"state":"playing","byTV":true"""))
         if (path.endsWith(".vtt")) return HttpAnswer(200, resource("subtitles.vtt"))
         if (path == "/streams") return HttpAnswer(200, """{"id":"s1"}""")

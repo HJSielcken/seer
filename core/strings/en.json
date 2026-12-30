@@ -1533,6 +1533,7 @@
     "back10": "Back 10 seconds",
     "on30": "Forward 30 seconds",
     "next": "Next: {title}",
+    "noNext": "No next episode",
     "soundOn": "Sound on",
     "soundOff": "Sound off",
     "volume": "Volume",
