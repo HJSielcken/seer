@@ -934,10 +934,11 @@ button.delete:hover { background: var(--bad); filter: brightness(1.1); }
 /* ---- menu ---- */
 .menu { position: relative; flex: none; }
 .menu-items { display: flex; flex-direction: column; }
-.menu > .menu-items { position: absolute; z-index: 20; right: 0; top: calc(100% + 4px); min-width: 250px; max-width: 340px; padding: 6px; background: var(--card); border: 2px solid var(--edge); border-radius: 3px; }
-.menu > .menu-items.up { top: auto; bottom: calc(100% + 4px); }
-.hero .actions > .menu > .menu-items { right: auto; left: 0; }
-.menu-items > * { display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-height: var(--c2); padding: 6px 12px; border: 0; border-radius: 3px; color: var(--text); font: 600 var(--t3)/1.3 Inter, system-ui, sans-serif; text-align: left; text-decoration: none; }
+/* A popup lies above all of the page, and menu.jsx says where. */
+.menu > .menu-items, .item-menu { position: fixed; z-index: 30; inset: auto; margin: 0; max-height: calc(100vh - 16px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 6px; background: var(--card); color: var(--text); border: 2px solid var(--edge); border-radius: 3px; }
+.menu > .menu-items { min-width: 250px; max-width: 340px; }
+.item-menu { width: 310px; }
+.menu-items > * { display: flex; flex: none; align-items: center; justify-content: flex-start; gap: 12px; min-height: var(--c2); padding: 6px 12px; border: 0; border-radius: 3px; color: var(--text); font: 600 var(--t3)/1.3 Inter, system-ui, sans-serif; text-align: left; text-decoration: none; }
 .menu-items > .danger { color: var(--bad); }
 .menu-items > :hover, .menu-items > :focus-visible { background: var(--sunk); }
 .menu-items > .danger:hover { background: var(--bad-soft); }
@@ -946,7 +947,6 @@ button.delete:hover { background: var(--bad); filter: brightness(1.1); }
 .menu-head > a { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 6px; color: var(--text); text-decoration: none; }
 .menu-head a > .grow { min-width: 0; }
 .menu-head strong, .menu-head .muted { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.item-menu { position: fixed; z-index: 30; width: 310px; padding: 6px; background: var(--card); border: 2px solid var(--edge); border-radius: 3px; }
 .menu-sheet .menu-head { padding: 12px 10px 8px 12px; }
 .menu-sheet { width: 100%; margin: auto 0 0; border-radius: 8px 8px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom)); max-height: 85dvh; overflow-y: auto; animation: sheet-in .24s cubic-bezier(.2, .8, .3, 1); }
 .menu-sheet .picker-head { padding: 18px 10px 8px 18px; }
