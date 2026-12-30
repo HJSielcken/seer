@@ -23,6 +23,7 @@ import (
 	"github.com/HJSielcken/seer/internal/play"
 	"github.com/HJSielcken/seer/internal/setup"
 	"github.com/HJSielcken/seer/internal/store"
+	"github.com/HJSielcken/seer/internal/stream"
 	"github.com/HJSielcken/seer/internal/webpush"
 	"github.com/HJSielcken/seer/web"
 )
@@ -81,9 +82,11 @@ func run(log *slog.Logger, logs *core.LogBuffer) error {
 	}
 	player := play.New(st, log, svc.Settings, svc.Jellyfin, svc.ResolveJellyfinID, env.Listen)
 	player.Files = svc
+	player.Streams = &stream.Engine{Settings: func() config.Stream { return svc.Settings().Play.Stream }, Log: log}
 	svc.SubtitleChanged = player.SubtitleEdited
 	player.Resume(ctx)
 	go player.Run(ctx)
+	go player.Streams.Run(ctx)
 	go svc.SetUpJellyfin(ctx, env.SetupUser, env.SetupPassword)
 	loop := make(chan struct{})
 	go func() { svc.Run(ctx); close(loop) }()

@@ -21,6 +21,7 @@ import (
 	"github.com/HJSielcken/seer/internal/config"
 	"github.com/HJSielcken/seer/internal/jellyfin"
 	"github.com/HJSielcken/seer/internal/store"
+	"github.com/HJSielcken/seer/internal/stream"
 	"github.com/HJSielcken/seer/internal/subs"
 	"github.com/HJSielcken/seer/internal/webos"
 )
@@ -49,6 +50,8 @@ type Player struct {
 	Resolve func(context.Context, *store.Media)
 	// Files knows the files that play. It can be nil.
 	Files Files
+	// Streams has the torrents that play while they come in. It can be nil.
+	Streams *stream.Engine
 	// Listen is the address seer listens on, for its port.
 	Listen  string
 	Finder  *cast.Finder
@@ -132,9 +135,12 @@ func (p *Player) sweep() {
 
 // Request is what to play and how.
 type Request struct {
-	MediaID  int64  `json:"mediaId"`
-	Season   int    `json:"season"`
-	Episode  int    `json:"episode"`
+	MediaID int64 `json:"mediaId"`
+	Season  int   `json:"season"`
+	Episode int   `json:"episode"`
+	// Stream is the ID of a torrent that plays while it comes in (internal/stream),
+	// in place of the three above.
+	Stream   string `json:"stream"`
 	Device   Device `json:"device"`
 	Audio    *int   `json:"audio"`
 	Subtitle *int   `json:"subtitle"` // -1 for none
@@ -198,6 +204,7 @@ type Playback struct {
 	MediaID     int64    `json:"mediaId"`
 	Season      int      `json:"season"`
 	Episode     int      `json:"episode"`
+	Stream      string   `json:"stream,omitempty"` // see Request.Stream
 	Title       string   `json:"title"`
 	Line        string   `json:"line"` // of an episode: "S01E02 Name"
 	Poster      string   `json:"poster"`
@@ -248,7 +255,9 @@ type session struct {
 	moved    string // the move that brought it here
 	here     string // the ID of the phone or browser, when it can be steered
 	since    time.Time
-	steer    *relay // its orders, nil when it takes none
+	steer    *relay         // its orders, nil when it takes none
+	stream   *stream.Stream // the torrent it plays from, nil for a file of the library
+	gone     sync.Once
 
 	mu     sync.Mutex
 	paused bool
@@ -495,6 +504,9 @@ func (p *Player) start(ctx context.Context, u store.User, r Request, tv, base st
 	if !p.Settings().Play.Enabled {
 		return nil, ErrOff
 	}
+	if r.Stream != "" {
+		return p.startStream(ctx, u, r, tv, base)
+	}
 	m, err := p.Store.Media(ctx, r.MediaID)
 	if err != nil {
 		return nil, err
@@ -539,15 +551,26 @@ func (p *Player) start(ctx context.Context, u store.User, r Request, tv, base st
 	p.mu.Lock()
 	s.Bars = p.bars[s.Item]
 	p.mu.Unlock()
+	s.address(base)
+	p.complete(ctx, s, s.Subtitles)
+	s.Skips = p.skips(ctx, s, items, i) // which needs the delays of the subtitles
+	p.add(s)
+	return s, nil
+}
+
+// address makes the one where its screen gets the video.
+func (s *session) address(base string) {
 	path := "/api/play/" + s.ID
-	if tv != "" || s.Screen.OpenLink {
+	if s.TV != "" || s.Screen.OpenLink {
 		path = base + "/play/" + s.ID
 	}
 	if s.URL = path + "/video.mp4"; !s.Direct {
 		s.URL = path + "/master.m3u8"
 	}
-	p.complete(ctx, s, s.Subtitles)
-	s.Skips = p.skips(ctx, s, items, i) // which needs the delays of the subtitles
+}
+
+// add is for a playback that is complete.
+func (p *Player) add(s *session) {
 	p.mu.Lock()
 	p.sessions[s.ID] = s
 	delete(p.onward, s.UserID+" "+s.here)
@@ -555,8 +578,7 @@ func (p *Player) start(ctx context.Context, u store.User, r Request, tv, base st
 	if s.kind() == Browser {
 		go p.nameHost(s)
 	}
-	p.Log.Info("playing", "title", s.Title, "episode", s.Line, "user", u.Name, "on", cmp.Or(tv, s.kind()), "converts", s.Converts, "quality", s.Quality)
-	return s, nil
+	p.Log.Info("playing", "title", s.Title, "episode", s.Line, "user", s.UserName, "on", cmp.Or(s.TV, s.kind()), "converts", s.Converts, "quality", s.Quality, "stream", s.Stream != "")
 }
 
 // episodeNames are the names seer has, which are better than those of the files
@@ -1038,6 +1060,9 @@ func (p *Player) drop(s *session) {
 func (p *Player) release(s *session) {
 	if s.steer != nil {
 		s.steer.Close()
+	}
+	if s.stream != nil {
+		s.gone.Do(s.stream.Release)
 	}
 	if s.Direct {
 		return

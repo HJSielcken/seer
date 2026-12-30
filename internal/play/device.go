@@ -206,6 +206,9 @@ func opensSlowly(model string) bool {
 
 // nextWay is what to try after a way failed on s.
 func nextWay(way int, s *session) int {
+	if s.stream != nil {
+		return sendWays // there is only the file as it is
+	}
 	if way == sendBest && !slices.ContainsFunc(s.Details.Reasons, func(r Reason) bool { return r.Code == startsFaster }) {
 		return sendStereo // it had the file, or can't have it
 	}

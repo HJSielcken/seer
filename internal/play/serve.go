@@ -133,6 +133,10 @@ func (p *Player) serve(w http.ResponseWriter, r *http.Request, s *session, part 
 			http.NotFound(w, r)
 			return
 		}
+		if s.stream != nil {
+			s.stream.Serve(w, r, s.Type)
+			return
+		}
 		p.pass(w, r, s, s.Upstream, s.Type)
 		return
 	}

@@ -92,7 +92,7 @@ export function useTVs() {
   const { data, reload } = useFetch(can('cast') || (can('watch') && !onTV) ? castPath() : null, busy ? 2000 : 15000);
   const casts = data?.casts || [];
   useEffect(() => setBusy(casts.length > 0), [casts.length > 0]);
-  return { devices: data?.devices || [], casts, off: !!data?.off, reload };
+  return { devices: data?.devices || [], casts, off: !!data?.off, loaded: !!data, reload };
 }
 
 export const control = (tv, action, body) => api.post(`/cast/${tv}/${action}`, body);

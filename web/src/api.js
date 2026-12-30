@@ -1,7 +1,8 @@
 import { onTV } from './webos.js';
 
-// session.user is the signed-in user ({name, admin, ...}); set by main.jsx.
-export const session = { user: null, onUnauthorized: null };
+// session.user is the signed-in user ({name, admin, ...}), and streams whether the server
+// streams torrents; set by main.jsx.
+export const session = { user: null, streams: false, onUnauthorized: null };
 export const isAdmin = () => !!session.user?.admin;
 // can(p) mirrors the server's permission check.
 // A TV has no bars and remotes of other TVs, so there nobody can cast. may(p) is without that.

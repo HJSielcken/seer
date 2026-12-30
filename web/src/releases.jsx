@@ -55,9 +55,13 @@ const why = (r) => {
 };
 
 // Sites is where a release is from.
-const Sites = ({ r }) => [r, ...(r.also || [])].map((p, i, all) => (
+export const Sites = ({ r }) => [r, ...(r.also || [])].map((p, i, all) => (
   <Fragment key={p.indexer}><span class="nowrap"><Site name={p.indexer} url={p.infoUrl} />{i < all.length - 1 && ','}</span> </Fragment>
 ));
+
+export const WentWrong = ({ errors }) => (
+  <details class="muted small went-wrong"><summary>{strings.releases.wentWrong}</summary>{errors.map((e) => <div class="wrap" key={e}>{e}</div>)}</details>
+);
 
 function Get({ r, busy, onGrab }) {
   return <button class="primary" disabled={busy} onClick={() => onGrab(r)}><Icon name="activity" size={16} />Download</button>;
@@ -171,9 +175,7 @@ export function Releases({ mediaId, title, season, episode, onClose, onGrab }) {
       <div class="picker-list">
         <Error error={error || err} />
         {loading && <div class="release-wait" role="status"><div class="spinner" /><p class="muted">{asked ? `Searching for ${asked}…` : 'Searching…'}</p></div>}
-        {done && failed.length > 0 && (
-          <details class="muted small went-wrong"><summary>What went wrong</summary>{data.errors.map((e) => <div class="wrap" key={e}>{e}</div>)}</details>
-        )}
+        {done && failed.length > 0 && <WentWrong errors={data.errors} />}
         {best && (
           <div class="best">
             <div class="best-head"><b>{quality(best)}</b><span class="tag have">{only ? `Best in ${only}` : 'Best match'}</span></div>

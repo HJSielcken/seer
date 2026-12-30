@@ -23,6 +23,8 @@ import { Collection } from './collection.jsx';
 import { Releases } from './releases.jsx';
 import { MissingSearch } from './missing-search.jsx';
 import { personHref } from './person.jsx';
+import { canStream, StreamNumber, StreamPicker, StreamSeasons, StreamTag, takeAsked } from './streams.jsx';
+import { firstToStream, isStreamable, nextToStream } from './streaming.js';
 import { play, useCanCast } from './play-on.jsx';
 import { clock } from './playing.js';
 import { isSeen, left, setWatched, WatchedPart, watchedOf } from './watching.jsx';
@@ -217,6 +219,7 @@ export function Title({ from, ...at }) {
   const [settingQuality, setSettingQuality] = useState(null); // {about, path, value, inSettings}: of the title, a season or an episode
   const [settingBetter, setSettingBetter] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [streaming, setStreaming] = useState(null); // {season, episode, at}: what to choose a torrent for
   const [trailer, setTrailer] = useState(false);
   const [open, setOpen] = useState({});
   const [busy, setBusy] = useState(false);
@@ -325,6 +328,12 @@ export function Title({ from, ...at }) {
   const split = watching && manage;
   const toWatch = watching && (!split || view !== 'manage');
   const toManage = !toWatch;
+  // What the library lacks can be streamed. The player comes back here for another torrent.
+  const streams = canStream();
+  const toStream = streams && (type === 'movie' ? !next && !m?.hasFile && {} : m ? nextToStream(episodes, playable?.items) : firstToStream(item?.seasons));
+  const stream = (e) => () => setStreaming({ season: e.season, episode: e.episode });
+  const streamPart = (e) => fill(strings.stream.part, { part: epCode(e.season, e.episode) });
+  useEffect(() => { if (tmdbId) { const x = takeAsked(type, tmdbId); if (x) setStreaming(x); } }, [type, tmdbId]);
   // Jellyfin has this movie, but seer lists no file: ask where it is.
   const lost = manage && type === 'movie' && m?.hasFile && data && !files.length;
   // Which files are gone, and what only Jellyfin knows of.
@@ -332,8 +341,9 @@ export function Title({ from, ...at }) {
   const theirs = lost && found?.jellyfin;
   useEffect(() => { if (lost && found?.files.length) reload(); }, [lost, found]);
 
-  // To watch, only what can be played is listed. The rest is under Manage, or behind Request.
-  const shown = toWatch ? episodes.filter(progress) : episodes;
+  // To watch, only what can be played or streamed is listed. The rest is under Manage, or behind Request.
+  const canStreamIt = (e) => streams && isStreamable(e) && !progress(e);
+  const shown = toWatch ? episodes.filter((e) => progress(e) || canStreamIt(e)) : episodes;
   const shownSeasons = seasons.filter((sn) => shown.some((e) => e.season === sn));
   // Usually one file. With more versions of a movie or an episode, the size tells them apart.
   const ofFiles = (list) => (!manage ? [] : [...subtitlesOf(list, setSubtitles), ...list.map((f) => ({ label: strings.fileDetails.title, icon: 'info', hint: list.length > 1 ? bytes(f.size) : undefined, words: 'media info codec', run: () => setLooking(f) }))]);
@@ -346,6 +356,7 @@ export function Title({ from, ...at }) {
     (toWatch || !split) && links?.jellyfin && { label: 'Open in Jellyfin', icon: 'link', words: 'watch play', lead: !watching, href: links.jellyfin },
     review && { label: pending.length > 1 ? 'Review requests' : 'Review request', icon: 'requests', words: 'approve decline', lead: true, href: '#/requests?show=pending' },
     canRequest && { label: requestLabel, icon: 'plus', lead: true, run: request },
+    toStream && (toWatch || !split) && { label: type === 'tv' ? streamPart(toStream) : strings.stream.title, icon: 'play', words: 'watch torrent stream', lead: true, calm: true, run: stream(toStream) },
     searchable && toManage && { label: strings.title.downloadNow, icon: 'search', words: 'search find missing', lead: true, off: isBusy, run: search },
     m && manage && toManage && { label: `Turn ${m.monitored ? 'off' : 'on'} auto-download`, icon: 'activity', words: 'monitor unmonitor', lead: true, auto: true, run: monitor },
     m && manage && toManage && type === 'movie' && { label: 'Pick download', icon: 'list', words: 'choose release manual search by hand', lead: !moviePick, hidden: moviePick, calm: true, run: () => pick(0, 0) },
@@ -422,12 +433,15 @@ export function Title({ from, ...at }) {
     progress(e) && { label: 'Play', icon: 'play', hint: progress(e).position ? `From ${clock(progress(e).position)}` : undefined, run: watch(e) },
     progress(e)?.position > 0 && { label: 'Play from the start', icon: 'play', run: watch(e, 0) },
     progress(e) && playable.own && can('watch') && { label: progress(e).played ? 'Mark as not watched' : 'Mark as watched', icon: progress(e).played ? 'x' : 'check', run: mark(!progress(e).played, { season: e.season, episode: e.episode }) },
+    streamItem(e),
     ...fileActions(e),
   ]);
+  const streamItem = (e) => canStreamIt(e) && { label: strings.stream.title, icon: 'play', hint: strings.stream.hint, run: stream(e) };
   const monitorActions = (e) => [
     e.season > 0 && !e.hasFile && !isOn(e) && { label: 'Turn on auto-download', icon: 'activity', run: () => monitorEpisode(e, true) },
     isOn(e) && { label: 'Turn off auto-download', icon: 'activity', run: () => monitorEpisode(e, false) },
     { label: 'Pick download', icon: 'list', run: () => pick(e.season, e.episode) },
+    streamItem(e),
     qualityItem(epCode(e.season, e.episode), `episodes/${e.id}`, e.resolutions, ofSeason(e.season).length ? ofSeason(e.season) : ofSeries, strings.quality.nowSeason),
     ...fileActions(e),
   ];
@@ -487,6 +501,7 @@ export function Title({ from, ...at }) {
       {managing?.what === 'delete' && <ManageFiles media={m} episodes={episodes} downloads={active.length} doomed={managing.files.map((f) => f.id)} onClose={() => setManaging(null)} reload={() => { managing.done(); reload(); findAgain(); }} />}
       {managing?.what === 'move' && <MoveFiles media={m} files={files} chosen={managing.files} onClose={() => setManaging(null)} onDone={() => { setManaging(null); managing.done(); reload(); findAgain(); }} />}
 
+      {streaming && <StreamPicker type={type} tmdbId={tmdbId} mediaId={id} title={title} {...streaming} onClose={() => setStreaming(null)} />}
       {reporting && <Report media={m} episodes={episodes} onClose={() => setReporting(false)} />}
 
       {id && toManage && <TitleProblems mediaId={id} />}
@@ -494,7 +509,7 @@ export function Title({ from, ...at }) {
         <><h2>Downloading</h2><DownloadList items={active} reload={reload} compact /></>
       )}
 
-      {!m && regularSeasons(item).length > 0 && <><h2>Seasons</h2><SeasonList seasons={regularSeasons(item)} /></>}
+      {!m && regularSeasons(item).length > 0 && <><h2>Seasons</h2>{streams ? <StreamSeasons tmdbId={tmdbId} seasons={regularSeasons(item)} onPick={(e) => stream(e)()} /> : <SeasonList seasons={regularSeasons(item)} />}</>}
       {shownSeasons.length > 0 && (
         <>
           <h2>Seasons</h2>
@@ -534,17 +549,18 @@ export function Title({ from, ...at }) {
                 {listed.map((e) => {
                   const st = epState(e);
                   const at = progress(e);
+                  const streamed = !(toManage && manage) && canStreamIt(e); // who manages has it in the menu
                   const name = e.title || `Episode ${e.episode}`;
                   return (
                     <div class={`ep ${st}`} key={e.id}>
                       {at && toWatch
                         ? <button class="ep-num ep-play" aria-label={`Play ${epCode(e.season, e.episode)} ${name}`} title={at.position ? `Go on from ${clock(at.position)}` : 'Play'} onClick={watch(e)}><b>{e.episode}</b><Icon name="play" size={20} /></button>
-                        : <b class="ep-num">{e.episode}</b>}
-                      <span class="ep-main"><strong>{at && toWatch && <span class="ep-no">{e.episode}. </span>}{name}</strong><span class="muted small">{e.airDate ? day(e.airDate) : 'No air date'}{toWatch && at?.position > 0 && `, ${left(at)}`}</span>
+                        : <StreamNumber e={e} name={name} onPick={streamed && stream(e)} />}
+                      <span class="ep-main"><strong>{((at && toWatch) || streamed) && <span class="ep-no">{e.episode}. </span>}{name}</strong><span class="muted small">{e.airDate ? day(e.airDate) : 'No air date'}{toWatch && at?.position > 0 && `, ${left(at)}`}</span>
                         {toWatch && at?.position > 0 && <WatchedPart p={at} />}</span>
                       {toWatch && at && isSeen(at) && <span class="seen"><Icon name="check" size={16} /><span>Watched</span></span>}
-                      {st !== 'skipped' && (toManage || st !== 'have') && <span class={`tag ${notFound(e) ? 'notfound' : st}`}>{epLabels[notFound(e) ? 'notfound' : st]}</span>}
-                      {(toManage ? manage : at) && <Menu small label={`More for ${epCode(e.season, e.episode)}`} items={episodeActions(e)} />}
+                      {streamed && toWatch ? <StreamTag onPick={stream(e)} /> : st !== 'skipped' && (toManage || st !== 'have') && <span class={`tag ${notFound(e) ? 'notfound' : st}`}>{epLabels[notFound(e) ? 'notfound' : st]}</span>}
+                      {(toManage ? manage : at || streamed) && <Menu small label={`More for ${epCode(e.season, e.episode)}`} items={episodeActions(e)} />}
                     </div>
                   );
                 })}

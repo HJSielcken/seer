@@ -186,7 +186,7 @@ function App() {
   const { route, from, root } = useRoute();
   const [auth, setAuth] = useState(null); // {user, loginRequired, jellyfin} or {needLogin}
   const load = () => api.get('/auth/me').then(
-    (a) => { reportTo(a.sentryDsn); session.user = a.user; setAuth(a.user ? a : { ...a, needLogin: true }); },
+    (a) => { reportTo(a.sentryDsn); session.user = a.user; session.streams = !!a.streams; setAuth(a.user ? a : { ...a, needLogin: true }); },
     (e) => { session.user = null; setAuth({ needLogin: true, offline: e instanceof TypeError }); }, // fetch throws one without a connection
   );
   useEffect(() => { session.onUnauthorized = () => { session.user = null; clearCache(); setAuth({ needLogin: true }); }; load(); }, []);
@@ -196,6 +196,7 @@ function App() {
     api.get('/auth/me').then((a) => {
       if (!session.user) return;
       session.user = a.user;
+      session.streams = !!a.streams;
       setAuth((old) => (!a.user ? { ...a, needLogin: true } : JSON.stringify(a) === JSON.stringify(old) ? old : a));
     }, () => {});
   });
@@ -214,6 +215,10 @@ function App() {
     const query = new URLSearchParams(route.split('?')[1]), at = query.get('at');
     const Watch = onTV ? WatchOnTV : Player;
     return <><Watch key={route} mediaId={Number(m[1])} season={Number(m[2])} episode={Number(m[3])} at={at ? Number(at) : undefined} move={query.get('move') || undefined} /><Overlays />{onTV && <SelectPicker />}</>;
+  }
+  if ((m = route.match(/^\/watch\/stream\/(\w+)/)) && can('watch')) {
+    const query = new URLSearchParams(route.split('?')[1]), at = query.get('at');
+    return <><Player key={route} stream={m[1]} at={at ? Number(at) : undefined} move={query.get('move') || undefined} /><Overlays />{onTV && <SelectPicker />}</>;
   }
   if ((m = route.match(/^\/tmdb\/(movie|tv)\/(\d+)/))) page = <Title key={route} type={m[1]} tmdbId={Number(m[2])} from={from} />;
   else if ((m = route.match(/^\/media\/(\d+)/))) page = <Title key={route} mediaId={Number(m[1])} from={from} />;

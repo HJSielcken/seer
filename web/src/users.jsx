@@ -15,6 +15,7 @@ const permInfo = [
   ['admin', 'Admin'],
   ['watch', 'Watch', 'Play movies and series in seer'],
   ['cast', strings.users.castName, strings.users.castHint],
+  ['stream', strings.users.stream, strings.users.streamHint],
   ['request', 'Request'],
   ['auto_approve', 'Auto-approve', 'Requests start without review'],
   ['manage_requests', 'Manage requests', 'No weekly limit'],
