@@ -78,10 +78,13 @@ torrent: those that play on your device come first, the best of them on top. In 
 - People need the permission **Stream**, besides **Watch** or **Play on TV**. Administrators
   have it. Settings → Playing turns it off for everybody.
 - Nothing is stored on the server. A part of the video is in memory, 1 GB per stream (set it under
-  **Memory and connections**), and less when the server has little left. In that part you jump at once,
+  **Memory, speed and connections**), and less when the server has little left. In that part you jump at once,
   and while you pause it fills. For a jump to elsewhere the torrent has to bring that part first, which takes a
   few seconds or more.
-- Two streams can run at once. One stops when nobody watches it any more.
+- Two streams can run at once. One stops fetching the moment somebody quits, and a minute later it is gone.
+- A stream fills its memory as fast as your connection goes. When that slows down the rest of the house, set
+  **Download at most** in the same place. It keeps to the speed limits of qBittorrent too, also its alternative
+  ones, unless you turn that off. The video needs its bit rate: 8 Mbps is 1000 KB per second.
 - seer sends the file as it is, so your device has to play it. A name doesn't tell everything: those that
   most likely don't play are at the bottom, and you can still try them.
 - seer connects to others by itself, not through qBittorrent. They see the address of your server, as they do for a

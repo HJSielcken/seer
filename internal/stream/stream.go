@@ -18,7 +18,6 @@ import (
 
 	"github.com/anacrolix/torrent"
 	"github.com/anacrolix/torrent/metainfo"
-	"golang.org/x/time/rate"
 
 	"github.com/HJSielcken/seer/internal/config"
 	"github.com/HJSielcken/seer/internal/jellyfin"
@@ -110,6 +109,8 @@ type Status struct {
 type Engine struct {
 	Settings func() config.Stream
 	Log      *slog.Logger
+	// Limits are those of qBittorrent now, in bytes a second; 0 is none. It may be nil.
+	Limits func(context.Context) (down, up int64, err error)
 	// Change is for the tests.
 	Change func(*torrent.ClientConfig)
 
@@ -118,6 +119,7 @@ type Engine struct {
 	inside  *inside
 	streams map[string]*Stream
 	opening int
+	speed   limits
 }
 
 // Stream is a video that comes from a torrent.
@@ -240,11 +242,8 @@ func (e *Engine) start(set config.Stream) error {
 	c.DefaultStorage = newMemory(smallest) // each torrent has its own
 	c.EstablishedConnsPerTorrent = 80
 	c.Seed = false
-	if set.UploadKB > 0 {
-		c.UploadRateLimiter = rate.NewLimiter(rate.Limit(set.UploadKB<<10), 256<<10)
-	} else {
-		c.NoUpload = true
-	}
+	c.NoUpload = set.UploadKB <= 0
+	c.DownloadRateLimiter, c.UploadRateLimiter = e.speed.start(set)
 	if e.Change != nil {
 		e.Change(c)
 	}
@@ -263,6 +262,7 @@ func (e *Engine) start(set config.Stream) error {
 		return err
 	}
 	e.client, e.inside = client, in
+	go e.limit(e.speed.now())
 	return nil
 }
 
@@ -309,6 +309,12 @@ func (e *Engine) Run(ctx context.Context) {
 			return
 		case <-t.C:
 			e.sweep(time.Now())
+			e.mu.Lock()
+			busy := e.client != nil
+			e.mu.Unlock()
+			if busy {
+				e.limit(e.speed.now())
+			}
 		}
 	}
 }
