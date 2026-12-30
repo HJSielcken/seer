@@ -1,9 +1,10 @@
 # Notes for working on this repository
 
-## The web app and the Android app stay in sync
+## The apps stay in sync
 
-seer has two apps: the web app (`web/`, Preact) and the Android app (`app/`, Compose). They look the same on a phone and
-can do the same things. When you change one, change the other in the same pull request, or say in it why not: a screen,
+seer has four apps, which can do the same things: the web app (`web/`, Preact), the Android app (`app/`, Compose), the app for LG TVs and
+the one for Debian and Ubuntu. The last two show the web app, so a feature of the web app has to work there too, on a TV with only the arrows, OK
+and Back: don't hide it there (`onTV`), or say why. The web app and the Android app look the same on a phone. When you change one, change the other in the same pull request, or say in it why not: a screen,
 a drawer, a menu and the order of its items, a button, a text, a colour, an icon, a permission, a new route of the API.
 
 Put what both need in one place instead of writing it twice:
@@ -106,6 +107,8 @@ as the player of this app: what they share is in `web/src/player-parts.jsx`, `st
   connects anew when seer forgot it. Keep it that way: only an order to stop, or a 404 while nothing was lost, ends a video.
 - A TV is in the list of TVs once. seer knows an LG TV with the app and the Chromecast in it by their address (`devices` in
   `internal/play/lg.go`), and so does the phone (`CastState.with`). seer opens the app over the network (`internal/webos`) and casts when that fails.
+- A stream starts on the TV as on any device: `StreamPicker` without the choice of a device, then `WatchOnTV`, which waits until the stream is ready before it
+  asks seer to play it.
 - What is only for a TV and its remote has no counterpart in the Android app.
 
 ## The app for Debian and Ubuntu

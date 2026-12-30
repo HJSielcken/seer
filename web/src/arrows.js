@@ -148,7 +148,7 @@ const nameOf = (el) => `${el.tagName} ${el.getAttribute('href') || ''} ${el.getA
 // start is what gets the focus when nothing has it.
 function start(top, list) {
   if (!list.length) return null;
-  if (top.matches('.player')) return top.querySelector('.player-error .solid, .up-next .solid, .player-skip') || list.find((el) => el.closest('.timeline'));
+  if (top.matches('.player')) return top.querySelector('.player-error .solid, .stream-starts button, .up-next .solid, .player-skip') || list.find((el) => el.closest('.timeline'));
   if (top.matches('dialog, .player-panel, .menu-items, .item-menu')) return top.querySelector('.sub-style [role=slider]') || list.find((el) => el.matches('[aria-checked=true], [aria-pressed=true]') && !el.closest('.theme')) || list.find((el) => !el.matches('[aria-label=Close]')) || list[0];
   const known = left.get(location.hash);
   const main = list.filter((el) => !isSide(el));

@@ -218,7 +218,8 @@ function App() {
   }
   if ((m = route.match(/^\/watch\/stream\/(\w+)/)) && can('watch')) {
     const query = new URLSearchParams(route.split('?')[1]), at = query.get('at');
-    return <><Player key={route} stream={m[1]} at={at ? Number(at) : undefined} move={query.get('move') || undefined} /><Overlays />{onTV && <SelectPicker />}</>;
+    const Watch = onTV ? WatchOnTV : Player;
+    return <><Watch key={route} stream={m[1]} at={at ? Number(at) : undefined} move={query.get('move') || undefined} /><Overlays />{onTV && <SelectPicker />}</>;
   }
   if ((m = route.match(/^\/tmdb\/(movie|tv)\/(\d+)/))) page = <Title key={route} type={m[1]} tmdbId={Number(m[2])} from={from} />;
   else if ((m = route.match(/^\/media\/(\d+)/))) page = <Title key={route} mediaId={Number(m[1])} from={from} />;
