@@ -105,7 +105,7 @@
     "partial": "Incomplete",
     "downloading": "Downloading",
     "wanted": "Searching",
-    "notfound": "Not found yet",
+    "notfound": "No release found",
     "space": "No disk space",
     "waiting": "Waiting for release",
     "unmonitored": "Not downloaded",

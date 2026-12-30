@@ -151,7 +151,7 @@ function Facts({ item, type, dates, episodes }) {
   );
 }
 
-const epLabels = { have: 'Ready', downloading: 'Downloading', future: 'Not out yet', tba: 'No date yet', searching: 'Searching', notfound: 'Not found yet', skipped: 'Not downloaded', partial: strings.status.partial };
+const epLabels = { have: 'Ready', downloading: 'Downloading', future: 'Not out yet', tba: 'No date yet', searching: 'Searching', notfound: strings.status.notfound, skipped: 'Not downloaded', partial: strings.status.partial };
 
 // summary says what the badge and the seasons don't, or nothing.
 function summary(m, active, releases) {
@@ -470,7 +470,7 @@ export function Title({ from, ...at }) {
           </div>
         )}
         <p class="overview">{item?.overview || m?.overview}</p>
-        <div class={`actions ${type}`}>
+        <div class="actions">
           {buttons.map((a, i) => (a.trailer
             ? <button key={a.label} aria-expanded={trailer} onClick={() => setTrailer(!trailer)}><Icon name={trailer ? 'x' : 'play'} size={16} />Trailer</button>
             : a.auto

@@ -341,7 +341,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
                             Strong(if (next.position > 0) listOf(name, next.left).filter { it.isNotEmpty() }.joinToString(", ") else Strings.Play.youWatched, Modifier.weight(1f, false))
                         }
                         (item?.overview?.ifEmpty { null } ?: m?.overview).takeIf { !it.isNullOrEmpty() }?.let { Txt(it) }
-                        TitleButtons(actions, title, movie, m?.monitored == true, busy)
+                        TitleButtons(actions, title, m?.monitored == true, busy)
                         if (m == null) Column { about() }
                     }
                 }
@@ -423,15 +423,15 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
 // ------------------------------------------------------------ buttons
 
 @Composable
-private fun TitleButtons(actions: List<TitleButton>, title: String, movie: Boolean, monitored: Boolean, busy: Boolean) {
+private fun TitleButtons(actions: List<TitleButton>, title: String, monitored: Boolean, busy: Boolean) {
     val lead = actions.filter { it.lead }
     val menu = actions.filter { !it.lead }.map { MenuItem(it.label, it.what.icon, it.hint, it.what.danger, items = it.items, run = it.run) }
     val big = lead.firstOrNull()?.takeIf { !it.what.calm && it.what != TitleAction.AUTO }
     val stream = lead.find { it.what == TitleAction.STREAM && it != big } // beside Play or Request it is as wide, but not blue
     val rest = lead - listOfNotNull(big, stream).toSet()
     val auto = rest.indexOfFirst { it.what == TitleAction.AUTO }
-    // Of a movie, Auto-download is where Play is and Pick download where Trailer is.
-    val rows = if (movie && auto >= 0 && auto < rest.lastIndex) listOf(rest.take(auto), listOf(rest[auto]), rest.drop(auto + 1)).filter { it.isNotEmpty() } else if (rest.isEmpty() && menu.isNotEmpty()) listOf(emptyList()) else rest.chunked(3)
+    // Auto-download is where Play is, on a row of its own, and Pick download where Trailer is.
+    val rows = if (auto >= 0 && auto < rest.lastIndex) listOf(rest.take(auto), listOf(rest[auto]), rest.drop(auto + 1)).filter { it.isNotEmpty() } else if (rest.isEmpty() && menu.isNotEmpty()) listOf(emptyList()) else rest.chunked(3)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (big != null) Btn(big.label, Modifier.fillMaxWidth(), Kind.PRIMARY, big.what.icon, !busy, onTap = big.run)
         if (stream != null) Btn(stream.label, Modifier.fillMaxWidth(), icon = stream.what.icon, enabled = !busy, onTap = stream.run)
