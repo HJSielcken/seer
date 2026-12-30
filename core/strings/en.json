@@ -1487,6 +1487,7 @@
     "volume": "Volume",
     "quieter": "Quieter",
     "louder": "Louder",
+    "volumeFixed": "The volume can't be changed from here. Use the device itself or your amplifier.",
     "endsAt": "Ends at {time}",
     "position": "Position",
     "subtitles": "Subtitles",

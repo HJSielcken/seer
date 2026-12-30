@@ -116,6 +116,19 @@ func TestOpensAppOnLG(t *testing.T) {
 	if err := l.Control(all, id, "volume", Control{Volume: &loud}); err != nil || l.cast().Volume != .5 {
 		t.Errorf("volume = %+v, %v", l.cast().Volume, err)
 	}
+	// With its sound on the optical output it says no, which is no error but a fixed volume.
+	l.tv.KeepVolume(true)
+	louder, muted := .52, true
+	for action, v := range map[string]Control{"volume": {Volume: &louder}, "mute": {Muted: &muted}} {
+		l.stuck.Clear()
+		if err := l.Control(all, id, action, v); err != nil || !l.cast().Fixed || l.cast().Volume != .5 {
+			t.Errorf("%s that the TV refuses = %+v, %v", action, l.cast(), err)
+		}
+	}
+	l.tv.KeepVolume(false)
+	if err := l.Control(all, id, "volume", Control{Volume: &louder}); err != nil || l.cast().Fixed {
+		t.Errorf("a volume that changes again = %+v, %v", l.cast(), err)
+	}
 
 	// Another app comes in front of it, and Play on the phone brings it back.
 	o := l.watcher.Load()

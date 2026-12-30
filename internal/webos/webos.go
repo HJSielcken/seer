@@ -33,6 +33,8 @@ var (
 	// ErrRefused is when somebody chose No on the TV.
 	ErrRefused = errors.New("the TV doesn't allow seer to open its app")
 	errClosed  = errors.New("the connection with the TV is closed")
+	// ErrNo is what the TV answers when it doesn't do what seer asks.
+	ErrNo = errors.New("the TV said")
 )
 
 // The permissions seer asks for: to open its app, turn the TV on and change the volume.
@@ -234,7 +236,7 @@ func (t *TV) ask(ctx context.Context, uri string, payload, answer any) error {
 		}
 		_ = json.Unmarshal(m.Payload, &p)
 		if m.Type == "error" || p.OK != nil && !*p.OK {
-			return fmt.Errorf("the TV said: %.200s", strings.TrimSpace(m.Error+" "+p.Error))
+			return fmt.Errorf("%w: %.200s", ErrNo, strings.TrimSpace(m.Error+" "+p.Error))
 		}
 		if answer != nil {
 			return json.Unmarshal(m.Payload, answer)

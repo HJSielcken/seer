@@ -95,7 +95,8 @@ function Remote({ cast, r, onClose }) {
   useEffect(() => setDelay(null), [p?.id, p?.subtitle]);
   const redelay = (next) => { setDelay(next); later(delaying, () => r.press('delay', { subtitle: p.subtitle, delay: next })); };
   const tools = useSubtitleTools({ p, track, changed: (what) => r.press('subtitles', what) });
-  const loud = volume ?? cast.volume;
+  const fixed = !!cast.fixedVolume; // then it is still there, with why it does nothing
+  const loud = fixed ? cast.volume : volume ?? cast.volume;
   const sound = (to) => {
     const next = Math.min(1, Math.max(0, Math.round(to * 100) / 100));
     setVolume(next);
@@ -120,7 +121,7 @@ function Remote({ cast, r, onClose }) {
   const both = p?.audioTracks.length > 1; // sound beside the quality
   const names = { subtitles: w.subtitles, quality: both ? w.options : w.quality, devices: w.devices, details: w.details };
   const at = r.ready ? screen : '';
-  const button = (label, icon, size, onClick, cls = 'plain') => <button type="button" class={`icon ${cls}`} aria-label={label} title={label} onClick={onClick}><Icon name={icon} size={size} /></button>;
+  const button = (label, icon, size, onClick, cls = 'plain', disabled = false) => <button type="button" disabled={disabled} class={`icon ${cls}`} aria-label={label} title={label} onClick={onClick}><Icon name={icon} size={size} /></button>;
   const more = (key, icon, label) => <button type="button" class="plain" data-screen={key} onClick={() => setScreen(key)}><Icon name={icon} size={22} />{label}</button>;
   const head = at ? { title: names[at], onBack: back } : {
     title: p?.title || cast.device.name, label: fill(w.remoteOf, { tv: cast.device.name }),
@@ -147,19 +148,18 @@ function Remote({ cast, r, onClose }) {
             {button(w.on30, 'on30', 34, () => r.seek(r.now + 30))}
             {p.next ? button(fill(w.next, { title: p.next.title }), 'skip', 28, () => r.press('next')) : <span />}
           </div>
-          {!cast.fixedVolume && (
-            <div class="remote-volume">
-              <div>
-                <button type="button" class="plain" aria-label={cast.muted ? w.soundOn : w.soundOff} title={cast.muted ? w.soundOn : w.soundOff} onClick={() => r.press('mute', { muted: !cast.muted })}><Icon name={cast.muted ? 'mute' : 'volume'} size={20} />{w.volume}</button>
-                <span>{Math.round(loud * 100)}%</span>
-              </div>
-              <div class="timeline">
-                {button(w.quieter, 'minus', 26, () => sound(loud - 0.02))}
-                <input type="range" min={0} max={1} step={0.01} aria-label={w.volume} value={loud} style={{ '--at': `${loud * 100}%` }} onInput={(e) => sound(Number(e.currentTarget.value))} />
-                {button(w.louder, 'plus', 26, () => sound(loud + 0.02))}
-              </div>
+          <div class="remote-volume">
+            <div>
+              <button type="button" class="plain" disabled={fixed} aria-label={cast.muted ? w.soundOn : w.soundOff} title={cast.muted ? w.soundOn : w.soundOff} onClick={() => r.press('mute', { muted: !cast.muted })}><Icon name={cast.muted ? 'mute' : 'volume'} size={20} />{w.volume}</button>
+              {!fixed && <span>{Math.round(loud * 100)}%</span>}
             </div>
-          )}
+            <div class="timeline">
+              {button(w.quieter, 'minus', 26, () => sound(loud - 0.02), 'plain', fixed)}
+              <input type="range" disabled={fixed} min={0} max={1} step={0.01} aria-label={w.volume} value={loud} style={{ '--at': `${loud * 100}%` }} onInput={(e) => sound(Number(e.currentTarget.value))} />
+              {button(w.louder, 'plus', 26, () => sound(loud + 0.02), 'plain', fixed)}
+            </div>
+            {fixed && <p class="small muted">{w.volumeFixed}</p>}
+          </div>
           <div class="remote-more">
             {(p.subtitles.length > 0 || tools.buttons) && more('subtitles', 'subtitle', w.subtitles)}
             {more('quality', 'tune', w.quality)}

@@ -43,6 +43,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
@@ -265,11 +266,12 @@ fun PlaybackDetails(p: Playback, more: List<Pair<String, String>> = emptyList())
 
 /** A line to drag along, of 0 to 1. [ready] is how much of it is there already. */
 @Composable
-fun Slide(value: Float, label: String, modifier: Modifier = Modifier, ready: Float = 0f, done: Color = colours.blue, rest: Color = colours.line, readyColour: Color = rest, knob: Dp = 8.5.dp, knobColour: Color = done, onHold: (Float) -> Unit, onDone: (Float) -> Unit) {
+fun Slide(value: Float, label: String, modifier: Modifier = Modifier, ready: Float = 0f, done: Color = colours.blue, rest: Color = colours.line, readyColour: Color = rest, knob: Dp = 8.5.dp, knobColour: Color = done, enabled: Boolean = true, onHold: (Float) -> Unit, onDone: (Float) -> Unit) {
     val hold by rememberUpdatedState(onHold)
     val finish by rememberUpdatedState(onDone)
     Canvas(
-        modifier.height(Size.c1).pointerInput(Unit) {
+        modifier.height(Size.c1).alpha(if (enabled) 1f else .45f).pointerInput(enabled) {
+            if (!enabled) return@pointerInput
             awaitEachGesture {
                 val edge = knob.toPx()
                 fun at(x: Float) = ((x - edge) / (size.width - 2 * edge)).coerceIn(0f, 1f)
@@ -288,7 +290,7 @@ fun Slide(value: Float, label: String, modifier: Modifier = Modifier, ready: Flo
         }.semantics {
             contentDescription = label
             progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
-            setProgress { finish(it.coerceIn(0f, 1f)); true }
+            if (enabled) setProgress { finish(it.coerceIn(0f, 1f)); true } else disabled()
         },
     ) {
         val edge = knob.toPx()
@@ -531,13 +533,14 @@ private fun RemoteControls(sheet: Sheet, cast: Cast, p: Playback, control: Contr
         val next = p.next
         if (next == null) Box(Modifier.size(60.dp)) else RoundBtn("skip", w.next(next.title), 28.dp) { control.press("next") }
     }
-    if (!cast.fixedVolume) TVVolume(cast, control)
+    TVVolume(cast, control)
 }
 
 @Composable
 private fun TVVolume(cast: Cast, control: Control) {
     var volume by remember { mutableStateOf<Float?>(null) } // until the TV has it
-    val loud = volume ?: cast.volume.toFloat()
+    val fixed = cast.fixedVolume // then it is still there, with why it does nothing
+    val loud = volume.takeUnless { fixed } ?: cast.volume.toFloat()
     fun sound(to: Float) { volume = (to * 100).roundToInt().coerceIn(0, 100) / 100f }
     LaunchedEffect(volume) {
         val to = volume ?: return@LaunchedEffect
@@ -547,22 +550,23 @@ private fun TVVolume(cast: Cast, control: Control) {
         volume = null
     }
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        BtnBox(kind = Kind.PLAIN, padding = 0.dp, label = if (cast.muted) w.soundOn else w.soundOff, onTap = { control.press("mute", buildJsonObject { put("muted", !cast.muted) }) }) {
+        BtnBox(kind = Kind.PLAIN, enabled = !fixed, padding = 0.dp, label = if (cast.muted) w.soundOn else w.soundOff, onTap = { control.press("mute", buildJsonObject { put("muted", !cast.muted) }) }) {
             Icon(if (cast.muted) "mute" else "volume", 20.dp)
             Strong(w.volume, Modifier.padding(end = 8.dp))
         }
-        Strong("${(loud * 100).roundToInt()}%")
+        if (!fixed) Strong("${(loud * 100).roundToInt()}%")
     }
     Row(Modifier.fillMaxWidth().clip(rounded).background(colours.card), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
-        RoundBtn("minus", w.quieter, 26.dp) { sound(loud - .02f) }
-        Slide(loud, w.volume, Modifier.weight(1f), onHold = ::sound, onDone = ::sound)
-        RoundBtn("plus", w.louder, 26.dp) { sound(loud + .02f) }
+        RoundBtn("minus", w.quieter, 26.dp, enabled = !fixed) { sound(loud - .02f) }
+        Slide(loud, w.volume, Modifier.weight(1f), enabled = !fixed, onHold = ::sound, onDone = ::sound)
+        RoundBtn("plus", w.louder, 26.dp, enabled = !fixed) { sound(loud + .02f) }
     }
+    if (fixed) Small(w.volumeFixed, Modifier.padding(top = 8.dp))
 }
 
 @Composable
-private fun RoundBtn(icon: String, label: String, size: Dp, box: Dp = 60.dp, kind: Kind = Kind.PLAIN, onTap: () -> Unit) =
-    BtnBox(Modifier.width(box), kind, height = box, padding = 0.dp, label = label, onTap = onTap) { Icon(icon, size) }
+private fun RoundBtn(icon: String, label: String, size: Dp, box: Dp = 60.dp, kind: Kind = Kind.PLAIN, enabled: Boolean = true, onTap: () -> Unit) =
+    BtnBox(Modifier.width(box), kind, enabled, height = box, padding = 0.dp, label = label, onTap = onTap) { Icon(icon, size) }
 
 /** One of the row under the remote. */
 @Composable
