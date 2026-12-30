@@ -129,3 +129,44 @@ func TestTorrentFile(t *testing.T) {
 		t.Error("there is no file")
 	}
 }
+
+func TestNextStream(t *testing.T) {
+	ctx := t.Context()
+	s, _ := newService(t, nil)
+	m := store.Media{Type: "tv", TMDBID: 5, Title: "A Show"}
+	if err := s.Store.UpsertMedia(ctx, &m); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []store.Episode{{Season: 1, Episode: 1, AirDate: "2020-01-01"}, {Season: 1, Episode: 2, Title: "Second", AirDate: "2020-01-08"}, {Season: 2, Episode: 1, AirDate: "2021-01-01"}} {
+		e.MediaID = m.ID
+		if err := s.Store.UpsertEpisode(ctx, &e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pack, one := []byte(`{"title":"A Show S01 1080p WEB","infoHash":"aa","indexer":"Site"}`), []byte(`{"title":"A Show S01E01 1080p WEB","infoHash":"bb","indexer":"Site"}`)
+	at := func(season, episode int) stream.Title {
+		return stream.Title{Type: "tv", TMDBID: 5, Season: season, Episode: episode}
+	}
+	next, airs, id, err := s.NextStream(ctx, at(1, 1), pack)
+	if err != nil || next.Line != "S01E02 Second" || next.MediaID != m.ID || airs != "2020-01-08" || id == "" {
+		t.Fatal(next, airs, id, err)
+	}
+	if err := s.StreamAgain(ctx, id, next, pack); err != nil {
+		t.Fatal(err)
+	}
+	if src, err := s.StreamSource(ctx, id); err != nil || src.Magnet == "" || src.Title.Episode != 2 || src.ID != id || len(src.Kept) == 0 {
+		t.Errorf("%+v %v", src, err)
+	}
+	if next, _, id, err := s.NextStream(ctx, at(1, 1), one); err != nil || next.Episode != 2 || id != "" {
+		t.Error("that torrent has only the first", next, id, err)
+	}
+	if next, _, id, err := s.NextStream(ctx, at(1, 2), pack); err != nil || next.Season != 2 || next.Episode != 1 || id != "" {
+		t.Error("the next season isn't in the pack", next, id, err)
+	}
+	if next, _, _, err := s.NextStream(ctx, at(2, 1), pack); err != nil || next.TMDBID != 0 {
+		t.Error("that was the last", next, err)
+	}
+	if next, _, _, err := s.NextStream(ctx, stream.Title{Type: "movie", TMDBID: 5}, one); err != nil || next.TMDBID != 0 {
+		t.Error(next, err)
+	}
+}

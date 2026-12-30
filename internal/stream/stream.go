@@ -78,6 +78,9 @@ type Source struct {
 	// Pick chooses the video among the files, or gives why there is none.
 	Pick  func([]File) (int, error)
 	Title Title
+	// ID is what the release is known by, and Kept what it takes to find it again later.
+	ID   string
+	Kept []byte
 }
 
 // Title is what the video is of, for the screens that play it.

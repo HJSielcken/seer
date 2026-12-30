@@ -100,7 +100,7 @@ export async function playStream(stream, at) {
   const to = player();
   if (isScreen(to?.id)) { choosePlayer(to); sendTo(to.id.slice(onScreen.length), to.name, { stream, position: at }); return true; }
   if (to) return castTo(to, { stream, position: at, ...choices() });
-  location.hash = `#/watch/stream/${stream}${at ? `?at=${Math.floor(at)}` : ''}`;
+  location.hash = `#/watch/stream/${stream}${at === undefined ? '' : `?at=${Math.floor(at)}`}`;
   return false;
 }
 

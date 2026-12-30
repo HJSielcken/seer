@@ -101,7 +101,10 @@ app on an LG TV have it too: there the old one plays until the new one can. A Ch
 - Under **Subtitles** in the player are those in the video and those that come with the torrent. **Download** finds
   others, or takes your own `.srt` file. They are gone with the stream. Those in the video come in along with it, so
   after a jump they can take a few seconds. Subtitles that are pictures, as on a Blu-ray, can't be shown.
-- seer doesn't remember where you were in a stream, and it has no next episode yet.
+- What you stream is in **Continue watching** too, whether it is in the library or not. It goes on with the same torrent
+  where you were, and when nobody has that one any more you choose another. After an episode it has the next one, from the
+  day it is out: with the same torrent when that has the whole season, else you choose one. Once you watch the title from the library, that counts.
+  The player itself has no next episode for a stream yet.
 
 ## The app for an LG TV
 

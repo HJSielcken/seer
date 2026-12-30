@@ -53,6 +53,8 @@ type Player struct {
 	Files Files
 	// Streams has the torrents that play while they come in. It can be nil.
 	Streams *stream.Engine
+	// NextStream is core.Service.NextStream. It can be nil.
+	NextStream func(ctx context.Context, t stream.Title, kept []byte) (next stream.Title, airs, id string, err error)
 	// Convert makes them into what a screen can play. It can be nil.
 	Convert *convert.Engine
 	// Listen is the address seer listens on, for its port.
@@ -62,6 +64,8 @@ type Player struct {
 	answers time.Duration // see answersIn
 
 	resumed sync.Once
+
+	streamed sync.Mutex // what is kept of it, see streamed.go
 
 	mu       sync.Mutex
 	sessions map[string]*session
@@ -999,7 +1003,7 @@ func (p *Player) Seen(ctx context.Context, u store.User, id string, r Report) (S
 	return Said{Subtitles: s.edited(), Position: max(to, 0)}, nil
 }
 
-// at remembers where the video is, in Jellyfin too. now saves it at once.
+// at remembers where the video is, in Jellyfin too, or for a stream in seer. now saves it at once.
 func (p *Player) at(ctx context.Context, s *session, position float64, paused, now bool) {
 	s.mu.Lock()
 	if s.ended {
@@ -1009,7 +1013,7 @@ func (p *Player) at(ctx context.Context, s *session, position float64, paused, n
 	moved := position != s.Position
 	turned := paused != s.paused
 	s.Position, s.paused, s.seen = position, paused, time.Now()
-	save := s.Own && (now || turned || time.Since(s.saved) >= saveEvery-time.Second) && (moved || turned || now) && s.Duration > 0
+	save := (s.Own || s.stream != nil) && (now || turned || time.Since(s.saved) >= saveEvery-time.Second) && (moved || turned || now) && s.Duration > 0
 	// A player that stood still says nothing new. Meanwhile somebody may have gone on
 	// with it on another device, and Jellyfin has that.
 	if position == s.put {
@@ -1033,6 +1037,13 @@ func (p *Player) at(ctx context.Context, s *session, position float64, paused, n
 	s.mu.Unlock()
 	if !save || part < .01 && !again {
 		return
+	}
+	if s.stream != nil {
+		p.keepStreamed(ctx, s, position, finish)
+		return
+	}
+	if m, err := p.Store.Media(ctx, s.MediaID); err == nil { // from now on that is where they are
+		p.forgetStreamed(ctx, s.UserID, func(x streamed) bool { return x.Title.Type == m.Type && x.Title.TMDBID == m.TMDBID })
 	}
 	var err error
 	if finish {

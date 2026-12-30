@@ -114,6 +114,13 @@ func (s *Server) openStream(w http.ResponseWriter, r *http.Request) {
 	if !readBody(w, r, &body) {
 		return
 	}
+	// What they go on with can be of long ago.
+	if t, kept, ok := s.Play.StreamedWith(r.Context(), currentUser(r), body.ID); ok {
+		if err := s.Svc.StreamAgain(r.Context(), body.ID, t, kept); err != nil {
+			fail(w, err)
+			return
+		}
+	}
 	src, err := s.Svc.StreamSource(r.Context(), body.ID)
 	if err != nil {
 		fail(w, err)

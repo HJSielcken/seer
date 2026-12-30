@@ -84,6 +84,7 @@ func run(log *slog.Logger, logs *core.LogBuffer) error {
 	player := play.New(st, log, svc.Settings, svc.Jellyfin, svc.ResolveJellyfinID, env.Listen)
 	player.Files = svc
 	player.Streams = &stream.Engine{Settings: func() config.Stream { return svc.Settings().Play.Stream }, Limits: svc.TorrentLimits, Log: log}
+	player.NextStream = svc.NextStream
 	player.Convert = &convert.Engine{Log: log}
 	go player.Convert.Chip()
 	svc.Chip = func() core.Check {

@@ -141,7 +141,8 @@ func (c *Client) PlayItems(ctx context.Context, userID string, q url.Values) ([]
 }
 
 // Continue is what a user is halfway in and the next episode of the series they
-// follow, together with what they watched last first.
+// follow, together with what they watched last first. The date of a next episode is that of
+// the last one they watched.
 func (c *Client) Continue(ctx context.Context, userID string) ([]Item, error) {
 	var resume, next, seen struct {
 		Items []Item `json:"Items"`
@@ -177,6 +178,7 @@ func lastFirst(resume, next, seen []Item) []Item {
 		all = append(all, dated{it, it.UserData.LastPlayedDate.Time})
 	}
 	for _, it := range next {
+		it.UserData.LastPlayedDate.Time = watched[it.SeriesID]
 		all = append(all, dated{it, watched[it.SeriesID]})
 	}
 	slices.SortStableFunc(all, func(a, b dated) int { return b.at.Compare(a.at) })
