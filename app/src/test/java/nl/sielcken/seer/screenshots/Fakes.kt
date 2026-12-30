@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -71,7 +74,17 @@ class FakePlatform(private val server: HttpTransport, private val kept: MutableM
     override fun preload(url: String) { preloaded += url }
 
     @Composable
-    override fun Back(enabled: Boolean, onBack: () -> Unit) = Unit
+    override fun Back(enabled: Boolean, onBack: () -> Unit) {
+        val now by rememberUpdatedState(onBack)
+        DisposableEffect(enabled) {
+            val back = { now() }
+            if (enabled) backs += back
+            onDispose { backs -= back }
+        }
+    }
+
+    /** What the Back button does: the last one there is goes first, as on a phone. */
+    val backs = mutableListOf<() -> Unit>()
 
     override val visible = mutableStateOf(true)
     override val version = "0.1.0"

@@ -141,6 +141,7 @@ export function useParam(name, fallback = '', { replace = false } = {}) {
 export const isTitle = (route) => /^\/(media|tmdb|person)\//.test(route);
 const scrolls = new Map(); // of each step: how far down its page was, and how far each of its rows sideways
 let landed = {}; // the rows of the page you came back to
+let place = 0; // how far down that page was
 let entries = 0;
 
 // useRow keeps how far a row that scrolls sideways was, for when you come back
@@ -154,6 +155,17 @@ export function useRow(name) {
     if (landed[name]) row.current.scrollLeft = landed[name];
   }, []);
   return row;
+}
+
+// useLanding goes to where you were on a page that is short until it has loaded.
+// It never goes back up, in case you scrolled down meanwhile.
+export function useLanding(ready) {
+  const short = useRef(!ready);
+  useLayoutEffect(() => {
+    if (!ready || !short.current) return;
+    short.current = false;
+    if (place > scrollY) window.scrollTo(0, place);
+  }, [ready]);
 }
 
 const rowsNow = () => Object.fromEntries([...document.querySelectorAll('[data-row]')].map((el) => [el.dataset.row, el.scrollLeft]));
@@ -178,6 +190,7 @@ export function useRoute() {
       key = back || mark(last.route, isTitle(last.route) ? last.root : last.route);
       last = { route, root: history.state?.root };
       landed = scrolls.get(back)?.rows || {};
+      place = scrolls.get(back)?.top || 0;
       // Another filter of the same page leaves you where you are.
       setAt((old) => ({ route, top: back ? scrolls.get(back)?.top || 0 : pathOf(route) === pathOf(old.route) ? null : 0 }));
     };
