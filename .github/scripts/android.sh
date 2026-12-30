@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# What the Android workflow does (.github/workflows/android.yml): build, release, screenshots or comment.
+# What the Android workflow does (.github/workflows/android.yml): build, release, screenshots, keep-screenshots or comment.
 # A numbered release (.github/workflows/release.yml) builds with it too.
 set -euo pipefail
 
@@ -37,8 +37,7 @@ release() {
   fi
 }
 
-# Draws every screen and keeps the pictures in a hidden ref, one folder per pull request, so a clone never gets them.
-# The workflow skips it on a pull request without the label "screenshots", as it takes a while.
+# Draws every screen. The workflow skips it on a pull request without the label "screenshots", as it takes a while.
 screenshots() {
   # Maven Central sometimes turns down its download of Android with "too many requests". Only that is tried again.
   local try log="$RUNNER_TEMP/gradle.log"
@@ -47,8 +46,11 @@ screenshots() {
     if [ "$try" = 3 ] || ! grep -q "status code 429" "$log"; then return 1; fi
     sleep $((try * 60))
   done
+}
 
-  local shots="$PWD/app/build/outputs/roborazzi" tree="$RUNNER_TEMP/shots" base now try
+# Keeps the pictures, in shots/, in a hidden ref, one folder per pull request, so a clone never gets them.
+keep-screenshots() {
+  local shots="$PWD/shots" tree="$RUNNER_TEMP/shots" base now try
   now=$(date +%s)
   git config user.name "github-actions[bot]"
   git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -118,6 +120,6 @@ comment() {
 }
 
 case "${1:-}" in
-  build | release | screenshots | comment) "$1" ;;
-  *) echo "Usage: $0 build|release|screenshots|comment" >&2; exit 2 ;;
+  build | release | screenshots | keep-screenshots | comment) "$1" ;;
+  *) echo "Usage: $0 build|release|screenshots|keep-screenshots|comment" >&2; exit 2 ;;
 esac

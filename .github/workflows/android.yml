@@ -31,13 +31,14 @@ env:
   PR: ${{ github.event.pull_request.number }}
   SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
+# Gradle runs the code of every package, also of new versions nobody has looked at yet. So only
+# jobs without Gradle may write to the repository.
 jobs:
   build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write # the releases
     outputs:
       apk: ${{ steps.upload.outputs.artifact-url }}
+      id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -56,8 +57,20 @@ jobs:
           path: out/*.apk
           archive: false
           retention-days: 7
-      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        run: .github/scripts/android.sh release
+
+  release:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.id }}
+          path: out
+      - run: .github/scripts/android.sh release
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -68,10 +81,6 @@ jobs:
       contains(github.event.pull_request.labels.*.name, 'screenshots') ||
       github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
-    permissions:
-      contents: write # the screenshots, outside the branches
-    outputs:
-      commit: ${{ steps.shots.outputs.commit }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -80,10 +89,30 @@ jobs:
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
       - run: .github/scripts/android.sh screenshots
-        id: shots
+      - uses: actions/upload-artifact@v7
+        with:
+          name: screenshots
+          path: app/build/outputs/roborazzi/*.png
+          retention-days: 7
+
+  keep-screenshots:
+    needs: screenshots
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the screenshots, outside the branches
+    outputs:
+      commit: ${{ steps.keep.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: screenshots
+          path: shots
+      - run: .github/scripts/android.sh keep-screenshots
+        id: keep
 
   comment:
-    needs: [build, screenshots]
+    needs: [build, screenshots, keep-screenshots]
     if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
@@ -96,5 +125,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUILD: ${{ needs.build.result }}
           APK: ${{ needs.build.outputs.apk }}
-          SCREENSHOTS: ${{ needs.screenshots.result }}
-          COMMIT: ${{ needs.screenshots.outputs.commit }}
+          SCREENSHOTS: ${{ needs.screenshots.result == 'success' && needs.keep-screenshots.result || needs.screenshots.result }}
+          COMMIT: ${{ needs.keep-screenshots.outputs.commit }}
