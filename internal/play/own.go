@@ -14,15 +14,20 @@ import (
 
 // seer has a player of its own for the TV (web/tv), next to Google's. It draws
 // the subtitles as the web player does, and shows a button to skip the intro
-// and the next episode while the credits run. Google only starts it on a TV when
-// somebody registered it with them, so there is only one with an app ID in the
-// settings.
+// and the next episode while the credits run. It is one page for every seer, on
+// GitHub Pages (.github/workflows/cast.yml), registered with Google under one app ID.
+
+// CastApp is that app ID. The build of the image fills it in, from the variable
+// CAST_APP_ID in GitHub. Without it a TV gets Google's player.
+var CastApp string
 
 var appID = regexp.MustCompile(`^[0-9A-F]{8}$`)
 
-// ownApp is the app ID of seer's own player, or "".
+// ownApp is the app ID of seer's own player, or "". The page is on https, so a TV
+// may refuse to let it open seer's plain address in the same network. It then
+// needs a public URL with https (reachable in web/tv/tv.jsx).
 func (p *Player) ownApp() string {
-	if id := strings.ToUpper(strings.TrimSpace(p.Settings().Play.CastApp)); appID.MatchString(id) && id != cast.GooglePlayer {
+	if id := strings.ToUpper(strings.TrimSpace(p.castApp)); appID.MatchString(id) && id != cast.GooglePlayer && strings.HasPrefix(p.Settings().Notify.SeerURL, "https://") {
 		return id
 	}
 	return ""
@@ -90,6 +95,8 @@ type ownVideo struct {
 	Details     Details  `json:"details"`
 	// Backdrop is the address of the picture to show while the video loads.
 	Backdrop string `json:"backdrop,omitempty"`
+	// Public is seer's public URL, for when the TV can't open the address of the video.
+	Public string `json:"public,omitempty"`
 	// ByPage has the page on an LG TV put the pieces together itself, for when
 	// LG's own player could not play them.
 	ByPage bool `json:"byPage,omitempty"`

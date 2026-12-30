@@ -1,18 +1,14 @@
 package api
 
 import (
-	"bytes"
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
-	"io/fs"
 	"net"
 	"net/http"
 	"net/netip"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/HJSielcken/seer/internal/core"
 	"github.com/HJSielcken/seer/internal/play"
@@ -70,23 +66,7 @@ func (s *Server) playRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /play/{id}/{part...}", tv)
 	// seer's own player, which the TV opens. It stands here so that a sign-in in
 	// front of seer has one address to leave alone.
-	mux.HandleFunc("GET /play/tv/{file...}", s.tvPlayer)
 	mux.HandleFunc("OPTIONS /play/{id}/{part...}", tv)
-}
-
-func (s *Server) tvPlayer(w http.ResponseWriter, r *http.Request) {
-	file := cmp.Or(r.PathValue("file"), "index.html")
-	w.Header().Set("Cache-Control", "no-cache")
-	if strings.HasPrefix(file, "assets/") {
-		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-	}
-	b, err := fs.ReadFile(s.Web, "tv/"+file)
-	if err != nil {
-		w.Header().Set("Cache-Control", "no-cache")
-		http.NotFound(w, r)
-		return
-	}
-	http.ServeContent(w, r, file, time.Time{}, bytes.NewReader(b))
 }
 
 // isPlaying tells the calls apart that a player makes all the time.

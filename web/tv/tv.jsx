@@ -15,16 +15,17 @@ const say = (type, more) => { try { window.cast.framework.CastReceiverContext.ge
 
 // reachable gives the address of the video that works from here. A page with
 // https may not be allowed to open the plain address of seer in the same
-// network. Then the video comes from where this page came from.
-async function reachable(address) {
+// network. Then the video comes from seer's public URL. An older seer doesn't
+// tell that one.
+async function reachable(address, open) {
   const there = new URL(address);
-  if (there.origin === location.origin) return there.origin;
+  if (!open || there.origin === new URL(open).origin) return there.origin;
   const stop = new AbortController();
   const late = setTimeout(() => stop.abort(), 2500);
   try {
-    await fetch(`${there.origin}/play/tv/`, { mode: 'no-cors', signal: stop.signal });
+    await fetch(`${there.origin}/play/`, { mode: 'no-cors', signal: stop.signal });
     return there.origin;
-  } catch { return location.origin; } finally { clearTimeout(late); }
+  } catch { return new URL(open).origin; } finally { clearTimeout(late); }
 }
 
 function start() {
@@ -36,7 +37,7 @@ function start() {
   players.setMediaElement(video);
   players.setMessageInterceptor(MessageType.LOAD, async (request) => {
     const { media } = request;
-    const origin = await reachable(media.contentId), address = new URL(media.contentId);
+    const origin = await reachable(media.contentId, media.customData?.public), address = new URL(media.contentId);
     // contentId stays as seer gave it, as that is how seer knows it is its own.
     media.contentUrl = origin + address.pathname + address.search;
     begin(media, origin, /\.m3u8$/.test(media.contentId) ? media.contentUrl.replace(/[^/]*$/, '') : '');

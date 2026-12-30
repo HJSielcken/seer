@@ -25,7 +25,9 @@ COPY web/embed.go ./web/
 COPY --from=web /src/web/dist ./web/dist
 # What seer calls itself under System.
 ARG VERSION=dev
-RUN go build -ldflags="-s -w -X github.com/HJSielcken/seer/internal/core.Version=$VERSION" -o /out/seer ./cmd/seer
+# The app ID of seer's own player for Chromecasts. Without it they get Google's.
+ARG CAST_APP_ID=
+RUN go build -ldflags="-s -w -X github.com/HJSielcken/seer/internal/core.Version=$VERSION -X github.com/HJSielcken/seer/internal/play.CastApp=$CAST_APP_ID" -o /out/seer ./cmd/seer
 
 # --- the ffmpeg of Jellyfin, which has the drivers for the graphics chips of Intel and AMD
 FROM scratch AS ffmpeg-amd64

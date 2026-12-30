@@ -755,9 +755,6 @@ private fun Playing() {
         }
         if (d.now.on("play.cast")) Folds {
             Fold(f.tvMissing, paths = listOf("play.chromecasts")) { Tags("play.chromecasts", f.tvAddresses, f.tvAddressesHint, "192.168.1.20") }
-            Fold(f.castApp, paths = listOf("play.castApp")) {
-                TextSetting("play.castApp", f.castApp, cast?.app.orEmpty().ifEmpty { "1A2B3C4D" }, f.castAppHint(d.now.text("notify.seerUrl").ifEmpty { LocalApp.current.client.base }.trimEnd('/') + "/play/tv/"))
-            }
         }
     }
     Group(f.streams) {

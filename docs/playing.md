@@ -270,16 +270,12 @@ Without more, a TV plays with Google's player. seer has one of its own, with **S
 intro**, the countdown to the next episode and the subtitles as they look in the
 browser. It looks as the player of the app for LG TVs, and works with the remote of the TV
 as far as the TV passes its buttons on to what you cast; seer logs each one the first time
-(`a button of the TV's remote`). Google starts it only when you register it, which costs $5 once:
+(`a button of the TV's remote`).
 
-1. In the [Google Cast SDK Developer Console](https://cast.google.com/publish), add an
-   application of the type **Custom Receiver**, with the URL
-   `https://<your seer>/play/tv/`. It has to be `https`, and `/play/` has to work without
-   a sign-in in front of it.
-2. Fill in the application ID under Settings → Playback → Chromecast App ID, or as `SEER_CAST_APP`.
-3. Until you publish the application, it opens only on TVs whose serial number you add
-   in the same console. That takes about 15 minutes; then restart the TV. While it isn't
-   published, Chrome and the Android app find only those TVs by themselves.
+There is nothing to set up for it, but seer needs a public URL with `https` (Settings →
+General), and `/play/` has to work there without a sign-in in front of it. The player is a page on
+GitHub Pages, and a TV may refuse to let that open an address without `https`. Without such
+a URL a TV plays with Google's player.
 
 A TV that can't open it gets Google's player, and seer tries again after 5 minutes. That
 is for the TVs seer casts to itself. The player loads the video from your public URL when

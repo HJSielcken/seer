@@ -20,7 +20,7 @@ export const SECTIONS = [
   { key: 'jellyfin', group: 'watching', label: 'Jellyfin',
     terms: ['URL', 'API key', 'Public URL for links', 'Import library now'] },
   { key: 'play', group: 'watching', label: w.play,
-    terms: ['Chromecast', 'Cast', strings.users.castName, f.tvs, f.castOn, f.tvMissing, f.tvAddresses, f.castApp, f.streamsOn, f.streamsMore, f.streamsBuffer, f.streamsMost, f.streamsLimits, f.streamsPort] },
+    terms: ['Chromecast', 'Cast', strings.users.castName, f.tvs, f.castOn, f.tvMissing, f.tvAddresses, f.streamsOn, f.streamsMore, f.streamsBuffer, f.streamsMost, f.streamsLimits, f.streamsPort] },
   { key: 'users', group: 'people', label: 'Users',
     terms: ['Default permissions', 'Requests per week', 'Weekly limit', 'Who may sign in', 'Auto-approve', 'Manage settings', 'Manage users'] },
   { key: 'email', group: 'people', label: 'Email',

@@ -115,6 +115,8 @@ as the player of this app: what they share is in `web/src/player-parts.jsx`, `st
 - A stream starts on the TV as on any device: `StreamPicker` without the choice of a device, then `WatchOnTV`, which waits until the stream is ready before it
   asks seer to play it.
 - What is only for a TV and its remote has no counterpart in the Android app.
+- The page for a Chromecast (`web/tv`) is on GitHub Pages, one for every seer (`.github/workflows/cast.yml`), and not in the image. So a newer page
+  meets an older seer, and for a moment the other way round: add to what they tell each other (`ownVideo` and `said` in `internal/play/own.go`), and don't change or remove what is in it.
 
 ## The app for Debian and Ubuntu
 

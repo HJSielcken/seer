@@ -52,7 +52,6 @@ var fromEnv = []envSetting{
 	{"SEER_TV_RESOLUTIONS", "profile.tvResolutions", func(s *Settings) any { return &s.Profile.TVResolutions }},
 	{"SEER_SUBTITLE_LANGUAGES", "subtitles.languages", func(s *Settings) any { return &s.Subtitles.Languages }},
 	{"SEER_CHROMECASTS", "play.chromecasts", func(s *Settings) any { return &s.Play.Chromecasts }},
-	{"SEER_CAST_APP", "play.castApp", func(s *Settings) any { return &s.Play.CastApp }},
 }
 
 // value is what the variable says. One that is empty, or no number or yes or no

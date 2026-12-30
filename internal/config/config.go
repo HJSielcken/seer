@@ -288,10 +288,7 @@ type Play struct {
 	// for when seer can't find them by itself. In a container it only can with
 	// network_mode: host.
 	Chromecasts []string `json:"chromecasts"`
-	// CastApp is the app ID of seer's own player for the TV, from Google's
-	// Cast developer console. Empty uses Google's player.
-	CastApp string `json:"castApp"`
-	Stream  Stream `json:"stream"`
+	Stream      Stream   `json:"stream"`
 }
 
 // Stream is watching a torrent while it comes in, without a download.
