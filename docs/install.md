@@ -57,7 +57,7 @@ your own in `.env` if they are elsewhere.
 ### Chromecasts
 
 seer can't find Chromecasts from inside Docker's network. Fill in their addresses as
-`SEER_CHROMECASTS`, or under Settings → Playing. With `network_mode: host` instead of
+`SEER_CHROMECASTS`, or under Settings → Playback. With `network_mode: host` instead of
 `ports`, seer finds them by itself, but the other containers have no names then: use the
 address of the server for them, and open port 8191 of FlareSolverr.
 
@@ -65,7 +65,7 @@ address of the server for them, and open port 8191 of FlareSolverr.
 
 [Streaming a torrent](playing.md#streaming-a-torrent) works without one, as seer connects to
 others itself. With an open port others can connect to seer too, which helps when few people have
-a torrent. Fill in a port under Settings → Playing → Memory, speed and connections, such as 6882, add
+a torrent. Fill in a port under Settings → Playback → Streaming limits, such as 6882, add
 `"6882:6882/tcp"` and `"6882:6882/udp"` to the `ports` of seer, and forward it in your router. Take
 another one than qBittorrent has.
 

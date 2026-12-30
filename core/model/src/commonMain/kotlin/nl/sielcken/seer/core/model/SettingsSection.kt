@@ -30,7 +30,7 @@ enum class SettingsSection(val key: String, val group: SettingsGroup, val label:
     IMPORT("import", SettingsGroup.DOWNLOADS, w.importing, listOf(f.moviesLibrary, f.seriesLibrary, f.differentPaths, f.rename, f.removeAfter, f.strikes, f.keepFree, f.blockedExtensions)),
     SUBTITLES("subtitles", SettingsGroup.DOWNLOADS, w.subtitles, listOf(f.findAfter, f.subtitleLanguages, "SubVault", "YIFY Subtitles", f.openSubtitles, f.noHi, f.betterSubtitles)),
     JELLYFIN("jellyfin", SettingsGroup.WATCHING, w.jellyfin, listOf(f.url, f.apiKey, f.publicLinks, f.importNow)),
-    PLAY("play", SettingsGroup.WATCHING, w.play, listOf(f.playOn, Strings.Users.watch, "Chromecast", Strings.Users.castName, f.tvs, f.tvAddresses, f.streamsOn, f.streamsBuffer, f.streamsMost, f.streamsLimits, f.streamsPort)),
+    PLAY("play", SettingsGroup.WATCHING, w.play, listOf("Chromecast", Strings.Users.castName, f.tvs, f.castOn, f.tvMissing, f.tvAddresses, f.streamsOn, f.streamsMore, f.streamsBuffer, f.streamsMost, f.streamsLimits, f.streamsPort)),
     USERS("users", SettingsGroup.PEOPLE, w.users, listOf(f.newUsersCan, f.weeklyLimit, f.allowed)),
     EMAIL("email", SettingsGroup.PEOPLE, w.email, listOf(f.emailOn, f.host, f.port, f.username, f.password, f.smtps, f.insecure, f.fromAddress, f.sendTestEmail)),
     WEBHOOKS("webhooks", SettingsGroup.PEOPLE, w.webhooks, listOf("Discord", "ntfy", "Gotify", "JSON", f.appToken, f.sendFor)),
@@ -119,7 +119,7 @@ fun SettingsSection.state(s: JsonElement, system: SystemStatus?): Pair<SectionSt
             }
         }
         SettingsSection.SUBTITLES -> if (s.on("subtitles.enabled")) checked else SectionState.OFF to w.off
-        SettingsSection.PLAY -> switched("play.enabled", if (s.on("play.cast")) w.playBoth else w.playOwn)
+        SettingsSection.PLAY -> SectionState.ON to if (s.on("play.cast")) w.playBoth else w.playOwn
         SettingsSection.USERS -> s.number("users.weeklyLimit").toInt().let { SectionState.ON to if (it > 0) w.weekly(Count.requests(it)) else w.noLimit }
         SettingsSection.EMAIL -> switched("notify.email.enabled", w.through(s.text("notify.email.host").ifEmpty { w.noServer }))
         SettingsSection.WEBHOOKS -> s.items("notify.webhooks").size.let { if (it > 0) SectionState.ON to w.setUp(it) else SectionState.OFF to w.none }

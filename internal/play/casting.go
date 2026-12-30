@@ -121,7 +121,7 @@ func (c *casting) link() (screen, *session) {
 // TVs lists the TVs, and what is on them.
 func (p *Player) TVs() Casts {
 	out := Casts{Devices: []TV{}, Casts: []Cast{}}
-	if st := p.Settings().Play; !st.Enabled || !st.Cast {
+	if !p.Settings().Play.Cast {
 		out.Off = true
 		return out
 	}
@@ -206,8 +206,7 @@ func position(st cast.Status) float64 {
 
 // Cast plays something on a TV. It returns at once: what comes of it is in TVs.
 func (p *Player) Cast(ctx context.Context, u store.User, device string, r Request) error {
-	st := p.Settings().Play
-	if !st.Enabled || !st.Cast {
+	if !p.Settings().Play.Cast {
 		return ErrCastOff
 	}
 	p.mu.Lock()

@@ -77,15 +77,15 @@ torrent: those that suit your device come first, the best of them on top. In the
 app on an LG TV have it too: there the old one plays until the new one can. A Chromecast has it only on the remote.
 
 - People need the permission **Stream**, besides **Watch** or **Play on TV**. Administrators
-  have it. Settings → Playing turns it off for everybody.
+  have it. Settings → Playback turns it off for everybody.
 - Nothing is stored on the server. A part of the video is in memory, 1 GB per stream (set it under
-  **Memory, speed and connections**), and less when the server has little left. In that part you jump at once,
+  **Streaming limits**), and less when the server has little left. In that part you jump at once,
   and while you pause it fills. For a jump to elsewhere the torrent has to bring that part first, which takes a
   few seconds or more.
 - Two streams can run at once. One stops fetching the moment somebody quits, and a minute later it is gone.
 - A stream fills its memory as fast as your connection goes. When that slows down the rest of the house, set
   a speed limit in qBittorrent: streams keep to it too, also to its alternative one, unless you turn that off under
-  **Memory, speed and connections**. The video needs its bit rate: 8 Mbps is 1000 KB per second.
+  **Streaming limits**. The video needs its bit rate: 8 Mbps is 1000 KB per second.
 - What your device doesn't play, seer converts while it comes in: another kind of file (which is no work), the
   sound, or the picture, to at most 1080p without HDR. The list says which. Those that keep their picture are on
   top, as they start sooner and look best. A name doesn't tell everything, so seer decides once it starts.
@@ -224,7 +224,7 @@ port 8009, and the TV has to reach seer. There are two ways to run it in a conta
   open. `ports:` does nothing in this mode; `SEER_LISTEN` (such as `:8585`) sets the
   port.
 - **The normal network.** seer can't find TVs, so give their addresses under
-  Settings → Playing → A TV is missing, or as `SEER_CHROMECASTS`. Let your router always give a TV the
+  Settings → Playback → Add TV by IP, or as `SEER_CHROMECASTS`. Let your router always give a TV the
   same address. The TVs get the video from the public URL (Settings → General).
 
 The cast button at the top right of Home, or Devices in the menu, chooses where to

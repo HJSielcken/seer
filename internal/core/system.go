@@ -338,7 +338,7 @@ func (s *Service) System(ctx context.Context, dataDir string) SystemStatus {
 		sub.Detail = "off"
 	}
 	out.Checks = append(out.Checks, sub)
-	if s.Chip != nil && st.Play.Enabled && st.Play.Stream.Enabled {
+	if s.Chip != nil && st.Play.Stream.Enabled {
 		out.Checks = append(out.Checks, s.Chip())
 	}
 	order := map[string]int{"qBittorrent": 0, "Jellyfin": 1, "TMDB": 2, "Subtitles": 3, chipName: 4}

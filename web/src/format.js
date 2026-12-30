@@ -1,4 +1,5 @@
 // Dates, times and episode labels as people read them.
+import { bytes } from './api.js';
 import { fill, strings } from './strings.js';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -7,6 +8,15 @@ export const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.g
 export const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 export const clock = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 export const today = () => iso(new Date());
+
+/** The speed limits qBittorrent keeps to now, for under the switch that has streams keep to them too. */
+export function limitsNow(t) {
+  const f = strings.form, MB = 1 << 20;
+  if (!t) return f.streamsLimitsHint;
+  if (!t.dl_rate_limit && !t.up_rate_limit) return f.streamsLimitsNone;
+  const limit = (n) => (!n ? f.noSpeedLimit : n < MB ? `${bytes(n)}/s` : `${(n / MB).toFixed(1).replace('.0', '')} MB/s`);
+  return fill(f.streamsLimitsNow, { down: limit(t.dl_rate_limit), up: limit(t.up_rate_limit) });
+}
 
 export const ago = (t) => {
   const s = (Date.now() - new Date(t)) / 1000;
