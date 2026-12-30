@@ -123,7 +123,12 @@ data class MediaFile(
     val subtitles: Map<String, String> = emptyMap(),
     val subsCheckedAt: String? = null,
     val found: Boolean = false,
-)
+    /** The torrent that comes in, when it is the video of one and not a file of the library. */
+    val stream: String = "",
+) {
+    /** Where its subtitles are. */
+    val base get() = if (stream.isEmpty()) "/files/$id" else "/streams/$stream"
+}
 
 @Serializable
 data class ReleaseDates(

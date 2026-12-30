@@ -12,7 +12,7 @@ import (
 func TestStreamPermission(t *testing.T) {
 	stream, watch := store.User{Permissions: []string{store.PermStream}}, store.User{Permissions: []string{store.PermWatch, store.PermCast}}
 	for _, x := range [][2]string{
-		{"GET", "/api/streams/search"}, {"POST", "/api/streams"}, {"GET", "/api/streams/x"}, {"DELETE", "/api/streams/x"},
+		{"GET", "/api/streams/search"}, {"POST", "/api/streams"}, {"GET", "/api/streams/x"}, {"GET", "/api/streams/x/subtitles/en"}, {"POST", "/api/streams/x/subtitles/en"}, {"POST", "/api/streams/x/subtitles/en/upload"}, {"DELETE", "/api/streams/x"},
 	} {
 		perm := permFor(x[0], x[1])
 		if !stream.Can(perm) || watch.Can(perm) {

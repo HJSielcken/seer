@@ -57,6 +57,7 @@ import nl.sielcken.seer.core.model.SubtitleItem
 import nl.sielcken.seer.core.model.SubtitleSearch
 import nl.sielcken.seer.core.model.SubtitleView
 import nl.sielcken.seer.core.model.Tone
+import nl.sielcken.seer.core.model.StreamStatus
 import nl.sielcken.seer.core.model.allLanguages
 import nl.sielcken.seer.core.model.by
 import nl.sielcken.seer.core.model.bytes
@@ -94,12 +95,25 @@ fun App.subtitles(f: MediaFile, wanted: List<String>, canFind: Boolean, find: St
 
 /**
  * What the player and the remote of a TV can do about the subtitles of the file that plays: download another, and take out
- * what is for the hearing-impaired. [onChanged] has the screen look again which subtitles there are: with the key of the one
+ * what is for the hearing-impaired. Of a torrent that comes in you can only add one, and it is gone with the stream. [onChanged] has the screen look again which subtitles there are: with the key of the one
  * to show, and whether that is the one that was on. [onOpen] and [onClosed] are for around the sheets.
  */
 @Composable
 fun SubtitleTools(p: Playback, track: PlayTrack?, onOpen: () -> Unit = {}, onClosed: () -> Unit = {}, onChanged: (key: String, same: Boolean) -> Unit) {
     val app = LocalApp.current
+    if (p.stream.isNotEmpty()) {
+        if (app.can(Permission.STREAM)) Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            Btn(Strings.Releases.download, Modifier.weight(1f), icon = "activity") {
+                app.launch {
+                    val s = app.client.get<StreamStatus>("/streams/${p.stream}")
+                    onOpen()
+                    val f = MediaFile(episode = p.episode.takeIf { it > 0 }, path = s.file, stream = p.stream)
+                    app.subtitles(f, s.subtitleLanguages, s.canFindSubtitles, s.subtitleLanguages.firstOrNull() ?: "en", onClosed) { key, _ -> onChanged(key, false) }
+                }
+            }
+        }
+        return
+    }
     if (p.file == 0L || !app.can(Permission.LIBRARY)) return
     fun open(then: (MediaPage, MediaFile) -> Unit) = app.launch {
         val detail = app.client.get<MediaPage>("/media/${p.mediaId}")
@@ -138,7 +152,7 @@ private fun SubtitlesSheet(sheet: Sheet, f: MediaFile, wanted: List<String>, can
     var lang by remember { mutableStateOf(find ?: missing ?: wanted.firstOrNull() ?: "en") }
     var typed by remember { mutableStateOf("") }
     var words by remember { mutableStateOf("") }
-    val found = search<SubtitleSearch>(if (tab == "search" && canFind) "/files/${f.id}/subtitles/$lang" + (if (words.isEmpty()) "" else "?q=${escaped(words)}") else null) { it.waiting.isEmpty() }
+    val found = search<SubtitleSearch>(if (tab == "search" && canFind) "${f.base}/subtitles/$lang" + (if (words.isEmpty()) "" else "?q=${escaped(words)}") else null) { it.waiting.isEmpty() }
     val data = found.data
     val failed = data?.errors.orEmpty().map { it.substringBefore(": ") }
     fun words(text: String) { typed = text; words = text; searching = false }
@@ -146,14 +160,18 @@ private fun SubtitlesSheet(sheet: Sheet, f: MediaFile, wanted: List<String>, can
         sheet, w.title, f.path.substringAfterLast('/'), fill = true,
         tools = { if (tab == "search" && canFind) Btn(Strings.Releases.search, kind = Kind.PLAIN, icon = "search", padding = 10.dp) { searching = !searching } },
         bar = {
-            Seg(listOf("manage" to w.manage, "search" to w.search), tab, Modifier.fillMaxWidth(), fill = true) { tab = it; searching = false }
+            if (f.stream.isEmpty()) Seg(listOf("manage" to w.manage, "search" to w.search), tab, Modifier.fillMaxWidth(), fill = true) { tab = it; searching = false }
             if (tab == "search" && canFind) {
                 if (searching) OtherWords(typed, "", { typed = it }) { words(typed.trim()) } else if (words.isNotEmpty()) ResultsFor(words) { words("") }
                 val language: @Composable RowScope.() -> Unit = { LanguagePick(lang, wanted) { lang = it } }
                 if (data != null && data.sites > 0 && found.error == null) SearchStatus(data.sites, data.waiting, failed, language) else StatusBar(w.language, end = language)
             }
         },
-        foot = if (tab == "manage") ({ Btn(w.addOwn, Modifier.fillMaxWidth(), icon = "plus", enabled = !sheet.busy) { app.addSubtitle(f, wanted) } }) else null,
+        foot = if (tab == "manage" || f.stream.isNotEmpty()) ({
+            Btn(w.addOwn, Modifier.fillMaxWidth(), icon = "plus", enabled = !sheet.busy) {
+                app.addSubtitle(f, wanted) { key, lang -> if (f.stream.isNotEmpty()) { sheet.close(); onAdded?.invoke(key, lang) } }
+            }
+        }) else null,
     ) {
         if (tab == "manage") ManageTab(sheet, f, wanted)
         else if (!canFind) {
@@ -177,7 +195,7 @@ private fun LanguagePick(value: String, wanted: List<String>, onPick: (String) -
 /** Yours first, then all others by name. */
 private fun languages(wanted: List<String>) = (wanted + (allLanguages - wanted.toSet()).sortedBy { languageName(it) }).map { it to languageName(it) }
 
-fun App.addSubtitle(f: MediaFile, wanted: List<String>) = show { sheet ->
+fun App.addSubtitle(f: MediaFile, wanted: List<String>, onAdded: (key: String, lang: String) -> Unit = { _, _ -> }) = show { sheet ->
     var lang by remember { mutableStateOf(wanted.firstOrNull() ?: "en") }
     SheetFrame(sheet, w.addOwn) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -192,9 +210,10 @@ fun App.addSubtitle(f: MediaFile, wanted: List<String>) = show { sheet ->
                     else this@addSubtitle.launch {
                         sheet.busy = true
                         try {
-                            client.post("/files/${f.id}/subtitles/$lang/upload", buildJsonObject { put("data", Base64.encode(bytes)) })
+                            val answer = client.post("${f.base}/subtitles/$lang/upload", buildJsonObject { put("data", Base64.encode(bytes)) })
                             toast(w.added(languageName(lang)))
                             sheet.close()
+                            onAdded(answer.jsonObject["key"]?.jsonPrimitive?.contentOrNull.orEmpty(), lang)
                         } finally { sheet.busy = false }
                     }
                 }
@@ -268,10 +287,10 @@ private fun SearchTab(sheet: Sheet, f: MediaFile, found: Searched<SubtitleSearch
     fun choose(s: FoundSubtitle) = app.launch {
         getting = s.key
         try {
-            val key = app.client.post("/files/${f.id}/subtitles/$lang", SeerJson.encodeToJsonElement(s)).jsonObject["key"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val key = app.client.post("${f.base}/subtitles/$lang", SeerJson.encodeToJsonElement(s)).jsonObject["key"]?.jsonPrimitive?.contentOrNull.orEmpty()
             app.toast(w.added(name))
             // With hearing-impaired tags, show them right away.
-            val view = runCatching { app.client.get<SubtitleView>(subtitlePath(f, key)) }.getOrNull()
+            val view = if (f.stream.isNotEmpty()) null else runCatching { app.client.get<SubtitleView>(subtitlePath(f, key)) }.getOrNull()
             onDone(key, view != null && (view.hi || view.cleaned))
         } finally { getting = null }
     }

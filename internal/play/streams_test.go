@@ -5,11 +5,14 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/HJSielcken/seer/internal/config"
@@ -18,6 +21,7 @@ import (
 	"github.com/HJSielcken/seer/internal/store"
 	"github.com/HJSielcken/seer/internal/stream"
 	"github.com/HJSielcken/seer/internal/stream/streamtest"
+	"github.com/HJSielcken/seer/internal/subs"
 )
 
 // torrent has the lab stream a file with the name, of noise or of film.
@@ -38,7 +42,7 @@ func (l *lab) torrent(t *testing.T, name string) (id string, data []byte) {
 	magnet := streamtest.Seed(t, dir, name, 256<<10)
 	if l.Streams == nil {
 		l.Streams = &stream.Engine{Log: slog.New(slog.DiscardHandler), Change: streamtest.Quiet,
-			Settings: func() config.Stream { return config.Stream{Enabled: true, Streams: 2, UploadKB: 100} }}
+			Settings: func() config.Stream { return config.Stream{Enabled: true, Streams: 2} }}
 		t.Cleanup(l.Streams.Stop)
 	}
 	s, err := l.Streams.Open("kid", stream.Source{Name: name, Magnet: magnet, Pick: func([]stream.File) (int, error) { return 0, nil },
@@ -79,13 +83,28 @@ func TestStreamHereAndOnTV(t *testing.T) {
 		t.Errorf("Jellyfin was asked: %v", l.jf.calls[calls:])
 	}
 
+	// Somebody adds a subtitle, which is on from then on.
+	st, _ := l.Streams.Get(id)
+	key := st.AddSubtitle(stream.Subtitle{Name: "A.Show.S01E02-GRP", Lang: "nl"}, []subs.Cue{{Timing: "00:00:01,000 --> 00:00:02,500", Text: "Hoi"}})
+	now, err := l.SubtitlesChanged(ctx, kid, p.ID, Changed{Key: key, Subtitle: -1})
+	if err != nil || len(now.Subtitles) != 1 || now.Subtitle != now.Subtitles[0].Index || now.Subtitles[0].Label != "Dutch" || now.Subtitles[0].Source != "downloaded" || now.Subtitles[0].Live {
+		t.Fatalf("%+v %v", now, err)
+	}
+	if w := l.get(kid, p.ID, fmt.Sprintf("subtitles/%d.vtt", now.Subtitle), ""); !strings.Contains(w.Body.String(), "00:00:01.000 --> 00:00:02.500\nHoi") {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+	if err := l.SetDelay(ctx, kid, p.ID, Delay{now.Subtitle, 1.5}); err != nil {
+		t.Error(err)
+	}
+
 	// To the TV: the same stream goes on there.
 	m, err := l.Move(ctx, kid, MoveRequest{From: Place{Play: p.ID}, To: Place{TV: tvID}})
 	if err != nil || m.Stream != id {
 		t.Fatal(m, err)
 	}
 	until(t, "it plays on the TV", func() bool { return l.cast().State == "playing" })
-	if c := l.cast(); c.Playback.Stream != id || c.Playback.Title != "Elsewhere" || !c.Playback.Direct {
+	if c := l.cast(); c.Playback.Stream != id || c.Playback.Title != "Elsewhere" || !c.Playback.Direct ||
+		c.Playback.Subtitle != now.Subtitle || c.Playback.Subtitles[0].Delay != 1.5 {
 		t.Errorf("%+v", c.Playback)
 	}
 	until(t, "the browser is off", func() bool { _, err := l.find(kid, p.ID); return errors.Is(err, ErrMoved) })
@@ -102,6 +121,20 @@ func TestStreamHereAndOnTV(t *testing.T) {
 	l.Streams.Close(id)
 	if _, err := l.Start(ctx, kid, Request{Stream: id}); !errors.Is(err, stream.ErrGone) {
 		t.Error(err)
+	}
+}
+
+func TestStreamTracks(t *testing.T) {
+	t.Parallel()
+	got := streamTracks(jellyfin.Source{Streams: []jellyfin.Stream{
+		{Type: "Video"}, {Type: "Subtitle", Index: 2, Language: "nld", Text: true}, {Type: "Subtitle", Index: 3, Language: "eng", Title: "SDH", HI: true, Text: true}, {Type: "Subtitle", Index: 4, Text: true}}})
+	want := []Track{
+		{Index: 2, Name: "Dutch", Lang: "nld", Key: "track:2", Source: "embedded", Live: true, rank: 1},
+		{Index: 3, Name: "SDH", Lang: "eng", Key: "track:3", Source: "embedded", Live: true},
+		{Index: 4, Name: "Track 4", Key: "track:4", Source: "embedded", Live: true, rank: 1},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("%+v", got)
 	}
 }
 

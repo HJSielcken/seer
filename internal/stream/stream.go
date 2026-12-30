@@ -18,7 +18,6 @@ import (
 
 	"github.com/anacrolix/torrent"
 	"github.com/anacrolix/torrent/metainfo"
-	"golang.org/x/time/rate"
 
 	"github.com/HJSielcken/seer/internal/config"
 	"github.com/HJSielcken/seer/internal/jellyfin"
@@ -110,6 +109,8 @@ type Status struct {
 type Engine struct {
 	Settings func() config.Stream
 	Log      *slog.Logger
+	// Limits are those of qBittorrent now, in bytes a second; 0 is none. It may be nil.
+	Limits func(context.Context) (down, up int64, err error)
 	// Change is for the tests.
 	Change func(*torrent.ClientConfig)
 
@@ -118,6 +119,7 @@ type Engine struct {
 	inside  *inside
 	streams map[string]*Stream
 	opening int
+	speed   limits
 }
 
 // Stream is a video that comes from a torrent.
@@ -133,6 +135,7 @@ type Stream struct {
 	memory  *memory
 	began   time.Time
 	started chan struct{} // closed once it is ready or failed
+	subs    subtitles
 
 	mu      sync.Mutex
 	state   string
@@ -240,11 +243,7 @@ func (e *Engine) start(set config.Stream) error {
 	c.DefaultStorage = newMemory(smallest) // each torrent has its own
 	c.EstablishedConnsPerTorrent = 80
 	c.Seed = false
-	if set.UploadKB > 0 {
-		c.UploadRateLimiter = rate.NewLimiter(rate.Limit(set.UploadKB<<10), 256<<10)
-	} else {
-		c.NoUpload = true
-	}
+	c.DownloadRateLimiter, c.UploadRateLimiter = e.speed.start()
 	if e.Change != nil {
 		e.Change(c)
 	}
@@ -263,6 +262,7 @@ func (e *Engine) start(set config.Stream) error {
 		return err
 	}
 	e.client, e.inside = client, in
+	go e.limit(e.speed.now())
 	return nil
 }
 
@@ -309,6 +309,12 @@ func (e *Engine) Run(ctx context.Context) {
 			return
 		case <-t.C:
 			e.sweep(time.Now())
+			e.mu.Lock()
+			busy := e.client != nil
+			e.mu.Unlock()
+			if busy {
+				e.limit(e.speed.now())
+			}
 		}
 	}
 }
@@ -352,6 +358,7 @@ func (e *Engine) rest() {
 	if client != nil {
 		client.Close()
 		in.close()
+		e.Log.Info("no streams left, disconnected from the network of torrents")
 	}
 }
 
@@ -379,20 +386,35 @@ func (s *Stream) stop() {
 	if head != nil {
 		_ = head.Close()
 	}
+	stats := s.t.Stats()
 	s.t.Drop()
 	_ = s.memory.close()
-	s.e.Log.Info("stream ended", "release", s.Source.Name)
+	s.e.Log.Info("stream ended", "release", s.Source.Name, "after", time.Since(s.began).Round(time.Second).String(),
+		"downloadedMB", stats.BytesReadData.Int64()>>20, "uploadedMB", stats.BytesWrittenData.Int64()>>20)
 }
 
 // Use tells that something plays the stream, which keeps it until Release.
-func (s *Stream) Use() { s.mu.Lock(); s.users++; s.mu.Unlock() }
+func (s *Stream) Use() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.users++; s.users == 1 {
+		s.t.AllowDataDownload()
+		s.t.AllowDataUpload()
+	}
+}
 
-// Release is for when that is over.
+// Release is for when that is over. What came in stays for a moment, for who goes on
+// after all, but nothing more is fetched or shared: that would only keep the
+// connection busy.
 func (s *Stream) Release() {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.users--
 	s.touched = time.Now()
-	s.mu.Unlock()
+	if s.users == 0 {
+		s.t.DisallowDataDownload()
+		s.t.DisallowDataUpload()
+	}
 }
 
 func (s *Stream) inUse() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.users > 0 }
@@ -452,6 +474,7 @@ func (s *Stream) prepare() error {
 		}
 		return err
 	}
+	s.findSubtitles(all, i, &media)
 	s.mu.Lock()
 	s.media = media
 	s.mu.Unlock()

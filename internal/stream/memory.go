@@ -217,6 +217,18 @@ func (m *memory) ready(index, last int) int {
 	return n
 }
 
+// read copies from a complete piece, and gives 0 when it isn't there. It doesn't count as
+// use, so it keeps no piece in memory.
+func (m *memory) read(index int, b []byte, off int64) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p := m.pieces[index]
+	if p == nil || !p.done || p.b == nil || off >= p.length {
+		return 0
+	}
+	return copy(b, p.b[off:p.length])
+}
+
 // empty gives all of it back. Who needs a piece gets it anew.
 func (m *memory) empty() {
 	m.mu.Lock()

@@ -160,7 +160,9 @@ class ScreenshotTest(private val shot: Shot) {
             shot("47-stream", "/tmdb/movie/105", FIRST + Strings.Stream.title, tall = 1100), shot("47-stream-unfit", "/tmdb/movie/105", FIRST + Strings.Stream.title, Strings.Stream.unfitOne(1), dark = true, tall = 1300),
             Shot("47-stream-on-tv", "/tmdb/movie/105", listOf(FIRST + Strings.Stream.title), onTV = true), shot("47-stream-series", "/tmdb/tv/203", "Season 1", tall = 1800),
             shot("47-stream-episode", "/media/2", Strings.Stream.part("S02E04"), dark = true), shot("47-stream-episode-menu", "/media/2", Strings.Common.moreFor(Strings.Title.episode(4)), tall = 2000),
-            Shot("48-stream-starts", "/watch/stream/s2", dark = true, wide = true), Shot("48-stream-plays", "/watch/stream/s1", dark = true, wide = true), Shot("48-stream-torrent", "/watch/stream/s1", listOf(Strings.Stream.torrent), dark = true, wide = true),
+            Shot("48-stream-starts", "/watch/stream/s2", dark = true, wide = true), Shot("48-stream-plays", "/watch/stream/s1", dark = true, wide = true), Shot("48-stream-subtitles", "/watch/stream/s1", listOf(Strings.Play.subtitles), dark = true, wide = true),
+            Shot("48-stream-subtitles-search", "/watch/stream/s1", listOf(Strings.Play.subtitles, Strings.Releases.download), dark = true),
+            Shot("48-stream-torrent", "/watch/stream/s1", listOf(Strings.Stream.torrent), dark = true, wide = true),
             shot("50-settings", "/settings", tall = 1500), shot("52-settings-streams", "/settings/play", Strings.Form.streamsMore, tall = 1900), shot("52-settings-indexer-open", "/settings/indexers", Strings.Form.needsSolverAccount, dark = true, tall = 1500),
         ) + listOf("quality", "indexers", "qbittorrent", "import", "jellyfin", "play", "subtitles", "tmdb", "users", "email", "webhooks", "arr", "claude")
             .map { shot("51-settings-$it", "/settings/$it", tall = 1500) }

@@ -3,14 +3,20 @@ package play
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 
+	"golang.org/x/text/language"
+	"golang.org/x/text/language/display"
+
 	"github.com/HJSielcken/seer/internal/jellyfin"
 	"github.com/HJSielcken/seer/internal/release"
 	"github.com/HJSielcken/seer/internal/store"
+	"github.com/HJSielcken/seer/internal/stream"
+	"github.com/HJSielcken/seer/internal/subs"
 )
 
 // This file plays torrents while they come in (internal/stream). Jellyfin has no part
@@ -73,9 +79,65 @@ func (p *Player) startStream(ctx context.Context, u store.User, r Request, tv, b
 	s.Bars = p.bars[s.Item]
 	p.mu.Unlock()
 	s.address(base)
+	inside := []Track{}
+	if !r.plain {
+		inside = streamTracks(src)
+	}
+	s.Subtitles = merge(inside, streamSubtitles(st))
+	s.Subtitle = p.subtitleFor(ctx, s, r, s.Subtitles)
+	p.complete(ctx, s, s.Subtitles)
 	st.Use()
 	p.add(s)
 	return s, nil
+}
+
+// streamTracks are the subtitles in the video of a stream.
+func streamTracks(src jellyfin.Source) []Track {
+	list := tracks(src, "Subtitle")
+	for i, x := range list {
+		n := slices.IndexFunc(src.Streams, func(y jellyfin.Stream) bool { return y.Index == x.Index })
+		if src.Streams[n].Title == "" {
+			list[i].Name = cmp.Or(spokenName(x.Lang), x.Name) // and not "eng"
+		}
+		list[i].Key, list[i].Source, list[i].Live = fmt.Sprintf("track:%d", x.Index), "embedded", true
+		if !src.Streams[n].HI {
+			list[i].rank = 1
+		}
+	}
+	return list
+}
+
+// streamSubtitles are those beside it: files of the torrent, and what somebody added.
+func streamSubtitles(st *stream.Stream) []subs.Playing {
+	out := []subs.Playing{}
+	same := map[string]int{}
+	for _, x := range st.Subtitles() {
+		p := subs.Playing{Key: x.Key, Name: x.Name, Lang: x.Lang, Forced: x.Forced, Source: "downloaded", Rank: 4}
+		if x.Torrent {
+			p.Source, p.Rank = "torrent", 3
+		} else if x.Name == "" { // their own file
+			p.Source = "sidecar"
+		}
+		if x.HI {
+			p.Tags, p.Rank = subs.TagsIn, p.Rank-2
+		}
+		p.Label = cmp.Or(spokenName(x.Lang), x.Name)
+		alike := fmt.Sprint(p.Label, p.Source, p.Tags, p.Forced)
+		if same[alike]++; same[alike] > 1 {
+			p.Label += fmt.Sprint(" ", same[alike])
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// spokenName is what a language is called, "" when there is none.
+func spokenName(lang string) string {
+	tag, err := language.Parse(lang)
+	if lang == "" || err != nil {
+		return ""
+	}
+	return display.English.Tags().Name(tag)
 }
 
 // In what fits gives, %s is the name of the device.

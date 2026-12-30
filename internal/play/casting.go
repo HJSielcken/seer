@@ -395,7 +395,7 @@ func (c *casting) load(ctx context.Context, save bool) {
 		c.mu.Lock()
 		way := c.way
 		c.mu.Unlock()
-		r.Device = c.playable(way)
+		r.Device, r.plain = c.playable(way), !conn.Own()
 		s, err := c.p.start(ctx, u, r, c.tv.Name, base)
 		if err == nil {
 			if way > sendBest && s.Converts != "" {

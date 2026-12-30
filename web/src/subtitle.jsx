@@ -16,6 +16,9 @@ const plain = (text) => text.replace(/<\/?[a-z][^>\n]*>|\{\\[^}\n]*\}/gi, '');
 // subtitleURL is the address of one subtitle of a file, or of an action on it.
 const subtitleURL = (f, key, action = '') => `/files/${f.id}/subtitle${action && `/${action}`}?key=${encodeURIComponent(key)}`;
 
+// baseOf is the address of a file, or of a torrent that comes in (f.stream).
+const baseOf = (f) => (f.stream ? `/streams/${f.stream}` : `/files/${f.id}`);
+
 // Cue is one line. With onKeep its change can be ticked off to keep it as it is.
 function Cue({ c, kept, onKeep }) {
   const time = c.start.split(',')[0];
@@ -167,9 +170,9 @@ export function AddOwn({ f, wanted, onDone, onClose }) {
     if (file.size > 5e6) { setErr({ message: 'Choose a subtitle file of at most 5 MB.' }); return; }
     setBusy(true); setErr(null);
     try {
-      await api.post(`/files/${f.id}/subtitles/${lang}/upload`, { data: await base64(file) });
+      const { key } = await api.post(`${baseOf(f)}/subtitles/${lang}/upload`, { data: await base64(file) });
       toast(fill(words.added, { language: languageName(lang) }));
-      onClose(); onDone();
+      onClose(); onDone(key);
     } catch (x) { setErr(x); setBusy(false); }
   };
   return (
@@ -317,14 +320,14 @@ function SearchTab({ f, first, wanted, canFind, searching, setSearching, onClose
   const [busy, setBusy] = useState(null);
   const [err, setErr] = useState(null);
   const name = languageName(lang);
-  const { data, error, loading } = useSearch(canFind ? `/files/${f.id}/subtitles/${lang}${q ? `?q=${encodeURIComponent(q)}` : ''}` : null);
+  const { data, error, loading } = useSearch(canFind ? `${baseOf(f)}/subtitles/${lang}${q ? `?q=${encodeURIComponent(q)}` : ''}` : null);
   const again = () => { setErr(null); setOpen(''); };
   const search = (words) => { again(); setText(words); setQ(words); setSearching(false); };
   const choose = async (s) => {
     setBusy(keyOf(s)); setErr(null);
     let key;
-    try { ({ key } = await api.post(`/files/${f.id}/subtitles/${lang}`, s)); toast(`${name} subtitles added.`); } catch (e) { setErr(e); setBusy(null); return; }
-    const v = await api.get(subtitleURL(f, key)).catch(() => null);
+    try { ({ key } = await api.post(`${baseOf(f)}/subtitles/${lang}`, s)); toast(`${name} subtitles added.`); } catch (e) { setErr(e); setBusy(null); return; }
+    const v = f.stream ? null : await api.get(subtitleURL(f, key)).catch(() => null);
     onDone({ key, lang }, v);
   };
   if (!canFind) {
@@ -388,6 +391,21 @@ function SearchTab({ f, first, wanted, canFind, searching, setSearching, onClose
         {unfit.length > 0 && <Fold key={done && !best ? 'open' : 'closed'} label={`${unfit.length} that may not fit`} open={done && !best}>{unfit.map(row)}</Fold>}
       </div>
     </>
+  );
+}
+
+// StreamSubtitles finds one for a torrent that comes in, or takes your own file.
+// onAdded gets its key.
+export function StreamSubtitles({ f, wanted, canFind, onClose, onAdded }) {
+  const [searching, setSearching] = useState(false);
+  const [adding, setAdding] = useState(false);
+  return (
+    <Modal title={words.title} about={f.path} class="picker releases-picker subtitles" onClose={onClose}
+      tools={canFind && <button type="button" class="plain" title={strings.releases.otherWords} aria-expanded={searching} onClick={() => setSearching(!searching)}><Icon name="search" size={16} />{strings.releases.search}</button>}>
+      <SearchTab f={f} first={wanted[0] || 'en'} wanted={wanted} canFind={canFind} searching={searching} setSearching={setSearching} onClose={onClose} onDone={(item) => onAdded(item.key)} />
+      <div class="picker-foot"><button type="button" onClick={() => setAdding(true)}><Icon name="plus" size={16} />{words.addOwn}</button></div>
+      {adding && <AddOwn f={f} wanted={wanted} onDone={onAdded} onClose={() => setAdding(false)} />}
+    </Modal>
   );
 }
 

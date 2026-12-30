@@ -165,15 +165,18 @@ func (p *Player) SubtitlesChanged(ctx context.Context, u store.User, id string, 
 }
 
 func (p *Player) changed(ctx context.Context, s *session, c Changed) (Subtitles, error) {
-	if p.Files == nil || s.File == 0 {
+	if s.stream == nil && (p.Files == nil || s.File == 0) {
 		return Subtitles{}, errors.New("seer doesn't know the file that plays")
 	}
 	s.mu.Lock()
 	old, edits := s.Subtitles, s.edits
 	s.edits = nil
 	s.mu.Unlock()
-	found, err := p.Files.PlayingSubtitles(ctx, s.File)
-	if err != nil {
+	var found []subs.Playing
+	var err error
+	if s.stream != nil {
+		found = streamSubtitles(s.stream)
+	} else if found, err = p.Files.PlayingSubtitles(ctx, s.File); err != nil {
 		s.mu.Lock()
 		s.edits = append(edits, s.edits...)
 		s.mu.Unlock()
