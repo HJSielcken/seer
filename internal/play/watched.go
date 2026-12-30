@@ -62,7 +62,7 @@ func (p *Player) Continue(ctx context.Context, u store.User) ([]Going, error) {
 // inLibrary is what Jellyfin knows of that.
 func (p *Player) inLibrary(ctx context.Context, u store.User) ([]Going, error) {
 	out := []Going{}
-	if !p.Settings().Play.Enabled || !p.Jellyfin().Configured() {
+	if !p.Jellyfin().Configured() {
 		return out, nil
 	}
 	viewer, own, err := p.person(ctx, u)
@@ -120,9 +120,6 @@ type Mark struct {
 
 // SetWatched keeps it in Jellyfin. Of what they stream seer keeps it.
 func (p *Player) SetWatched(ctx context.Context, u store.User, k Mark) error {
-	if !p.Settings().Play.Enabled {
-		return ErrOff
-	}
 	if k.TMDBID > 0 {
 		return p.markStreamed(ctx, u, k)
 	}

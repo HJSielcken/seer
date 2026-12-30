@@ -3,6 +3,7 @@
 import { strings } from './strings.js';
 
 const w = strings.settings;
+const f = strings.form;
 export const GROUPS = { downloads: w.groupDownloads, watching: w.groupWatching, people: w.groupPeople, seer: w.groupSeer };
 
 export const SECTIONS = [
@@ -18,8 +19,8 @@ export const SECTIONS = [
     terms: ['Find subtitles after import', 'Languages', 'English', 'Dutch', 'SubVault', 'Gestdown', 'Addic7ed', 'YIFY Subtitles', 'OpenSubtitles API key', 'Username', 'Password', 'Hearing-impaired (HI) tags', 'Better match'] },
   { key: 'jellyfin', group: 'watching', label: 'Jellyfin',
     terms: ['URL', 'API key', 'Public URL for links', 'Import library now'] },
-  { key: 'play', group: 'watching', label: 'Playing',
-    terms: ['Play in seer', 'Watch', 'Chromecast', 'Cast', 'Play on TV', 'TV', 'Addresses of Chromecasts', 'Address for TVs', 'Stream torrents', 'Memory per stream', 'Streams at once', 'Upload to others', 'Port'] },
+  { key: 'play', group: 'watching', label: w.play,
+    terms: ['Chromecast', 'Cast', strings.users.castName, f.tvs, f.castOn, f.tvMissing, f.tvAddresses, f.castApp, f.streamsOn, f.streamsMore, f.streamsBuffer, f.streamsMost, f.streamsLimits, f.streamsPort] },
   { key: 'users', group: 'people', label: 'Users',
     terms: ['Default permissions', 'Requests per week', 'Weekly limit', 'Who may sign in', 'Auto-approve', 'Manage settings', 'Manage users'] },
   { key: 'email', group: 'people', label: 'Email',

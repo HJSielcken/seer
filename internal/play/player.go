@@ -28,7 +28,6 @@ import (
 )
 
 var (
-	ErrOff      = errors.New("playing is turned off in the settings")
 	ErrNoFile   = errors.New("Jellyfin doesn't have this yet. It can take a minute after a download")
 	ErrNoPlay   = errors.New("this is no longer playing")
 	ErrStopped  = errors.New("this was stopped by somebody else")
@@ -86,7 +85,7 @@ func New(st *store.Store, log *slog.Logger, settings func() config.Settings, jf 
 	p := &Player{answers: answersIn, Store: st, Log: log, Settings: settings, Jellyfin: jf, Resolve: resolve, Listen: listen,
 		sessions: map[string]*session{}, stopped: map[string]time.Time{}, moves: map[string]*move{}, moved: map[string]time.Time{}, open: map[string]*openScreen{}, casts: map[string]*casting{}, onward: map[string]onward{}, bars: map[string]Bars{}, noOwn: map[string]time.Time{}}
 	p.Finder = &cast.Finder{Log: log,
-		Enabled:   func() bool { s := settings().Play; return s.Enabled && s.Cast },
+		Enabled:   func() bool { return settings().Play.Cast },
 		Addresses: func() []string { return append(slices.Clone(settings().Play.Chromecasts), p.lg.hosts()...) }}
 	p.lg.port = webos.Port
 	return p
@@ -435,9 +434,6 @@ type Info struct {
 
 func (p *Player) Info(ctx context.Context, u store.User, mediaID int64) (Info, error) {
 	out := Info{Items: []Progress{}}
-	if !p.Settings().Play.Enabled {
-		return out, nil
-	}
 	m, err := p.Store.Media(ctx, mediaID)
 	if err != nil {
 		return out, err
@@ -519,9 +515,6 @@ func (p *Player) Start(ctx context.Context, u store.User, r Request) (Playback, 
 
 // start makes a playback. base is the address a TV reaches seer at.
 func (p *Player) start(ctx context.Context, u store.User, r Request, tv, base string) (*session, error) {
-	if !p.Settings().Play.Enabled {
-		return nil, ErrOff
-	}
 	if r.Stream != "" {
 		return p.startStream(ctx, u, r, tv, base)
 	}

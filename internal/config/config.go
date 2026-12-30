@@ -283,7 +283,6 @@ type MCP struct {
 
 // Play is watching what is in the library, in seer itself.
 type Play struct {
-	Enabled bool `json:"enabled"`
 	// Cast adds the Chromecasts in the network.
 	Cast bool `json:"cast"`
 	// Chromecasts are the addresses of Chromecasts ("host" or "host:port"),
@@ -416,7 +415,6 @@ func Default() Settings {
 				".jar", ".apk", ".dll", ".zip", ".rar", ".7z", ".iso", ".img", ".dmg"},
 		},
 		Play: Play{
-			Enabled:     true,
 			Cast:        true,
 			Chromecasts: splitList(os.Getenv("SEER_CHROMECASTS")),
 			Stream:      Stream{Enabled: true, BufferMB: 1024, Streams: 2, QBittorrentLimits: true},

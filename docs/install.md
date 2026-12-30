@@ -56,7 +56,7 @@ keeps working. To change to this one, stop the containers and move seer's folder
 ### Chromecasts
 
 seer can't find Chromecasts from inside Docker's network. Fill in their addresses as
-`SEER_CHROMECASTS`, or under Settings → Playing. With `network_mode: host` instead of
+`SEER_CHROMECASTS`, or under Settings → Playback. With `network_mode: host` instead of
 `ports`, seer finds them by itself, but the other containers have no names then: use the
 address of the server for them, and open port 8191 of FlareSolverr.
 
@@ -64,7 +64,7 @@ address of the server for them, and open port 8191 of FlareSolverr.
 
 [Streaming a torrent](playing.md#streaming-a-torrent) works without one, as seer connects to
 others itself. With an open port others can connect to seer too, which helps when few people have
-a torrent. Fill in a port under Settings → Playing → Memory, speed and connections, such as 6882, add
+a torrent. Fill in a port under Settings → Playback → Streaming limits, such as 6882, add
 `"6882:6882/tcp"` and `"6882:6882/udp"` to the `ports` of seer, and forward it in your router. Take
 another one than qBittorrent has.
 
@@ -142,7 +142,7 @@ again. What was there before stays in the data folder as
 | `SEER_MOVIES_LIBRARY`, `SEER_TV_LIBRARY` | `/data/Movies`, `/data/Series` | Library folders, first start only |
 | `SEER_JELLYFIN_MAP_FROM`, `SEER_JELLYFIN_MAP_TO` | `/data`, `/data` | Where Jellyfin sees seer's `/data`, first start only |
 | `SEER_CHROMECASTS` | empty | Addresses of TVs that seer doesn't find by itself, comma separated, first start only |
-| `SEER_CAST_APP` | empty | App ID of [seer's own player on the TV](playing.md#seers-own-player-on-the-tv), for while the field under Settings → Playing is empty |
+| `SEER_CAST_APP` | empty | App ID of [seer's own player on the TV](playing.md#seers-own-player-on-the-tv), for while the field under Settings → Playback is empty |
 | `SEER_SENTRY_DSN` | empty | Where the web app and the Android app [report errors](#error-reports). Empty reports nothing |
 | `SEER_DEBUG` | | Verbose logs, with every API call |
 

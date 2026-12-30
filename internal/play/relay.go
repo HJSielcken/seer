@@ -311,8 +311,7 @@ type Linked struct {
 // CastThrough plays something on the TV of a browser or app. It has to ask for
 // orders right after this.
 func (p *Player) CastThrough(ctx context.Context, u store.User, l Link, r Request) (Linked, error) {
-	st := p.Settings().Play
-	if !st.Enabled || !st.Cast {
+	if !p.Settings().Play.Cast {
 		return Linked{}, ErrCastOff
 	}
 	key := newID()

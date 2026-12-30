@@ -708,10 +708,9 @@ private fun Jellyfin() {
 private fun Playing() {
     val d = LocalDraft.current
     val cast = fetch<CastState>(if (LocalApp.current.can(Permission.CAST)) "/cast" else null, 5_000).data
-    Group { Toggle("play.enabled", f.playOn, f.playHint) }
     Group(f.tvs) {
         Toggle("play.cast", f.castOn, f.castHint)
-        if (d.now.on("play.enabled") && d.now.on("play.cast") && cast != null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (d.now.on("play.cast") && cast != null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Strong(if (cast.devices.isEmpty()) f.noTV else f.found)
             cast.devices.forEach { tv ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -721,8 +720,8 @@ private fun Playing() {
             Small(if (d.dirty) f.saveToLook else f.looks)
         }
         if (d.now.on("play.cast")) Folds {
-            Fold(f.tvMissing, f.tvMissingHint, listOf("play.chromecasts")) { Tags("play.chromecasts", f.tvAddresses, f.tvAddressesHint, "192.168.1.20") }
-            Fold(f.castApp, f.castAppShort, listOf("play.castApp")) {
+            Fold(f.tvMissing, paths = listOf("play.chromecasts")) { Tags("play.chromecasts", f.tvAddresses, f.tvAddressesHint, "192.168.1.20") }
+            Fold(f.castApp, paths = listOf("play.castApp")) {
                 TextSetting("play.castApp", f.castApp, cast?.app.orEmpty().ifEmpty { "1A2B3C4D" }, f.castAppHint(d.now.text("notify.seerUrl").ifEmpty { LocalApp.current.client.base }.trimEnd('/') + "/play/tv/"))
             }
         }
