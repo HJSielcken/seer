@@ -35,11 +35,12 @@ object Permission {
     const val USERS = "manage_users"
     const val WATCH = "watch"
     const val CAST = "cast"
+    const val STREAM = "stream"
 }
 
-/** `/api/auth/me`. Without a login (SEER_NO_LOGIN) loginRequired is false. Errors are reported to [sentryDsn], if the server has one. */
+/** `/api/auth/me`. Without a login (SEER_NO_LOGIN) loginRequired is false. Errors are reported to [sentryDsn], if the server has one. [streams] is whether it streams torrents. */
 @Serializable
-data class Session(val user: User? = null, val loginRequired: Boolean = true, val jellyfin: Boolean = true, val sentryDsn: String? = null)
+data class Session(val user: User? = null, val loginRequired: Boolean = true, val jellyfin: Boolean = true, val sentryDsn: String? = null, val streams: Boolean = false)
 
 @Serializable
 data class SeerRequest(

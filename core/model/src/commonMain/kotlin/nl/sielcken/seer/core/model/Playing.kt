@@ -78,6 +78,8 @@ data class PlayWish(
     val instead: String? = null,
     /** How seer knows this phone among the others, which can steer it. */
     val here: String? = null,
+    /** A torrent that comes in, in place of something of the library. */
+    val stream: String? = null,
 )
 
 @Serializable
@@ -363,6 +365,8 @@ data class OpenScreen(val id: String, val name: String = "", val kind: String = 
 @Serializable
 data class Moving(
     val id: String, val state: String = WAITING, val error: String = "", val to: String = "", val mediaId: Long = 0, val season: Int = 0, val episode: Int = 0, val position: Double = 0.0, val audio: Int = -1, val subtitle: Int = -1,
+    /** A torrent that comes in, or nothing. */
+    val stream: String = "",
 ) {
     companion object {
         const val WAITING = "waiting"

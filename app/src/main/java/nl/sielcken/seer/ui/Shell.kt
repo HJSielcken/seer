@@ -93,9 +93,10 @@ private fun Pages(app: App) {
     // While the app is on the screen, a video can come here from another device.
     val watches = app.can(Permission.WATCH)
     LaunchedEffect(visible, watches, app.client) { if (visible && watches) app.mover.listen() }
-    val watching = entry.route.substringBefore('?').split('/').filter { it.isNotEmpty() }.takeIf { it.size == 4 && it[0] == "watch" }?.drop(1)?.map { it.toLongOrNull() ?: 0 }
+    val stream = entry.route.substringBefore('?').removePrefix("/watch/stream/").takeIf { it.length < entry.route.substringBefore('?').length && '/' !in it }
+    val watching = if (stream != null) listOf(0L, 0L, 0L) else entry.route.substringBefore('?').split('/').filter { it.isNotEmpty() }.takeIf { it.size == 4 && it[0] == "watch" }?.drop(1)?.map { it.toLongOrNull() ?: 0 }
     if (watching != null && app.can(Permission.WATCH)) {
-        key(entry.key) { PlayerPage(watching[0], watching[1].toInt(), watching[2].toInt(), param(entry.route, "at").toDoubleOrNull(), param(entry.route, "move").ifEmpty { null }) }
+        key(entry.key) { PlayerPage(watching[0], watching[1].toInt(), watching[2].toInt(), param(entry.route, "at").toDoubleOrNull(), param(entry.route, "move").ifEmpty { null }, stream) }
         return
     }
     Column(Modifier.fillMaxSize().imePadding()) {

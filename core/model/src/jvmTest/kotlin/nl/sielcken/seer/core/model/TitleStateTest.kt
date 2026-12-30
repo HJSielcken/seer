@@ -20,6 +20,13 @@ class TitleStateTest {
         assertEquals(2, state.openSeason(play, false))
     }
 
+    @Test fun `with streaming, what the library lacks is listed too`() {
+        assertEquals(listOf(1, 2, 3, 4), state.shownSeasons(play, streamed = true))
+        assertEquals(listOf(1, 2, 3), state.shown(2, play, streamed = true).map { it.episode })
+        assertEquals("3 episodes, 1 watched", state.watchLine(2, play, streamed = true))
+        assertEquals(2, state.openSeason(play, false, streamed = true))
+    }
+
     @Test fun `an episode finds the files it is in`() {
         val eps = listOf(episode(1, 1, true), episode(1, 2, true), episode(1, 3, false))
         val double = MediaFile(id = 1, season = 1, episode = 1, episodes = listOf(EpisodeKey(1, 1), EpisodeKey(1, 2)))

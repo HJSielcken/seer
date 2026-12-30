@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
@@ -38,6 +39,9 @@ private const val TITLE = "The Salt Lantern"
 
 /** Before the name of what is pressed long instead of tapped. */
 private const val HOLD = "hold: "
+
+/** Before the name of what is on the page more than once, to tap the first. */
+private const val FIRST = "first: "
 
 /** What to draw: the page at [route], after tapping what is called [taps], one after the other. */
 data class Shot(
@@ -79,9 +83,10 @@ class ScreenshotTest(private val shot: Shot) {
         settle()
         if (shot.route != "/") { compose.runOnUiThread { app.go(shot.route) }; settle() }
         shot.taps.forEach { name ->
-            val called = name.removePrefix(HOLD)
-            val node = compose.onAllNodes(hasText(called) or hasContentDescription(called), useUnmergedTree = true).onLast()
-            if (called == name) node.performClick() else node.performTouchInput { longClick() }
+            val called = name.removePrefix(HOLD).removePrefix(FIRST)
+            val nodes = compose.onAllNodes(hasText(called) or hasContentDescription(called), useUnmergedTree = true)
+            val node = if (name.startsWith(FIRST)) nodes.onFirst() else nodes.onLast()
+            if (name.startsWith(HOLD)) node.performTouchInput { longClick() } else node.performClick()
             settle()
         }
         captureScreenRoboImage("build/outputs/roborazzi/${shot.name}.png")
@@ -151,7 +156,11 @@ class ScreenshotTest(private val shot: Shot) {
             player("42-player-subtitles-tags", Strings.Play.subtitles, Strings.Subtitles.removeTags), player("42-player-subtitles-download", Strings.Play.subtitles, Strings.Releases.download),
             player("43-player-options", Strings.Play.options), player("44-player-details", Strings.Play.details),
             Shot("45-player-intro", "/watch/2/2/1", dark = true, wide = true), Shot("46-player-next", "/watch/2/2/2", dark = true, wide = true),
-            shot("50-settings", "/settings", tall = 1500), shot("52-settings-indexer-open", "/settings/indexers", Strings.Form.needsSolverAccount, dark = true, tall = 1500),
+            shot("47-stream", "/tmdb/movie/105", FIRST + Strings.Stream.title, tall = 1100), shot("47-stream-unfit", "/tmdb/movie/105", FIRST + Strings.Stream.title, Strings.Stream.unfitOne(1), dark = true, tall = 1300),
+            Shot("47-stream-on-tv", "/tmdb/movie/105", listOf(FIRST + Strings.Stream.title), onTV = true), shot("47-stream-series", "/tmdb/tv/203", "Season 1", tall = 1800),
+            shot("47-stream-episode", "/media/2", Strings.Stream.part("S02E04"), dark = true), shot("47-stream-episode-menu", "/media/2", Strings.Common.moreFor(Strings.Title.episode(4)), tall = 2000),
+            Shot("48-stream-starts", "/watch/stream/s2", dark = true, wide = true), Shot("48-stream-plays", "/watch/stream/s1", dark = true, wide = true), Shot("48-stream-torrent", "/watch/stream/s1", listOf(Strings.Stream.torrent), dark = true, wide = true),
+            shot("50-settings", "/settings", tall = 1500), shot("52-settings-streams", "/settings/play", Strings.Form.streamsMore, tall = 1900), shot("52-settings-indexer-open", "/settings/indexers", Strings.Form.needsSolverAccount, dark = true, tall = 1500),
         ) + listOf("quality", "indexers", "qbittorrent", "import", "jellyfin", "play", "subtitles", "tmdb", "users", "email", "webhooks", "arr", "claude")
             .map { shot("51-settings-$it", "/settings/$it", tall = 1500) }
 

@@ -98,9 +98,11 @@ import nl.sielcken.seer.core.model.clock
 import nl.sielcken.seer.core.model.episodeCode
 import nl.sielcken.seer.core.model.facts
 import nl.sielcken.seer.core.model.fileTitle
+import nl.sielcken.seer.core.model.firstToStream
 import nl.sielcken.seer.core.model.heading
 import nl.sielcken.seer.core.model.icon
 import nl.sielcken.seer.core.model.isPlayable
+import nl.sielcken.seer.core.model.isStreamable
 import nl.sielcken.seer.core.model.isWhole
 import nl.sielcken.seer.core.model.items
 import nl.sielcken.seer.core.model.key
@@ -110,6 +112,7 @@ import nl.sielcken.seer.core.model.line
 import nl.sielcken.seer.core.model.listed
 import nl.sielcken.seer.core.model.missing
 import nl.sielcken.seer.core.model.nextToCome
+import nl.sielcken.seer.core.model.nextToStream
 import nl.sielcken.seer.core.model.number
 import nl.sielcken.seer.core.model.on
 import nl.sielcken.seer.core.model.part
@@ -226,7 +229,11 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
     val toWatch = watching && (!split || view != "manage")
     val toManage = !toWatch
     val manages = manage && toManage
-    val viewer = Viewer(id, play.takeIf { toWatch }, canWatch, toManage, data?.subtitleLanguages.orEmpty(), data?.canFindSubtitles == true)
+    // What the library lacks can be streamed. The player comes back here for another torrent.
+    val streams = app.streams.can
+    fun stream(e: Episode?, at: Double? = null) = app.stream(type, tmdbId, id, title, e?.season ?: 0, e?.episode ?: 0, at)
+    val viewer = Viewer(id, play.takeIf { toWatch }, canWatch, toManage, data?.subtitleLanguages.orEmpty(), data?.canFindSubtitles == true, if (streams) ({ stream(it) }) else null)
+    LaunchedEffect(app.streams.asked) { app.streams.take(type, tmdbId)?.let { (of, at) -> stream(Episode(season = of.season, episode = of.episode), at) } }
 
     val pending = waiting.filter { m != null && it.mediaId == id }
     // Jellyfin has this movie, but seer lists no file: ask where it is.
@@ -269,6 +276,10 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
         if (app.can(Permission.REQUESTS) && pending.isNotEmpty()) add(TitleButton(TitleAction.REVIEW, if (pending.size > 1) w.reviewRequests else w.reviewRequest) { app.go("/requests?show=pending") })
         if (canRequest && !(m != null && manage) && (state?.hasMore(item) ?: true) && own.none { it.isWhole }) {
             add(TitleButton(TitleAction.REQUEST, if (m?.monitored == true || own.isNotEmpty()) w.requestMore else w.request) { if (movie) act { app.requestMovie(tmdbId); null } else app.requestSeries(tmdbId, title) })
+        }
+        val toStream = if (!streams || movie) null else if (m != null) nextToStream(data.episodes, play?.items.orEmpty(), today) else firstToStream(item?.seasons.orEmpty(), today)
+        if (streams && (toWatch || !split) && (toStream != null || movie && next == null && m?.hasFile != true)) {
+            add(TitleButton(TitleAction.STREAM, if (toStream == null) Strings.Stream.title else Strings.Stream.part(episodeCode(toStream.season, toStream.episode))) { stream(toStream) })
         }
         if (m != null && manages && state?.canSearch == true) add(TitleButton(TitleAction.SEARCH, w.downloadNow, enabled = !state.searching) { act { client.post("/media/$id/search"); w.searchingFor(title) } })
         if (m != null && manages) add(TitleButton(TitleAction.AUTO, w.autoDownload) { monitor() })
@@ -345,7 +356,8 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
                 val seasons = item?.seasons.orEmpty().filter { it.season_number > 0 }
                 if (!movie && seasons.isNotEmpty()) item {
                     SectionTitle(w.seasons, Modifier.padding(top = 40.dp, bottom = 14.dp))
-                    seasons.forEach { s ->
+                    if (streams) StreamSeasons(tmdbId, seasons) { stream(it) }
+                    else seasons.forEach { s ->
                         Row(Modifier.fillMaxWidth().lineTop(c.line).padding(vertical = 10.dp), Arrangement.spacedBy(12.dp)) {
                             Strong(s.name.ifEmpty { seasonName(s.season_number) }, Modifier.weight(1f))
                             Small(listOf(Count.episodes(s.episode_count), s.air_date.orEmpty().take(4)).filter { it.isNotEmpty() }.joinToString(", "))
@@ -353,12 +365,12 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
                     }
                 }
             }
-            // To watch, only what can be played is listed. The rest is under Manage, or behind Request.
-            val seasons = state?.shownSeasons(viewer.play).orEmpty()
+            // To watch, only what can be played or streamed is listed. The rest is under Manage, or behind Request.
+            val seasons = state?.shownSeasons(viewer.play, streams).orEmpty()
             if (state != null && seasons.isNotEmpty()) {
                 item { SectionTitle(w.seasons, Modifier.padding(top = 40.dp, bottom = 14.dp)) }
                 seasons.forEach { s ->
-                    val open = openSeasons[s] ?: (s == state.openSeason(play, toManage))
+                    val open = openSeasons[s] ?: (s == state.openSeason(play, toManage, streams))
                     val asked = pending.any { it.isWhole || s in it.seasons }
                     val whole = pending.any { it.isWhole }
                     item(key = "s$s") { SeasonHead(data!!.media, state, s, open, viewer, if (asked) (if (whole) null else true) else false, { requestSeason(s) }) { openSeasons[s] = !open } }
@@ -367,7 +379,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
                             val pick = { app.pickDownload(id, title, s, state.outcome(s)?.episodes?.singleOrNull() ?: 0) }
                             Box(Modifier.padding(bottom = 14.dp)) { MissingBox(data!!.search, state.outcome(s), if (manage) pick else null) }
                         }
-                        items(state.shown(s, viewer.play), { "e${it.id}" }) { EpisodeLine(data!!.media, state, it, viewer) }
+                        items(state.shown(s, viewer.play, streams), { "e${it.id}" }) { EpisodeLine(data!!.media, state, it, viewer) }
                     }
                 }
             }
@@ -494,8 +506,8 @@ fun App.withdraw(r: SeerRequest) = launch {
 private fun ViewSwitch(watch: Boolean, modifier: Modifier = Modifier, onPick: (String) -> Unit) =
     Seg(listOf("watch" to Strings.Pages.watch, "manage" to Strings.Pages.manage), if (watch) "watch" else "manage", modifier.background(colours.ground, rounded), icons = listOf("play", "settings"), onPick = onPick)
 
-/** What somebody can do with the episodes: watch them ([play]), or manage them. */
-private class Viewer(val id: Long, val play: PlayInfo?, val canWatch: Boolean, val manages: Boolean, val languages: List<String>, val canFind: Boolean) {
+/** What somebody can do with the episodes: watch them ([play]), stream what isn't here ([stream]), or manage them. */
+private class Viewer(val id: Long, val play: PlayInfo?, val canWatch: Boolean, val manages: Boolean, val languages: List<String>, val canFind: Boolean, val stream: ((Episode) -> Unit)?) {
     fun mark(app: App, seen: Boolean, season: Int? = null, episode: Int? = null) = app.launch { app.markWatched(id, seen, season, episode) }
 }
 
@@ -510,7 +522,7 @@ private fun SeasonHead(m: Media, state: TitleState, season: Int, open: Boolean, 
     val gettable = season > 0 && eps.any { !it.hasFile && !state.isOn(it) }
     val waits = asked != false
     fun monitor(yes: Boolean) = app.launch { app.client.patch("/media/${m.id}/seasons/$season", buildJsonObject { put("monitored", yes) }) }
-    SectionRow(open, seasonName(season), if (viewer.manages) state.line(season) else state.watchLine(season, play), onToggle, beside = {
+    SectionRow(open, seasonName(season), if (viewer.manages) state.line(season) else state.watchLine(season, play, viewer.stream != null), onToggle, beside = {
             if (!waits) state.label(season)?.takeIf { viewer.manages || it != EpisodeState.HAVE }?.let { Tag(it.label, tone = it.tone) }
     }) {
         if (asked == true) Tag(Strings.Status.pending)
@@ -533,6 +545,11 @@ private fun SeasonHead(m: Media, state: TitleState, season: Int, open: Boolean, 
     }
 }
 
+/** Plays the episode it is of, in the place of its number. */
+@Composable
+internal fun PlayMark(label: String, onTap: () -> Unit) =
+    Box(Modifier.size(34.dp, Size.c2).tap(label = label, onTap = onTap), Alignment.CenterStart) { Icon("play", 20.dp, color = colours.link) }
+
 @Composable
 private fun EpisodeLine(m: Media, state: TitleState, e: Episode, viewer: Viewer) {
     val app = LocalApp.current
@@ -542,31 +559,37 @@ private fun EpisodeLine(m: Media, state: TitleState, e: Episode, viewer: Viewer)
     val at = viewer.play?.of(e)
     val name = e.title.ifEmpty { w.episode(e.episode) }
     val playable = at != null
+    val stream = viewer.stream?.takeIf { !playable && e.isStreamable(app.format.today().toString()) }?.let { { it(e) } }
+    val streamed = stream.takeIf { !viewer.manages || !app.can(Permission.LIBRARY) } // who manages has it in the menu
     val ink = if (quiet) colours.muted else LocalInk.current
     val p = Strings.Play
     fun monitor(yes: Boolean) = app.launch { app.client.patch("/media/${m.id}/episodes/${e.id}", buildJsonObject { put("monitored", yes) }) }
     fun watch(from: Double? = null) = app.play(m.id, e.season, e.episode, from)
     Row(Modifier.fillMaxWidth().lineTop(colours.line).heightIn(min = 62.dp).padding(vertical = 8.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-        if (playable) Box(Modifier.size(34.dp, Size.c2).tap(label = p.playPart("${episodeCode(e.season, e.episode)} $name")) { watch() }, Alignment.CenterStart) { Icon("play", 20.dp, color = colours.link) }
+        if (playable) PlayMark(p.playPart("${episodeCode(e.season, e.episode)} $name")) { watch() }
+        else if (streamed != null) PlayMark(Strings.Stream.part("${episodeCode(e.season, e.episode)} $name"), streamed)
         else Head("${e.episode}", Modifier.widthIn(min = 34.dp), weight = FontWeight.ExtraBold, color = ink)
         Column(Modifier.weight(1f)) {
-            Strong(if (playable) "${e.episode}. $name" else name, color = ink)
+            Strong(if (playable || streamed != null) "${e.episode}. $name" else name, color = ink)
             Small((if (e.airDate.isEmpty()) w.noAirDate else app.format.day(e.airDate)) + if (at != null && at.position > 0) ", ${at.left}" else "")
             if (at != null && at.position > 0) WatchedPart(at.part, Modifier.padding(top = 5.dp).widthIn(max = 220.dp))
         }
         if (at?.isSeen == true) Icon("check", 16.dp, color = colours.muted, label = p.seen)
-        if (how != EpisodeState.SKIPPED && (viewer.manages || how != EpisodeState.HAVE)) Tag(how.label, tone = how.tone)
+        if (streamed != null && !viewer.manages) Tag(Strings.Stream.title, Modifier.tap(onTap = streamed))
+        else if (how != EpisodeState.SKIPPED && (viewer.manages || how != EpisodeState.HAVE)) Tag(how.label, tone = how.tone)
         // Usually one file. With more versions of an episode, the size tells them apart.
         val files = if (app.can(Permission.LIBRARY)) state.files(e) else emptyList()
         val ofFiles = app.subtitleItems(files, viewer.languages, viewer.canFind) + files.map { f -> MenuItem(Strings.FileDetails.title, "info", if (files.size > 1) bytes(f.size) else null) { app.fileDetails(f.id, fileTitle(m.title, f.episodes)) } }
+        val toStream = stream?.let { MenuItem(Strings.Stream.title, "play", Strings.Stream.hint, run = it) }
         val items = if (viewer.manages) {
             if (!app.can(Permission.LIBRARY)) emptyList() else listOf(
                 if (e.season > 0 && !e.hasFile && !on) MenuItem(w.turnOn, "activity") { monitor(true) } else null,
                 if (on) MenuItem(w.turnOff, "activity") { monitor(false) } else null,
                 MenuItem(w.pick, "list") { app.pickDownload(m.id, m.title, e.season, e.episode) },
+                toStream,
                 app.qualityItem("${m.title}, ${episodeCode(e.season, e.episode)}", "/media/${m.id}/episodes/${e.id}", e.resolutions, state.seasonQuality(e.season), Strings.Quality::nowSeason),
             )
-        } else if (at == null) emptyList() else listOf(
+        } else if (at == null) listOfNotNull(toStream) else listOf(
             MenuItem(p.play, "play", if (at.position > 0) p.from(clock(at.position)) else null) { watch() },
             if (at.position > 0) MenuItem(p.fromStart, "play") { watch(0.0) } else null,
             if (viewer.canWatch && viewer.play.own) MenuItem(if (at.played) p.markUnseen else p.markSeen, if (at.played) "x" else "check") { viewer.mark(app, !at.played, e.season, e.episode) } else null,

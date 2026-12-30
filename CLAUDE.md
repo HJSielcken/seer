@@ -18,6 +18,7 @@ Put what both need in one place instead of writing it twice:
 | What subtitles can look like | `core/model`: `SubtitleLook.kt`. The web app's copy, also for the player in `web/tv`, is `web/src/subtitle-look.js`, and the server knows the names (`Look` in `internal/play`) |
 | Whether better versions replace the files of a title (as in Settings, on, off) | `core/model`: `Better` in `Requests.kt`. The web app's copy is `betterChoices` in `web/src/components.jsx`, and the server keeps `media.upgrades` |
 | The quality of a title, a season or an episode | The server keeps it, and `internal/core/quality.go` says what follows what: an episode its season, a season the series, the series Settings. `core/model`: `Quality` in `Requests.kt` and `seasonQuality` in `TitleState.kt`; the web app's copies are `QualityDialog` in `web/src/components.jsx` and `qualityItem` in `web/src/title.jsx` |
+| What can be streamed, and how a torrent that comes in does | `core/model`: `Streaming.kt`. The web app's copies are `web/src/streaming.js` and `web/src/streams.jsx`; the server says what a device plays (`Unfit` in `internal/play/streams.go`) |
 | What a device plays with ("webOS on OLED55C34LA") | `core/model`: `Devices.kt`. The web app's copy is `deviceLine` in `web/src/device.js`, and the server tells the kind and the name (`internal/play/screens.go`) |
 | What is in Coming up on Home, and under which month | `core/model`: `ComingUp.kt`. The web app's copy is `web/src/coming-up.js`, which shows only cards on a wide screen |
 | Files of a title by folder | `core/model`: `FileTree.kt`. The web app's copy is `web/src/file-tree.js` |
@@ -49,6 +50,8 @@ request the label `screenshots` does.
 - A page asks the server with `fetch`, which also loads again after any change and only while the app is on the screen.
 - Everything that starts a video goes through `App.play` (`ui/PlayOn.kt`; the web app's is `play` in `web/src/play-on.jsx`), which plays on
   the TV, phone or browser chosen with the cast button, or else on the device itself. So there is no "Play on TV" anywhere, and an LG TV has no cast button.
+- A torrent that comes in (`ui/Streams.kt`, `web/src/streams.jsx`) plays through the same: `playStream` beside `play`, and `stream` in place of
+  `mediaId`, `season` and `episode` in every call of `/api/play`, `/api/cast` and `/api/move`. Whoever opens one ends it (`DELETE /api/streams/<id>`) when it never played.
 - What plays goes on on another device through the list Devices (`ui/Devices.kt`, `web/src/devices.jsx`), in the players, the remote and behind the cast button.
   It is one list with one look everywhere: while something plays, the device you pick takes it over, and when nothing plays, Play goes there from then on.
   seer does the moving (`internal/play/move.go`, `/api/move`): the old device pauses at once, and stops when the new one says that it plays. When that

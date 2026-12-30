@@ -727,6 +727,15 @@ private fun Playing() {
             }
         }
     }
+    Group(f.streams) {
+        Toggle("play.stream.enabled", f.streamsOn, f.streamsHint)
+        if (d.now.on("play.stream.enabled")) Fold(f.streamsMore, f.streamsMoreHint, listOf("bufferMB", "streams", "uploadKB", "port").map { "play.stream.$it" }) {
+            NumberSetting("play.stream.bufferMB", f.streamsBuffer, f.streamsBufferHint, "MB")
+            NumberSetting("play.stream.streams", f.streamsMost)
+            NumberSetting("play.stream.uploadKB", f.streamsUpload, f.streamsUploadHint, "KB/s")
+            NumberSetting("play.stream.port", f.streamsPort, f.streamsPortHint)
+        }
+    }
 }
 
 @Composable

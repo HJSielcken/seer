@@ -33,9 +33,9 @@ class TitleState(private val page: MediaPage, private val today: String) {
     val seasons: List<Int> = episodes.map { it.season }.distinct().sortedWith(compareBy({ it == 0 }, { it }))
     fun of(season: Int) = episodes.filter { it.season == season }
 
-    /** What the page lists: to watch, only what [play] can play, and everything without it. */
-    fun shown(season: Int, play: PlayInfo?) = of(season).filter { play == null || play.of(it) != null }
-    fun shownSeasons(play: PlayInfo?) = seasons.filter { shown(it, play).isNotEmpty() }
+    /** What the page lists: to watch, only what [play] can play or what can be [streamed], and everything without [play]. */
+    fun shown(season: Int, play: PlayInfo?, streamed: Boolean = false) = of(season).filter { play == null || play.of(it) != null || streamed && it.isStreamable(today) }
+    fun shownSeasons(play: PlayInfo?, streamed: Boolean = false) = seasons.filter { shown(it, play, streamed).isNotEmpty() }
 
     private fun plain(e: Episode): EpisodeState = when {
         e.hasFile -> EpisodeState.HAVE
@@ -72,9 +72,9 @@ class TitleState(private val page: MediaPage, private val today: String) {
         }
     }
 
-    /** "10 episodes, 3 watched", of the ones that can be played. */
-    fun watchLine(season: Int, play: PlayInfo?): String {
-        val eps = shown(season, play)
+    /** "10 episodes, 3 watched", of the ones that are listed. */
+    fun watchLine(season: Int, play: PlayInfo?, streamed: Boolean = false): String {
+        val eps = shown(season, play, streamed)
         val seen = play?.watched(eps).orEmpty()
         return Count.episodes(eps.size) + if (seen.isEmpty()) "" else ", $seen"
     }
@@ -90,9 +90,9 @@ class TitleState(private val page: MediaPage, private val today: String) {
     }
 
     /** Until somebody chooses, the season you are watching is open. To manage, one with something going on comes first. */
-    fun openSeason(play: PlayInfo?, manages: Boolean): Int? =
+    fun openSeason(play: PlayInfo?, manages: Boolean, streamed: Boolean = false): Int? =
         seasons.takeIf { manages }?.lastOrNull { s -> of(s).any { plain(it) in setOf(EpisodeState.DOWNLOADING, EpisodeState.SEARCHING) } }
-            ?: play?.takeIf { p -> p.items.any { it.played || it.position > 0 } }?.next?.season ?: shownSeasons(play.takeIf { !manages }).singleOrNull()
+            ?: play?.takeIf { p -> p.items.any { it.played || it.position > 0 } }?.next?.season ?: shownSeasons(play.takeIf { !manages }, streamed).singleOrNull()
 
     /** How it is doing, in the place where Watch says how far you are: "Ready, 2 of 2 episodes". */
     fun status(format: Format): String {
@@ -152,6 +152,7 @@ enum class TitleAction(val icon: String, val lead: Boolean = false, val calm: Bo
     JELLYFIN("link", lead = true),
     REVIEW("requests", lead = true),
     REQUEST("plus", lead = true),
+    STREAM("play", lead = true, calm = true),
     SEARCH("search", lead = true),
     AUTO("activity", lead = true),
     PICK("list", lead = true, calm = true),

@@ -68,6 +68,29 @@ Keys: space or `k` play and pause, arrows and `j` `l` go back and on, `f` full s
 `m` sound, `c` subtitles, `+` `-` their size, Page Up and Page Down their height,
 `g` `h` earlier and later, `n` next episode, `s` skip, `i` details.
 
+## Streaming a torrent
+
+**Stream** on the page of a movie, series or episode that isn't in the library plays a torrent
+while it comes in, in the browser, the Android app, the app for Linux and on a TV. You choose the
+torrent: those that play on your device come first, the best of them on top. In the player,
+**Torrent** shows how it does and lets you take another one, from where you are.
+
+- People need the permission **Stream**, besides **Watch** or **Play on TV**. Administrators
+  have it. Settings → Playing turns it off for everybody.
+- Nothing is stored on the server. A part of the video is in memory, 1 GB per stream (set it under
+  **Memory and connections**), and less when the server has little left. In that part you jump at once,
+  and while you pause it fills. For a jump to elsewhere the torrent has to bring that part first, which takes a
+  few seconds or more.
+- Two streams can run at once. One stops when nobody watches it any more.
+- seer sends the file as it is, so your device has to play it. A name doesn't tell everything: those that
+  most likely don't play are at the bottom, and you can still try them.
+- seer connects to others by itself, not through qBittorrent. They see the address of your server, as they do for a
+  download, and get a little back while you watch (512 KB per second, also in Settings). If qBittorrent goes through a
+  VPN, a stream doesn't, unless seer does too. To reach more people,
+  [open a port](install.md#a-port-for-streams).
+- seer doesn't remember where you were in a stream, and it has no next episode yet.
+- The app for an LG TV can't start one. Start it on your phone or computer, for that TV.
+
 ## The app for an LG TV
 
 seer has an app for LG TVs with webOS 24 and newer. It opens the web app of your own seer, made
