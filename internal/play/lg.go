@@ -138,7 +138,7 @@ func (p *Player) watchLGs(ctx context.Context) {
 	t := time.NewTicker(30 * time.Second)
 	defer t.Stop()
 	for {
-		if st := p.Settings().Play; st.Enabled && st.Cast {
+		if p.Settings().Play.Cast {
 			for _, host := range p.lg.hosts() {
 				if _, ok := p.castAt(host); ok {
 					continue
@@ -251,7 +251,7 @@ func (p *Player) lgHost(a AppOnTV, from string) string {
 // meet takes in what the app on an LG TV says of itself, and gives the address of
 // the TV.
 func (p *Player) meet(a AppOnTV, from string) (string, error) {
-	if st := p.Settings().Play; !st.Enabled || !st.Cast {
+	if !p.Settings().Play.Cast {
 		return "", ErrCastOff
 	}
 	if !appOnTVID.MatchString(a.ID) {

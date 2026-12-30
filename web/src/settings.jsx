@@ -14,7 +14,7 @@ import { Backup } from './backup.jsx';
 import { Address, Connections } from './claude.jsx';
 import { GROUPS, SECTIONS } from './settings-sections.js';
 import { allLanguages } from './subtitle.jsx';
-import { languageName } from './format.js';
+import { languageName, limitsNow } from './format.js';
 import { fill, strings } from './strings.js';
 import { last, limit, place, size, text as sizes } from './size-range.js';
 
@@ -510,14 +510,12 @@ function Jellyfin() {
 function Playing() {
   const { s, dirty } = useContext(Draft);
   const { data } = useFetch(can('cast') ? '/cast' : null, 5000);
+  const { data: transfer } = useFetch(can('manage_downloads') ? '/transfer' : null, 10000);
   return (
     <>
-      <Group>
-        <Toggle path="play.enabled" label={f.playOn} hint={f.playHint} />
-      </Group>
       <Group title={f.tvs}>
         <Toggle path="play.cast" label={f.castOn} hint={f.castHint} />
-        {s.play.enabled && s.play.cast && data && (
+        {s.play.cast && data && (
           <div class="wide">
             <strong>{data.devices.length ? f.found : f.noTV}</strong>
             {data.devices.map((d) => <p key={d.id} class="inline found-tv"><Icon name="cast" />{d.name}<span class="muted small">{tvLine(d)}</span></p>)}
@@ -525,21 +523,21 @@ function Playing() {
           </div>
         )}
         {s.play.cast && <>
-          <Fold label={f.tvMissing} hint={f.tvMissingHint} path="play.chromecasts">
+          <Fold label={f.tvMissing} path="play.chromecasts">
             <Tags path="play.chromecasts" label={f.tvAddresses} placeholder="192.168.1.20" hint={f.tvAddressesHint} />
           </Fold>
-          <Fold label={f.castApp} hint={f.castAppShort} path="play.castApp">
+          <Fold label={f.castApp} path="play.castApp">
             <Field path="play.castApp" label={f.castApp} placeholder={data?.app || '1A2B3C4D'} hint={fill(f.castAppHint, { address: `${(s.notify.seerUrl || location.origin).replace(/\/+$/, '')}/play/tv/` })} />
           </Fold>
         </>}
       </Group>
       <Group title={f.streams}>
-        <Toggle path="play.stream.enabled" label={f.streamsOn} hint={f.streamsHint} />
+        <Toggle path="play.stream.enabled" label={f.streamsOn} />
         {s.play.stream?.enabled && (
-          <Fold label={f.streamsMore} hint={f.streamsMoreHint} path={['play.stream.bufferMB', 'play.stream.streams', 'play.stream.qbittorrentLimits', 'play.stream.port']}>
-            <Field path="play.stream.bufferMB" label={f.streamsBuffer} type="number" unit="MB" hint={f.streamsBufferHint} />
+          <Fold label={f.streamsMore} path={['play.stream.bufferMB', 'play.stream.streams', 'play.stream.qbittorrentLimits', 'play.stream.port']}>
+            <Field path="play.stream.bufferMB" label={f.streamsBuffer} type="number" unit="MB" />
             <Field path="play.stream.streams" label={f.streamsMost} type="number" />
-            <Toggle path="play.stream.qbittorrentLimits" label={f.streamsLimits} hint={f.streamsLimitsHint} />
+            <Toggle path="play.stream.qbittorrentLimits" label={f.streamsLimits} hint={limitsNow(transfer)} />
             <Field path="play.stream.port" label={f.streamsPort} type="number" hint={f.streamsPortHint} />
           </Fold>
         )}
@@ -739,7 +737,7 @@ function stateOf(key, s, system) {
     case 'import': return !system ? ['off', 'Checking…'] : disk ? ['bad', `${disk.path}: ${disk.error}`] : full ? ['bad', `${full.path} is nearly full, so downloads wait`]
       : system.disks?.length ? ['ok', `${s.paths.moviesLibrary || 'No movies folder'}, ${s.paths.tvLibrary || 'no series folder'}`] : ['bad', 'No folders yet'];
     case 'subtitles': return s.subtitles.enabled ? checked : ['off', 'Off'];
-    case 'play': return s.play?.enabled ? ['on', s.play.cast ? w.playBoth : w.playOwn] : ['off', 'Off'];
+    case 'play': return ['on', s.play?.cast ? w.playBoth : w.playOwn];
     case 'users': return ['on', s.users?.weeklyLimit ? `${count(s.users.weeklyLimit, 'request')} a week` : 'No weekly limit'];
     case 'email': return s.notify?.email?.enabled ? ['on', `On, through ${s.notify.email.host || 'no server yet'}`] : ['off', 'Off'];
     case 'webhooks': return hooks ? ['on', `${hooks} set up`] : ['off', 'None'];

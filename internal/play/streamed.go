@@ -140,8 +140,7 @@ func (p *Player) markStreamed(ctx context.Context, u store.User, k Mark) error {
 
 // goingStreams is what of it belongs in Continue watching.
 func (p *Player) goingStreams(ctx context.Context, u store.User) ([]Going, error) {
-	set := p.Settings().Play
-	if !set.Enabled || !set.Stream.Enabled || !u.Can(store.PermStream) {
+	if !p.Settings().Play.Stream.Enabled || !u.Can(store.PermStream) {
 		return nil, nil
 	}
 	list, err := p.allStreamed(ctx, u.ID)

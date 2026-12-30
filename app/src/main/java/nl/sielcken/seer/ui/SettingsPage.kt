@@ -73,6 +73,7 @@ import nl.sielcken.seer.core.model.SettingsSection
 import nl.sielcken.seer.core.model.SizeRange
 import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.SystemStatus
+import nl.sielcken.seer.core.model.Transfer
 import nl.sielcken.seer.core.model.allLanguages
 import nl.sielcken.seer.core.model.at
 import nl.sielcken.seer.core.model.by
@@ -88,6 +89,7 @@ import nl.sielcken.seer.core.model.key
 import nl.sielcken.seer.core.model.kind
 import nl.sielcken.seer.core.model.label
 import nl.sielcken.seer.core.model.languageName
+import nl.sielcken.seer.core.model.limitsNow
 import nl.sielcken.seer.core.model.line
 import nl.sielcken.seer.core.model.missing
 import nl.sielcken.seer.core.model.number
@@ -739,10 +741,10 @@ private fun Jellyfin() {
 private fun Playing() {
     val d = LocalDraft.current
     val cast = fetch<CastState>(if (LocalApp.current.can(Permission.CAST)) "/cast" else null, 5_000).data
-    Group { Toggle("play.enabled", f.playOn, f.playHint) }
+    val transfer = fetch<Transfer>(if (LocalApp.current.can(Permission.DOWNLOADS)) "/transfer" else null, 10_000).data
     Group(f.tvs) {
         Toggle("play.cast", f.castOn, f.castHint)
-        if (d.now.on("play.enabled") && d.now.on("play.cast") && cast != null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (d.now.on("play.cast") && cast != null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Strong(if (cast.devices.isEmpty()) f.noTV else f.found)
             cast.devices.forEach { tv ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -752,18 +754,18 @@ private fun Playing() {
             Small(if (d.dirty) f.saveToLook else f.looks)
         }
         if (d.now.on("play.cast")) Folds {
-            Fold(f.tvMissing, f.tvMissingHint, listOf("play.chromecasts")) { Tags("play.chromecasts", f.tvAddresses, f.tvAddressesHint, "192.168.1.20") }
-            Fold(f.castApp, f.castAppShort, listOf("play.castApp")) {
+            Fold(f.tvMissing, paths = listOf("play.chromecasts")) { Tags("play.chromecasts", f.tvAddresses, f.tvAddressesHint, "192.168.1.20") }
+            Fold(f.castApp, paths = listOf("play.castApp")) {
                 TextSetting("play.castApp", f.castApp, cast?.app.orEmpty().ifEmpty { "1A2B3C4D" }, f.castAppHint(d.now.text("notify.seerUrl").ifEmpty { LocalApp.current.client.base }.trimEnd('/') + "/play/tv/"))
             }
         }
     }
     Group(f.streams) {
-        Toggle("play.stream.enabled", f.streamsOn, f.streamsHint)
-        if (d.now.on("play.stream.enabled")) Fold(f.streamsMore, f.streamsMoreHint, listOf("bufferMB", "streams", "qbittorrentLimits", "port").map { "play.stream.$it" }) {
-            NumberSetting("play.stream.bufferMB", f.streamsBuffer, f.streamsBufferHint, "MB")
+        Toggle("play.stream.enabled", f.streamsOn)
+        if (d.now.on("play.stream.enabled")) Fold(f.streamsMore, paths = listOf("bufferMB", "streams", "qbittorrentLimits", "port").map { "play.stream.$it" }) {
+            NumberSetting("play.stream.bufferMB", f.streamsBuffer, unit = "MB")
             NumberSetting("play.stream.streams", f.streamsMost)
-            Toggle("play.stream.qbittorrentLimits", f.streamsLimits, f.streamsLimitsHint)
+            Toggle("play.stream.qbittorrentLimits", f.streamsLimits, transfer.limitsNow())
             NumberSetting("play.stream.port", f.streamsPort, f.streamsPortHint)
         }
     }

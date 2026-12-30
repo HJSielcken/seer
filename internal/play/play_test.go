@@ -216,7 +216,7 @@ func newLab(t *testing.T, st *store.Store) *lab {
 	_ = st.SetMediaFile(ctx, show.ID, true, "show")
 	_ = st.UpsertEpisode(ctx, &store.Episode{MediaID: show.ID, Season: 1, Episode: 2, Title: "Second"})
 	l := &lab{jf: newJellyfin(t), film: film.ID, shown: show.ID, settings: &config.Settings{}}
-	l.settings.Play.Enabled, l.settings.Play.Cast = true, true
+	l.settings.Play.Cast = true
 	jf := &jellyfin.Client{BaseURL: l.jf.URL, APIKey: secret, HTTP: http.DefaultClient}
 	l.Player = New(st, slog.New(slog.NewTextHandler(io.Discard, nil)), func() config.Settings { return *l.settings },
 		func() *jellyfin.Client { return jf }, func(context.Context, *store.Media) {}, ":0")
@@ -299,7 +299,6 @@ func TestWhereYouAre(t *testing.T) {
 
 func TestFavorites(t *testing.T) {
 	l, ctx := newLab(t, nil), context.Background()
-	l.settings.Play.Enabled = false // it has nothing to do with playing in seer
 	local := store.User{ID: "local"}
 	f, err := l.Favorites(ctx, kid)
 	slices.Sort(f.MediaIDs)
@@ -398,10 +397,6 @@ func TestPlayInBrowser(t *testing.T) {
 	}
 	if _, err := l.Start(ctx, store.User{ID: "blocked"}, Request{MediaID: l.film}); !errors.Is(err, jellyfin.ErrNotVisible) {
 		t.Errorf("without access = %v", err)
-	}
-	l.settings.Play.Enabled = false
-	if _, err := l.Start(ctx, kid, Request{MediaID: l.film}); !errors.Is(err, ErrOff) {
-		t.Errorf("turned off = %v", err)
 	}
 }
 
