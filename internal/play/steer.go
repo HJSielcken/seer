@@ -43,7 +43,7 @@ type onward struct {
 
 // steerable has a new playback listen to orders. Nobody else knows s yet.
 func (s *session) steerable(id string) {
-	if s.TV != "" || s.Screen.OpenLink || !appOnTVID.MatchString(id) {
+	if s.TV != "" || s.kind() == WebOS || !appOnTVID.MatchString(id) {
 		return
 	}
 	s.here, s.since = id, time.Now()

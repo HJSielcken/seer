@@ -560,7 +560,8 @@ type OpenOn struct {
 	ID   string `json:"id"` // it made this up
 	Name string `json:"name"`
 	App  bool   `json:"app"`
-	Got  string `json:"got"` // the last move it took
+	Kind string `json:"kind"` // Desktop for the app for Linux
+	Got  string `json:"got"`  // the last move it took
 	From From   `json:"-"`
 }
 
@@ -657,6 +658,9 @@ func (s *openScreen) kind() string {
 	if s.App {
 		return Android
 	}
+	if s.Kind == Desktop {
+		return Desktop
+	}
 	return Browser
 }
 
@@ -681,7 +685,7 @@ func (p *Player) Open(ctx context.Context, u store.User, o OpenOn) (*Moving, err
 			was.mu.Unlock()
 			s = was
 		}
-		if !o.App {
+		if !o.App && o.Kind != Desktop { // those say it themselves
 			go p.hostOf(o.From.Address, func(host string) { s.mu.Lock(); s.host = host; s.mu.Unlock() })
 		}
 	}

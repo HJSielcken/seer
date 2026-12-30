@@ -27,6 +27,7 @@ func TestNameOfTheScreen(t *testing.T) {
 		{Request{Device: Device{Name: "Firefox"}}, Browser, ""},
 		{Request{Device: Device{Name: "Pixel 9"}, App: true, From: From{"c", "192.168.77.20"}}, Android, "Pixel 9"},
 		{Request{Device: Device{Name: "LG TV", OpenLink: true}}, WebOS, "LG TV"},
+		{Request{Device: Device{Name: "laptop", OpenLink: true, Kind: Desktop, Mpv: true}, From: From{"d", "192.168.77.20"}}, Desktop, "laptop"},
 	} {
 		c.r.MediaID = l.film
 		p, err := l.Start(context.Background(), kid, c.r)

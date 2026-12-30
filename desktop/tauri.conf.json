@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "seer",
+  "identifier": "nl.sielcken.seer",
+  "build": { "frontendDist": "start" },
+  "app": { "windows": [], "security": { "csp": "default-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'" } },
+  "bundle": {
+    "active": true,
+    "targets": ["deb"],
+    "category": "Video",
+    "shortDescription": "Find, request and watch movies and series",
+    "longDescription": "seer in a window of its own. It opens the web app of your own seer, and mpv plays the original files, so your server hardly ever has to convert one.",
+    "homepage": "https://github.com/HJSielcken/seer",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.png"],
+    "linux": { "deb": { "depends": ["libmpv2"], "section": "video", "desktopTemplate": "linux/seer.desktop" } }
+  }
+}

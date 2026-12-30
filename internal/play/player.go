@@ -932,7 +932,7 @@ func (p *Player) Seen(ctx context.Context, u store.User, id string, r Report) (S
 		return Said{}, err
 	}
 	if r.Happened != "" {
-		if s.Screen.OpenLink {
+		if s.kind() == WebOS {
 			p.happened(s.On, s.Title, r.Happened)
 		} else {
 			p.Log.Warn("a browser could not show the video", "on", s.On, "title", s.Title, "episode", s.Line, "video", s.Details.Sent.Video, "converts", s.Converts, "what", fmt.Sprintf("%.200q", r.Happened))
@@ -1264,7 +1264,7 @@ type Watching struct {
 	User     string  `json:"user"`
 	TV       string  `json:"tv"`   // "" for a browser or the app
 	App      bool    `json:"app"`  // the Android app
-	Kind     string  `json:"kind"` // android, browser, webos or chromecast
+	Kind     string  `json:"kind"` // android, browser, desktop, webos or chromecast
 	On       string  `json:"on"`   // the name of the device, "" when nobody knows
 	Here     bool    `json:"here"` // it is the device that asks
 	MediaID  int64   `json:"mediaId"`

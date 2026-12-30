@@ -61,3 +61,20 @@ func TestDolbyVisionInMKV(t *testing.T) {
 		t.Error("a rule for LG's player counts for everybody")
 	}
 }
+
+func TestMpvTakesEveryFile(t *testing.T) {
+	b, _ := json.Marshal(Device{Name: "laptop", Kind: Desktop, OpenLink: true, Mpv: true, Containers: []string{"mp4", "mkv"}, HDR: true}.clean().profile(qualities[0]))
+	all := string(b)
+	// Any file, any of its sound tracks, and pictures as subtitles without a conversion.
+	for _, has := range []string{`"DirectPlayProfiles":[{"Type":"Video"}]`, `"Format":"pgssub","Method":"Embed"`, `"Container":"ts"`} {
+		if !strings.Contains(all, has) {
+			t.Errorf("no %s in %s", has, all)
+		}
+	}
+	if strings.Contains(all, "IsSecondaryAudio") {
+		t.Errorf("only the first sound track plays: %s", all)
+	}
+	if strings.Contains(all, "|DOVI\"") {
+		t.Errorf("an mpv that can't show Dolby Vision alone gets it: %s", all)
+	}
+}

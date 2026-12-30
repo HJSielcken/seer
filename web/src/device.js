@@ -1,3 +1,4 @@
+import { desktop } from './desktop.js';
 import { fill, strings } from './strings.js';
 import { onTV } from './webos.js';
 
@@ -7,6 +8,7 @@ export const ios = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platfor
 // deviceName is such as "Firefox on Linux".
 export function deviceName() {
   if (onTV) return 'LG TV';
+  if (desktop?.computer) return desktop.computer;
   const ua = navigator.userAgent;
   const os = /iPad/.test(ua) || (ios && !/iPhone/.test(ua)) ? 'iPad' : /iPhone/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android'
     : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : /Linux|CrOS/.test(ua) ? 'Linux' : '';
@@ -15,7 +17,7 @@ export function deviceName() {
 }
 
 // deviceLine tells what a device plays with, and on what: "Browser on harmen-pc". kind
-// is android, browser, webos or chromecast. The same as deviceLine in Devices.kt.
+// is android, browser, desktop, webos or chromecast. The same as deviceLine in Devices.kt.
 export function deviceLine(kind, on = '') {
   const word = strings.play[kind] || strings.play.chromecast;
   if (!on.toLowerCase().includes(word.toLowerCase())) return on ? fill(strings.play.kindOn, { kind: word, name: on }) : word;

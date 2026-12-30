@@ -103,6 +103,14 @@ It needs webOS 24 or newer. LG's store doesn't have it, so you
   <img alt="The player on an LG TV" src="docs/images/tv-player.webp" width="49%">
 </p>
 
+## The app for Debian and Ubuntu
+
+seer in a window of its own, for a laptop or computer with Linux. mpv plays the videos: the
+original file with any sound and any subtitles, so nothing has to be converted as for a
+browser. It needs Ubuntu 24.04 or Debian 13, or newer. Get the `.deb` from the
+[releases](https://github.com/HJSielcken/seer/releases) and
+[install it](docs/playing.md#the-app-for-debian-and-ubuntu), once.
+
 ## Quick start
 
 You need Docker and a free [TMDB API key](https://www.themoviedb.org/settings/api).

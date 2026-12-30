@@ -1,0 +1,64 @@
+name: Desktop
+
+# Packages the app for Debian and Ubuntu (desktop/), a window around seer's web app with
+# mpv in it. Nearly everything in it is the web app, which the server gives it, so this only
+# runs when desktop/ changes, and keeps what cargo compiled. A release (release.yml) calls it
+# too: it takes the package of the last release when nothing changed since.
+# What each step does is in .github/scripts/desktop.sh.
+on:
+  pull_request:
+    paths: &app
+      - 'desktop/**'
+      - .github/scripts/desktop.sh
+      - .github/workflows/desktop.yml
+  # For the cache: a pull request can use that of main, and not that of another one.
+  push:
+    branches: [main]
+    paths: *app
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: Version of the release, such as 0.2.0
+        type: string
+        required: true
+
+concurrency:
+  group: desktop-${{ inputs.version || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ inputs.version || format('0.0.{0}', github.run_number) }}
+
+jobs:
+  package:
+    # Its libraries are the oldest the package runs on: Ubuntu 24.04 and Debian 13.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      # Puts the package of the last release in out/ when that is still the same.
+      - run: .github/scripts/desktop.sh reuse
+        id: reuse
+        if: inputs.version
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: .github/scripts/desktop.sh libraries
+        if: steps.reuse.outputs.same != 'true'
+      - uses: Swatinem/rust-cache@v2
+        if: steps.reuse.outputs.same != 'true'
+        with:
+          workspaces: desktop
+          # Also when a test fails, so the next run is quick.
+          cache-on-failure: true
+      - run: .github/scripts/desktop.sh test
+        if: steps.reuse.outputs.same != 'true'
+      - run: .github/scripts/desktop.sh build
+        if: steps.reuse.outputs.same != 'true'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb
+          path: out/*.deb
+          retention-days: 7

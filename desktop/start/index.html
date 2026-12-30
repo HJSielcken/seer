@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- Asks where seer is, once, and opens the web app there. The texts come from core/strings/en.json. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>seer</title>
+    <style>
+      :root { color-scheme: dark; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #14171f; color: #eef0f5; font: 16px/1.45 Inter, system-ui, sans-serif; }
+      main { width: min(420px, 100vw - 48px); }
+      h1 { font: 800 56px/1 'Barlow Condensed', 'Roboto Condensed', 'Noto Sans Condensed', system-ui, sans-serif; margin: 0 0 24px; }
+      label { display: block; font-weight: 600; margin-bottom: 6px; }
+      input { box-sizing: border-box; width: 100%; height: 44px; padding: 0 12px; font: inherit; color: inherit; background: #1f2430; border: 0; border-bottom: 2px solid #8b94a8; border-radius: 3px 3px 0 0; }
+      input::placeholder { color: #a9b1c2; }
+      button { font: 600 16px/1 Inter, system-ui, sans-serif; height: 44px; padding: 0 20px; margin-top: 18px; color: #fff; background: #4152ff; border: 0; border-radius: 3px; cursor: pointer; }
+      button.plain { background: none; border: 1px solid #8b94a8; }
+      :focus-visible { outline: 2px solid #eef0f5; outline-offset: 2px; }
+      #wrong { color: #ff9187; font-weight: 600; margin: 16px 0 0; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>seer</h1>
+      <form id="form" novalidate hidden>
+        <label for="field" id="address"></label>
+        <input id="field" type="url" autocomplete="off" spellcheck="false" />
+        <p id="wrong" role="alert" hidden></p>
+        <button id="connect"></button>
+      </form>
+      <div id="busy" hidden>
+        <p role="status" id="connecting"></p>
+        <button id="other" type="button" class="plain"></button>
+      </div>
+    </main>
+    <script src="main.js"></script>
+  </body>
+</html>

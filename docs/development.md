@@ -43,9 +43,23 @@ app itself, with a remote and the TV's keyboard: `ares-launch -s 26 <folder>`, w
 is in the `.ipk` under `usr/palm/applications`. Press the keys of its keyboard with the arrows of its
 remote: after a click on one the page has lost the focus. It can't show how a real TV plays MKV, HDR or Dolby.
 
+## The app for Debian and Ubuntu
+
+`desktop/` is a small [Tauri](https://tauri.app) app: a window that asks where seer is (`start/`) and opens the
+web app there, with mpv under the page (`src/player.rs`). The page is see-through while a video plays, so
+the player is that of the web app. `web/src/desktop.js` steers mpv as if it were a `<video>`.
+
+With Rust, `libwebkit2gtk-4.1-dev` and `libmpv-dev`, `cargo run` in `desktop/` starts it, and
+`VERSION=0.0.1 .github/scripts/desktop.sh build` puts the package in `out/`. The **Desktop**
+workflow does the same on a pull request that changes `desktop/`. A release takes the package of the
+last one when nothing in `desktop/` changed. Without a graphics card, as in a virtual machine, mpv
+draws in a simpler way.
+
+In a debug build with `SEER_STDIN=1` every line you type runs as JavaScript in the page, for tests.
+
 ## Releasing
 
 Run the **Release** workflow by hand on `main` with a version, such as `0.2.0`. It
-tests and builds the Docker image and the app (which R8 makes smaller and faster) and the package for LG TVs,
-and then makes the tag `v0.2.0` and one release with both. Don't make a tag or a
+tests and builds the Docker image and the app (which R8 makes smaller and faster) and the packages for LG TVs
+and Debian, and then makes the tag `v0.2.0` and one release with all of them. Don't make a tag or a
 release by hand: nothing is built for it.

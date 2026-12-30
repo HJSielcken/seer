@@ -4,7 +4,7 @@ private val w = Strings.Play
 
 /** What a device plays with. The server knows them by [key]. */
 enum class DeviceKind(val key: String, val word: String) {
-    ANDROID("android", w.android), BROWSER("browser", w.browser), WEBOS("webos", w.webos), CHROMECAST("chromecast", w.chromecast);
+    ANDROID("android", w.android), BROWSER("browser", w.browser), DESKTOP("desktop", w.desktop), WEBOS("webos", w.webos), CHROMECAST("chromecast", w.chromecast);
 
     companion object { fun of(key: String) = entries.find { it.key == key } ?: CHROMECAST }
 }

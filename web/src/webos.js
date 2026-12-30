@@ -2,6 +2,8 @@
 // same one with another player, bigger text (webos.css) and a remote instead of a
 // mouse (arrows.js). web/tv is something else: the player for a Chromecast.
 // That player looks and works the same, so it is on a TV too (web/tv/index.html).
+import { desktop } from './desktop.js';
+
 export const onTV = !!window.seerCast || /Web0S|webOS/i.test(navigator.userAgent);
 
 if (onTV) document.documentElement.classList.add('on-tv');
@@ -17,7 +19,7 @@ export const leave = () => { if (system()?.platformBack) system().platformBack()
 
 // otherAddress goes back to the page of the app that asks where seer is. It is
 // right before seer's own first page, which navigation counts from.
-export const otherAddress = () => history.go(-1 - (window.navigation?.currentEntry?.index ?? history.length - 2));
+export const otherAddress = () => (desktop ? desktop.otherAddress() : history.go(-1 - (window.navigation?.currentEntry?.index ?? history.length - 2)));
 
 // luna asks one of the TV's own services something. It gives {} when there is no answer.
 function luna(uri, question) {

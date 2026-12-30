@@ -8,6 +8,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { api, changes, may } from './api.js';
 import { castHere, chrome, connectHere, letGo, load, needsHTTPS } from './chromecast.js';
 import { Choice } from './choice.jsx';
+import { desktop } from './desktop.js';
 import { deviceName, isScreen, myID, onScreen } from './device.js';
 import { ask, toast } from './dialog.jsx';
 import { useFetch } from './hooks.js';
@@ -41,7 +42,7 @@ export function useOpenHere(on) {
         asking = new AbortController();
         const late = setTimeout(stop, 40000); // a computer that slept may never hear the end of a call
         try {
-          const res = await fetch('/api/screens/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: myID(), name: deviceName(), got }), signal: asking.signal });
+          const res = await fetch('/api/screens/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: myID(), name: deviceName(), kind: desktop ? 'desktop' : undefined, got }), signal: asking.signal });
           if (!res.ok) throw Object.assign(new Error(res.statusText), { status: res.status });
           const { move } = await res.json();
           if (move && move.id !== got && !over) {
@@ -161,7 +162,7 @@ export function Devices({ from, state, chosen, onPick, onMove, done }) {
   // The app on a TV isn't in its own list.
   const devices = (tvs?.devices || []).filter((d) => !from?.link || !casts.some((c) => c.device.id === d.id && c.play && from.content?.includes(c.play.id)));
   const rows = [
-    ...(playsHere || may('watch') ? [{ key: 'here', name: w.thisDevice, about: onTV ? w.webos : w.browser, to: { here: true } }] : []),
+    ...(playsHere || may('watch') ? [{ key: 'here', name: w.thisDevice, about: desktop ? w.desktop : onTV ? w.webos : w.browser, to: { here: true } }] : []),
     ...devices.map((d) => ({
       key: d.id, name: d.name, about: aboutTV(d, casts), to: { device: d.id },
       on: casts.find((c) => c.device.id === d.id && c.play && !c.error)?.play.title,
