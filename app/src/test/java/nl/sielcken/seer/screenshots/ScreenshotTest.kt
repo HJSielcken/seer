@@ -137,6 +137,7 @@ class ScreenshotTest(private val shot: Shot) {
             shot("27-subtitles", "/media/1", manage, files, FILE_MENU, SUBS, Strings.Subtitles.manage), shot("27-subtitles-menu", "/media/1", manage, files, FILE_MENU, SUBS), shot("28-subtitles-search", "/media/1", manage, files, FILE_MENU, SUBS, Strings.Subtitles.search, tall = 1000),
             shot("27-movie-menu", "/media/1", Strings.Common.moreFor("The Salt Lantern")),
             shot("28-subtitles-delete", "/media/1", manage, files, FILE_MENU, SUBS, Strings.Subtitles.manage, Strings.Common.delete),
+            shot("29-nothing-here", "/media/8", tall = 1000), shot("29-nothing-here-searching", "/media/4", tall = 1000),
             shot("29-pick-download", "/media/4", Strings.Title.pick, tall = 1000),
             shot("30-series", "/media/2", dark = true, tall = 2000), shot("31-series-manage", "/media/2", manage, tall = 2000),
             shot("31-series-files", "/media/2", manage, "Season 01", tall = 2700),
