@@ -21,7 +21,7 @@ import { MonitorSeries, regularSeasons, requested, RequestSeries, SeasonList } f
 import { canReport, Report, TitleProblems } from './problems.jsx';
 import { Collection } from './collection.jsx';
 import { Releases } from './releases.jsx';
-import { MissingSearch } from './missing-search.jsx';
+import { MissingSearch, StandingCard, standing } from './missing-search.jsx';
 import { personHref } from './person.jsx';
 import { canStream, StreamNumber, StreamPicker, StreamSeasons, StreamTag, takeAsked } from './streams.jsx';
 import { firstToStream, isStreamable, nextToStream } from './streaming.js';
@@ -29,7 +29,7 @@ import { play, useCanCast } from './play-on.jsx';
 import { clock } from './playing.js';
 import { isSeen, left, setWatched, WatchedPart, watchedOf } from './watching.jsx';
 import { requestPart, useMyRequests, withdraw } from './withdraw.jsx';
-import { ago, canSearch, comingEpisodes, day, epCode, fileTitle, finish, finishAt, isLive, nextToCome, plural, today } from './format.js';
+import { ago, comingEpisodes, day, epCode, fileTitle, finish, finishAt, isLive, nextToCome, plural, today } from './format.js';
 import { fill, strings } from './strings.js';
 
 // Action is a button on a title, or a link that looks like one.
@@ -38,7 +38,7 @@ function Action({ a, primary, busy }) {
   const inside = <><Icon name={a.icon} size={16} />{a.label}</>;
   return a.href
     ? <a class={`button ${cls}`} href={a.href} {...(a.href.startsWith('#') ? {} : { target: '_blank', rel: 'noreferrer' })}>{inside}</a>
-    : <button class={cls} disabled={busy || a.off} title={a.hint} onClick={a.run}>{inside}</button>;
+    : <button class={cls} disabled={busy} title={a.hint} onClick={a.run}>{inside}</button>;
 }
 
 const newTab = (href) => () => window.open(href, '_blank', 'noreferrer');
@@ -245,7 +245,6 @@ export function Title({ from, ...at }) {
     try { const text = await fn(); await reloadAll(); if (text) toast(text); } catch (e) { toast(e.message, true); }
     setBusy(false);
   };
-  const search = () => run(async () => { await api.post(`/media/${id}/search`); setTimeout(reload, 5000); return `Searching for ${title}.`; });
   const monitor = () => {
     if (type === 'tv' && !m.monitored) { setChoosing(true); return; }
     run(async () => { await api.patch(`/media/${id}`, { monitored: !m.monitored }); });
@@ -286,8 +285,7 @@ export function Title({ from, ...at }) {
     if (e.airDate > now) return 'future';
     return e.monitored && m.monitored ? 'searching' : 'skipped';
   };
-  // How the search for what is missing stands: of a movie, or of a season.
-  const missing = type === 'movie' ? ['wanted', 'notfound', 'space'].includes(m?.status) : episodes.some((e) => e.season > 0 && epState(e) === 'searching');
+  // What came of the search for what is missing: of a movie, or of a season.
   const outcome = (sn) => state?.outcomes?.find((o) => o.season === sn);
   const isBusy = !!state?.busy;
   const notFound = (e) => !isBusy && epState(e) === 'searching' && !!outcome(e.season)?.episodes.includes(e.episode);
@@ -301,9 +299,7 @@ export function Title({ from, ...at }) {
     return is('skipped') ? '' : ['future', 'tba'].find(is);
   };
   const seasonMissing = (sn) => sn > 0 && episodes.some((e) => e.season === sn && epState(e) === 'searching');
-  const moviePick = type === 'movie' && missing && !isBusy && !state?.space && outcome(0)?.found > 0;
-  // Search now only looks for what is missing, so it hides when nothing is.
-  const searchable = m && manage && canSearch(data);
+  const card = data && standing(data, { active, episodes, out: episodes.filter((e) => e.season > 0 && epState(e) === 'searching'), manages: manage });
   const canManageFiles = manage && (files.length > 0 || m?.hasFile || episodes.some((e) => e.hasFile));
   // Who manages the library monitors. Others request what isn't here, isn't
   // looked for, and wasn't asked for yet.
@@ -356,10 +352,9 @@ export function Title({ from, ...at }) {
     (toWatch || !split) && links?.jellyfin && { label: 'Open in Jellyfin', icon: 'link', words: 'watch play', lead: !watching, href: links.jellyfin },
     review && { label: pending.length > 1 ? 'Review requests' : 'Review request', icon: 'requests', words: 'approve decline', lead: true, href: '#/requests?show=pending' },
     canRequest && { label: requestLabel, icon: 'plus', lead: true, run: request },
-    toStream && (toWatch || !split) && { label: type === 'tv' ? streamPart(toStream) : strings.stream.title, icon: 'play', words: 'watch torrent stream', lead: true, calm: true, wide: true, run: stream(toStream) },
-    searchable && toManage && { label: strings.title.downloadNow, icon: 'search', words: 'search find missing', lead: true, off: isBusy, run: search },
+    toStream && (toWatch || !split) && { label: type === 'tv' ? streamPart(toStream) : strings.stream.title, icon: 'play', words: 'watch torrent stream', lead: true, wide: true, run: stream(toStream) },
     m && manage && toManage && { label: `Turn ${m.monitored ? 'off' : 'on'} auto-download`, icon: 'activity', words: 'monitor unmonitor', lead: true, auto: true, run: monitor },
-    m && manage && toManage && type === 'movie' && { label: 'Pick download', icon: 'list', words: 'choose release manual search by hand', lead: !moviePick, hidden: moviePick, calm: true, run: () => pick(0, 0) },
+    m && manage && toManage && type === 'movie' && { label: 'Pick download', icon: 'list', words: 'choose release manual search by hand', lead: true, calm: true, run: () => pick(0, 0) },
     !m && manage && { label: 'Add to library', icon: 'library', words: 'track', lead: true, calm: true, run: addOnly },
     (toWatch || !split) && rich.trailer && { label: 'Trailer', icon: 'play', lead: true, calm: true, trailer: true },
     m && manage && toManage && { label: strings.quality.title, icon: 'settings', hint: m.resolutions?.length ? qualityName(m.resolutions) : asInSettings(data.defaultResolutions), words: 'resolution', run: () => setSettingQuality({ about: title, path: `/media/${id}`, value: m.resolutions, inSettings: data.defaultResolutions?.length ? fill(strings.quality.now, { quality: qualityName(data.defaultResolutions) }) : '' }) },
@@ -372,7 +367,7 @@ export function Title({ from, ...at }) {
     m && manage && toManage && { label: strings.title.remove, icon: 'trash', danger: true, words: 'delete', run: remove },
   ].filter(Boolean) : [];
   const buttons = actions.filter((a) => a.lead);
-  const others = actions.filter((a) => !a.lead && !a.hidden);
+  const others = actions.filter((a) => !a.lead);
 
   useCommands([
     ...actions.filter((a) => !a.trailer).map((a) => (a.items ? { ...a.items[0], label: a.label } : a)).map((a) => ({ ...a, label: a.label === 'Open in Jellyfin' ? a.label : `${a.label}: ${title}`, run: a.run || (a.href.startsWith('#') ? () => { location.hash = a.href; } : newTab(a.href)) })),
@@ -464,8 +459,7 @@ export function Title({ from, ...at }) {
         </>
       )}
       head={<>
-        {m ? (toManage || m.status !== 'available') && <p class={`where ${m.status === 'declined' ? 'bad' : ''}`}>{statusLine(m, lead)}</p> : item.tagline && <p class="tagline">{item.tagline}</p>}
-        {type === 'movie' && missing && <MissingSearch state={state} outcome={outcome(0)} onPick={manage && (() => pick(0, 0))} />}
+        {card ? <StandingCard {...card} /> : m ? (toManage || m.status !== 'available') && <p class={`where ${m.status === 'declined' ? 'bad' : ''}`}>{statusLine(m, lead)}</p> : item.tagline && <p class="tagline">{item.tagline}</p>}
         {toWatch && (next.position > 0 || seen) && (
           <div class="where">
             {next.position > 0 && <WatchedPart p={next} />}
@@ -540,7 +534,7 @@ export function Title({ from, ...at }) {
                 && <button disabled={busy} aria-label={`Request ${name.toLowerCase()}`} onClick={() => requestNow([sn])}><Icon name="plus" size={16} />Request</button>}
               {(toManage ? manage : eps.some(progress)) && <Menu small label={`More for ${name.toLowerCase()}`} items={seasonActions(sn, eps)} />}
             </div>
-            {isOpen && toManage && seasonMissing(sn) && (
+            {isOpen && toManage && seasonMissing(sn) && (!card || (!card.busy && outcome(sn)?.found > 0)) && (
               <MissingSearch state={state} outcome={outcome(sn)}
                 onPick={manage && (() => pick(sn, outcome(sn).episodes.length === 1 ? outcome(sn).episodes[0] : 0))} />
             )}

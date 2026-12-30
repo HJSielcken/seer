@@ -1,6 +1,7 @@
 // What came of the search for something that is missing: why there is nothing yet.
 import { Icon } from './icons.jsx';
-import { plural } from './format.js';
+import { day, finishAt, plural } from './format.js';
+import { fill, strings } from './strings.js';
 
 // The server's reasons (internal/release and internal/core), as they follow a
 // number: "3 with too few seeders". Those not listed read well as they are.
@@ -36,6 +37,36 @@ function summary({ found, reasons }) {
   return `${found} found: ${shown.map(([text, count]) => `${count} ${text}`).join(', ')}${rest > 0 ? ` and ${plural(rest, 'other')}` : ''}.`;
 }
 
+// standing is what the card at the top of a title says while nothing of it is
+// here or on its way: what it waits for, and what happens next. Of any other
+// title it is null. out is how many episodes are missing that are out, manages
+// whether you can do something about it. The app's is in TitleState.kt.
+export function standing({ media: m, files = [], search, releases }, { active, episodes, out, manages }) {
+  const w = strings.missing;
+  if (!['wanted', 'notfound', 'space', 'waiting', 'unmonitored'].includes(m.status) || m.hasFile || m.episodeFiles > 0 || files.length || episodes.some((e) => e.hasFile) || active.length) return null;
+  if (m.status === 'unmonitored') return { title: w.notDownloaded, text: manages ? w.pickOrTurnOn : '' };
+  if (m.status === 'waiting') return { title: strings.status.future, text: releases?.searchFrom ? fill(releases.estimated ? w.searchStartsLatest : w.searchStarts, { day: day(releases.searchFrom) }) : '' };
+  if (search?.busy) return { title: w.searching, text: w.takes, busy: true };
+  if (search?.space || m.status === 'space') return { title: w.noSpace, text: w.noSpaceText };
+  const movie = m.type === 'movie';
+  const outcomes = (search?.outcomes || []).filter((o) => (movie ? o.season === 0 : out.some((e) => e.season === o.season)));
+  const found = outcomes.reduce((n, o) => n + o.found, 0);
+  const failed = [...new Set(outcomes.flatMap((o) => o.failed))];
+  return {
+    title: !outcomes.length ? strings.status[m.status] : found ? w.nothingFits : failed.length ? w.nothingFound : w.noSite,
+    text: [
+      movie && found > 0 ? summary(outcomes[0]) : !found && failed.length > 0 && fill(w.noAnswer, { sites: failed.join(' and ') }),
+      out.length > 0 && (out.length === 1 ? w.oneOut : fill(w.episodesOut, { n: out.length })),
+      search?.next && new Date(search.next) > new Date() && fill(w.looksAgain, { time: finishAt(new Date(search.next)) }),
+    ].filter(Boolean).join(' '),
+  };
+}
+
+export const StandingCard = ({ title, text, busy }) => (busy
+  ? <div class="missing-search busy" role="status"><div class="spinner" /><div><strong>{title}</strong><span class="muted small block">{text}</span></div></div>
+  : <div class="missing-search"><h3>{title}</h3>{text && <span>{text}</span>}</div>);
+
+// MissingSearch is what came of the search for what is missing of a season.
 // onPick opens Pick download; without it there is no button.
 export function MissingSearch({ state, outcome, onPick }) {
   if (!state) return null;
@@ -47,7 +78,7 @@ export function MissingSearch({ state, outcome, onPick }) {
   const { found, failed } = outcome;
   return (
     <div class="missing-search">
-      <h3>{found ? 'Nothing fits your settings' : failed.length ? 'Nothing found' : 'No site has this yet'}</h3>
+      <h3>{found ? 'Nothing fits your settings' : failed.length ? 'Nothing found' : strings.missing.noSite}</h3>
       {found > 0 ? <span>{summary(outcome)}</span> : failed.length > 0 && <span>No answer from {failed.join(' and ')}.</span>}
       {found > 0 && onPick && <button class="primary" onClick={onPick}><Icon name="list" size={16} />Pick download</button>}
     </div>

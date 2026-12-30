@@ -194,7 +194,7 @@ fun TitleSkeleton() = PageList {
 }
 
 /** A button or a row of the menu. */
-private class TitleButton(val what: TitleAction, val label: String, val hint: String? = null, val lead: Boolean = what.lead, val enabled: Boolean = true, val items: List<MenuItem> = emptyList(), val run: () -> Unit = {})
+private class TitleButton(val what: TitleAction, val label: String, val hint: String? = null, val lead: Boolean = what.lead, val items: List<MenuItem> = emptyList(), val run: () -> Unit = {})
 
 @Composable
 private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, type: String, tmdbId: Long, tmdbError: String?, opened: Boolean, reload: suspend () -> Unit) {
@@ -258,7 +258,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
         Monitor.requested(app.user)
     }
     val pickMovie = { app.pickDownload(id, title) }
-    val moviePick = movie && state != null && state.isMissing && data?.search?.busy != true && data?.search?.space != true && (state.outcome(0)?.found ?: 0) > 0
+    val standing = state?.standing(format, manage)
 
     val actions = buildList {
         if (toWatch) {
@@ -281,9 +281,8 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
         if (streams && (toWatch || !split) && (toStream != null || movie && next == null && m?.hasFile != true)) {
             add(TitleButton(TitleAction.STREAM, if (toStream == null) Strings.Stream.title else Strings.Stream.part(episodeCode(toStream.season, toStream.episode))) { stream(toStream) })
         }
-        if (m != null && manages && state?.canSearch == true) add(TitleButton(TitleAction.SEARCH, w.downloadNow, enabled = !state.searching) { act { client.post("/media/$id/search"); w.searchingFor(title) } })
         if (m != null && manages) add(TitleButton(TitleAction.AUTO, w.autoDownload) { monitor() })
-        if (m != null && manages && movie && !moviePick) add(TitleButton(TitleAction.PICK, w.pick) { pickMovie() })
+        if (m != null && manages && movie) add(TitleButton(TitleAction.PICK, w.pick) { pickMovie() })
         if (m == null && manage) add(TitleButton(TitleAction.ADD, w.addToLibrary) { act { client.post("/library", buildJsonObject { put("type", type); put("tmdbId", tmdbId) }); w.added(title) } })
         if (toWatch || !split) item?.rich?.trailer?.takeIf { it.isNotEmpty() }?.let { key -> add(TitleButton(TitleAction.TRAILER, w.trailer) { app.platform.open("https://www.youtube.com/watch?v=$key") }) }
         if (m != null && manages) add(TitleButton(TitleAction.QUALITY, Strings.Quality.title, if (m.resolutions.isEmpty()) Quality.asInSettings(data.defaultResolutions) else Quality.name(m.resolutions)) { app.pickQuality(m.title, "/media/$id", m.resolutions, data.defaultResolutions, Strings.Quality::now) })
@@ -333,9 +332,9 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
                         )
                     }
                     Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(16.dp)) {
-                        if (state != null) { if (toManage || m?.status != "available") Strong(state.status(format), color = if (m?.status == "declined") c.bad else LocalInk.current) }
+                        if (standing != null) StandingCard(standing)
+                        else if (state != null) { if (toManage || m?.status != "available") Strong(state.status(format), color = if (m?.status == "declined") c.bad else LocalInk.current) }
                         else item?.tagline?.takeIf { it.isNotEmpty() }?.let { Txt(it, size = Size.t4, color = c.muted) }
-                        if (movie && state?.isMissing == true) MissingBox(data?.search, state.outcome(0), if (manage) pickMovie else null)
                         if (toWatch && (next.position > 0 || play.allSeen)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (next.position > 0) WatchedPart(next.part, Modifier.weight(1f, false).widthIn(max = 200.dp), 6.dp)
                             val name = if (movie) "" else listOf(episodeCode(next.season, next.episode), data?.episodes?.find { it.season == next.season && it.episode == next.episode }?.title.orEmpty()).filter { it.isNotEmpty() }.joinToString(" ")
@@ -375,7 +374,7 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
                     val whole = pending.any { it.isWhole }
                     item(key = "s$s") { SeasonHead(data!!.media, state, s, open, viewer, if (asked) (if (whole) null else true) else false, { requestSeason(s) }) { openSeasons[s] = !open } }
                     if (open) {
-                        if (toManage && state.isMissing(s)) item(key = "m$s") {
+                        if (toManage && state.isMissing(s) && (standing == null || !standing.busy && (state.outcome(s)?.found ?: 0) > 0)) item(key = "m$s") {
                             val pick = { app.pickDownload(id, title, s, state.outcome(s)?.episodes?.singleOrNull() ?: 0) }
                             Box(Modifier.padding(bottom = 14.dp)) { MissingBox(data!!.search, state.outcome(s), if (manage) pick else null) }
                         }
@@ -428,21 +427,21 @@ private fun TitleButtons(actions: List<TitleButton>, title: String, movie: Boole
     val lead = actions.filter { it.lead }
     val menu = actions.filter { !it.lead }.map { MenuItem(it.label, it.what.icon, it.hint, it.what.danger, items = it.items, run = it.run) }
     val big = lead.firstOrNull()?.takeIf { !it.what.calm && it.what != TitleAction.AUTO }
-    val stream = lead.find { it.what == TitleAction.STREAM } // as wide as the first button, but not blue
+    val stream = lead.find { it.what == TitleAction.STREAM && it != big } // beside Play or Request it is as wide, but not blue
     val rest = lead - listOfNotNull(big, stream).toSet()
     val auto = rest.indexOfFirst { it.what == TitleAction.AUTO }
     // Of a movie, Auto-download is where Play is and Pick download where Trailer is.
     val rows = if (movie && auto >= 0 && auto < rest.lastIndex) listOf(rest.take(auto), listOf(rest[auto]), rest.drop(auto + 1)).filter { it.isNotEmpty() } else if (rest.isEmpty() && menu.isNotEmpty()) listOf(emptyList()) else rest.chunked(3)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (big != null) Btn(big.label, Modifier.fillMaxWidth(), Kind.PRIMARY, big.what.icon, !busy && big.enabled, onTap = big.run)
-        if (stream != null) Btn(stream.label, Modifier.fillMaxWidth(), icon = stream.what.icon, enabled = !busy && stream.enabled, onTap = stream.run)
+        if (big != null) Btn(big.label, Modifier.fillMaxWidth(), Kind.PRIMARY, big.what.icon, !busy, onTap = big.run)
+        if (stream != null) Btn(stream.label, Modifier.fillMaxWidth(), icon = stream.what.icon, enabled = !busy, onTap = stream.run)
         rows.forEachIndexed { i, row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { a ->
                     if (a.what == TitleAction.AUTO) BtnBox(
                         Modifier.weight(1.4f).semantics { toggleableState = ToggleableState(monitored) }, enabled = !busy, padding = 6.dp, onTap = a.run,
                     ) { Txt(a.label, weight = FontWeight.SemiBold, lines = 1); SwitchMark(monitored, small = true) }
-                    else Btn(a.label, Modifier.weight(1f), icon = a.what.icon, enabled = !busy && a.enabled, padding = 6.dp, onTap = a.run)
+                    else Btn(a.label, Modifier.weight(1f), icon = a.what.icon, enabled = !busy, padding = 6.dp, onTap = a.run)
                 }
                 if (i == rows.lastIndex) MenuBtn(Strings.Common.moreFor(title), menu)
             }

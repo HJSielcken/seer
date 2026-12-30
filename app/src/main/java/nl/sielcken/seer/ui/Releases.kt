@@ -3,6 +3,7 @@ package nl.sielcken.seer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -35,6 +36,7 @@ import nl.sielcken.seer.core.model.Release
 import nl.sielcken.seer.core.model.ReleaseSearch
 import nl.sielcken.seer.core.model.ReleaseSort
 import nl.sielcken.seer.core.model.SeerJson
+import nl.sielcken.seer.core.model.Standing
 import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.Tone
 import nl.sielcken.seer.core.model.by
@@ -213,20 +215,36 @@ private fun Sites(r: Release, lead: String = "") = Row(horizontalArrangement = A
     r.places.forEach { SiteLink(it.indexer, it.infoUrl) }
 }
 
-/** What came of the search for something that is missing: why there is nothing yet. */
+/** How a title is doing of which nothing is here yet, in the place of its status. */
+@Composable
+fun StandingCard(standing: Standing) = NoteBox {
+    if (standing.busy) Busy(standing.title, standing.text) else {
+        Head(standing.title, size = Size.h4)
+        if (standing.text.isNotEmpty()) Txt(standing.text)
+    }
+}
+
+@Composable
+private fun NoteBox(content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier.fillMaxWidth().clip(rounded).background(colours.card).lineStart(colours.link, 4.dp).padding(start = 18.dp, top = 14.dp, end = 14.dp, bottom = 14.dp),
+    Arrangement.spacedBy(4.dp), content = content,
+)
+
+@Composable
+private fun Busy(title: String, text: String) = Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Spinner(size = 24.dp, width = 3.dp)
+    Column { Strong(title); Small(text) }
+}
+
+/** What came of the search for what is missing of a season: why there is nothing yet. */
 @Composable
 fun MissingBox(state: MissingSearch?, outcome: Outcome?, onPick: (() -> Unit)?) {
     val m = Strings.Missing
     val c = colours
     if (state == null || (!state.busy && !state.space && outcome == null)) return
-    Column(
-        Modifier.fillMaxWidth().clip(rounded).background(c.card).lineStart(c.link, 4.dp).padding(start = 18.dp, top = 14.dp, end = 14.dp, bottom = 14.dp),
-        Arrangement.spacedBy(4.dp),
-    ) {
-        if (state.busy) Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Spinner(size = 24.dp, width = 3.dp)
-            Column { Strong(m.searching); Small(m.takes) }
-        } else if (state.space) {
+    NoteBox {
+        if (state.busy) Busy(m.searching, m.takes)
+        else if (state.space) {
             Head(m.noSpace, size = Size.h4)
             Txt(m.noSpaceText, color = c.muted)
         } else if (outcome != null) {
