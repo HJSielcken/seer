@@ -34,7 +34,7 @@ class DevicesTest {
         val server = object : HttpTransport {
             override suspend fun send(method: String, url: String, body: String?): HttpAnswer {
                 val path = url.substringAfter("/api")
-                if (path == "/auth/me") return HttpAnswer(200, """{"user":null,"loginRequired":true}""")
+                if (path == "/auth/me") return HttpAnswer(200, """{"user":{"id":"u1","name":"sam","permissions":["watch","cast"]},"loginRequired":true}""")
                 asked += "$path ${body.orEmpty()}"
                 return HttpAnswer(200, answer(path, body.orEmpty()) ?: awaitCancellation())
             }
