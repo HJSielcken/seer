@@ -152,7 +152,7 @@ enum class TitleAction(val icon: String, val lead: Boolean = false, val calm: Bo
     JELLYFIN("link", lead = true),
     REVIEW("requests", lead = true),
     REQUEST("plus", lead = true),
-    STREAM("play", lead = true, calm = true),
+    STREAM("play", lead = true),
     AUTO("activity", lead = true),
     PICK("list", lead = true, calm = true),
     ADD("library", lead = true, calm = true),

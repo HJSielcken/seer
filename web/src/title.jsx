@@ -353,7 +353,7 @@ export function Title({ from, ...at }) {
     (toWatch || !split) && links?.jellyfin && { label: 'Open in Jellyfin', icon: 'link', words: 'watch play', lead: !watching, href: links.jellyfin },
     review && { label: pending.length > 1 ? 'Review requests' : 'Review request', icon: 'requests', words: 'approve decline', lead: true, href: '#/requests?show=pending' },
     canRequest && { label: requestLabel, icon: 'plus', lead: true, run: request },
-    toStream && (toWatch || !split) && { label: type === 'tv' ? streamPart(toStream) : strings.stream.title, icon: 'play', words: 'watch torrent stream', lead: true, calm: true, wide: true, run: stream(toStream) },
+    toStream && (toWatch || !split) && { label: type === 'tv' ? streamPart(toStream) : strings.stream.title, icon: 'play', words: 'watch torrent stream', lead: true, wide: true, run: stream(toStream) },
     m && manage && toManage && { label: `Turn ${m.monitored ? 'off' : 'on'} auto-download`, icon: 'activity', words: 'monitor unmonitor', lead: true, auto: true, run: monitor },
     m && manage && toManage && type === 'movie' && { label: 'Pick download', icon: 'list', words: 'choose release manual search by hand', lead: !moviePick, hidden: moviePick, calm: true, run: () => pick(0, 0) },
     !m && manage && { label: 'Add to library', icon: 'library', words: 'track', lead: true, calm: true, run: addOnly },

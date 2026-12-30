@@ -427,7 +427,7 @@ private fun TitleButtons(actions: List<TitleButton>, title: String, movie: Boole
     val lead = actions.filter { it.lead }
     val menu = actions.filter { !it.lead }.map { MenuItem(it.label, it.what.icon, it.hint, it.what.danger, items = it.items, run = it.run) }
     val big = lead.firstOrNull()?.takeIf { !it.what.calm && it.what != TitleAction.AUTO }
-    val stream = lead.find { it.what == TitleAction.STREAM } // as wide as the first button, but not blue
+    val stream = lead.find { it.what == TitleAction.STREAM && it != big } // beside Play or Request it is as wide, but not blue
     val rest = lead - listOfNotNull(big, stream).toSet()
     val auto = rest.indexOfFirst { it.what == TitleAction.AUTO }
     // Of a movie, Auto-download is where Play is and Pick download where Trailer is.
