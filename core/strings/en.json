@@ -1151,6 +1151,8 @@
     "groupPeople": "People and messages",
     "groupSeer": "seer itself",
     "changed": "Changed",
+    "fromEnv": "Set by {name} in .env",
+    "itemsFromEnv": "{items}: set by {name} in .env",
     "general": "General",
     "quality": "Quality",
     "indexers": "Indexers",

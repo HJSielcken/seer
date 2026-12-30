@@ -2,15 +2,14 @@
 //
 // Process-level settings (listen address, data dir, auth) come from
 // environment variables. Integration and quality settings are stored in the
-// database so they can be edited from the web UI; environment variables seed
-// them on first start.
+// database so they can be edited from the web UI. What an environment variable
+// says goes before that and can't be edited; a list has both (fromenv.go).
 package config
 
 import (
 	"fmt"
 	"net/netip"
 	"os"
-	"strconv"
 	"strings"
 )
 
@@ -290,7 +289,7 @@ type Play struct {
 	// network_mode: host.
 	Chromecasts []string `json:"chromecasts"`
 	// CastApp is the app ID of seer's own player for the TV, from Google's
-	// Cast developer console. Empty uses SEER_CAST_APP, or else Google's player.
+	// Cast developer console. Empty uses Google's player.
 	CastApp string `json:"castApp"`
 	Stream  Stream `json:"stream"`
 }
@@ -343,69 +342,57 @@ type Import struct {
 
 // Default returns settings seeded from environment variables.
 func Default() Settings {
-	return Settings{
+	s := Settings{
 		TMDB: TMDB{
-			APIKey:   os.Getenv("SEER_TMDB_API_KEY"),
-			Language: getenv("SEER_TMDB_LANGUAGE", "en-US"),
-			Region:   getenv("SEER_TMDB_REGION", "NL"),
+			Language: "en-US",
+			Region:   "NL",
 		},
 		QBittorrent: QBittorrent{
-			URL:           getenv("SEER_QBIT_URL", "http://qbittorrent:8888"),
-			Username:      getenv("SEER_QBIT_USERNAME", getenv("SEER_SETUP_USER", "admin")),
-			Password:      getenv("SEER_QBIT_PASSWORD", os.Getenv("SEER_SETUP_PASSWORD")),
-			MovieCategory: getenv("SEER_QBIT_MOVIE_CATEGORY", "movies"),
-			TVCategory:    getenv("SEER_QBIT_TV_CATEGORY", "series"),
+			URL:           "http://qbittorrent:8888",
+			Username:      getenv("SEER_SETUP_USER", "admin"),
+			Password:      os.Getenv("SEER_SETUP_PASSWORD"),
+			MovieCategory: "movies",
+			TVCategory:    "series",
 		},
-		Jellyfin: Jellyfin{
-			URL:       os.Getenv("SEER_JELLYFIN_URL"),
-			APIKey:    os.Getenv("SEER_JELLYFIN_API_KEY"),
-			PublicURL: os.Getenv("SEER_JELLYFIN_PUBLIC_URL"),
-		},
+		Jellyfin: Jellyfin{},
 		Indexers: Indexers{
-			YTS:  SiteIndexer{Enabled: true, BaseURL: getenv("SEER_YTS_URL", "https://movies-api.accel.li")},
-			EZTV: SiteIndexer{Enabled: true, BaseURL: getenv("SEER_EZTV_URL", "https://eztvx.to")},
-			TPB:  SiteIndexer{Enabled: true, BaseURL: getenv("SEER_APIBAY_URL", "https://apibay.org")},
-			Lime: SiteIndexer{Enabled: true, BaseURL: getenv("SEER_LIMETORRENTS_URL", "https://www.limetorrents.fun")},
+			YTS:  SiteIndexer{Enabled: true, BaseURL: "https://movies-api.accel.li"},
+			EZTV: SiteIndexer{Enabled: true, BaseURL: "https://eztvx.to"},
+			TPB:  SiteIndexer{Enabled: true, BaseURL: "https://apibay.org"},
+			Lime: SiteIndexer{Enabled: true, BaseURL: "https://www.limetorrents.fun"},
 			// These need FlareSolverr or an account first.
-			Leetx: SiteIndexer{BaseURL: getenv("SEER_1337X_URL", "https://1337x.to")},
-			RuTracker: AccountIndexer{SiteIndexer: SiteIndexer{BaseURL: getenv("SEER_RUTRACKER_URL", "https://rutracker.org")},
-				Username: os.Getenv("SEER_RUTRACKER_USERNAME"), Password: os.Getenv("SEER_RUTRACKER_PASSWORD")},
-			FlareSolverrURL: os.Getenv("SEER_FLARESOLVERR_URL"),
+			Leetx:     SiteIndexer{BaseURL: "https://1337x.to"},
+			RuTracker: AccountIndexer{SiteIndexer: SiteIndexer{BaseURL: "https://rutracker.org"}},
 		},
 		Profile: Profile{
 			Resolutions:         splitList(getenv("SEER_MOVIE_RESOLUTIONS", "2160p,1080p")),
 			TVResolutions:       splitList(getenv("SEER_TV_RESOLUTIONS", "1080p,720p")),
-			MinSeeders:          atoi(getenv("SEER_MIN_SEEDERS", "1")),
+			MinSeeders:          1,
 			MovieMinHour:        250,
 			MovieMaxHour:        25000,
 			EpisodeMinHour:      150,
 			EpisodeMaxHour:      8000,
 			GoodHour:            4000,
-			WaitForDigital:      getenv("SEER_WAIT_FOR_DIGITAL", "true") == "true",
+			WaitForDigital:      true,
 			DigitalFallbackDays: 90,
 			Languages:           []string{"original", "en", "multi"},
 			UpgradeUntil:        "webdl",
 			BlockedWords:        []string{"hdcam", "telesync", "hdts", "telecine", "screener", "dvdscr", "workprint"},
 		},
 		Paths: Paths{
-			MoviesSavePath: os.Getenv("SEER_MOVIES_SAVE_PATH"),
-			TVSavePath:     os.Getenv("SEER_TV_SAVE_PATH"),
-			MoviesLibrary:  getenv("SEER_MOVIES_LIBRARY", "/data/Movies"),
-			TVLibrary:      getenv("SEER_TV_LIBRARY", "/data/Series"),
-			JellyfinMap:    PathMap{From: getenv("SEER_JELLYFIN_MAP_FROM", "/data"), To: getenv("SEER_JELLYFIN_MAP_TO", "/data")},
+			MoviesLibrary: "/data/Movies",
+			TVLibrary:     "/data/Series",
+			JellyfinMap:   PathMap{From: "/data", To: "/data"},
 		},
 		Users:  Users{DefaultPermissions: []string{"request"}},
-		Notify: Notify{SeerURL: os.Getenv("SEER_PUBLIC_URL"), Email: Email{Port: 587, Events: []string{"requested", "imported", "failed"}}},
+		Notify: Notify{Email: Email{Port: 587, Events: []string{"requested", "imported", "failed"}}},
 		Subtitles: Subtitles{
-			Enabled:               true,
-			Languages:             splitList(getenv("SEER_SUBTITLE_LANGUAGES", "en")),
-			OpenSubtitlesAPIKey:   os.Getenv("SEER_OPENSUBTITLES_API_KEY"),
-			OpenSubtitlesUsername: os.Getenv("SEER_OPENSUBTITLES_USERNAME"),
-			OpenSubtitlesPassword: os.Getenv("SEER_OPENSUBTITLES_PASSWORD"),
-			SubVault:              true,
-			YIFY:                  true,
-			PreferNonHI:           true,
-			Upgrade:               true,
+			Enabled:     true,
+			Languages:   splitList(getenv("SEER_SUBTITLE_LANGUAGES", "en")),
+			SubVault:    true,
+			YIFY:        true,
+			PreferNonHI: true,
+			Upgrade:     true,
 		},
 		Import: Import{
 			RemoveAfterImport: true,
@@ -422,6 +409,8 @@ func Default() Settings {
 		SearchIntervalMinutes: 360,
 		FeedIntervalMinutes:   30,
 	}
+	s.ApplyEnv()
+	return s
 }
 
 func getenv(k, def string) string {
@@ -429,11 +418,6 @@ func getenv(k, def string) string {
 		return v
 	}
 	return def
-}
-
-func atoi(s string) int {
-	n, _ := strconv.Atoi(s)
-	return n
 }
 
 func splitList(s string) []string {

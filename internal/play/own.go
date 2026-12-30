@@ -1,11 +1,9 @@
 package play
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -18,13 +16,13 @@ import (
 // the subtitles as the web player does, and shows a button to skip the intro
 // and the next episode while the credits run. Google only starts it on a TV when
 // somebody registered it with them, so there is only one with an app ID in the
-// settings or in SEER_CAST_APP.
+// settings.
 
 var appID = regexp.MustCompile(`^[0-9A-F]{8}$`)
 
 // ownApp is the app ID of seer's own player, or "".
 func (p *Player) ownApp() string {
-	if id := strings.ToUpper(strings.TrimSpace(cmp.Or(p.Settings().Play.CastApp, os.Getenv("SEER_CAST_APP")))); appID.MatchString(id) && id != cast.GooglePlayer {
+	if id := strings.ToUpper(strings.TrimSpace(p.Settings().Play.CastApp)); appID.MatchString(id) && id != cast.GooglePlayer {
 		return id
 	}
 	return ""

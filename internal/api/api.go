@@ -985,7 +985,14 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 	for i := range st.Notify.Webhooks {
 		st.Notify.Webhooks[i].Token = maskSecret(st.Notify.Webhooks[i].Token)
 	}
-	writeJSON(w, st)
+	fixed, lists := config.FromEnv()
+	writeJSON(w, struct {
+		config.Settings
+		// FromEnv are the paths that can't be changed here, each with its variable.
+		FromEnv map[string]string `json:"fromEnv"`
+		// ListsFromEnv are the items that can't be taken out of a list.
+		ListsFromEnv map[string]config.EnvList `json:"listsFromEnv"`
+	}{st, fixed, lists})
 }
 
 func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
@@ -1000,7 +1007,11 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err)
 		return
 	}
+	st.ApplyEnv()
 	public, err := core.CleanURL(st.Notify.SeerURL)
+	if fixed, _ := config.FromEnv(); fixed["notify.seerUrl"] != "" {
+		err = nil // nobody can correct it here, and it would block every other setting
+	}
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err)
 		return
