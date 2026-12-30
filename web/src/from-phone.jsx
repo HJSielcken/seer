@@ -14,7 +14,7 @@ import { attach, Player } from './player.jsx';
 import { choices, remember } from './playing.js';
 import { follow } from './stuck.js';
 import { toast } from './dialog.jsx';
-import { useTorrent } from './streams.jsx';
+import { anotherTorrent, drop, StreamStarts, untilReady, useTorrent } from './streams.jsx';
 import { useSubtitleTools } from './subtitle-tools.jsx';
 import { begin, connect, hear, onKey, Screen } from './tv-player.jsx';
 import { addresses, model, tvPlayer } from './webos.js';
@@ -101,18 +101,25 @@ export function FromPhone({ id, own }) {
 // WatchOnTV is the player for what somebody chooses on the TV. When seer can't steer
 // this TV, because playing on TVs is off or it doesn't know its address, the player of
 // the web app does it alone.
-export function WatchOnTV({ mediaId, season, episode, at }) {
-  const [now, setNow] = useState({ mediaId, season, episode, at }); // and key, or alone
-  const gone = useRef(false);
+export function WatchOnTV({ mediaId, season, episode, stream, at }) {
+  const [now, setNow] = useState({ stream, mediaId, season, episode, at }); // and key, or alone
+  const [status, setStatus] = useState(null); // of the stream, until it plays
+  const gone = useRef(false), begun = useRef(false);
   useWaitForPhone(!!now.alone);
   const start = async (what) => {
     setNow(what);
+    if (what.stream) {
+      try { if (!await untilReady(what.stream, setStatus, () => !gone.current)) return; } catch {
+        if (!gone.current) setNow({ ...what, alone: true }); // the player says why
+        return;
+      }
+    }
     for (let i = 0; ; i++) {
       try {
         const { at: position, ...wish } = what;
         const { key } = await call('play', { app: await thisTV(), ...choices(), ...wish, position });
         if (gone.current) call(`links/${key}`, { gone: true }).catch(() => {});
-        else setNow({ ...what, key });
+        else { begun.current = true; setNow({ ...what, key }); }
         return;
       } catch (e) {
         if (gone.current) return;
@@ -125,12 +132,24 @@ export function WatchOnTV({ mediaId, season, episode, at }) {
     start(now);
     // Loading the page again goes on from where you are, not from here.
     if (at !== undefined) history.replaceState(history.state, '', location.hash.split('?')[0]);
-    return () => { gone.current = true; };
+    return () => { gone.current = true; if (stream && !begun.current) drop(stream); };
   }, []);
-  if (now.alone) return <Player mediaId={now.mediaId} season={now.season} episode={now.episode} at={now.at} failed={now.error} />;
+  const leave = () => { if (gone.current) return; gone.current = true; if (history.length > 1) history.back(); else location.hash = '#/'; };
+  const starts = !!stream && !now.key && !now.alone;
+  // The screen of the player has keys of its own, and isn't there yet.
+  useEffect(() => {
+    if (!starts) return undefined;
+    const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); leave(); } };
+    addEventListener('keydown', key);
+    return () => removeEventListener('keydown', key);
+  }, [starts]);
+  if (starts) {
+    return <div class="player"><div class="player-starts"><StreamStarts status={status} onOther={() => anotherTorrent(status?.title, Math.floor(now.at || 0), true)} /></div></div>;
+  }
+  if (now.alone) return <Player stream={now.stream} mediaId={now.mediaId} season={now.season} episode={now.episode} at={now.at} failed={now.error} />;
   return (
     <FromPhone id={now.key} own={{
-      leave: () => { if (gone.current) return; gone.current = true; if (history.length > 1) history.back(); else location.hash = '#/'; },
+      leave,
       failed: (what) => setNow({ ...what, alone: true }),
       lost: start,
     }} />

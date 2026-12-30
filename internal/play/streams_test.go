@@ -182,6 +182,26 @@ func TestAnotherTorrentOnBrowser(t *testing.T) {
 	}
 }
 
+// The app on an LG TV starts one itself, and a phone can steer that.
+func TestStreamStartedOnLG(t *testing.T) {
+	t.Parallel()
+	l := newLG(t)
+	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
+	id, _ := l.torrent(t, "A.Show.S01E02.mp4")
+	at := 12.0
+	o := l.plays(t, Request{Stream: id, Position: &at})
+	go o.listen(ctx)
+	until(t, "it plays", func() bool { return l.cast().State == "playing" })
+	if c := l.cast(); !c.ByTV || c.Playback.Stream != id || c.Position < 12 {
+		t.Errorf("%+v", c)
+	}
+	if err := l.Control(ctx, l.cast().TV.ID, "pause", Control{}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "paused", func() bool { return l.cast().State == "paused" })
+}
+
 func TestStreamTracks(t *testing.T) {
 	t.Parallel()
 	got := streamTracks(jellyfin.Source{Streams: []jellyfin.Stream{

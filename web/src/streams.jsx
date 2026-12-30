@@ -21,7 +21,7 @@ const w = strings.stream;
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
 // canStream tells whether somebody may, and the server does.
-export const canStream = () => !onTV && !!session.streams && can('stream') && (can('watch') || can('cast'));
+export const canStream = () => !!session.streams && can('stream') && (can('watch') || can('cast'));
 
 // ---------------------------------------------------------------- one that starts
 
@@ -167,7 +167,7 @@ export function StreamPicker({ type, tmdbId, mediaId, title, season = 0, episode
   useEffect(() => () => { here.current = false; if (opened.current) drop(opened.current); }, []);
 
   const [self, setSelf] = useState(null); // what the TV this is can play
-  const isSelf = !!instead && !instead.on;
+  const isSelf = instead ? !instead.on : onTV;
   useEffect(() => { if (isSelf) tvPlayer(false).then(setSelf); }, [isSelf]);
 
   const to = usePlayer();
@@ -177,9 +177,10 @@ export function StreamPicker({ type, tmdbId, mediaId, title, season = 0, episode
   const params = new URLSearchParams({ type, tmdbId });
   if (mediaId) params.set('mediaId', mediaId);
   if (type === 'tv') { params.set('season', season); params.set('episode', episode); }
-  if (instead) { if (instead.on) params.set('on', instead.on); else params.set('device', JSON.stringify(self)); }
+  if (isSelf) params.set('device', JSON.stringify(self));
+  else if (instead) params.set('on', instead.on);
   else if (elsewhere) params.set('on', isScreen(to?.id) ? to.id : there?.id || fromChrome); else params.set('device', JSON.stringify(thisDevice(false, true)));
-  const known = instead ? !isSelf || !!self : !to || isScreen(to.id) || loaded; // which TV that is
+  const known = isSelf ? !!self : instead || !to || isScreen(to.id) || loaded; // which TV that is
   const { data, error, loading } = useSearch(known ? `/streams/search?${params}` : null);
 
   const start = async (r) => {
@@ -217,8 +218,8 @@ export function StreamPicker({ type, tmdbId, mediaId, title, season = 0, episode
 
   return (
     <Modal title={w.title} about={`${title}${episode ? `, ${epCode(season, episode)}` : ''}`} class="picker releases-picker" onClose={onClose}>
-      {/* A TV opens no other sites, so they are left out there. */}
-      {!instead && <div class="picker-bar">
+      {/* An LG TV plays by itself. It opens no other sites, so they are left out there. */}
+      {!instead && !onTV && <div class="picker-bar">
         <button type="button" class="plays-on" disabled={!!starting} onClick={() => openPlayers()}>
           <Icon name={to ? 'casting' : 'devices'} size={20} />
           <span class="grow"><span class="muted small block">{w.playsOn}</span><strong>{to?.name || (elsewhere ? w.chooseDevice : strings.play.thisDevice)}</strong></span>
