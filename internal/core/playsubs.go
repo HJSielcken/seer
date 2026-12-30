@@ -2,9 +2,11 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -120,11 +122,29 @@ func subtitleLabel(f store.File, c sidecar) string {
 	return label
 }
 
-// PlayingText reads a subtitle next to a video.
+// errSlowTrack is for a track that takes reading the whole video.
+var errSlowTrack = errors.New("the subtitle can't be read quickly")
+
+// PlayingText reads a subtitle next to a video, or a track inside it where the
+// video says where its text is.
 func (s *Service) PlayingText(ctx context.Context, fileID int64, key string) ([]subs.Cue, error) {
 	f, err := s.Store.File(ctx, fileID)
 	if err != nil {
 		return nil, err
+	}
+	if strings.HasPrefix(key, "track:") {
+		tracks, err := subtitleTracks(f.Path)
+		if err != nil {
+			return nil, err
+		}
+		i := slices.IndexFunc(tracks, func(t subs.Track) bool { return trackKey(t) == key })
+		if i < 0 {
+			return nil, ErrNoSubtitle
+		}
+		if tracks[i].Codec != "tx3g" {
+			return nil, errSlowTrack
+		}
+		return subs.MP4Text(ctx, f.Path, tracks[i])
 	}
 	t, err := s.subtitleText(ctx, f, key)
 	if err != nil {

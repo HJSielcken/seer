@@ -390,13 +390,17 @@ func (p *Player) subtitle(ctx context.Context, s *session, index int) ([]cue, er
 	var b string
 	var err error
 	t, _ := byIndex(s.subtitles(), index)
-	if t.isFile() && p.Files != nil {
-		// Jellyfin may still have the text from before it changed.
+	read := false
+	if t.Key != "" && p.Files != nil {
+		// Jellyfin may still have the text of a file from before it changed. For a
+		// track in the video it first reads all of it, which takes minutes for a large
+		// one, so seer looks itself where that is quick.
 		var list []subs.Cue
 		list, err = p.Files.PlayingText(ctx, s.File, t.Key)
 		cues = readCues(list)
+		read = err == nil && !t.isFile() // also when nothing is in it
 	}
-	if index >= ownFrom || len(cues) > 0 {
+	if index >= ownFrom || read || len(cues) > 0 {
 		// Jellyfin doesn't have it, or isn't needed.
 	} else if b, err = p.text(ctx, s, fmt.Sprintf("/Videos/%s/%s/Subtitles/%d/0/Stream.vtt", url.PathEscape(s.Item), url.PathEscape(s.Source), index)); err == nil {
 		cues = readVTT(b)

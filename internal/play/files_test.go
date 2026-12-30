@@ -17,6 +17,8 @@ type fakeFiles struct {
 	list []subs.Playing
 	text string
 	gone []string // paths that were deleted
+	// inside is the text of the tracks that seer can read by itself.
+	inside map[string]string
 }
 
 func (f *fakeFiles) Gone(paths []string) bool {
@@ -29,7 +31,14 @@ func (f *fakeFiles) PlayingFile(_ context.Context, _ int64, path string) (int64,
 func (f *fakeFiles) PlayingSubtitles(context.Context, int64) ([]subs.Playing, error) {
 	return f.list, nil
 }
-func (f *fakeFiles) PlayingText(context.Context, int64, string) ([]subs.Cue, error) {
+func (f *fakeFiles) PlayingText(_ context.Context, _ int64, key string) ([]subs.Cue, error) {
+	if strings.HasPrefix(key, "track:") {
+		text, ok := f.inside[key]
+		if !ok {
+			return nil, errors.New("too slow")
+		}
+		return subs.ParseSRT([]byte(text)), nil
+	}
 	return subs.ParseSRT([]byte(f.text)), nil
 }
 
@@ -287,5 +296,32 @@ func TestSubtitleEditedOnTV(t *testing.T) {
 			c := l.cast()
 			return c.State == "playing" && c.Playback.Subtitle == other && address(other) != before
 		})
+	}
+}
+
+// A subtitle in the video comes from Jellyfin only when seer can't read it quickly.
+func TestSubtitleInsideTheVideo(t *testing.T) {
+	l, ctx := newLab(t, nil), context.Background()
+	files := &fakeFiles{list: []subs.Playing{{Key: "track:3", Lang: "en", Embedded: true}, {Key: "track:4", Lang: "nl", Embedded: true}}}
+	l.Files = files
+	text := func() string {
+		t.Helper()
+		p, err := l.Start(ctx, kid, Request{MediaID: l.film})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l.get(kid, p.ID, "subtitles/3.vtt", "").Body.String()
+	}
+	slow := text()
+	if !strings.Contains(slow, "-->") {
+		t.Errorf("from Jellyfin: %q", slow)
+	}
+	files.inside = map[string]string{"track:3": "1\n00:00:01,000 --> 00:00:02,500\nBy seer\n"}
+	if got := text(); got != "WEBVTT\n\n00:00:01.000 --> 00:00:02.500\nBy seer\n" {
+		t.Errorf("from seer: %q", got)
+	}
+	files.inside["track:3"] = ""
+	if got := text(); strings.Contains(got, "-->") {
+		t.Errorf("an empty one: %q", got)
 	}
 }

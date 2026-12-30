@@ -114,3 +114,25 @@ func TestPlaysWhatIsEdited(t *testing.T) {
 		}
 	}
 }
+
+// Jellyfin reads a whole MP4 for one of its subtitles, and doesn't list the names of the
+// chapters as one.
+func TestPlayingTextInMP4(t *testing.T) {
+	video, err := os.ReadFile("../subs/testdata/chapters.mp4") // two subtitles, and chapters
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, f, _ := cleanSetup(t, "Dune.mp4", video, nil)
+	ctx := context.Background()
+	list, err := svc.PlayingSubtitles(ctx, f.ID)
+	if err != nil || len(list) != 2 || list[0].Key != "track:1" || list[1].Key != "track:2" {
+		t.Fatalf("list %+v, %v", list, err)
+	}
+	cues, err := svc.PlayingText(ctx, f.ID, "track:2")
+	if err != nil || len(cues) != 2 || cues[0].Text != "<i>Hello</i> there" || cues[1].Text != "Bye" {
+		t.Errorf("text %+v, %v", cues, err)
+	}
+	if _, err := svc.PlayingText(ctx, f.ID, "track:3"); err == nil {
+		t.Error("the chapters are a subtitle")
+	}
+}
