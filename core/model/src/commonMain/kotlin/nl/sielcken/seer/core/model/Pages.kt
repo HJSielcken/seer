@@ -2,7 +2,7 @@ package nl.sielcken.seer.core.model
 
 /** The pages of seer, in the order both apps list them. [icon] names a drawing of [SeerIcons]. */
 enum class Page(val path: String, val label: String, val icon: String, val words: String, val permission: String? = null, val manage: Boolean = false) {
-    WEEK("/", Strings.Pages.week, "home", "continue watching this week discover popular"),
+    WEEK("/", Strings.Pages.week, "home", "continue watching coming up this week discover popular"),
     LIBRARY("/library", Strings.Pages.library, "library", "movies series missing searching"),
     FAVORITES("/favorites", Strings.Pages.favorites, "heart", "favourites liked loved starred"),
     SEARCH("/search", Strings.Pages.search, "search", "find request"),

@@ -235,7 +235,7 @@ class App(val platform: Platform, val scope: CoroutineScope, val format: Format 
         if (Page.entries.any { it.path == fixed }) {
             if (fixed == Page.SEARCH.path) searchTaps++
             if (fixed == page.route) return
-            // A page of the menu starts over: Back goes to This week and then leaves the app.
+            // A page of the menu starts over: Back goes to Home and then leaves the app.
             while (pages.size > 1) pages.removeAt(pages.lastIndex)
             if (fixed != Page.WEEK.path) pages += Entry(fixed)
             else if (page.route != fixed) pages[0] = Entry(fixed)

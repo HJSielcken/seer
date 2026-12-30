@@ -106,6 +106,13 @@ class Format(private val zone: TimeZone = TimeZone.currentSystemDefault(), priva
             else Strings.Home.waiting
     }
 
+    /** [finishText] on a card that stands under [day]: just "10:40", or "Thu 03:03" when it is ready on another day. */
+    fun finishText(d: Download, day: LocalDate): String {
+        val at = finish(d)?.takeUnless { d.status == "completed" || d.isPaused } ?: return finishText(d)
+        val date = local(at).date
+        return if (date == day) clock(at) else "${shortWeekday(date)} ${clock(at)}"
+    }
+
     /** Whether a date (or a moment) lies before [days] from now. */
     fun isPast(text: String?, days: Int = 0): Boolean =
         dateOf(text)?.let { it <= local(now() + days.days).date } ?: false
@@ -142,9 +149,15 @@ fun CalendarEntry.downloadIn(downloads: List<Download>): Download? = downloads.f
     }
 }
 
-/** What the bar of [d] says: "64%", or "4K version 64%" when this is in the library already. */
-fun CalendarEntry.progressLabel(d: Download): String = with(d) {
-    (progress * 100).toInt().let { if (!hasFile) "$it%" else if (resolution.isEmpty()) Strings.Home.newVersion(it) else Strings.Home.version(qualityName(resolution), it) }
+/** What the bar of [d] says: "64%", or "4K version 64%" when this is in the library already ("4K 64%" where there is little room). */
+fun CalendarEntry.progressLabel(d: Download, short: Boolean = false): String {
+    val pct = (d.progress * 100).toInt()
+    val quality = qualityName(d.resolution)
+    return when {
+        !hasFile -> "$pct%"
+        quality.isEmpty() -> if (short) Strings.Home.newVersionShort(pct) else Strings.Home.newVersion(pct)
+        else -> if (short) Strings.Home.versionShort(quality, pct) else Strings.Home.version(quality, pct)
+    }
 }
 
 /** "You have it in 1080p", while another version downloads. */

@@ -187,10 +187,10 @@
     "otherServer": "That browser is on {server}, and you are signed in to another seer."
   },
   "home": {
-    "thisWeek": "This week",
+    "comingUp": "Coming up",
+    "inWeeks": "in {n} weeks",
     "nothing": "Nothing planned",
     "moreInDownloads": "{n} more in Downloads",
-    "moreInCalendar": "{n} more in the calendar",
     "discover": "Discover",
     "showFirst": "Show the first 10",
     "showAll": "Show all {n}",
