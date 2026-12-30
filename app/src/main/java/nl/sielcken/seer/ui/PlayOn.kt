@@ -76,40 +76,27 @@ internal suspend fun App.castTo(to: TV, wish: JsonObjectBuilder.() -> Unit) {
     toast(w.playingOn(now.name))
 }
 
-/** Asks where to play. [then] runs once a TV is chosen. */
+/**
+ * Shows the list of devices. While the device this phone is connected with plays something, picking another one has that go
+ * on there, as in the player. Else it is where Play goes, and what plays there already gets its remote. [then] runs once
+ * another device is chosen.
+ */
 fun App.choosePlayer(then: (() -> Unit)? = null) = show { sheet ->
     val state = tvs()
-    val devices = state.devices
     val chosen = player.tv
-    val there = chosen?.among(devices)
-    val screens = screens()
-    // While the TV of this phone plays, the list has that go on somewhere else.
-    val on = there?.let { tv -> state.casts.find { it.device.id == tv.id && it.error.isEmpty() }?.play }
-    if (on != null) {
-        SheetFrame(sheet, w.devices, listOf(on.title, on.line).filter { it.isNotEmpty() }.joinToString(" ")) {
-            Devices(PlaysAt(tv = there.id), onPick = sheet::close)
+    val on = if (chosen == null) null else state.casts.find { it.device.id == (chosen.among(state.devices)?.id ?: chosen.id) && it.error.isEmpty() && it.play != null }
+    val play = on?.play
+    SheetFrame(sheet, w.devices, play?.let { p -> listOf(p.title, p.line).filter { it.isNotEmpty() }.joinToString(" ") }) {
+        if (on != null) {
+            Devices(PlaysAt(tv = on.device.id), onPick = sheet::close)
             Disconnect(sheet::close)
-        }
-        return@show
-    }
-    val options = buildList {
-        if (can(Permission.WATCH)) add(Triple("", w.thisDevice, w.android as String?))
-        // One that isn't in the list now is still what Play goes to.
-        if (chosen != null && there == null && screens.none { it.id == chosen.screen }) add(Triple(chosen.id, chosen.name, null))
-        devices.forEach { add(Triple(it.id, it.name, state.about(it))) }
-        screens.forEach { add(Triple(ChosenTV.SCREEN + it.id, it.name, it.about)) }
-    }
-    SheetFrame(sheet, w.choosePlayer) {
-        Choices(options, (there?.id ?: chosen?.id).orEmpty()) { id ->
-            val to = devices.find { it.id == id } ?: screens.find { ChosenTV.SCREEN + it.id == id }?.let { TV(id, it.name) } ?: chosen?.takeIf { it.id == id }?.let { TV(it.id, it.name) }
+        } else mover.Choose(chosen) { to ->
             sheet.close()
             player.choose(to)
             if (to != null && then != null) then()
             else if (to != null && state.casts.any { it.device.id == to.id }) remote(to.id)
             else toast(if (to != null) w.playsOnTV(to.name) else w.playsHere)
         }
-        if (can(Permission.CAST) && !state.off && devices.isEmpty() && screens.isEmpty()) Txt(w.noTV, color = colours.muted)
-        OpenThere()
     }
 }
 

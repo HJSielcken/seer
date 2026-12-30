@@ -169,9 +169,15 @@ everywhere in seer. The button is filled while a TV is chosen, and it is there w
 TV too: it then says that none was found. Each browser and phone has its own choice, and
 forgets a TV six hours after you last chose it or started something on it. Under a TV
 stands what plays there and its model: webOS is seer's app on an LG TV, Chromecast is
-Google Cast. The player has
-a cast button too, which moves what you are watching to a TV. Devices without a screen,
+Google Cast. Devices without a screen,
 such as a Chromecast Audio, a speaker or a group of them, are left out.
+
+The player and the remote have the same list. While something plays, choosing another device
+pauses it at once and has it go on there. When that device doesn't answer, it stays paused where it was.
+
+A phone or browser of your own that plays something works as a TV does: choose it under
+**Devices** and its remote opens, while the video plays on. That device then has the bar, and in the app
+the notification. A browser may want one press on Play on its own page first.
 
 With an amplifier or soundbar behind the TV, that often sets the volume and the TV can't.
 The remote then leaves out its volume, at the latest once you tried it.

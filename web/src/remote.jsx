@@ -1,4 +1,4 @@
-// What is on a TV: a bar at the bottom of every page, and the whole remote
+// What is on a TV, or on another phone or browser of this person: a bar at the bottom of every page, and the whole remote
 // behind it.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { can, img } from './api.js';
@@ -47,8 +47,8 @@ function CastBar({ cast, reload, open, setOpen }) {
   const r = useRemote(cast, reload);
   const p = cast.play;
   useCommands([
-    r.ready && { group: 'On the TV', label: r.paused ? 'Resume on the TV' : 'Pause the TV', icon: r.paused ? 'play' : 'pause', run: r.toggle },
-    { group: 'On the TV', label: `Stop ${cast.device.name}`, icon: 'stop', words: 'cast tv', run: () => r.press('stop') },
+    r.ready && { group: 'Playing', label: `${r.paused ? 'Resume on' : 'Pause'} ${cast.device.name}`, icon: r.paused ? 'play' : 'pause', run: r.toggle },
+    { group: 'Playing', label: `Stop ${cast.device.name}`, icon: 'stop', words: 'cast tv', run: () => r.press('stop') },
   ]);
   return (
     <>

@@ -377,7 +377,7 @@ func TestPlayInBrowser(t *testing.T) {
 		t.Errorf("position not saved: %v %v", err, l.jf.calls)
 	}
 	at := 57.0
-	if err := l.Stop(ctx, kid, p.ID, &at); err != nil || !l.jf.has("POST played kid e2") {
+	if err := l.Stop(ctx, kid, p.ID, &at, false); err != nil || !l.jf.has("POST played kid e2") {
 		t.Errorf("not marked as watched: %v %v", err, l.jf.calls)
 	}
 	until(t, "stop converting", func() bool { return l.jf.has("stop seer-" + p.ID[:16]) })

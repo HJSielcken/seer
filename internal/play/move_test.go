@@ -82,7 +82,7 @@ func TestMoveToTV(t *testing.T) {
 		t.Errorf("the old player hears %v", err)
 	}
 	old := 1234.0
-	_ = l.Stop(ctx, kid, p.ID, &old)
+	_ = l.Stop(ctx, kid, p.ID, &old, false)
 	if l.jf.has(saved(1234)) {
 		t.Error("the old player still saved its position")
 	}
@@ -142,12 +142,12 @@ func TestMoveFromTVToPhone(t *testing.T) {
 	if p.Position < 1500 || p.Position > 1520 {
 		t.Errorf("it starts at %v", p.Position)
 	}
-	// A browser that first wants a press: the TV plays on.
+	// A browser that first wants a press: the TV waits, paused.
 	if _, err := l.Seen(ctx, kid, p.ID, Report{Position: p.Position, Paused: true, Tap: true}); err != nil {
 		t.Fatal(err)
 	}
 	l.goes(t, m, moveTap)
-	if c := l.cast(); c.State != "playing" {
+	if c := l.cast(); c.State != "paused" {
 		t.Errorf("the TV is %s before the phone plays", c.State)
 	}
 	if err := l.Control(ctx, id, "seek", Control{Position: ptr(1800.0)}); err != nil {
@@ -247,7 +247,7 @@ func TestOldPlayerKeepsQuiet(t *testing.T) {
 	l.jf.mu.Lock()
 	l.jf.calls = nil
 	l.jf.mu.Unlock()
-	if err := l.Stop(ctx, kid, p.ID, ptr(1300.0)); err != nil {
+	if err := l.Stop(ctx, kid, p.ID, ptr(1300.0), false); err != nil {
 		t.Fatal(err)
 	}
 	if l.jf.has(saved(1300)) {

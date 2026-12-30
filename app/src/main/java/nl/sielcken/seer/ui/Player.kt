@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,14 +83,19 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import nl.sielcken.seer.core.client.ApiError
@@ -153,7 +159,7 @@ private enum class Swipe(val icon: String, val label: String) { BRIGHTNESS("sun"
 
 /**
  * The player: a video over the whole screen, with seer's own controls and subtitles. [at] is where to start, in seconds, and
- * [move] what brought the video here from another device, which plays on until it plays here.
+ * [move] what brought the video here from another device, which stops once it plays here.
  */
 @Composable
 fun PlayerPage(mediaId: Long, season: Int, episode: Int, at: Double?, move: String? = null) {
@@ -170,6 +176,13 @@ fun PlayerPage(mediaId: Long, season: Int, episode: Int, at: Double?, move: Stri
         }
         PlayerScreen(watch)
     }
+}
+
+/** What a remote on another device asks of the player here. */
+@Serializable
+private data class Orders(val orders: List<Order> = emptyList()) {
+    @Serializable
+    data class Order(val id: Long, val message: JsonObject)
 }
 
 /** One time of watching: the playbacks the server made for it, and the phone's player with the latest. */
@@ -195,12 +208,24 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
     private var saving: Job? = null
     private var delaying: Job? = null
     private var reading: Job? = null
+    private var steering: Job? = null
+    private var loud = .5f // before a remote turned the sound off
+
+    /** Whether the page offers the next episode, and what it does with that. */
+    var offers by mutableStateOf(false)
+    var onNext: (PlayNext) -> Unit = {}
+    var onStay: () -> Unit = {}
+
+    /** The next episode starts in place of this one, so a remote waits for it. */
+    var goesOn = false
 
     init {
         start()
         scope.launch { while (true) { delay(10_000); if (video.state.value.playing) tell() } }
         // What changed in the subtitles while it was paused shows right away.
         scope.launch { snapshotFlow { video.state.value.playing }.collect { if (it) tell() } }
+        // The remote on another device shows at once what somebody does here.
+        scope.launch { snapshotFlow { listOf(p?.id, video.state.value.playing, video.state.value.waiting, subtitle, offers) }.drop(1).collect { if (coming == null) tell() } }
         // The device it came from stops as soon as it plays here.
         scope.launch { snapshotFlow { coming != null && plays }.collect { if (it) tell() } }
         // Leaving the app stops the picture, not your place in it. From the notification it goes on, as sound. This is not
@@ -212,7 +237,7 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
     private val position get() = video.state.value.position.takeIf { it > 0 } ?: p?.position ?: 0.0
     private val plays get() = video.state.value.run { playing && !waiting }
 
-    /** What another device goes on with. It plays on here until it does. */
+    /** What another device goes on with. Here it pauses at once. */
     fun onNow() = buildJsonObject {
         put("position", position); put("paused", !video.state.value.playing); put("subtitle", subtitle)
         p?.audio?.takeIf { it >= 0 }?.let { put("audio", it) }
@@ -220,12 +245,79 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
 
     private fun progress() = buildJsonObject { put("position", position); put("paused", !video.state.value.playing) }
 
+    /** What the remote on another device shows of this player. */
+    private fun steered(at: Double = position, done: Long = 0, error: String = "") = buildJsonObject {
+        val now = video.state.value
+        val volume = app.platform.volume
+        put("status", buildJsonObject {
+            put("player", when { now.waiting && now.width == 0 -> "LOADING"; !now.playing -> "PAUSED"; now.waiting -> "BUFFERING"; else -> "PLAYING" })
+            put("position", at); put("volume", if (volume > 0) volume else loud); put("muted", volume == 0f); put("counting", offers)
+        })
+        put("subtitle", subtitle); put("done", done); put("error", error)
+    }
+
+    /**
+     * Another device of the same person can steer this player (`internal/play/steer.go`). It asks for orders for as long as it
+     * is open, and does what they say as if somebody pressed its buttons. The web app's side is in `web/src/player.jsx`.
+     */
+    private suspend fun steer(id: String) {
+        var after = 0L
+        while (true) {
+            try {
+                for (order in app.client.get<Orders>("/play/orders/$id?after=$after").orders) {
+                    after = order.id
+                    var error = ""
+                    var then: (() -> Unit)? = null
+                    try { then = obey(order.message) } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message ?: e.toString() }
+                    val at = order.message["currentTime"]?.jsonPrimitive?.doubleOrNull ?: position // the player is not there yet
+                    try { app.client.quiet("POST", "/play/$id/progress", JsonObject(progress() + mapOf("position" to JsonPrimitive(at), "steered" to steered(at, order.id, error)))) } catch (e: CancellationException) { throw e } catch (e: Exception) { /* then the remote says so */ }
+                    then?.invoke()
+                }
+            } catch (e: CancellationException) { throw e } catch (e: ApiError) {
+                if (e.status == MOVED) moved() else if (e.status == 410) { video.pause(); error = e.message }
+                if (e.status < 500) return // the next playback asks again
+                delay(2_000)
+            } catch (e: Exception) { delay(2_000) }
+        }
+    }
+
+    /** Does what a remote asks. What closes this player or starts it again comes back, for after the answer. */
+    private fun obey(m: JsonObject): (() -> Unit)? {
+        fun number(key: String) = m[key]?.jsonPrimitive?.intOrNull
+        val next = p?.next
+        when (val type = m["type"]?.jsonPrimitive?.content) {
+            "PLAY" -> if (ended && next != null) return { onNext(next) } else video.play()
+            "PAUSE" -> video.pause()
+            "SEEK" -> seek(m.getValue("currentTime").jsonPrimitive.doubleOrNull ?: 0.0)
+            "SET_VOLUME" -> {
+                val to = m.getValue("volume").jsonObject
+                val now = app.platform.volume
+                if (now > 0) loud = now
+                to["level"]?.jsonPrimitive?.doubleOrNull?.let { app.platform.volume = it.toFloat() }
+                to["muted"]?.jsonPrimitive?.booleanOrNull?.let { app.platform.volume = if (it) 0f else loud }
+            }
+            "NEXT" -> return { next?.let(onNext) }
+            "STAY" -> return onStay
+            "STOP" -> return { if (!gone) app.back() }
+            "TRACKS" -> {
+                val quality = m["quality"]?.jsonPrimitive?.content?.ifEmpty { null }
+                if (number("audio") != null || quality != null) return { start(number("audio"), number("subtitle"), quality) }
+                number("subtitle")?.let(::pick)
+            }
+            "SUBTITLES" -> changed(m["key"]?.jsonPrimitive?.content.orEmpty(), m["same"]?.jsonPrimitive?.booleanOrNull == true)
+            "STYLE" -> { saving?.cancel(); look = SeerJson.decodeFromJsonElement(m.getValue("style")) }
+            "DELAY" -> p = p?.withDelay(m.getValue("subtitle").jsonPrimitive.intOrNull ?: -1, m.getValue("delay").jsonPrimitive.doubleOrNull ?: 0.0)
+            else -> error("this app is too old for $type")
+        }
+        return null
+    }
+
     /** Asks for the video, at first or because something else is wanted. */
     fun start(audio: Int? = null, subtitle: Int? = null, quality: String? = null) {
         val old = p
         val wish = if (old == null) PlayWish(
-            mediaId, season, episode, app.platform.screen(), audioLang = app.remembered(Remembered.SOUND), subtitleLang = app.remembered(Remembered.SUBTITLES), quality = app.remembered(Remembered.QUALITY), position = at, move = coming,
-        ) else PlayWish(mediaId, season, episode, app.platform.screen(), audio ?: old.audio.takeIf { it >= 0 }, subtitle ?: this.subtitle, quality = quality ?: old.quality, position = position, move = coming, instead = old.id)
+            mediaId, season, episode, app.platform.screen(), audioLang = app.remembered(Remembered.SOUND), subtitleLang = app.remembered(Remembered.SUBTITLES), quality = app.remembered(Remembered.QUALITY), position = at, move = coming, here = app.mover.id,
+        ) else PlayWish(mediaId, season, episode, app.platform.screen(), audio ?: old.audio.takeIf { it >= 0 }, subtitle ?: this.subtitle, quality = quality ?: old.quality, position = position, move = coming, instead = old.id, here = app.mover.id)
         error = null
         ended = false
         starting?.cancel()
@@ -234,12 +326,14 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
             try {
                 delaying?.join() // or the new one still has the old delay
                 var said: JsonElement? = null
-                // The network can go away just as a video comes from another device, which plays on for now.
+                // The network can go away just as a video comes from another device, which waits for it.
                 while (said == null) said = try { app.client.quiet("POST", "/play", SeerJson.encodeToJsonElement(wish)) } catch (e: Unreachable) { if (coming == null || since.elapsedNow().inWholeSeconds > 60) throw e; delay(2_000); null }
                 val next = SeerJson.decodeFromJsonElement<Playback>(said)
                 if (gone) { stop(next.id, 0.0); return@launch }
                 if (old != null) stop(old.id, position)
                 p = next
+                steering?.cancel()
+                steering = scope.launch { steer(next.id) }
                 look = next.style
                 bars = next.bars
                 show(next.subtitle)
@@ -252,13 +346,14 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
     /** It goes on on another device. */
     fun moved() { if (!gone) { gone = true; app.back() } }
 
-    private fun stop(id: String, position: Double) = app.scope.launch { runCatching { app.client.quiet("POST", "/play/$id/stop", buildJsonObject { put("position", position) }) } }
+    private fun stop(id: String, position: Double, next: Boolean = false) = app.scope.launch { runCatching { app.client.quiet("POST", "/play/$id/stop", buildJsonObject { put("position", position); if (next) put("next", true) }) } }
 
     /** Tells seer where it is, so it goes on from there on any screen. */
     fun tell(found: Bars? = null, chosen: Int? = null) {
         val id = p?.id ?: return
         val starts = coming != null && plays
         val body = JsonObject(progress() + buildMap {
+            put("steered", steered())
             if (starts) put("plays", JsonPrimitive(true))
             found?.let { put("bars", SeerJson.encodeToJsonElement(it)) }
             chosen?.let { put("subtitle", JsonPrimitive(it)) } // the subtitle, for the next time on any screen
@@ -267,7 +362,7 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
             try {
                 val said = app.client.quiet("POST", "/play/$id/progress", body)
                 if (starts && p?.id == id) { coming = null; app.player.choose(null) }
-                // It played on there while it started here.
+                // The other one stood somewhere else when it stopped.
                 (said as? JsonObject)?.get("position")?.jsonPrimitive?.doubleOrNull?.let { if (!gone && p?.id == id) seek(it) }
                 // Somebody changed the text of a subtitle, such as Claude.
                 if (!gone && p?.id == id && (said as? JsonObject)?.containsKey("subtitles") == true) changed("", false)
@@ -291,7 +386,7 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
     fun leave() {
         gone = true
         app.playing.gone(this)
-        p?.let { stop(it.id, position) }
+        p?.let { stop(it.id, position, goesOn) }
         video.release()
         // Where you are now is on Home and on the title.
         app.scope.launch { delay(300); app.client.changed() }
@@ -408,6 +503,7 @@ private fun PlayerScreen(watch: Watch) {
     fun back() = app.back()
     fun go(n: PlayNext) {
         kept = if (dimmed) app.platform.brightness else null
+        watch.goesOn = true
         app.replace(watchRoute(watch.mediaId, n.season, n.episode))
     }
     // The controls go away while nothing happens.
@@ -490,7 +586,7 @@ private fun PlayerScreen(watch: Watch) {
                 IconBtn("left", Strings.Common.back, kind = Kind.PLAIN, size = 26.dp) { back() }
                 Column(Modifier.weight(1f)) {
                     Head(p?.title.orEmpty(), size = Size.h4, lines = 2)
-                    val line = if (to.isEmpty()) p?.line else w.startsOn(to)
+                    val line = if (to.isEmpty()) p?.line else w.startingOn(to)
                     if (!line.isNullOrEmpty()) Small(line, color = Color.White, lines = if (to.isEmpty()) 1 else 2)
                 }
                 fun open(to: PanelKind) { panel = if (panel == to) null else to; wake() }
@@ -562,7 +658,7 @@ private fun PlayerScreen(watch: Watch) {
                         w.ready to w.ahead((state.buffered - state.position).roundToInt().coerceAtLeast(0)),
                         if (state.shown > 0) w.frames to w.skipped(state.skipped, state.shown + state.skipped) else null,
                     ))
-                    PanelKind.DEVICES -> Devices(PlaysAt(play = p.id), watch::onNow, { panel = null }, watch::moved)
+                    PanelKind.DEVICES -> Devices(PlaysAt(play = p.id), watch::onNow, { panel = null }, watch.video::pause, watch::moved)
                 }
             }
         }
@@ -572,6 +668,11 @@ private fun PlayerScreen(watch: Watch) {
         LaunchedEffect(part?.start, state.playing, past) { if (part != null && state.playing && past == null) { delay(SKIP_SHOWS); past = Past.TIME } }
         val corner = Modifier.align(Alignment.BottomEnd).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(end = 24.dp, bottom = if (shown && !watch.ended || height > 480.dp) 130.dp else 24.dp)
         val next = p?.next
+        SideEffect {
+            watch.offers = next != null && (watch.ended || skip?.last == true && !declined)
+            watch.onNext = ::go
+            watch.onStay = { if (watch.ended) back() else declined = true }
+        }
         if (next != null && (watch.ended || skip?.last == true && !declined)) {
             // One size, whatever the title, that only grows with the phone's own text size.
             val box = with(LocalDensity.current) { DpSize(240.sp.toDp(), 132.sp.toDp()) }
