@@ -63,4 +63,21 @@ class TitleStateTest {
         assertEquals("Ready · auto-download off", status(Media(id = 1, type = MOVIE, status = "available")))
         assertEquals("Not downloaded", status(Media(id = 1, type = MOVIE, status = "unmonitored")))
     }
+
+    @Test fun `without anything here, one card says how it is doing`() {
+        val format = Format()
+        val none = MissingSearch(outcomes = listOf(Outcome()))
+        fun card(status: String, search: MissingSearch? = null, releases: ReleaseDates? = null, manages: Boolean = true) =
+            TitleState(MediaPage(Media(id = 1, type = MOVIE, status = status, monitored = status != "unmonitored"), search = search, releases = releases), "2026-12-24").standing(format, manages)
+        assertEquals(Standing("No release found"), card("notfound", none))
+        assertEquals(Standing("Nothing found", "No answer from YTS."), card("notfound", MissingSearch(outcomes = listOf(Outcome(failed = listOf("YTS"))))))
+        assertEquals("Nothing fits your settings", card("notfound", MissingSearch(outcomes = listOf(Outcome(found = 2, reasons = listOf(WhyCount("cam/telesync", 2))))))?.title)
+        assertEquals("Not out yet", card("waiting", releases = ReleaseDates(searchFrom = "2027-03-05", estimated = true))?.title)
+        assertEquals(true, card("wanted", MissingSearch(busy = true))?.busy)
+        assertEquals(Standing("Not downloaded", "Pick a download yourself, or turn on Auto-download."), card("unmonitored"))
+        assertEquals(Standing("Not downloaded"), card("unmonitored", manages = false))
+        assertEquals(null, card("available"))
+        val series = MediaPage(Media(id = 1, type = SERIES, status = "notfound", monitored = true), listOf(episode(1, 1, false), episode(1, 2, false)), search = MissingSearch(outcomes = listOf(Outcome(season = 1, episodes = listOf(1, 2)))))
+        assertEquals(Standing("No release found", "2 episodes are out."), TitleState(series, "2026-12-24").standing(format, true))
+    }
 }

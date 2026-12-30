@@ -12,6 +12,9 @@ enum class EpisodeState(val label: String, val tone: Tone) {
     PARTIAL(Strings.Status.partial, Tone.PLAIN),
 }
 
+/** What the card at the top of a title says while nothing of it is here: what it is waiting for, and what happens next. */
+data class Standing(val title: String, val text: String = "", val busy: Boolean = false)
+
 /** What follows from what the server says of a title: the states of its episodes and what is missing. [today] is an ISO date. */
 class TitleState(private val page: MediaPage, private val today: String) {
     val media = page.media
@@ -118,6 +121,34 @@ class TitleState(private val page: MediaPage, private val today: String) {
             if (media.episodeFiles > 0 || (media.monitored && media.episodeCount > 0)) w.have(media.episodeFiles, Count.episodes(media.episodeCount)) else "",
             next?.let { w.nextReadyAt(format.finishAt(it)) }.orEmpty(),
         ).filter { it.isNotEmpty() }.joinToString(" · ").replaceFirstChar { it.uppercase() }
+    }
+
+    /** The same card for every title of which nothing is here or on its way, in place of [status]. Of any other title there is none. [manages] is who can do something about it. */
+    fun standing(format: Format, manages: Boolean): Standing? {
+        val m = Strings.Missing
+        if (media.status !in setOf("wanted", "notfound", "space", "waiting", "unmonitored") || hasFiles || media.episodeFiles > 0 || active.isNotEmpty()) return null
+        val search = page.search
+        val from = page.releases?.searchFrom.orEmpty()
+        return when {
+            media.status == "unmonitored" -> Standing(m.notDownloaded, if (manages) m.pickOrTurnOn else "")
+            media.status == "waiting" -> Standing(Strings.Status.future, if (from.isEmpty()) "" else if (page.releases?.estimated == true) m.searchStartsLatest(format.day(from)) else m.searchStarts(format.day(from)))
+            search?.busy == true -> Standing(m.searching, m.takes, busy = true)
+            search?.space == true || media.status == "space" -> Standing(m.noSpace, m.noSpaceText)
+            else -> {
+                val outcomes = if (movie) listOfNotNull(outcome(0)) else search?.outcomes.orEmpty().filter { isMissing(it.season) }
+                val found = outcomes.sumOf { it.found }
+                val failed = outcomes.flatMap { it.failed }.distinct()
+                val out = if (movie) 0 else episodes.count { it.season > 0 && plain(it) == EpisodeState.SEARCHING }
+                Standing(
+                    if (outcomes.isEmpty()) Status.of(media.status)?.label ?: media.status else if (found > 0) m.nothingFits else if (failed.isNotEmpty()) m.nothingFound else m.noSite,
+                    listOf(
+                        if (movie && found > 0) Reasons.summary(outcomes.first()) else if (found == 0 && failed.isNotEmpty()) m.noAnswer(listed(failed)) else "",
+                        if (out == 1) m.oneOut else if (out > 1) m.episodesOut(out) else "",
+                        format.instant(search?.next)?.let { m.looksAgain(format.finishAt(it)) }.orEmpty(),
+                    ).filter { it.isNotEmpty() }.joinToString(" "),
+                )
+            }
+        }
     }
 
     /** There is anything here to have a problem with, or to delete. */
