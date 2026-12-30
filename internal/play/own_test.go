@@ -12,11 +12,11 @@ const ownID = "ABCD1234"
 
 func TestOwnPlayer(t *testing.T) {
 	l, ctx := newLab(t, nil), context.Background()
-	t.Setenv("SEER_CAST_APP", "99999999")
-	if got := l.ownApp(); got != "99999999" {
-		t.Errorf("from the environment: %q", got)
+	l.castApp = " abcd1234 "
+	if got := l.ownApp(); got != "" {
+		t.Errorf("without https: %q", got)
 	}
-	l.settings.Play.CastApp = " abcd1234 "
+	l.settings.Notify.SeerURL = "https://seer.example.com/"
 	files := &fakeFiles{}
 	l.Files = files
 	tv, id := l.newTV(t)
@@ -28,7 +28,7 @@ func TestOwnPlayer(t *testing.T) {
 	until(t, "playing", func() bool { return l.cast().State == "playing" })
 	media := tv.Loads()[0]["media"].(map[string]any)
 	own, _ := media["customData"].(map[string]any)
-	if own == nil || own["subtitle"] != 3.0 || own["next"] == nil || len(own["skips"].([]any)) != 2 || own["backdrop"] != "https://image.tmdb.org/t/p/w1280/wide.jpg" || media["tracks"] != nil {
+	if own == nil || own["subtitle"] != 3.0 || own["next"] == nil || len(own["skips"].([]any)) != 2 || own["backdrop"] != "https://image.tmdb.org/t/p/w1280/wide.jpg" || own["public"] != "https://seer.example.com" || media["tracks"] != nil {
 		t.Fatalf("got %v", media)
 	}
 	do := func(action string, v Control) {
@@ -98,7 +98,7 @@ func TestOwnPlayer(t *testing.T) {
 func TestGooglePlayerInstead(t *testing.T) {
 	t.Parallel()
 	l, ctx := newLab(t, nil), context.Background()
-	l.settings.Play.CastApp = ownID
+	l.castApp, l.settings.Notify.SeerURL = ownID, "https://seer.example.com"
 	tv, id := l.newTV(t)
 	if err := l.Cast(ctx, kid, id, Request{MediaID: l.film}); err != nil {
 		t.Fatal(err)

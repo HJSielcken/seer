@@ -506,9 +506,6 @@ function Playing() {
           <Fold label={f.tvMissing} hint={f.tvMissingHint} path="play.chromecasts">
             <Tags path="play.chromecasts" label={f.tvAddresses} placeholder="192.168.1.20" hint={f.tvAddressesHint} />
           </Fold>
-          <Fold label={f.castApp} hint={f.castAppShort} path="play.castApp">
-            <Field path="play.castApp" label={f.castApp} placeholder={data?.app || '1A2B3C4D'} hint={fill(f.castAppHint, { address: `${(s.notify.seerUrl || location.origin).replace(/\/+$/, '')}/play/tv/` })} />
-          </Fold>
         </>}
       </Group>
       <Group title={f.streams}>

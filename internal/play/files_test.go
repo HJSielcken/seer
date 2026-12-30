@@ -238,7 +238,7 @@ func TestSubtitleEditedOnTV(t *testing.T) {
 		l.Files = files
 		tv, id := l.newTV(t)
 		if own {
-			l.settings.Play.CastApp = ownID
+			l.castApp, l.settings.Notify.SeerURL = ownID, "https://seer.example.com"
 			tv.Opens = []string{ownID}
 		}
 		on, other := ownIndex("film.en.srt"), ownIndex("film.nl.srt")

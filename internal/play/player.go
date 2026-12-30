@@ -78,12 +78,13 @@ type Player struct {
 	viewer   string            // a Jellyfin administrator, see person
 	bars     map[string]Bars
 	noOwn    map[string]time.Time // TVs that could not open seer's own player
+	castApp  string               // see CastApp
 	stuck    sync.Map             // by TV: the volume that stayed when seer asked for another
 }
 
 // New makes a player. Run starts looking for TVs.
 func New(st *store.Store, log *slog.Logger, settings func() config.Settings, jf func() *jellyfin.Client, resolve func(context.Context, *store.Media), listen string) *Player {
-	p := &Player{answers: answersIn, Store: st, Log: log, Settings: settings, Jellyfin: jf, Resolve: resolve, Listen: listen,
+	p := &Player{castApp: CastApp, answers: answersIn, Store: st, Log: log, Settings: settings, Jellyfin: jf, Resolve: resolve, Listen: listen,
 		sessions: map[string]*session{}, stopped: map[string]time.Time{}, moves: map[string]*move{}, moved: map[string]time.Time{}, open: map[string]*openScreen{}, casts: map[string]*casting{}, onward: map[string]onward{}, bars: map[string]Bars{}, noOwn: map[string]time.Time{}}
 	p.Finder = &cast.Finder{Log: log,
 		Enabled:   func() bool { s := settings().Play; return s.Enabled && s.Cast },

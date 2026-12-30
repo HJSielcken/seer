@@ -453,6 +453,7 @@ func (c *casting) send(ctx context.Context, conn screen, s *session, paused bool
 	if conn.Own() {
 		own := s.own()
 		own.ByPage = way == sendSafe
+		own.Public = strings.TrimRight(c.p.Settings().Notify.SeerURL, "/")
 		v.Own = own
 		return conn.Load(ctx, v)
 	}

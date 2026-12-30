@@ -57,6 +57,26 @@ draws in a simpler way.
 
 In a debug build with `SEER_STDIN=1` every line you type runs as JavaScript in the page, for tests.
 
+## The player for Chromecasts
+
+`web/tv` is a page that a Chromecast opens. The **Chromecast player** workflow puts it on GitHub Pages
+after a merge to `main`, so it is one page for every seer, whatever its version. `npm run build:tv` in `web/`
+builds it in `web/dist-tv`. Google starts it by an app ID, which the build of the image
+takes from the variable `CAST_APP_ID` in GitHub. It is no secret. A build without it, such as one of your own, uses
+Google's player.
+
+To have one of your own in a fork:
+
+1. Settings → Pages → Source: **GitHub Actions**.
+2. In the [Google Cast SDK Developer Console](https://cast.google.com/publish), which costs $5 once, add an
+   application of the type **Custom Receiver** with the address of that page, such as `https://<you>.github.io/seer/`.
+3. Settings → Secrets and variables → Actions → Variables: add `CAST_APP_ID` with the application ID. Then run
+   the workflows **Chromecast player** and **Test and publish** by hand.
+
+Until you publish the application, it opens only on TVs whose serial number you add in the same
+console. That takes about 15 minutes; then restart the TV. While it isn't published, Chrome and
+the Android app find only those TVs by themselves. For an image you build yourself there is `--build-arg CAST_APP_ID=…`.
+
 ## Releasing
 
 Run the **Release** workflow by hand on `main` with a version, such as `0.2.0`. It

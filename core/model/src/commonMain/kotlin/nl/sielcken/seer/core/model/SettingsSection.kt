@@ -30,7 +30,7 @@ enum class SettingsSection(val key: String, val group: SettingsGroup, val label:
     IMPORT("import", SettingsGroup.DOWNLOADS, w.importing, listOf(f.moviesLibrary, f.seriesLibrary, f.differentPaths, f.rename, f.removeAfter, f.strikes, f.keepFree, f.blockedExtensions)),
     SUBTITLES("subtitles", SettingsGroup.DOWNLOADS, w.subtitles, listOf(f.findAfter, f.subtitleLanguages, "SubVault", "YIFY Subtitles", f.openSubtitles, f.noHi, f.betterSubtitles)),
     JELLYFIN("jellyfin", SettingsGroup.WATCHING, w.jellyfin, listOf(f.url, f.apiKey, f.publicLinks, f.importNow)),
-    PLAY("play", SettingsGroup.WATCHING, w.play, listOf(f.playOn, Strings.Users.watch, "Chromecast", Strings.Users.castName, f.tvs, f.tvAddresses, f.castApp, f.streamsOn, f.streamsBuffer, f.streamsMost, f.streamsLimits, f.streamsPort)),
+    PLAY("play", SettingsGroup.WATCHING, w.play, listOf(f.playOn, Strings.Users.watch, "Chromecast", Strings.Users.castName, f.tvs, f.tvAddresses, f.streamsOn, f.streamsBuffer, f.streamsMost, f.streamsLimits, f.streamsPort)),
     USERS("users", SettingsGroup.PEOPLE, w.users, listOf(f.newUsersCan, f.weeklyLimit, f.allowed)),
     EMAIL("email", SettingsGroup.PEOPLE, w.email, listOf(f.emailOn, f.host, f.port, f.username, f.password, f.smtps, f.insecure, f.fromAddress, f.sendTestEmail)),
     WEBHOOKS("webhooks", SettingsGroup.PEOPLE, w.webhooks, listOf("Discord", "ntfy", "Gotify", "JSON", f.appToken, f.sendFor)),

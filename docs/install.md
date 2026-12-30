@@ -142,7 +142,6 @@ again. What was there before stays in the data folder as
 | `SEER_MOVIES_LIBRARY`, `SEER_TV_LIBRARY` | `/data/Movies`, `/data/Series` | Library folders, first start only |
 | `SEER_JELLYFIN_MAP_FROM`, `SEER_JELLYFIN_MAP_TO` | `/data`, `/data` | Where Jellyfin sees seer's `/data`, first start only |
 | `SEER_CHROMECASTS` | empty | Addresses of TVs that seer doesn't find by itself, comma separated, first start only |
-| `SEER_CAST_APP` | empty | App ID of [seer's own player on the TV](playing.md#seers-own-player-on-the-tv), for while the field under Settings → Playing is empty |
 | `SEER_SENTRY_DSN` | empty | Where the web app and the Android app [report errors](#error-reports). Empty reports nothing |
 | `SEER_DEBUG` | | Verbose logs, with every API call |
 
