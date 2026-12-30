@@ -9,13 +9,14 @@ type Playing struct {
 	Source   string // of core.SubtitleItem
 	Forced   bool
 	Embedded bool   // a track inside the video
-	Tags     string // TagsIn, TagsOut, or "" without anything to take out
+	Tags     string // TagsIn, TagsMaybe, TagsOut, or "" without anything to take out
 	Rank     int    // the highest in a language is on when nobody chose one
 	Version  int64  // another one after the file changed
 }
 
 // Whether a subtitle has what is for the hearing-impaired in it, or had it.
 const (
-	TagsIn  = "in"
-	TagsOut = "out"
+	TagsIn    = "in"
+	TagsMaybe = "maybe" // nobody has read it yet
+	TagsOut   = "out"
 )

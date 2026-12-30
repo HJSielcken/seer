@@ -31,7 +31,7 @@ fun SubtitleItem.line(videoPath: String): String = dotted(
 val SubtitleView.line: String
     get() = when {
         edited -> w.changed(tagged, Count.lines(cues.size)) + if (retimed > 0) " " + w.retimed(Count.lines(retimed)) else ""
-        tagged == 0 -> w.noTags
+        tagged == 0 -> if (!live) w.noTags else if (cleaned) w.tagsRemoved else w.noTagsYet
         cleaned -> w.cleaned(tagged, Count.lines(cues.size))
         tagged == 1 -> w.oneTag(tagged, Count.lines(cues.size))
         else -> w.tags(tagged, Count.lines(cues.size))

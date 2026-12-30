@@ -1,8 +1,8 @@
 package core
 
 import (
-	"bytes"
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -63,18 +63,90 @@ func (s *Service) ChooseStreamSubtitle(ctx context.Context, st *stream.Stream, l
 	}
 	data = subs.Clean(data, false)
 	hi := sub.HearingImpair || textHI(data)
-	if s.Settings().Subtitles.PreferNonHI && hi {
-		if clean := subs.Clean(data, true); len(clean) > 0 && !bytes.Equal(clean, data) {
-			data, hi = clean, false
-		}
-	}
 	cues := subs.ParseSRT(data)
 	if len(cues) == 0 {
 		return "", ErrNotSRT
 	}
 	name, _, _ := strings.Cut(sub.Release, "\n")
 	s.Log.Info("subtitle for a stream", "release", st.Source.Name, "lang", lang, "provider", sub.Provider, "for", name)
-	return st.AddSubtitle(stream.Subtitle{Name: name, Lang: lang, HI: hi, Forced: sub.Forced}, cues), nil
+	key := st.AddSubtitle(stream.Subtitle{Name: name, Lang: lang, HI: hi, Forced: sub.Forced}, cues)
+	if s.Settings().Subtitles.PreferNonHI && hi && len(subs.Clean(data, true)) > 0 {
+		if err := s.CleanStreamSubtitle(ctx, st, key, nil); err != nil && !errors.Is(err, ErrNothingToClean) {
+			return "", err
+		}
+	}
+	return key, nil
+}
+
+// ViewStreamSubtitle is ViewSubtitle for a stream. Of a track in the video it has the lines
+// that came in so far.
+func (s *Service) ViewStreamSubtitle(ctx context.Context, st *stream.Stream, key string) (SubtitleView, error) {
+	v := SubtitleView{Cues: []CueView{}, Live: strings.HasPrefix(key, "track:")}
+	came, now, err := st.Look(ctx, key)
+	if err != nil {
+		return v, streamSubtitleErr(err)
+	}
+	v.Cleaned, _ = st.Cleaned(key)
+	v.Name = st.Name()
+	for _, x := range st.Subtitles() {
+		if x.Key == key && x.Name != "" {
+			v.Name = x.Name
+		}
+	}
+	for i, c := range came {
+		clean, parts := subs.StripHI(c.Text)
+		start, _, _ := strings.Cut(c.Timing, " ")
+		x := CueView{Start: start, Text: c.Text}
+		switch {
+		case parts == nil:
+		case v.Cleaned && now[i].Text == c.Text:
+			x.Kept = true
+		default:
+			v.Tagged++
+			x.Clean, x.Parts = clean, parts
+		}
+		v.Cues = append(v.Cues, x)
+	}
+	v.HI = subs.IsHI(v.Tagged, len(came))
+	return v, nil
+}
+
+// CleanStreamSubtitle is CleanSubtitle for a stream, where the key stays the same. Of a
+// track in the video what comes in later is cleaned too, so it needs no tags yet.
+func (s *Service) CleanStreamSubtitle(ctx context.Context, st *stream.Stream, key string, keep []int) error {
+	if cleaned, _ := st.Cleaned(key); cleaned {
+		return ErrNothingToClean
+	}
+	if !strings.HasPrefix(key, "track:") {
+		if v, err := s.ViewStreamSubtitle(ctx, st, key); err != nil {
+			return err
+		} else if v.Tagged <= len(keep) {
+			return ErrNothingToClean
+		}
+	}
+	if err := st.Clean(ctx, key, keep); err != nil {
+		return streamSubtitleErr(err)
+	}
+	s.Log.Info("subtitle of a stream cleaned", "release", st.Source.Name, "subtitle", key)
+	return nil
+}
+
+// RestoreStreamSubtitle goes back to how it came.
+func (s *Service) RestoreStreamSubtitle(st *stream.Stream, key string) error {
+	if !st.Restore(key) {
+		return ErrNotCleaned
+	}
+	return nil
+}
+
+func streamSubtitleErr(err error) error {
+	switch {
+	case errors.Is(err, stream.ErrNoSubtitle):
+		return ErrNoSubtitle
+	case errors.Is(err, stream.ErrChanged):
+		return ErrSubtitleChanged
+	}
+	return err
 }
 
 // AddStreamSubtitle is for somebody's own file.

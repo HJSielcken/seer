@@ -93,6 +93,29 @@ func TestStreamHereAndOnTV(t *testing.T) {
 	if w := l.get(kid, p.ID, fmt.Sprintf("subtitles/%d.vtt", now.Subtitle), ""); !strings.Contains(w.Body.String(), "00:00:01.000 --> 00:00:02.500\nHoi") {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
+	// Without what is for the hearing-impaired it has another address, so a screen reads it again.
+	hi := st.AddSubtitle(stream.Subtitle{Name: "x", Lang: "en"}, []subs.Cue{{Timing: "00:00:01,000 --> 00:00:02,500", Text: "[door] Hello"}, {Timing: "00:00:03,000 --> 00:00:04,500", Text: "[music]"}})
+	was, err := l.SubtitlesChanged(ctx, kid, p.ID, Changed{Key: hi, Subtitle: now.Subtitle})
+	if err != nil || was.Subtitles[0].Tags != subs.TagsIn {
+		t.Fatalf("%+v %v", was, err)
+	}
+	if err := st.Clean(ctx, hi, nil); err != nil {
+		t.Fatal(err)
+	}
+	is, err := l.SubtitlesChanged(ctx, kid, p.ID, Changed{Key: hi, Same: true, Subtitle: was.Subtitle})
+	if err != nil || is.Subtitle != was.Subtitle {
+		t.Fatalf("%+v %v", is, err)
+	}
+	i := slices.IndexFunc(is.Subtitles, func(x Track) bool { return x.Key == hi })
+	if x := is.Subtitles[i]; x.Tags != subs.TagsOut || x.Source != "cleaned" || x.URL == was.Subtitles[0].URL {
+		t.Errorf("%+v", x)
+	}
+	if w := l.get(kid, p.ID, fmt.Sprintf("subtitles/%d-1.vtt", is.Subtitle), ""); !strings.Contains(w.Body.String(), "\nHello") || strings.Contains(w.Body.String(), "[") {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+	if _, err := l.SubtitlesChanged(ctx, kid, p.ID, Changed{Key: key, Subtitle: is.Subtitle}); err != nil {
+		t.Fatal(err)
+	}
 	if err := l.SetDelay(ctx, kid, p.ID, Delay{now.Subtitle, 1.5}); err != nil {
 		t.Error(err)
 	}
@@ -104,7 +127,7 @@ func TestStreamHereAndOnTV(t *testing.T) {
 	}
 	until(t, "it plays on the TV", func() bool { return l.cast().State == "playing" })
 	if c := l.cast(); c.Playback.Stream != id || c.Playback.Title != "Elsewhere" || !c.Playback.Direct ||
-		c.Playback.Subtitle != now.Subtitle || c.Playback.Subtitles[0].Delay != 1.5 {
+		c.Playback.Subtitle != now.Subtitle || c.Playback.Subtitles[1].Delay != 1.5 {
 		t.Errorf("%+v", c.Playback)
 	}
 	until(t, "the browser is off", func() bool { _, err := l.find(kid, p.ID); return errors.Is(err, ErrMoved) })

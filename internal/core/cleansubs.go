@@ -32,12 +32,15 @@ type SubtitleView struct {
 	Reading  bool    `json:"reading"`
 	Progress float64 `json:"progress"`
 
-	HI      bool      `json:"hi"`
-	Tagged  int       `json:"tagged"`  // cues with something to take out
-	Cleaned bool      `json:"cleaned"` // the cleaned version is in use
-	Edited  bool      `json:"edited"`  // so is one with other changes; Tagged counts those too
-	Retimed int       `json:"retimed"` // cues that show at another time than in the original
-	Cues    []CueView `json:"cues"`
+	HI      bool `json:"hi"`
+	Tagged  int  `json:"tagged"`  // cues with something to take out
+	Cleaned bool `json:"cleaned"` // the cleaned version is in use
+	Edited  bool `json:"edited"`  // so is one with other changes; Tagged counts those too
+	Retimed int  `json:"retimed"` // cues that show at another time than in the original
+	// Live is true for a track in a torrent that comes in: Cues are those so far, and
+	// cleaning goes for the later ones too.
+	Live bool      `json:"live,omitempty"`
+	Cues []CueView `json:"cues"`
 }
 
 // CueView is one cue; Clean and Parts are only there when cleaning changes it.

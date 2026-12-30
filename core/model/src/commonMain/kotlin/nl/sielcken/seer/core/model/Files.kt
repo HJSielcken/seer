@@ -147,6 +147,8 @@ data class SubtitleView(
     val cleaned: Boolean = false,
     val edited: Boolean = false,
     val retimed: Int = 0,
+    /** A track in a torrent that comes in: [cues] are those so far, and cleaning goes for the later ones too. */
+    val live: Boolean = false,
     val cues: List<Cue> = emptyList(),
 )
 

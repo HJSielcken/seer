@@ -1158,19 +1158,28 @@ func (s *Server) cleanSubtitle(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in struct {
-		Keep []int `json:"keep"` // indexes of cues to leave as they are
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in); err != nil && !errors.Is(err, io.EOF) {
-		writeErr(w, http.StatusBadRequest, err)
+	keep, ok := keepBody(w, r)
+	if !ok {
 		return
 	}
-	key, err := s.Svc.CleanSubtitle(r.Context(), f, r.URL.Query().Get("key"), in.Keep)
+	key, err := s.Svc.CleanSubtitle(r.Context(), f, r.URL.Query().Get("key"), keep)
 	if err != nil {
 		subtitleFail(w, err)
 		return
 	}
 	writeJSON(w, map[string]string{"key": key})
+}
+
+// keepBody reads the indexes of the cues to leave as they are.
+func keepBody(w http.ResponseWriter, r *http.Request) ([]int, bool) {
+	var in struct {
+		Keep []int `json:"keep"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in); err != nil && !errors.Is(err, io.EOF) {
+		writeErr(w, http.StatusBadRequest, err)
+		return nil, false
+	}
+	return in.Keep, true
 }
 
 func (s *Server) restoreSubtitle(w http.ResponseWriter, r *http.Request) {

@@ -5,6 +5,14 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PlayingTest {
+    @Test fun `tells what is in a subtitle that still comes in`() {
+        assertEquals(Strings.Subtitles.noTags, SubtitleView().line)
+        assertEquals(Strings.Subtitles.noTagsYet, SubtitleView(live = true).line)
+        assertEquals(Strings.Subtitles.tagsRemoved, SubtitleView(live = true, cleaned = true).line)
+        // Nobody knows whether there are tags in a file that wasn't read yet.
+        assertEquals(Strings.Subtitles.fromTorrent, PlayTrack(1, source = "torrent", tags = "maybe").hint)
+    }
+
     @Test fun `subtitles keep out of the black bars`() {
         val look = SubtitleLook(position = 6)
         assertEquals(6.0, look.place(10.0, Bars()), .001)

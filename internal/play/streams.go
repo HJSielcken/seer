@@ -117,6 +117,7 @@ func (p *Player) startStream(ctx context.Context, u store.User, r Request, tv, b
 		inside = streamTracks(src)
 	}
 	s.Subtitles = merge(inside, streamSubtitles(st))
+	tagTracks(st, s.Subtitles)
 	s.Subtitle = p.subtitleFor(ctx, s, r, s.Subtitles)
 	p.complete(ctx, s, s.Subtitles)
 	st.Use()
@@ -151,7 +152,7 @@ func streamTracks(src jellyfin.Source) []Track {
 		if src.Streams[n].Title == "" {
 			list[i].Name = cmp.Or(spokenName(x.Lang), x.Name) // and not "eng"
 		}
-		list[i].Key, list[i].Source, list[i].Live = fmt.Sprintf("track:%d", x.Index), "embedded", true
+		list[i].Key, list[i].Source, list[i].Live = stream.TrackKey(x.Index), "embedded", true
 		if !src.Streams[n].HI {
 			list[i].rank = 1
 		}
@@ -159,19 +160,35 @@ func streamTracks(src jellyfin.Source) []Track {
 	return list
 }
 
+// tagTracks tells of the tracks in the video whether they are cleaned.
+func tagTracks(st *stream.Stream, list []Track) {
+	for i, t := range list {
+		if !t.Live {
+			continue
+		}
+		out, version := st.Cleaned(t.Key)
+		list[i].Tags, list[i].Source, list[i].version = subs.TagsIn, "embedded", version // it takes reading it to know
+		if out {
+			list[i].Tags, list[i].Source = subs.TagsOut, "cleaned"
+		}
+	}
+}
+
 // streamSubtitles are those beside it: files of the torrent, and what somebody added.
 func streamSubtitles(st *stream.Stream) []subs.Playing {
 	out := []subs.Playing{}
 	same := map[string]int{}
 	for _, x := range st.Subtitles() {
-		p := subs.Playing{Key: x.Key, Name: x.Name, Lang: x.Lang, Forced: x.Forced, Source: "downloaded", Rank: 4}
+		p := subs.Playing{Key: x.Key, Name: x.Name, Lang: x.Lang, Forced: x.Forced, Source: "downloaded", Rank: 4, Tags: x.Tags, Version: x.Version}
 		if x.Torrent {
 			p.Source, p.Rank = "torrent", 3
 		} else if x.Name == "" { // their own file
 			p.Source = "sidecar"
 		}
-		if x.HI {
-			p.Tags, p.Rank = subs.TagsIn, p.Rank-2
+		if x.Tags == subs.TagsOut {
+			p.Source = "cleaned"
+		} else if x.HI {
+			p.Rank -= 2
 		}
 		p.Label = cmp.Or(spokenName(x.Lang), x.Name)
 		alike := fmt.Sprint(p.Label, p.Source, p.Tags, p.Forced)

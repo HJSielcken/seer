@@ -186,7 +186,7 @@ type Track struct {
 	// earlier when it is below zero. A screen of seer's own does that itself.
 	Delay float64 `json:"delay,omitempty"`
 	// Key names a subtitle among those of the file (core.SubtitleItem), and
-	// Tags tells whether what is for the hearing-impaired can be taken out of
+	// Tags (subs.Playing) tells whether what is for the hearing-impaired can be taken out of
 	// it ("in") or put back ("out").
 	Key  string `json:"key,omitempty"`
 	Tags string `json:"tags,omitempty"`

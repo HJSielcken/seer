@@ -89,6 +89,38 @@ func TestSubtitlesOfStream(t *testing.T) {
 	if cues, err := s.Text(ctx, key); err != nil || cues[0].Text != "Hoi" || s.Subtitles()[0].Name != "Mine" {
 		t.Error(cues, err)
 	}
+	hi := s.AddSubtitle(Subtitle{Lang: "en"}, []subs.Cue{{Timing: "a", Text: "[door] Hi"}, {Timing: "b", Text: "[music]"}, {Timing: "c", Text: "MAN: Yes"}})
+	if x := s.Subtitles(); x[0].Tags != subs.TagsIn || x[1].Tags != "" || x[2].Tags != "" {
+		t.Errorf("%+v", x)
+	}
+	if err := s.Clean(ctx, hi, []int{3}); err != ErrChanged {
+		t.Error(err)
+	}
+	if err := s.Clean(ctx, hi, []int{2}); err != nil {
+		t.Fatal(err)
+	}
+	cues, err := s.Text(ctx, hi)
+	if x := s.Subtitles()[0]; err != nil || cues[0].Text != "Hi" || cues[1].Text != "" || cues[2].Text != "MAN: Yes" || x.Tags != subs.TagsOut || x.Version != 1 {
+		t.Error(cues, x, err)
+	}
+	if ok := s.Restore(hi); !ok || s.Restore(hi) {
+		t.Error("restored?")
+	}
+	if cues, _ := s.Text(ctx, hi); cues[0].Text != "[door] Hi" || s.Subtitles()[0].Version != 2 {
+		t.Error(cues)
+	}
+	// What comes in after the choice is cleaned too, and places are those that were seen.
+	track := TrackKey(x.Index)
+	if came, now, err := s.Look(ctx, track); err != nil || len(came) != 60 || now[0].Text != "Line 0" {
+		t.Error(came, err)
+	}
+	s.subs.seen[track] = []subs.Cue{{Number: "9", Timing: "x", Text: "[kept]"}}
+	if err := s.Clean(ctx, track, []int{0}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.subs.changed[track].apply([]subs.Cue{{Timing: "y", Text: "[later]"}, {Number: "1", Timing: "x", Text: "[kept]"}}); got[0].Text != "" || got[1].Text != "[kept]" {
+		t.Error(got)
+	}
 	want, err := subs.Hash(video)
 	if got := s.Hash(ctx); err != nil || got != want {
 		t.Error(got, want, err)

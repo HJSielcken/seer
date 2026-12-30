@@ -99,7 +99,8 @@ app on an LG TV have it too: there the old one plays until the new one can. A Ch
   VPN, a stream doesn't, unless seer does too. To reach more people,
   [open a port](install.md#a-port-for-streams).
 - Under **Subtitles** in the player are those in the video and those that come with the torrent. **Download** finds
-  others, or takes your own `.srt` file. They are gone with the stream. Those in the video come in along with it, so
+  others, or takes your own `.srt` file, and **Remove HI tags** takes out what is for the
+  hearing-impaired from any of them, also from the lines that come in later. All of it is gone with the stream. Those in the video come in along with it, so
   after a jump they can take a few seconds. Subtitles that are pictures, as on a Blu-ray, can't be shown.
 - What you stream is in **Continue watching** too, whether it is in the library or not. It goes on with the same torrent
   where you were, and when nobody has that one any more you choose another. After an episode it has the next one, from the

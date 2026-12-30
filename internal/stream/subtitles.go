@@ -8,6 +8,7 @@ import (
 	"io"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -31,9 +32,13 @@ type Subtitle struct {
 	HI     bool
 	// Torrent is for a file of the torrent, else it was added.
 	Torrent bool
+	// Tags and Version are those of subs.Playing.
+	Tags    string
+	Version int64
 
-	file *torrent.File
-	cues []subs.Cue
+	file   *torrent.File
+	cues   []subs.Cue // as they came, also when they are cleaned
+	tagged bool       // cues has what is for the hearing-impaired
 }
 
 // subtitles are those of one stream.
@@ -44,6 +49,18 @@ type subtitles struct {
 	mu   sync.Mutex
 	list []*Subtitle
 	next int
+	// changed is what somebody cleaned or restored, and seen the lines they last looked at
+	// of a track in the video, which gets more of them. Both by key.
+	changed map[string]cleaned
+	seen    map[string][]subs.Cue
+}
+
+// cleaned tells whether a subtitle shows without what is for the hearing-impaired. It is
+// done each time it is read, so what comes in later loses it too.
+type cleaned struct {
+	on      bool
+	version int64
+	keep    map[subs.Cue]bool // lines that stay as they are
 }
 
 const (
@@ -138,6 +155,9 @@ func besideOf(files []File, video int) []int {
 // Readable tells whether seer collects the text of a track in the video, by its number.
 func (s *Stream) Readable(index int) bool { _, ok := s.subs.tracks[index]; return ok }
 
+// TrackKey is the key of a track in the video.
+func TrackKey(index int) string { return fmt.Sprintf("track:%d", index) }
+
 // Inside is the text of a track in the video, as far as it came in.
 func (s *Stream) Inside(index int) ([]subs.Cue, error) {
 	i, ok := s.subs.tracks[index]
@@ -153,9 +173,112 @@ func (s *Stream) Subtitles() []Subtitle {
 	defer s.subs.mu.Unlock()
 	out := make([]Subtitle, 0, len(s.subs.list))
 	for _, x := range s.subs.list {
-		out = append(out, *x)
+		y := *x
+		c := s.subs.changed[x.Key]
+		y.Version = c.version
+		switch {
+		case c.on:
+			y.Tags = subs.TagsOut
+		case x.tagged || x.cues == nil && x.HI:
+			y.Tags = subs.TagsIn
+		case x.cues == nil:
+			y.Tags = subs.TagsMaybe
+		}
+		out = append(out, y)
 	}
 	return out
+}
+
+// Cleaned tells whether a subtitle shows without its tags, and which version of it that is.
+func (s *Stream) Cleaned(key string) (bool, int64) {
+	s.subs.mu.Lock()
+	defer s.subs.mu.Unlock()
+	c := s.subs.changed[key]
+	return c.on, c.version
+}
+
+// Clean has a subtitle show without what is for the hearing-impaired, except in the lines
+// of keep: their places in what Look gave last.
+func (s *Stream) Clean(ctx context.Context, key string, keep []int) error {
+	cues, err := s.original(ctx, key)
+	if err != nil {
+		return err
+	}
+	s.subs.mu.Lock()
+	defer s.subs.mu.Unlock()
+	if seen, ok := s.subs.seen[key]; ok {
+		cues = seen
+	}
+	kept := map[subs.Cue]bool{}
+	for _, i := range keep {
+		if i < 0 || i >= len(cues) {
+			return ErrChanged
+		}
+		kept[lineOf(cues[i])] = true
+	}
+	s.change(key, cleaned{on: true, keep: kept})
+	return nil
+}
+
+// Restore has it show as it came again. It tells whether it was cleaned.
+func (s *Stream) Restore(key string) bool {
+	s.subs.mu.Lock()
+	defer s.subs.mu.Unlock()
+	if !s.subs.changed[key].on {
+		return false
+	}
+	s.change(key, cleaned{})
+	return true
+}
+
+func (s *Stream) change(key string, to cleaned) {
+	if s.subs.changed == nil {
+		s.subs.changed = map[string]cleaned{}
+	}
+	to.version = s.subs.changed[key].version + 1
+	s.subs.changed[key] = to
+}
+
+// lineOf leaves out the number, which can change while more comes in.
+func lineOf(c subs.Cue) subs.Cue { c.Number = ""; return c }
+
+// Look gives the lines of a subtitle as they came, and what each shows as now.
+func (s *Stream) Look(ctx context.Context, key string) (came, now []subs.Cue, err error) {
+	if came, err = s.original(ctx, key); err != nil {
+		return nil, nil, err
+	}
+	s.subs.mu.Lock()
+	defer s.subs.mu.Unlock()
+	if s.subs.seen == nil {
+		s.subs.seen = map[string][]subs.Cue{}
+	}
+	s.subs.seen[key] = came
+	return came, s.subs.changed[key].apply(came), nil
+}
+
+func (c cleaned) apply(cues []subs.Cue) []subs.Cue {
+	if !c.on {
+		return cues
+	}
+	out := slices.Clone(cues)
+	for i, x := range out {
+		if !c.keep[lineOf(x)] {
+			out[i].Text, _ = subs.StripHI(x.Text)
+		}
+	}
+	return out
+}
+
+// Text is what a subtitle shows. A line of which nothing is left has no text.
+func (s *Stream) Text(ctx context.Context, key string) ([]subs.Cue, error) {
+	cues, err := s.original(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	s.subs.mu.Lock()
+	c := s.subs.changed[key]
+	s.subs.mu.Unlock()
+	return c.apply(cues), nil
 }
 
 // AddSubtitle has the stream keep one until it ends, and gives its key.
@@ -163,20 +286,35 @@ func (s *Stream) AddSubtitle(x Subtitle, cues []subs.Cue) string {
 	s.subs.mu.Lock()
 	defer s.subs.mu.Unlock()
 	s.subs.next++
-	x.Key, x.cues, x.Torrent, x.file = fmt.Sprintf("added:%d", s.subs.next), cues, false, nil
+	x.Key, x.Torrent, x.file = fmt.Sprintf("added:%d", s.subs.next), false, nil
+	x.cues, x.tagged = cues, subs.CountHI(cues) > 0
 	s.subs.list = append([]*Subtitle{&x}, s.subs.list...) // the newest first
 	return x.Key
 }
 
 var errNoText = errors.New("this file of the torrent has no subtitles in it")
 
-// Text reads one that isn't in the video. A file of the torrent is fetched for that.
-func (s *Stream) Text(ctx context.Context, key string) ([]subs.Cue, error) {
+// ErrChanged is for lines that aren't there.
+var ErrChanged = errors.New("this subtitle has changed, open it again")
+
+// ErrNoSubtitle is for a key that nothing has.
+var ErrNoSubtitle = errors.New("this subtitle is not there any more")
+
+// original reads one as it came. A file of the torrent is fetched for that, and of a track
+// in the video it is what came in so far.
+func (s *Stream) original(ctx context.Context, key string) ([]subs.Cue, error) {
+	if number, ok := strings.CutPrefix(key, "track:"); ok {
+		index, err := strconv.Atoi(number)
+		if err != nil {
+			return nil, ErrNoSubtitle
+		}
+		return s.Inside(index)
+	}
 	s.subs.mu.Lock()
 	i := slices.IndexFunc(s.subs.list, func(x *Subtitle) bool { return x.Key == key })
 	if i < 0 {
 		s.subs.mu.Unlock()
-		return nil, ErrGone
+		return nil, ErrNoSubtitle
 	}
 	x := s.subs.list[i]
 	cues := x.cues
@@ -197,8 +335,9 @@ func (s *Stream) Text(ctx context.Context, key string) ([]subs.Cue, error) {
 	if cues = subs.ParseSRT(b); len(cues) == 0 {
 		return nil, errNoText
 	}
+	tagged := subs.CountHI(cues) > 0
 	s.subs.mu.Lock()
-	x.cues = cues
+	x.cues, x.tagged = cues, tagged
 	s.subs.mu.Unlock()
 	return cues, nil
 }
