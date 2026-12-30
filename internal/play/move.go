@@ -78,6 +78,7 @@ type Moving struct {
 	MediaID  int64   `json:"mediaId"`
 	Season   int     `json:"season"`
 	Episode  int     `json:"episode"`
+	Stream   string  `json:"stream,omitempty"`
 	Position float64 `json:"position"`
 	Audio    int     `json:"audio"`
 	Subtitle int     `json:"subtitle"`
@@ -129,7 +130,7 @@ func (m *move) done() bool {
 func (m *move) news() (Moving, chan struct{}) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out := Moving{ID: m.id, State: m.state, To: m.to, MediaID: m.wish.MediaID, Season: m.wish.Season, Episode: m.wish.Episode, Audio: -1, Subtitle: -1}
+	out := Moving{ID: m.id, State: m.state, To: m.to, MediaID: m.wish.MediaID, Season: m.wish.Season, Episode: m.wish.Episode, Stream: m.wish.Stream, Audio: -1, Subtitle: -1}
 	if m.err != nil {
 		out.Error = m.err.Error()
 	}
@@ -278,8 +279,8 @@ func (p *Player) Move(ctx context.Context, u store.User, r MoveRequest) (Moving,
 	}
 	starts := r.From == Place{}
 	switch {
-	case starts && r.To.Screen != "" && r.Wish.MediaID > 0:
-		m.wish = Request{MediaID: r.Wish.MediaID, Season: r.Wish.Season, Episode: r.Wish.Episode, Position: r.Wish.Position}
+	case starts && r.To.Screen != "" && (r.Wish.MediaID > 0 || r.Wish.Stream != ""):
+		m.wish = Request{MediaID: r.Wish.MediaID, Season: r.Wish.Season, Episode: r.Wish.Episode, Stream: r.Wish.Stream, Position: r.Wish.Position}
 	case r.From.Play != "":
 		s, err := p.find(u, r.From.Play)
 		if err != nil {
@@ -287,7 +288,7 @@ func (p *Player) Move(ctx context.Context, u store.User, r MoveRequest) (Moving,
 		}
 		m.play = s.ID
 		// The browser knows better what is on: seer doesn't hear of every choice.
-		m.wish = Request{MediaID: s.MediaID, Season: s.Season, Episode: s.Episode, Audio: r.Wish.Audio, Subtitle: r.Wish.Subtitle}
+		m.wish = Request{MediaID: s.MediaID, Season: s.Season, Episode: s.Episode, Stream: s.Stream, Audio: r.Wish.Audio, Subtitle: r.Wish.Subtitle}
 		if m.wish.Audio == nil && s.Audio >= 0 {
 			m.wish.Audio = &s.Audio
 		}

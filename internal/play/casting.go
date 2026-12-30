@@ -951,7 +951,7 @@ func (p *Player) resume(ctx context.Context) {
 		p.Log.Warn("read what was on the TVs", "err", err)
 	}
 	for _, k := range list {
-		if k.Session == nil {
+		if k.Session == nil || k.Session.Stream != "" { // seer lost what came in of a torrent
 			continue
 		}
 		c := p.newCasting(cast.Device{ID: k.ID, Name: k.Name, Model: k.Model}.At(k.Host, k.Port), k.User, k.Ask)

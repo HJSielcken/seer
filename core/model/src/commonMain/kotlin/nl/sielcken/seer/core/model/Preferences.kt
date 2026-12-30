@@ -5,6 +5,7 @@ enum class PermissionInfo(val key: String, val label: String, val hint: String =
     ADMIN(Permission.ADMIN, Strings.Users.admin),
     WATCH(Permission.WATCH, Strings.Users.watch, Strings.Users.watchHint),
     CAST(Permission.CAST, Strings.Users.castName, Strings.Users.castHint),
+    STREAM(Permission.STREAM, Strings.Users.stream, Strings.Users.streamHint),
     REQUEST(Permission.REQUEST, Strings.Users.request),
     AUTO_APPROVE(Permission.AUTO_APPROVE, Strings.Users.autoApprove, Strings.Users.autoApproveHint),
     REQUESTS(Permission.REQUESTS, Strings.Users.manageRequests, Strings.Users.manageRequestsHint),

@@ -1355,3 +1355,16 @@ html:has(.playing) { overflow: hidden; scrollbar-gutter: auto; }
   .coming-card:first-child:nth-last-child(odd) img { aspect-ratio: 21/9; }
   .coming-text strong { font-size: var(--t3); }
 }
+
+/* Streaming a torrent (streams.jsx) */
+.fit { display: flex; align-items: flex-start; gap: 6px; margin-top: 3px; font-weight: 500; }
+.fit .ic { flex: none; margin-top: 2px; }
+.fit.may-fail { color: var(--muted); }
+.plays-on { width: 100%; justify-content: flex-start; gap: 12px; min-height: 56px; border: 0; background: var(--sunk); font-weight: 400; text-align: left; }
+.plays-on strong { font-weight: 600; }
+.plays-on .link { display: flex; align-items: center; color: var(--link); }
+.stream-starts { display: grid; justify-items: center; gap: 10px; padding: 40px 20px; text-align: center; }
+.stream-starts button { margin-top: 10px; }
+.player-starts { position: absolute; inset: 0; display: grid; place-content: center; font-size: var(--t4); }
+.torrent-line { display: flex; align-items: center; gap: 12px; }
+.ep button.tag.stream-tag { min-height: 0; }

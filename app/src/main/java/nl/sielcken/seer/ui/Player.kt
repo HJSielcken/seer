@@ -108,6 +108,7 @@ import nl.sielcken.seer.core.model.PlayWish
 import nl.sielcken.seer.core.model.Playback
 import nl.sielcken.seer.core.model.SWIPE_PART
 import nl.sielcken.seer.core.model.SeerJson
+import nl.sielcken.seer.core.model.StreamStatus
 import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.SubtitleLook
 import nl.sielcken.seer.core.model.VideoCue
@@ -159,14 +160,15 @@ private enum class Swipe(val icon: String, val label: String) { BRIGHTNESS("sun"
 
 /**
  * The player: a video over the whole screen, with seer's own controls and subtitles. [at] is where to start, in seconds, and
- * [move] what brought the video here from another device, which stops once it plays here.
+ * [move] what brought the video here from another device, which stops once it plays here. [stream] is a torrent that comes in
+ * (Streams.kt), in place of something of the library.
  */
 @Composable
-fun PlayerPage(mediaId: Long, season: Int, episode: Int, at: Double?, move: String? = null) {
+fun PlayerPage(mediaId: Long, season: Int, episode: Int, at: Double?, move: String? = null, stream: String? = null) {
     val app = LocalApp.current
     CompositionLocalProvider(LocalPalette provides Palette.Dark, LocalInk provides Color.White) {
         val scope = rememberCoroutineScope()
-        val watch = remember { Watch(app, scope, mediaId, season, episode, at, move) }
+        val watch = remember { Watch(app, scope, mediaId, season, episode, at, move, stream) }
         DisposableEffect(watch) { onDispose { watch.leave() } }
         DisposableEffect(Unit) {
             app.platform.watching(true)
@@ -187,7 +189,7 @@ private data class Orders(val orders: List<Order> = emptyList()) {
 
 /** One time of watching: the playbacks the server made for it, and the phone's player with the latest. */
 @Stable
-private class Watch(val app: App, private val scope: CoroutineScope, val mediaId: Long, val season: Int, val episode: Int, private val at: Double?, private var coming: String?) : PlayingControls {
+private class Watch(val app: App, private val scope: CoroutineScope, val mediaId: Long, val season: Int, val episode: Int, private val at: Double?, private var coming: String?, val stream: String?) : PlayingControls {
     val video = app.platform.video(app.client.base)
     var p by mutableStateOf<Playback?>(null)
         private set
@@ -202,6 +204,11 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
         private set
     var cues by mutableStateOf(emptyList<VideoCue>())
         private set
+
+    /** How the stream does, from before it plays. */
+    var status by mutableStateOf<StreamStatus?>(null)
+        private set
+    private val sent = coming != null
     private var retried: TimeSource.Monotonic.ValueTimeMark? = null
     private var gone = false
     private var starting: Job? = null
@@ -316,8 +323,8 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
     fun start(audio: Int? = null, subtitle: Int? = null, quality: String? = null) {
         val old = p
         val wish = if (old == null) PlayWish(
-            mediaId, season, episode, app.platform.screen(), audioLang = app.remembered(Remembered.SOUND), subtitleLang = app.remembered(Remembered.SUBTITLES), quality = app.remembered(Remembered.QUALITY), position = at, move = coming, here = app.mover.id,
-        ) else PlayWish(mediaId, season, episode, app.platform.screen(), audio ?: old.audio.takeIf { it >= 0 }, subtitle ?: this.subtitle, quality = quality ?: old.quality, position = position, move = coming, instead = old.id, here = app.mover.id)
+            mediaId, season, episode, app.platform.screen(), audioLang = app.remembered(Remembered.SOUND), subtitleLang = app.remembered(Remembered.SUBTITLES), quality = app.remembered(Remembered.QUALITY), position = at, move = coming, here = app.mover.id, stream = stream,
+        ) else PlayWish(mediaId, season, episode, app.platform.screen(), audio ?: old.audio.takeIf { it >= 0 }, subtitle ?: this.subtitle, quality = quality ?: old.quality, position = position, move = coming, instead = old.id, here = app.mover.id, stream = stream)
         error = null
         ended = false
         starting?.cancel()
@@ -325,6 +332,7 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
         starting = scope.launch {
             try {
                 delaying?.join() // or the new one still has the old delay
+                if (stream != null) app.streams.untilReady(stream) { status = it }
                 var said: JsonElement? = null
                 // The network can go away just as a video comes from another device, which waits for it.
                 while (said == null) said = try { app.client.quiet("POST", "/play", SeerJson.encodeToJsonElement(wish)) } catch (e: Unreachable) { if (coming == null || since.elapsedNow().inWholeSeconds > 60) throw e; delay(2_000); null }
@@ -381,12 +389,16 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
         if (retried.let { it == null || it.elapsedNow().inWholeSeconds > 60 }) { retried = TimeSource.Monotonic.markNow(); start() } else error = text
     }
 
+    /** Another torrent, to go on from here. */
+    fun otherTorrent() = app.streams.another(status?.title, video.state.value.position.takeIf { it > 0 } ?: at)
+
     fun retry() { retried = null; start() }
 
     fun leave() {
         gone = true
         app.playing.gone(this)
         p?.let { stop(it.id, position, goesOn) }
+        if (stream != null && p == null && !sent) app.streams.drop(stream)
         video.release()
         // Where you are now is on Home and on the title.
         app.scope.launch { delay(300); app.client.changed() }
@@ -511,7 +523,7 @@ private fun PlayerScreen(watch: Watch) {
     LaunchedEffect(p?.id) { if (p != null) watch.findBars() }
     LaunchedEffect(state.ended) { if (state.ended) { watch.tell(); active = true; if (watch.p?.next != null) watch.ended = true else back() } }
     val failed by watch.video.error
-    LaunchedEffect(failed) { failed?.let(watch::again) }
+    LaunchedEffect(failed) { failed?.let { watch.again(if (watch.stream != null) Strings.Stream.cannot else it) } }
     // The intro to skip, or the next episode as soon as the credits begin.
     fun part() = watch.p?.skipAt(state.position)?.takeIf { watch.error == null && !watch.ended }
     fun skippable() = part()?.takeIf { panel == null || panel == PanelKind.DETAILS }
@@ -567,12 +579,14 @@ private fun PlayerScreen(watch: Watch) {
         swiped?.let { (what, level) -> SwipeLevel(what, level, Modifier.align(Alignment.TopCenter).padding(top = height * .2f)) }
         val error = watch.error
         val middle = if (height <= 480.dp) (-28).dp else 0.dp
-        if (error == null && state.waiting) Spinner(Modifier.align(Alignment.Center).offset(y = middle), 44.dp)
+        if (error == null && p == null && watch.stream != null) StreamStarts(watch.status, Modifier.align(Alignment.Center)) { watch.otherTorrent() }
+        else if (error == null && state.waiting) Spinner(Modifier.align(Alignment.Center).offset(y = middle), 44.dp)
         if (error != null) Column(Modifier.fillMaxSize().background(videoShade).padding(24.dp), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             Icon("warn", 32.dp)
             Txt(error, size = Size.t4, align = TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Btn(Strings.App.tryAgain, kind = Kind.SOLID) { watch.retry() }
+                if (watch.stream != null) Btn(Strings.Stream.another, kind = Kind.SOLID) { watch.otherTorrent() }
+                Btn(Strings.App.tryAgain, kind = if (watch.stream != null) Kind.EDGE else Kind.SOLID) { watch.retry() }
                 Btn(Strings.Common.back) { back() }
             }
         }
@@ -585,8 +599,8 @@ private fun PlayerScreen(watch: Watch) {
             ) {
                 IconBtn("left", Strings.Common.back, kind = Kind.PLAIN, size = 26.dp) { back() }
                 Column(Modifier.weight(1f)) {
-                    Head(p?.title.orEmpty(), size = Size.h4, lines = 2)
-                    val line = if (to.isEmpty()) p?.line else w.startingOn(to)
+                    Head(p?.title ?: watch.status?.title?.title.orEmpty(), size = Size.h4, lines = 2)
+                    val line = if (to.isEmpty()) p?.line ?: watch.status?.title?.line else w.startingOn(to)
                     if (!line.isNullOrEmpty()) Small(line, color = Color.White, lines = if (to.isEmpty()) 1 else 2)
                 }
                 fun open(to: PanelKind) { panel = if (panel == to) null else to; wake() }
@@ -615,8 +629,8 @@ private fun PlayerScreen(watch: Watch) {
                     fun open(to: PanelKind) { panel = if (panel == to) null else to }
                     p?.next?.let { n -> IconBtn("skip", w.next(n.title), kind = Kind.PLAIN, size = 24.dp) { go(n) } }
                     Box(Modifier.weight(1f))
-                    IconBtn("subtitle", w.subtitles, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.SUBTITLES) }
-                    IconBtn("tune", w.options, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.OPTIONS) }
+                    if (watch.stream == null || p?.subtitles?.isNotEmpty() == true) IconBtn("subtitle", w.subtitles, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.SUBTITLES) }
+                    IconBtn("tune", if (watch.stream != null) Strings.Stream.torrent else w.options, kind = Kind.PLAIN, size = 24.dp) { open(PanelKind.OPTIONS) }
                     IconBtn(if (filled) "fit" else "fill", if (filled) w.whole else w.fill, kind = Kind.PLAIN, size = 24.dp) { wake(); filled = !filled; app.remember(Remembered.FILL, if (filled) "1" else "") }
                 }
             }
@@ -635,7 +649,7 @@ private fun PlayerScreen(watch: Watch) {
                 val close = @Composable { IconBtn("x", Strings.Common.close, kind = Kind.PLAIN) { panel = null } }
                 // The tabs of the subtitles stand where another panel has its name, which leaves room for what is under them.
                 if (open != PanelKind.SUBTITLES || p.subtitles.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Head(open.label, Modifier.weight(1f).semantics { heading() }, Size.h4)
+                    Head(if (open == PanelKind.OPTIONS && watch.stream != null) Strings.Stream.torrent else open.label, Modifier.weight(1f).semantics { heading() }, Size.h4)
                     close()
                 }
                 when (open) {
@@ -646,12 +660,15 @@ private fun PlayerScreen(watch: Watch) {
                         scope.launch { scroll.scrollTo(0) } // the list can be long, and its settings are at the top
                     }
                     PanelKind.OPTIONS -> {
+                        watch.stream?.let { TorrentLine(it) { watch.otherTorrent() } }
                         if (p.audioTracks.size > 1) {
                             Part(w.sound)
                             Choices(p.soundChoices, p.audio) { i -> app.remember(Remembered.SOUND, p.audioTracks.find { it.index == i }?.lang.orEmpty()); watch.start(audio = i); panel = null }
                         }
-                        Part(w.quality)
-                        Choices(p.qualityChoices, p.quality) { app.remember(Remembered.QUALITY, it); watch.start(quality = it); panel = null }
+                        if (watch.stream == null) {
+                            Part(w.quality)
+                            Choices(p.qualityChoices, p.quality) { app.remember(Remembered.QUALITY, it); watch.start(quality = it); panel = null }
+                        }
                     }
                     PanelKind.DETAILS -> PlaybackDetails(p, listOfNotNull(
                         if (state.width > 0) w.shownAs to "${state.width} × ${state.height}" else null,

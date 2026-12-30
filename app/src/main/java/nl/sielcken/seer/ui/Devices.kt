@@ -16,6 +16,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
@@ -30,6 +31,7 @@ import nl.sielcken.seer.core.model.Permission
 import nl.sielcken.seer.core.model.SeerJson
 import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.TV
+import nl.sielcken.seer.core.model.streamRoute
 import nl.sielcken.seer.core.model.watchRoute
 
 private val w = Strings.Play
@@ -79,7 +81,7 @@ class Mover(private val app: App) {
     /** Plays here what comes from another device. The player that is open makes room. */
     private fun open(move: Moving) {
         app.sheets.filter { !it.busy }.forEach { it.close() }
-        val route = watchRoute(move.mediaId, move.season, move.episode, move = move.id)
+        val route = if (move.stream.isNotEmpty()) streamRoute(move.stream, move = move.id) else watchRoute(move.mediaId, move.season, move.episode, move = move.id)
         if (app.page.route.startsWith("/watch/")) app.replace(route) else app.go(route)
     }
 
@@ -102,6 +104,7 @@ class Mover(private val app: App) {
                 if (own) app.casting.start(to.tv, buildJsonObject {
                     put("mediaId", move.mediaId); put("season", move.season); put("episode", move.episode); put("position", move.position); put("subtitle", move.subtitle); put("move", move.id)
                     if (move.audio >= 0) put("audio", move.audio)
+                    if (move.stream.isNotEmpty()) put("stream", move.stream)
                 })
                 follow(move.id, to.name, { app.toast(w.notMoved(it), true) }) {
                     app.player.choose(TV(to.key, to.name))
@@ -112,14 +115,14 @@ class Mover(private val app: App) {
         }
     }
 
-    /** Starts a movie or an episode on a phone or browser that has seer open. */
-    fun send(screen: String, name: String, mediaId: Long, season: Int, episode: Int, at: Double?) {
+    /** Starts something on a phone or browser that has seer open. [wish] is what `/api/move` takes, without the place. */
+    fun send(screen: String, name: String, wish: JsonObjectBuilder.() -> Unit) {
         sending?.cancel()
         sending = app.scope.launch {
             try {
                 val body = buildJsonObject {
                     putJsonObject("to") { put("screen", screen) }
-                    put("mediaId", mediaId); put("season", season); put("episode", episode); at?.let { put("position", it) }
+                    wish()
                 }
                 val move = SeerJson.decodeFromJsonElement<Moving>(app.client.quiet("POST", "/move", body))
                 app.toast(w.startingOn(name))

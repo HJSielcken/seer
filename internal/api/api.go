@@ -22,6 +22,7 @@ import (
 	"github.com/HJSielcken/seer/internal/qbit"
 	"github.com/HJSielcken/seer/internal/release"
 	"github.com/HJSielcken/seer/internal/store"
+	"github.com/HJSielcken/seer/internal/stream"
 	"github.com/HJSielcken/seer/internal/subs"
 	"github.com/HJSielcken/seer/internal/tmdb"
 )
@@ -50,6 +51,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/discover/recommended", s.recommended)
 	mux.HandleFunc("GET /api/tmdb/movie/{id}", s.tmdbMovie)
 	mux.HandleFunc("GET /api/tmdb/tv/{id}", s.tmdbShow)
+	mux.HandleFunc("GET /api/tmdb/tv/{id}/season/{season}", s.tmdbSeason)
 	mux.HandleFunc("GET /api/tmdb/person/{id}", s.tmdbPerson)
 	mux.HandleFunc("POST /api/requests", s.createRequest)
 	mux.HandleFunc("GET /api/requests", s.listRequests)
@@ -241,16 +243,22 @@ func writeErr(w http.ResponseWriter, code int, err error) {
 
 func fail(w http.ResponseWriter, err error) {
 	var bad core.ErrBadInput
+	var unfit play.UnfitError
+	var full stream.FullError
 	switch {
+	case errors.As(err, &unfit):
+		writeErr(w, http.StatusUnprocessableEntity, err)
+	case errors.As(err, &full):
+		writeErr(w, http.StatusConflict, err)
 	case errors.As(err, &bad):
 		writeErr(w, http.StatusBadRequest, err)
-	case errors.Is(err, store.ErrNotFound), errors.Is(err, play.ErrNoPlay), errors.Is(err, play.ErrNoFile), errors.Is(err, play.ErrNoTV):
+	case errors.Is(err, store.ErrNotFound), errors.Is(err, play.ErrNoPlay), errors.Is(err, play.ErrNoFile), errors.Is(err, play.ErrNoTV), errors.Is(err, stream.ErrGone):
 		writeErr(w, http.StatusNotFound, err)
 	case errors.Is(err, play.ErrStopped):
 		writeErr(w, http.StatusGone, err)
 	case errors.Is(err, play.ErrMoved):
 		writeErr(w, http.StatusConflict, err)
-	case errors.Is(err, play.ErrOff), errors.Is(err, play.ErrCastOff), errors.Is(err, play.ErrNotOwn), errors.Is(err, play.ErrNoFavorites), errors.Is(err, jellyfin.ErrNotVisible):
+	case errors.Is(err, play.ErrOff), errors.Is(err, stream.ErrOff), errors.Is(err, play.ErrCastOff), errors.Is(err, play.ErrNotOwn), errors.Is(err, play.ErrNoFavorites), errors.Is(err, jellyfin.ErrNotVisible):
 		writeErr(w, http.StatusForbidden, err)
 	case errors.Is(err, tmdb.ErrNoKey):
 		writeErr(w, http.StatusPreconditionFailed, errors.New("add a TMDB API key in Settings first"))
@@ -409,6 +417,33 @@ func (s *Server) tmdbShow(w http.ResponseWriter, r *http.Request) {
 	h := s.hidden(r)
 	sh.Rich.Recommendations, sh.Rich.Similar = h.results(sh.Rich.Recommendations), h.results(sh.Rich.Similar)
 	writeJSON(w, map[string]any{"show": sh, "library": s.libraryState(r.Context(), "tv", id)})
+}
+
+// tmdbSeason lists the episodes of a series that isn't in the library, as those of
+// one that is.
+func (s *Server) tmdbSeason(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r)
+	n, err2 := strconv.Atoi(r.PathValue("season"))
+	if err != nil || err2 != nil {
+		writeErr(w, http.StatusBadRequest, errors.New("seer can't read this request"))
+		return
+	}
+	sn, err := s.Svc.TMDB().Season(r.Context(), id, n)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	type episode struct {
+		Season  int    `json:"season"`
+		Episode int    `json:"episode"`
+		Title   string `json:"title"`
+		AirDate string `json:"airDate"`
+	}
+	out := []episode{}
+	for _, e := range sn.Episodes {
+		out = append(out, episode{n, e.EpisodeNumber, e.Name, e.AirDate})
+	}
+	writeJSON(w, out)
 }
 
 // ---------------------------------------------------------------- requests

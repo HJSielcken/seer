@@ -24,7 +24,7 @@ const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
 const shown = () => (document.hidden ? new Promise((r) => { document.addEventListener('visibilitychange', r, { once: true }); }).then(shown) : null);
 
-const watchMoved = (m) => `#/watch/${m.mediaId}/${m.season}/${m.episode}?move=${m.id}`;
+const watchMoved = (m) => (m.stream ? `#/watch/stream/${m.stream}?move=${m.id}` : `#/watch/${m.mediaId}/${m.season}/${m.episode}?move=${m.id}`);
 
 // useOpenHere has other devices find this one while seer is on the screen, and plays what
 // they send. A TV has a way of its own (from-phone.jsx).
@@ -93,11 +93,11 @@ async function follow(id, name, { goes, failed, done }) {
 const refresh = () => { changes.count++; changes.listeners.forEach((f) => f()); }; // the bars show it at once
 
 let sent = ''; // the last one that sendTo started
-// sendTo starts a movie or an episode on a phone or browser that has seer open.
-export async function sendTo(screen, name, { mediaId, season, episode, position }) {
+// sendTo starts a movie, an episode or a stream on a phone or browser that has seer open.
+export async function sendTo(screen, name, { mediaId, season, episode, stream, position }) {
   const failed = (why) => toast(why, true);
   try {
-    const { id } = await api.quiet('POST', '/move', { to: { screen }, mediaId, season, episode, position });
+    const { id } = await api.quiet('POST', '/move', { to: { screen }, mediaId, season, episode, stream, position });
     sent = id;
     toast(fill(w.startingOn, { device: name }));
     await follow(id, name, { goes: () => sent === id, failed, done: refresh });
@@ -120,9 +120,9 @@ async function moveTo(from, to, state, done) {
   const mine = { id: m.id, from: placeOf(from), to: to.name };
   setMoving(mine);
   if (to.chrome) {
-    const { mediaId, season, episode, position, audio, subtitle } = m;
+    const { mediaId, season, episode, stream, position, audio, subtitle } = m;
     try {
-      if (!await castHere({ mediaId, season, episode, position, audio: audio < 0 ? undefined : audio, subtitle, move: m.id })) { setMoving(null); return; }
+      if (!await castHere({ mediaId, season, episode, stream, position, audio: audio < 0 ? undefined : audio, subtitle, move: m.id })) { setMoving(null); return; }
     } catch (e) { setMoving(null); stays(e.message); return; }
   }
   await follow(m.id, to.name, {

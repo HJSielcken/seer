@@ -4,7 +4,8 @@
 const patience = 15; // seconds with some of the video there
 const forData = 60; // seconds without: Jellyfin may take long to begin
 
-export function watchStart(video, stuck) {
+// A torrent can come in slowly, so then it is patient for as long as without data.
+export function watchStart(video, stuck, slow) {
   let last = -1, moves = 0, waits = 0;
   const frames = () => video.getVideoPlaybackQuality?.().totalVideoFrames ?? 1;
   const timer = setInterval(() => {
@@ -14,7 +15,7 @@ export function watchStart(video, stuck) {
     if (last >= 0 && !video.paused && step > 0 && step < 5) moves++; // more is a jump
     last = video.currentTime;
     if (moves > 1 && frames() > 0) { stop(); return; }
-    if (++waits < (video.buffered.length ? patience : forData)) return;
+    if (++waits < (video.buffered.length && !slow ? patience : forData)) return;
     stop();
     stuck(`${moves > 1 ? 'no picture' : 'does not start'} after ${waits} seconds, ${video.buffered.length ? 'with' : 'without'} data, state ${video.readyState}/${video.networkState}`);
   }, 1000);

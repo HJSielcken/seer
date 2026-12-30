@@ -13,6 +13,7 @@ import { Spinner } from './components.jsx';
 import { Details, Slider, Subtitles, useAim } from './player-parts.jsx';
 import { lookOf } from './subtitle-look.js';
 import { watchStart } from './starting.js';
+import { anotherTorrent, drop, StreamStarts, TorrentLine, untilReady } from './streams.jsx';
 import { follow } from './stuck.js';
 import { useSubtitleTools } from './subtitle-tools.jsx';
 import { desktop, isFull, leaveFull, MpvVideo, mpvPlayer, onFull, thisComputer } from './desktop.js';
@@ -30,7 +31,13 @@ const plays = (type) => !!Source?.isTypeSupported?.(type) || (!Source && !!docum
 // browser shows. Until the page loads again, or somebody picks Original.
 const unplayable = new Set();
 
-function thisDevice(simple) {
+// Matroska, which most torrents are, is no type for the parts a page puts together, so the
+// element itself tells.
+const matroska = () => /maybe|probably/.test(document.createElement('video').canPlayType('video/x-matroska; codecs="avc1.640028, mp4a.40.2"'));
+
+// thisDevice is what this browser plays. A torrent can't be converted, so for a stream it
+// also names what Jellyfin has no use for.
+export function thisDevice(simple, stream) {
   if (desktop && !simple) return mpvPlayer();
   const video = { h264: 'avc1.640028', hevc: 'hvc1.2.4.L153.B0', av1: 'av01.0.08M.10', vp9: 'vp09.00.40.08' };
   const audio = { aac: 'mp4a.40.2', mp3: 'mp4a.69', opus: 'opus', flac: 'flac', ac3: 'ac-3', eac3: 'ec-3' };
@@ -38,7 +45,7 @@ function thisDevice(simple) {
   if (simple) return { name: deviceName(), ...(desktop && thisComputer()), containers: ['mp4'], video: ['h264'], audio: ['aac'], hdr: false };
   return {
     name: deviceName(),
-    containers: ['mp4', plays('video/webm; codecs="vp9,opus"') && 'webm'].filter(Boolean),
+    containers: ['mp4', plays('video/webm; codecs="vp9,opus"') && 'webm', stream && matroska() && 'mkv'].filter(Boolean),
     video: pick(video, 'video'), audio: pick(audio, 'audio'),
     // Firefox shows HDR in the wrong colours.
     hdr: !firefox && matchMedia('(dynamic-range: high)').matches,
@@ -184,7 +191,8 @@ let onward = null;
 
 // failed is why it could not start: then it waits for Try again.
 // move is what brought the video here from another device, which plays on until it plays here.
-export function Player({ mediaId, season, episode, at, move: brought, failed }) {
+// stream is a torrent that comes in (streams.jsx), in place of something of the library.
+export function Player({ mediaId, season, episode, stream, at, move: brought, failed }) {
   const video = useRef(), screen = useRef();
   const [p, setP] = useState(null); // the playback
   const [error, setError] = useState(failed || '');
@@ -205,17 +213,20 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
   const [fill, setFill] = useState(filled);
   const [bright, setBright] = useState(() => onward ?? 1);
   const [level, setLevel] = useState(null); // what a swipe changes now
+  const [status, setStatus] = useState(null); // of the stream, until it plays
   const goesTo = useMoving('here');
   const coming = useRef(brought); // until the other device has stopped
   const less = useRef(0); // on an LG TV: how often its player turned this video down
   const now = useRef({}); // what callbacks need of the latest state
   Object.assign(now.current, { p, subtitle, style, bars, bright });
 
-  const back = () => { if (history.length > 1) history.back(); else location.hash = `#/media/${mediaId}`; };
+  const back = () => { if (history.length > 1) history.back(); else location.hash = mediaId ? `#/media/${mediaId}` : '#/'; };
   // It goes on on another device.
   const moved = () => { if (now.current.gone || now.current.moved) return; now.current.moved = true; back(); };
   // go starts another episode.
   const go = (n) => { now.current.next = true; onward = now.current.bright; location.replace(`#/watch/${mediaId}/${n.season}/${n.episode}`); };
+
+  const other = () => anotherTorrent(now.current.title, Math.floor(video.current?.currentTime || at || 0), !brought);
 
   const file = `${mediaId}/${season || ''}/${episode || ''}`;
   const delaying = useRef(Promise.resolve()); // the delay that is being saved
@@ -228,7 +239,11 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
       await delaying.current; // or the new one still has the old delay
       const wish = old ? { audio: old.audio < 0 ? undefined : old.audio, subtitle: now.current.subtitle, quality: old.quality, position: video.current.currentTime || old.position, instead: old.id } : { ...choices(), position: at };
       if (coming.current) wish.move = coming.current;
-      const next = await api.quiet('POST', '/play', { mediaId, season, episode, here: onTV ? undefined : myID(), device: onTV ? await tvPlayer(less.current > 0) : thisDevice(unplayable.has(file)), ...wish, ...more });
+      if (stream) {
+        const tells = (s) => { now.current.title = s.title; setStatus(s); };
+        if (!await untilReady(stream, tells, () => !now.current.gone)) return;
+      }
+      const next = await api.quiet('POST', '/play', { ...(stream ? { stream } : { mediaId, season, episode }), here: onTV ? undefined : myID(), device: onTV ? await tvPlayer(less.current > 0) : thisDevice(unplayable.has(file), !!stream), ...wish, ...more });
       if (now.current.gone) { api.quiet('POST', `/play/${next.id}/stop`, {}).catch(() => {}); return; }
       if (old) api.quiet('POST', `/play/${old.id}/stop`, {}).catch(() => {});
       now.current.last = { position: next.position, paused: true };
@@ -256,6 +271,11 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
       if (why && !onTV) {
         const at = video.current?.currentTime || p.position;
         api.quiet('POST', `/play/${p.id}/progress`, { position: at, paused: true, happened: why }).catch(() => {});
+        if (stream) {
+          // It may have ended, as when seer restarted.
+          api.quiet('GET', `/streams/${stream}`).then(() => setError(strings.stream.cannot), (e) => setError(e.message));
+          return;
+        }
         // Once with a picture that Jellyfin converts.
         if (p.converts !== 'picture' && !unplayable.has(file)) { unplayable.add(file); toast(strings.play.converting); start(); return; }
       }
@@ -265,7 +285,7 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
       setError(text);
     };
     attach(video.current, p, failed, onTV && less.current < 2).then((d) => { if (done) d(); else { detach = d; video.current.play().catch((e) => { if (e.name === 'NotAllowedError' && coming.current) tell(); }); } }, () => failed('The player did not load. Check your connection.'));
-    const unwatch = onTV || p.converts === 'picture' ? undefined : watchStart(video.current, (why) => failed('This browser can\'t play the video.', why));
+    const unwatch = onTV || p.converts === 'picture' ? undefined : watchStart(video.current, (why) => failed('This browser can\'t play the video.', why), !!stream);
     return () => { done = true; unwatch?.(); detach?.(); };
   }, [p?.id]);
 
@@ -318,7 +338,7 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
     };
     addEventListener('pagehide', leave);
     document.addEventListener('visibilitychange', hide);
-    return () => { clearInterval(t); removeEventListener('pagehide', leave); document.removeEventListener('visibilitychange', hide); tell(true, true); now.current.gone = true; };
+    return () => { clearInterval(t); removeEventListener('pagehide', leave); document.removeEventListener('visibilitychange', hide); tell(true, true); now.current.gone = true; if (stream && !brought && !now.current.p) drop(stream); };
   }, []);
 
   // Another device of the same person can steer this player (internal/play/steer.go). It asks for
@@ -632,7 +652,7 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
   const pauses = state.paused ? strings.play.play : strings.play.pause;
   const press = (does) => (e) => { e.stopPropagation(); wake(); does(); };
   const frames = panel === 'details' && video.current?.getVideoPlaybackQuality?.();
-  const names = { subtitles: 'Subtitles', options: strings.play.options, details: 'Playback details', devices: strings.play.devices };
+  const names = { subtitles: 'Subtitles', options: stream ? strings.stream.torrent : strings.play.options, details: 'Playback details', devices: strings.play.devices };
   const tabbed = panel === 'subtitles' && p.subtitles.length > 0;
   const close = <button type="button" class="icon plain" aria-label="Close" onClick={() => setPanel('')}><Icon name="x" /></button>;
   const button = (name, icon, more) => (
@@ -670,16 +690,18 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
           <i><b style={{ width: `${level.to * 100}%` }} /></i><span>{Math.round(level.to * 100)}%</span>
         </div>
       )}
-      {state.waiting && !error && <div class="player-wait"><Spinner /></div>}
+      {state.waiting && !error && (stream && !p
+        ? <div class="player-starts" onClick={(e) => e.stopPropagation()}><StreamStarts status={status} onOther={other} /></div>
+        : <div class="player-wait"><Spinner /></div>)}
       {error && (
         <div class="player-error" role="alert" onClick={(e) => e.stopPropagation()}>
           <Icon name="warn" size={32} /><p>{error}</p>
-          <div class="actions"><button type="button" class="solid" onClick={() => { retried.current = 0; start(); }}>Try again</button><button type="button" onClick={back}>Back</button></div>
+          <div class="actions">{stream && <button type="button" class="solid" onClick={other}>{strings.stream.another}</button>}<button type="button" class={stream ? '' : 'solid'} onClick={() => { retried.current = 0; start(); }}>Try again</button><button type="button" onClick={back}>Back</button></div>
         </div>
       )}
       <div class="player-top" onClick={bar} inert={!shown}>
         <button type="button" class="icon plain" aria-label="Back" title="Back" onClick={back}><Icon name="left" size={26} /></button>
-        <div class="grow"><strong>{p?.title}</strong>{(goesTo || p?.line) && <span class="small">{goesTo ? fillIn(strings.play.startingOn, { device: goesTo }) : p.line}</span>}</div>
+        <div class="grow"><strong>{p?.title || status?.title.title}</strong>{(goesTo || p?.line || status?.title.line) && <span class="small">{goesTo ? fillIn(strings.play.startingOn, { device: goesTo }) : p?.line || status?.title.line}</span>}</div>
         {p && button('Playback details', 'info', 'details')}
         {p && button(strings.play.devices, 'devices', 'devices')}
       </div>
@@ -708,8 +730,8 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
             </span>}
             {/* Out of step is what you notice while you watch, so a remote gets there at once. */}
             {onTV && canMove(track) && <button type="button" class="icon plain" aria-label={strings.tv.subtitleDelay} onClick={() => { setTab('adjust'); setPanel('subtitles'); }}><Icon name="clock" size={24} /></button>}
-            {button('Subtitles', 'subtitle', 'subtitles')}
-            {button(strings.play.options, 'tune', 'options')}
+            {(!stream || p.subtitles.length > 0) && button('Subtitles', 'subtitle', 'subtitles')}
+            {button(names.options, 'tune', 'options')}
             {!onTV && <button type="button" class="icon plain player-fill" aria-label={fill ? strings.play.whole : strings.play.fill} title={fill ? strings.play.whole : strings.play.fill} onClick={toggleFill}><Icon name={fill ? 'fit' : 'fill'} size={24} /></button>}
             {!onTV && (desktop || document.fullscreenEnabled) && <button type="button" class="icon plain" aria-label={full ? strings.play.leaveFull : strings.play.full} title={full ? strings.play.leaveFull : strings.play.full} onClick={fullscreen}><Icon name={full ? 'small' : 'full'} size={24} /></button>}
           </div>
@@ -723,10 +745,11 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
           )}
           {panel === 'options' && (
             <>
+              {stream && <TorrentLine id={stream} onOther={other} />}
               {p.audioTracks.length > 1 && <><h3>Sound</h3><Choice label="Sound" options={p.audioTracks.map((t) => [t.index, trackName(t)])} value={p.audio}
                 onPick={(audio) => { remember('sound', p.audioTracks.find((t) => t.index === audio)?.lang || ''); start({ audio }); setPanel(''); }} /></>}
-              <h3>Quality</h3>
-              <Choice label="Quality" options={qualityOptions(p)} value={p.quality} onPick={(quality) => { remember('quality', quality); if (quality === 'original') unplayable.delete(file); start({ quality }); setPanel(''); }} />
+              {!stream && <><h3>Quality</h3>
+              <Choice label="Quality" options={qualityOptions(p)} value={p.quality} onPick={(quality) => { remember('quality', quality); if (quality === 'original') unplayable.delete(file); start({ quality }); setPanel(''); }} /></>}
             </>
           )}
           {panel === 'details' && <Details p={p} more={[

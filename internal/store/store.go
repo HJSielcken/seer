@@ -1052,12 +1052,13 @@ const (
 	PermManageDownloads = "manage_downloads"
 	PermManageSettings  = "manage_settings"
 	PermManageUsers     = "manage_users"
-	PermWatch           = "watch" // play in the browser
-	PermCast            = "cast"  // play on a TV
+	PermWatch           = "watch"  // play in the browser
+	PermCast            = "cast"   // play on a TV
+	PermStream          = "stream" // play a torrent while it comes in
 )
 
 // AllPermissions in display order.
-var AllPermissions = []string{PermAdmin, PermWatch, PermCast, PermRequest, PermAutoApprove, PermManageRequests, PermManageLibrary,
+var AllPermissions = []string{PermAdmin, PermWatch, PermCast, PermStream, PermRequest, PermAutoApprove, PermManageRequests, PermManageLibrary,
 	PermManageDownloads, PermManageSettings, PermManageUsers}
 
 // User is a Jellyfin account known to seer (or "local", the fallback

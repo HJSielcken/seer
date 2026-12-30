@@ -94,6 +94,16 @@ export function play(mediaId, e, at) {
   else openPlayers(() => play(mediaId, e, at));
 }
 
+// playStream does so with a torrent that comes in (streams.jsx), and tells whether it plays
+// elsewhere.
+export async function playStream(stream, at) {
+  const to = player();
+  if (isScreen(to?.id)) { choosePlayer(to); sendTo(to.id.slice(onScreen.length), to.name, { stream, position: at }); return true; }
+  if (to) return castTo(to, { stream, position: at, ...choices() });
+  location.hash = `#/watch/stream/${stream}${at ? `?at=${Math.floor(at)}` : ''}`;
+  return false;
+}
+
 // castTo plays something on a TV and tells whether that worked. A TV can have
 // another id than when it was chosen: one that only Chrome finds is in seer's
 // list for as long as it plays.

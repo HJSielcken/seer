@@ -293,6 +293,21 @@ type Play struct {
 	// CastApp is the app ID of seer's own player for the TV, from Google's
 	// Cast developer console. Empty uses SEER_CAST_APP, or else Google's player.
 	CastApp string `json:"castApp"`
+	Stream  Stream `json:"stream"`
+}
+
+// Stream is watching a torrent while it comes in, without a download.
+type Stream struct {
+	Enabled bool `json:"enabled"`
+	// BufferMB is how much memory each stream may take, and Streams how many
+	// there can be at once.
+	BufferMB int `json:"bufferMB"`
+	Streams  int `json:"streams"`
+	// UploadKB is how much a second others get back meanwhile; 0 is nothing.
+	UploadKB int `json:"uploadKB"`
+	// Port is where others can reach seer for it, when the router lets them; 0 is
+	// any.
+	Port int `json:"port"`
 }
 
 // Users controls who may sign in with Jellyfin and what they may request.
@@ -403,6 +418,7 @@ func Default() Settings {
 			Enabled:     true,
 			Cast:        true,
 			Chromecasts: splitList(os.Getenv("SEER_CHROMECASTS")),
+			Stream:      Stream{Enabled: true, BufferMB: 1024, Streams: 2, UploadKB: 512},
 		},
 		SearchIntervalMinutes: 360,
 		FeedIntervalMinutes:   30,

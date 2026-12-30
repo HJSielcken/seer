@@ -25,6 +25,7 @@ import nl.sielcken.seer.core.model.Permission
 import nl.sielcken.seer.core.model.SeerJson
 import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.TV
+import nl.sielcken.seer.core.model.streamRoute
 import nl.sielcken.seer.core.model.watchRoute
 
 private val w = Strings.Play
@@ -53,18 +54,32 @@ class ChosenPlayer(private val app: App) {
 fun App.play(mediaId: Long, season: Int, episode: Int, at: Double? = null) {
     val to = player.tv
     val screen = to?.screen
-    if (screen != null) { player.choose(TV(to.id, to.name)); mover.send(screen, to.name, mediaId, season, episode, at) }
+    if (screen != null) { player.choose(TV(to.id, to.name)); mover.send(screen, to.name) { put("mediaId", mediaId); put("season", season); put("episode", episode); at?.let { put("position", it) } } }
     else if (to != null) launch {
         castTo(TV(to.id, to.name)) {
             put("mediaId", mediaId); put("season", season); put("episode", episode)
             if (at != null) put("position", at)
-            remembered(Remembered.SOUND)?.let { put("audioLang", it) }
-            remembered(Remembered.SUBTITLES)?.let { put("subtitleLang", it) }
-            remembered(Remembered.QUALITY)?.let { put("quality", it) }
+            choices(this@play)
         }
     }
     else if (can(Permission.WATCH)) go(watchRoute(mediaId, season, episode, at))
     else choosePlayer { play(mediaId, season, episode, at) }
+}
+
+/** What you chose the last time. */
+private fun JsonObjectBuilder.choices(app: App) {
+    app.remembered(Remembered.SOUND)?.let { put("audioLang", it) }
+    app.remembered(Remembered.SUBTITLES)?.let { put("subtitleLang", it) }
+    app.remembered(Remembered.QUALITY)?.let { put("quality", it) }
+}
+
+/** Starts a torrent that comes in (Streams.kt) on the chosen player. */
+internal suspend fun App.playStream(id: String, at: Double?) {
+    val to = player.tv
+    val screen = to?.screen
+    if (screen != null) { player.choose(TV(to.id, to.name)); mover.send(screen, to.name) { put("stream", id); at?.let { put("position", it) } } }
+    else if (to != null) castTo(TV(to.id, to.name)) { put("stream", id); at?.let { put("position", it) }; choices(this@playStream) }
+    else go(streamRoute(id, at))
 }
 
 /** Plays something on a TV, which Play goes to from then on. [wish] is what `/api/cast` takes, without the TV. */

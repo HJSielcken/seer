@@ -73,6 +73,8 @@ func permFor(method, path string) string {
 		return "" // the handlers look at both permissions to play
 	case path == "/api/play", strings.HasPrefix(path, "/api/play/"), strings.HasPrefix(path, "/api/tv/"):
 		return store.PermWatch
+	case strings.HasPrefix(path, "/api/streams"):
+		return store.PermStream
 	case strings.HasPrefix(path, "/api/screens"):
 		return store.PermWatch
 	case path == "/api/move", strings.HasPrefix(path, "/api/move/"):
@@ -354,6 +356,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		u = store.User{ID: "local", Name: "local", Admin: true}
 	}
 	answer["user"] = u
+	answer["streams"] = s.Svc.Settings().Play.Stream.Enabled // who may is in their permissions
 	writeJSON(w, answer)
 }
 

@@ -35,11 +35,11 @@ func (s *Service) Title(ctx context.Context, id int64, typ string, tmdbID int64)
 	if typ == "tv" {
 		sh, err := s.TMDB().Show(ctx, tmdbID)
 		return store.Media{Type: typ, TMDBID: tmdbID, IMDBID: sh.ExternalIDs.IMDBID, TVDBID: sh.ExternalIDs.TVDBID, Title: sh.Name,
-			OriginalTitle: sh.OriginalName, OriginalLanguage: sh.OriginalLang, Year: sh.Year(), ReleaseDate: sh.FirstAirDate}, err
+			OriginalTitle: sh.OriginalName, OriginalLanguage: sh.OriginalLang, Year: sh.Year(), ReleaseDate: sh.FirstAirDate, PosterPath: sh.PosterPath, BackdropPath: sh.BackdropPath}, err
 	}
 	mv, err := s.TMDB().Movie(ctx, tmdbID)
 	return store.Media{Type: typ, TMDBID: tmdbID, IMDBID: mv.IMDBID, Title: mv.Title, OriginalTitle: mv.OriginalTitle,
-		OriginalLanguage: mv.OriginalLang, Runtime: mv.Runtime, Year: mv.Year(), ReleaseDate: mv.ReleaseDate}, err
+		OriginalLanguage: mv.OriginalLang, Runtime: mv.Runtime, Year: mv.Year(), ReleaseDate: mv.ReleaseDate, PosterPath: mv.PosterPath, BackdropPath: mv.BackdropPath}, err
 }
 
 // ReleaseSearch is a search of Pick download, told step by step.

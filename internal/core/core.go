@@ -59,6 +59,7 @@ type Service struct {
 	digital  digitalCache
 	films    collectionCache
 	watched  watchCache
+	streams  streamables
 	lookups  jellyfinLookups
 	arr      arrImport
 	// SubtitleChanged hears that the text of a subtitle of a file changed, and which
@@ -889,7 +890,11 @@ func (s *Service) query(m store.Media, season, episode int) indexer.Query {
 
 // evaluate scores releases for a target and marks blocklisted/known ones.
 func (s *Service) evaluate(ctx context.Context, rs []release.Release, mediaID int64, t release.Target) []release.Scored {
-	p := s.Settings().Profile
+	return s.evaluateBy(ctx, rs, mediaID, t, s.Settings().Profile)
+}
+
+// evaluateBy is evaluate with another profile than that of the settings.
+func (s *Service) evaluateBy(ctx context.Context, rs []release.Release, mediaID int64, t release.Target, p config.Profile) []release.Scored {
 	out := make([]release.Scored, 0, len(rs))
 	for _, r := range rs {
 		sc := release.Evaluate(r, t, p)

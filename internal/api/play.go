@@ -48,6 +48,7 @@ func (s *Server) playRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/screens/open", s.openScreen)
 	mux.HandleFunc("POST /api/move", s.moveVideo)
 	mux.HandleFunc("GET /api/move/{id}", s.videoMoved)
+	s.streamRoutes(mux)
 	mux.HandleFunc("GET /api/playing", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.Play.Watching(s.from(r))) })
 	mux.HandleFunc("DELETE /api/playing/{id}", s.endPlaying)
 	mux.HandleFunc("GET /api/cast", s.casts)
@@ -91,7 +92,7 @@ func (s *Server) tvPlayer(w http.ResponseWriter, r *http.Request) {
 // isPlaying tells the calls apart that a player makes all the time.
 func isPlaying(r *http.Request) bool {
 	p := r.URL.Path
-	return strings.HasPrefix(p, "/api/cast/links/") || strings.HasPrefix(p, "/api/tv/") || strings.HasPrefix(p, "/api/move/") || p == "/api/screens/open" || strings.HasPrefix(p, "/api/play/") && (r.Method == http.MethodGet || strings.HasSuffix(p, "/progress"))
+	return strings.HasPrefix(p, "/api/cast/links/") || strings.HasPrefix(p, "/api/tv/") || strings.HasPrefix(p, "/api/move/") || r.Method == http.MethodGet && strings.HasPrefix(p, "/api/streams/") || p == "/api/screens/open" || strings.HasPrefix(p, "/api/play/") && (r.Method == http.MethodGet || strings.HasSuffix(p, "/progress"))
 }
 
 func readBody(w http.ResponseWriter, r *http.Request, v any) bool {
@@ -289,6 +290,7 @@ func (s *Server) moveVideo(w http.ResponseWriter, r *http.Request) {
 		MediaID  int64      `json:"mediaId"` // these three when it plays nowhere yet
 		Season   int        `json:"season"`
 		Episode  int        `json:"episode"`
+		Stream   string     `json:"stream"` // in place of them
 		From     play.Place `json:"from"`
 		To       play.Place `json:"to"`
 		Audio    *int       `json:"audio"`
@@ -305,7 +307,7 @@ func (s *Server) moveVideo(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, errors.New("you may not play there"))
 		return
 	}
-	m, err := s.Play.Move(r.Context(), u, play.MoveRequest{From: body.From, To: body.To, Wish: play.Request{MediaID: body.MediaID, Season: body.Season, Episode: body.Episode, Audio: body.Audio, Subtitle: body.Subtitle, Position: body.Position, Paused: body.Paused}})
+	m, err := s.Play.Move(r.Context(), u, play.MoveRequest{From: body.From, To: body.To, Wish: play.Request{MediaID: body.MediaID, Season: body.Season, Episode: body.Episode, Stream: body.Stream, Audio: body.Audio, Subtitle: body.Subtitle, Position: body.Position, Paused: body.Paused}})
 	if err != nil {
 		fail(w, err)
 		return
@@ -338,6 +340,7 @@ type castRequest struct {
 	MediaID      int64    `json:"mediaId"`
 	Season       int      `json:"season"`
 	Episode      int      `json:"episode"`
+	Stream       string   `json:"stream"`
 	Audio        *int     `json:"audio"`
 	Subtitle     *int     `json:"subtitle"`
 	AudioLang    *string  `json:"audioLang"`
@@ -348,7 +351,7 @@ type castRequest struct {
 }
 
 func (c castRequest) request() play.Request {
-	return play.Request{MediaID: c.MediaID, Season: c.Season, Episode: c.Episode, Audio: c.Audio, Subtitle: c.Subtitle,
+	return play.Request{MediaID: c.MediaID, Season: c.Season, Episode: c.Episode, Stream: c.Stream, Audio: c.Audio, Subtitle: c.Subtitle,
 		AudioLang: c.AudioLang, SubtitleLang: c.SubtitleLang, Quality: c.Quality, Position: c.Position, Move: c.Move}
 }
 
