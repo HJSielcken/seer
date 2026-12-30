@@ -195,6 +195,12 @@ fn main() {
                     }
                 })
                 .build()?;
+            // While developing, each line on stdin runs in the page.
+            #[cfg(debug_assertions)]
+            if std::env::var_os("SEER_STDIN").is_some() {
+                let w = window.clone();
+                std::thread::spawn(move || std::io::stdin().lines().map_while(Result::ok).for_each(|line| drop(w.eval(line))));
+            }
             let handle = app.handle().clone();
             window.with_webview(move |w| {
                 if let Err(e) = handle.state::<Player>().attach(&w.inner()) {

@@ -163,13 +163,14 @@ impl Mpv {
 pub struct Render(H);
 
 impl Render {
-    /// display is that of Wayland or X11, for decoding on the graphics card.
+    /// display is that of Wayland or X11, for decoding on the graphics card, or null.
     pub fn new(mpv: &Mpv, wayland: bool, display: *mut c_void, update: unsafe extern "C" fn(*mut c_void)) -> Result<Render, String> {
         let mut init = GLInit { address, ctx: library(wayland) };
         let mut params = [
             RenderParam { kind: 1, data: c"opengl".as_ptr() as *mut c_void },
             RenderParam { kind: 2, data: (&mut init as *mut GLInit).cast() },
-            RenderParam { kind: if wayland { 9 } else { 8 }, data: display },
+            // The list ends here without one.
+            RenderParam { kind: if display.is_null() { 0 } else if wayland { 9 } else { 8 }, data: display },
             RenderParam { kind: 0, data: null_mut() },
         ];
         let mut r = null_mut();
@@ -219,14 +220,20 @@ unsafe extern "C" fn address(find: *mut c_void, name: *const c_char) -> *mut c_v
     find(name)
 }
 
-/// The framebuffer that is drawn to now: a GtkGLArea has one of its own.
-pub fn framebuffer(wayland: bool) -> i32 {
-    static FOUND: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-    let f = *FOUND.get_or_init(|| unsafe { address(library(wayland), c"glGetIntegerv".as_ptr()) as usize });
+/// Runs draw with the framebuffer that is in use now, a GtkGLArea's own, and puts that back,
+/// as mpv leaves another one and GTK shows whatever is in use after.
+pub fn with_framebuffer(wayland: bool, draw: impl FnOnce(i32)) {
+    type Get = unsafe extern "C" fn(u32, *mut c_int);
+    type Bind = unsafe extern "C" fn(u32, u32);
+    static FOUND: std::sync::OnceLock<Option<(Get, Bind)>> = std::sync::OnceLock::new();
+    let found = FOUND.get_or_init(|| unsafe {
+        let find = library(wayland);
+        let (get, bind) = (address(find, c"glGetIntegerv".as_ptr()), address(find, c"glBindFramebuffer".as_ptr()));
+        (!get.is_null() && !bind.is_null()).then(|| (std::mem::transmute::<*mut c_void, Get>(get), std::mem::transmute::<*mut c_void, Bind>(bind)))
+    });
+    let Some((get, bind)) = *found else { return };
     let mut fbo = 0;
-    if f != 0 {
-        let get: unsafe extern "C" fn(u32, *mut c_int) = unsafe { std::mem::transmute(f) };
-        unsafe { get(0x8CA6, &mut fbo) }; // GL_DRAW_FRAMEBUFFER_BINDING
-    }
-    fbo
+    unsafe { get(0x8CA6, &mut fbo) }; // GL_DRAW_FRAMEBUFFER_BINDING
+    draw(fbo);
+    unsafe { bind(0x8D40, fbo as u32) }; // GL_FRAMEBUFFER
 }

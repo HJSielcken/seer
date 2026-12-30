@@ -184,6 +184,8 @@ impl Player {
                 return;
             }
             let (wayland, display) = display();
+            // Without a graphics card, as in a virtual machine, libva crashes on Wayland.
+            let display = if std::path::Path::new("/dev/dri").exists() { display } else { std::ptr::null_mut() };
             match Render::new(&mpv, wayland, display, on_update) {
                 Ok(r) => RENDER.set(Some(r)),
                 Err(e) => eprintln!("seer: mpv can't draw: {e}"),
@@ -196,7 +198,8 @@ impl Player {
         area.connect_render(|area, _| {
             let (wayland, _) = display();
             let scale = area.scale_factor();
-            RENDER.with_borrow(|r| r.as_ref().map(|r| r.draw(mpv::framebuffer(wayland), area.allocated_width() * scale, area.allocated_height() * scale)));
+            let (w, h) = (area.allocated_width() * scale, area.allocated_height() * scale);
+            RENDER.with_borrow(|r| r.as_ref().map(|r| mpv::with_framebuffer(wayland, |fbo| r.draw(fbo, w, h))));
             glib::Propagation::Stop
         });
         // The picture is drawn again for another size, also while it is paused.
