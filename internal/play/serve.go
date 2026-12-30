@@ -378,13 +378,7 @@ func (p *Player) pass(w http.ResponseWriter, r *http.Request, s *session, addres
 func (p *Player) subtitle(ctx context.Context, s *session, index int) ([]cue, error) {
 	if s.stream != nil {
 		t, _ := byIndex(s.subtitles(), index)
-		var list []subs.Cue
-		var err error
-		if t.isFile() {
-			list, err = s.stream.Text(ctx, t.Key)
-		} else {
-			list, err = s.stream.Inside(index)
-		}
+		list, err := s.stream.Text(ctx, t.Key)
 		return readCues(list), err
 	}
 	s.mu.Lock()

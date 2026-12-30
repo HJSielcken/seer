@@ -1,6 +1,6 @@
 // What the player and the remote of a TV can do about the subtitles of the file
-// that plays: download another, and take out what is for the hearing-impaired. Of a
-// torrent that comes in you can only add one, and it is gone with the stream.
+// that plays: download another, and take out what is for the hearing-impaired. For a
+// torrent that comes in it works alike, but what you change is gone with the stream.
 import { useRef, useState } from 'preact/hooks';
 import { api, can } from './api.js';
 import { toast } from './dialog.jsx';
@@ -16,12 +16,13 @@ export function useSubtitleTools({ p, track, changed, onOpen, onClose }) {
   const [busy, setBusy] = useState(false);
   const touched = useRef(false); // something changed under Manage
   if (p?.stream ? !can('stream') : !p?.file || !can('manage_library')) return {};
+  const item = track && { key: track.key, lang: track.lang };
   const show = async (what) => {
     setBusy(true);
     try {
       if (p.stream) {
         const s = await api.get(`/streams/${p.stream}`);
-        setOpen({ what, f: { stream: p.stream, path: s.file, episode: p.episode || null }, wanted: s.subtitleLanguages, canFind: s.canFindSubtitles });
+        setOpen({ what, f: { stream: p.stream, path: s.file, episode: p.episode || null }, item, wanted: s.subtitleLanguages, canFind: s.canFindSubtitles });
         onOpen?.();
         setBusy(false);
         return;
@@ -30,7 +31,7 @@ export function useSubtitleTools({ p, track, changed, onOpen, onClose }) {
       const f = m.files.find((x) => x.id === p.file);
       if (!f) throw new Error(strings.play.fileGone);
       touched.current = false;
-      setOpen({ what, f, wanted: m.subtitleLanguages, canFind: m.canFindSubtitles, item: track && { key: track.key, lang: track.lang } });
+      setOpen({ what, f, wanted: m.subtitleLanguages, canFind: m.canFindSubtitles, item });
       onOpen?.();
     } catch (e) { toast(e.message, true); }
     setBusy(false);
@@ -43,24 +44,26 @@ export function useSubtitleTools({ p, track, changed, onOpen, onClose }) {
   const buttons = (
     <div class="sub-tools">
       <button type="button" disabled={busy} onClick={() => show('find')}><Icon name="activity" size={16} />{strings.releases.download}</button>
-      {track?.tags && !p.stream && <button type="button" disabled={busy} onClick={() => show('tags')}>{track.tags === 'out' ? strings.subtitles.restore : strings.subtitles.removeTags}</button>}
+      {track?.tags && <button type="button" disabled={busy} onClick={() => show('tags')}>{track.tags === 'out' ? strings.subtitles.restore : strings.subtitles.removeTags}</button>}
     </div>
   );
+  // With hearing-impaired tags, show them right away.
+  const added = (item, v) => {
+    touched.current = false;
+    changed({ key: item.key });
+    if (v?.hi && !v.cleaned) setOpen({ ...open, what: 'tags', item }); else close();
+  };
   let dialog = null;
   if (open?.what === 'tags') {
     dialog = <SubtitleView f={open.f} item={open.item} onClose={close} onChanged={(key) => changed({ key, same: true })} />;
   } else if (open?.f.stream) {
-    dialog = <StreamSubtitles f={open.f} wanted={open.wanted} canFind={open.canFind} onClose={close} onAdded={(key) => { changed({ key }); close(); }} />;
+    dialog = <StreamSubtitles f={open.f} wanted={open.wanted} canFind={open.canFind} onClose={close} onAdded={added} />;
   } else if (open) {
     const { f, wanted } = open;
     dialog = (
       <Subtitles f={f} find={wanted.find((l) => !f.subtitles?.[l] || f.subtitles[l] === 'missing') || wanted[0] || 'en'} wanted={wanted} canFind={open.canFind}
         onClose={close} reload={() => { touched.current = true; }}
-        onAdded={(item, v) => {
-          touched.current = false;
-          changed({ key: item.key });
-          if (v?.hi && !v.cleaned) setOpen({ ...open, what: 'tags', item }); else close();
-        }} />
+        onAdded={added} />
     );
   }
   return { buttons, dialog };

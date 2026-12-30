@@ -94,7 +94,7 @@ data class PlayTrack(
     val index: Int, val name: String = "", val lang: String = "", val forced: Boolean = false, val image: Boolean = false, val url: String = "", val delay: Double = 0.0,
     /** What a subtitle is called among those of the file, see [SubtitleItem]. */
     val key: String = "",
-    /** Whether what is for the hearing-impaired can be taken out ("in") or put back ("out"). */
+    /** Whether what is for the hearing-impaired can be taken out ("in", or "maybe" when nobody read it yet) or put back ("out"). */
     val tags: String = "",
     /** What the server calls a file beside the video, better than Jellyfin's name. */
     @SerialName("label") val given: String = "",

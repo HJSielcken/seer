@@ -63,6 +63,7 @@ request the label `screenshots` does.
   `/api/play/continue` puts it between what Jellyfin knows. Playing without a position goes on there, and position 0 is from the start.
 - Subtitles of a stream are read from what has come in (`internal/stream/subtitles.go`), so one inside the video is `live`: every player reads it again now
   and then. One you find or add is only in the memory of the stream, under `/api/streams/<id>/subtitles`, and the dialogs get there with `MediaFile.base` and `baseOf`.
+  Without its HI tags (`Clean`, `/api/streams/<id>/subtitle/clean`) a subtitle keeps its key and gets another address; tags go out each time it is read, so also from what comes in later.
 - What plays goes on on another device through the list Devices (`ui/Devices.kt`, `web/src/devices.jsx`), in the players, the remote and behind the cast button.
   It is one list with one look everywhere: while something plays, the device you pick takes it over, and when nothing plays, Play goes there from then on.
   seer does the moving (`internal/play/move.go`, `/api/move`): the old device pauses at once, and stops when the new one says that it plays. When that

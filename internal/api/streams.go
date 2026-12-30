@@ -22,6 +22,9 @@ func (s *Server) streamRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/streams/{id}/subtitles/{lang}", s.findStreamSubtitles)
 	mux.HandleFunc("POST /api/streams/{id}/subtitles/{lang}", s.chooseStreamSubtitle)
 	mux.HandleFunc("POST /api/streams/{id}/subtitles/{lang}/upload", s.addStreamSubtitle)
+	mux.HandleFunc("GET /api/streams/{id}/subtitle", s.viewStreamSubtitle)
+	mux.HandleFunc("POST /api/streams/{id}/subtitle/clean", s.cleanStreamSubtitle)
+	mux.HandleFunc("POST /api/streams/{id}/subtitle/restore", s.restoreStreamSubtitle)
 	mux.HandleFunc("DELETE /api/streams/{id}", func(w http.ResponseWriter, r *http.Request) {
 		s.Play.Streams.Close(r.PathValue("id")) // not what plays
 		w.WriteHeader(http.StatusNoContent)
@@ -155,7 +158,7 @@ func (s *Server) streamStatus(w http.ResponseWriter, r *http.Request) {
 	}{x, st.Source.Name, st.Source.Title, st.Media().Seconds(), st.Name(), s.Svc.SubtitleLanguages(), s.Svc.CanFindSubtitles()})
 }
 
-// The next three are what fileSubtitles and the like are for a file. What they add is
+// The next ones are what fileSubtitles and the like are for a file. What they add is
 // gone with the stream.
 
 func (s *Server) findStreamSubtitles(w http.ResponseWriter, r *http.Request) {
@@ -192,6 +195,38 @@ func (s *Server) addStreamSubtitle(w http.ResponseWriter, r *http.Request) {
 	}
 	s.streamSubtitle(w, r, func(st *stream.Stream) (string, error) {
 		return s.Svc.AddStreamSubtitle(st, r.PathValue("lang"), data)
+	})
+}
+
+func (s *Server) viewStreamSubtitle(w http.ResponseWriter, r *http.Request) {
+	st, err := s.Play.Streams.Get(r.PathValue("id"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	v, err := s.Svc.ViewStreamSubtitle(r.Context(), st, r.URL.Query().Get("key"))
+	if err != nil {
+		subtitleFail(w, err)
+		return
+	}
+	writeJSON(w, v)
+}
+
+func (s *Server) cleanStreamSubtitle(w http.ResponseWriter, r *http.Request) {
+	keep, ok := keepBody(w, r)
+	if !ok {
+		return
+	}
+	s.streamSubtitle(w, r, func(st *stream.Stream) (string, error) {
+		key := r.URL.Query().Get("key")
+		return key, s.Svc.CleanStreamSubtitle(r.Context(), st, key, keep)
+	})
+}
+
+func (s *Server) restoreStreamSubtitle(w http.ResponseWriter, r *http.Request) {
+	s.streamSubtitle(w, r, func(st *stream.Stream) (string, error) {
+		key := r.URL.Query().Get("key")
+		return key, s.Svc.RestoreStreamSubtitle(st, key)
 	})
 }
 

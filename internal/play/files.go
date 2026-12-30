@@ -183,6 +183,9 @@ func (p *Player) changed(ctx context.Context, s *session, c Changed) (Subtitles,
 		return Subtitles{}, err
 	}
 	list := merge(old, found)
+	if s.stream != nil {
+		tagTracks(s.stream, list)
+	}
 	p.complete(ctx, s, list)
 	was, _ := byIndex(old, c.Subtitle)
 	if key, ok := after(edits, was.Key); ok && c.Key == "" {

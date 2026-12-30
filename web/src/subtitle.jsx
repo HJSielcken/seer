@@ -14,10 +14,12 @@ import { subtitleSources } from './playing.js';
 const plain = (text) => text.replace(/<\/?[a-z][^>\n]*>|\{\\[^}\n]*\}/gi, '');
 
 // subtitleURL is the address of one subtitle of a file, or of an action on it.
-const subtitleURL = (f, key, action = '') => `/files/${f.id}/subtitle${action && `/${action}`}?key=${encodeURIComponent(key)}`;
+const subtitleURL = (f, key, action = '') => `${baseOf(f)}/subtitle${action && `/${action}`}?key=${encodeURIComponent(key)}`;
 
 // baseOf is the address of a file, or of a torrent that comes in (f.stream).
 const baseOf = (f) => (f.stream ? `/streams/${f.stream}` : `/files/${f.id}`);
+
+const words = strings.subtitles;
 
 // Cue is one line. With onKeep its change can be ticked off to keep it as it is.
 function Cue({ c, kept, onKeep }) {
@@ -25,23 +27,31 @@ function Cue({ c, kept, onKeep }) {
   return (
     <div class="cue">
       {c.parts && onKeep
-        ? <label class="check" title="Untick to keep this line as it is"><input type="checkbox" checked={!kept} onChange={onKeep} aria-label={`Change the line at ${time}`} /><time>{time}</time></label>
+        ? <label class="check" title={words.untickHint}><input type="checkbox" checked={!kept} onChange={onKeep} aria-label={fill(words.changeAt, { time })} /><time>{time}</time></label>
         : <time>{time}</time>}
       {!c.parts || kept ? <p>{plain(c.text)}</p> : (
         <>
           <p>{c.parts.map((p, i) => (p.removed ? <del key={i}>{plain(p.text)}</del> : plain(p.text)))}</p>
-          <p class={`after ${c.clean ? '' : 'muted'}`}>{plain(c.clean || '') || 'Nothing left, removed'}</p>
+          <p class={`after ${c.clean ? '' : 'muted'}`}>{plain(c.clean || '') || words.nothingLeft}</p>
         </>
       )}
     </div>
   );
 }
 
+// lineOf says what is in a subtitle, as SubtitleView.line in core/model does.
+function lineOf(v) {
+  const lines = plural(v.cues.length, 'line');
+  if (v.edited) return fill(words.changed, { n: v.tagged, lines }) + (v.retimed ? ` ${fill(words.retimed, { lines: plural(v.retimed, 'line') })}` : '');
+  if (!v.tagged) return !v.live ? words.noTags : v.cleaned ? words.tagsRemoved : words.noTagsYet;
+  return fill(v.cleaned ? words.cleaned : v.tagged === 1 ? words.oneTag : words.tags, { n: v.tagged, lines });
+}
+
 // SubtitleView shows the lines with tags struck out and what is left of them,
 // and switches between the original and the cleaned or edited version. onChanged gets the
 // key of the cleaned one, or nothing for the original.
 export function SubtitleView({ f, item, onChanged, onClose }) {
-  const title = item.lang ? `${languageName(item.lang)} subtitles` : 'Subtitles';
+  const title = item.lang ? fill(words.of, { language: languageName(item.lang) }) : words.title;
   const { data, error, loading, reload } = useFetch(subtitleURL(f, item.key), 0, { fresh: true });
   const [keep, setKeep] = useState([]); // indexes of lines to leave as they are
   const [changes, setChanges] = useState(true);
@@ -65,22 +75,20 @@ export function SubtitleView({ f, item, onChanged, onClose }) {
       <Error error={error || err} />
       {ready && (
         <div class="picker-bar">
-          <p>{data.edited ? fill(strings.subtitles.changed, { n: data.tagged, lines: plural(data.cues.length, 'line') }) + (data.retimed ? ` ${fill(strings.subtitles.retimed, { lines: plural(data.retimed, 'line') })}` : '') : !data.tagged ? 'No hearing-impaired (HI) tags found.'
-            : data.cleaned ? `HI tags are removed from ${data.tagged} of ${plural(data.cues.length, 'line')}.`
-            : `${data.tagged} of ${plural(data.cues.length, 'line')} ${data.tagged === 1 ? 'has' : 'have'} hearing-impaired (HI) tags.${keep.length ? ` You keep ${keep.length}.` : ' Untick a line to keep it as it is.'}`}</p>
-          {data.tagged > 0 && <Switch label="Only show changes" checked={changes} onChange={setChanges} />}
+          <p>{[lineOf(data), data.tagged > 0 && !data.cleaned && (keep.length ? fill(words.keeping, { n: keep.length }) : words.untick), data.live && words.later].filter(Boolean).join(' ')}</p>
+          {data.tagged > 0 && <Switch label={words.onlyChanges} checked={changes} onChange={setChanges} />}
         </div>
       )}
       <div class="picker-list">
         {loading && <Spinner />}
-        {data?.reading && <><Spinner /><p class="muted">Reading from the video{data.progress > 0 ? `, ${Math.round(data.progress * 100)}%` : ''}</p></>}
+        {data?.reading && <><Spinner /><p class="muted">{data.progress > 0 ? fill(words.readingPct, { pct: Math.round(data.progress * 100) }) : words.reading}</p></>}
         {cues.map((c) => <Cue key={c.i} c={c} kept={keep.includes(c.i)} onKeep={data.cleaned ? null : () => toggle(c.i)} />)}
       </div>
-      {ready && (data.tagged > 0 || data.edited) && (
+      {ready && (data.tagged > 0 || data.edited || data.live) && (
         <div class="picker-foot">
           {data.cleaned
-            ? <button disabled={busy} onClick={() => change('restore', 'The original subtitles are back.')}>Restore original</button>
-            : <button class="primary" disabled={busy || keep.length === data.tagged} onClick={() => change('clean', 'HI tags removed.')}>Remove HI tags</button>}
+            ? <button disabled={busy} onClick={() => change('restore', words.restored)}>{words.restore}</button>
+            : <button class="primary" disabled={busy || (!data.live && keep.length === data.tagged)} onClick={() => change('clean', words.tagsRemoved)}>{words.removeTags}</button>}
         </div>
       )}
     </Modal>
@@ -96,14 +104,12 @@ function LanguageSelect({ value, wanted, onChange }) {
   const option = (l) => <option key={l} value={l}>{languageName(l)}</option>;
   const others = allLanguages.filter((l) => !wanted.includes(l)).sort((a, b) => languageName(a).localeCompare(languageName(b)));
   return (
-    <select aria-label="Language" value={value} onChange={(e) => onChange(e.currentTarget.value)}>
+    <select aria-label={words.language} value={value} onChange={(e) => onChange(e.currentTarget.value)}>
       {wanted.length > 0 && <optgroup label="Your languages">{wanted.map(option)}</optgroup>}
       <optgroup label="Other languages">{others.map(option)}</optgroup>
     </select>
   );
 }
-
-const words = strings.subtitles;
 
 const base64 = (file) => new Promise((resolve, reject) => {
   const r = new FileReader();
@@ -172,7 +178,7 @@ export function AddOwn({ f, wanted, onDone, onClose }) {
     try {
       const { key } = await api.post(`${baseOf(f)}/subtitles/${lang}/upload`, { data: await base64(file) });
       toast(fill(words.added, { language: languageName(lang) }));
-      onClose(); onDone(key);
+      onClose(); onDone(key, lang);
     } catch (x) { setErr(x); setBusy(false); }
   };
   return (
@@ -327,7 +333,7 @@ function SearchTab({ f, first, wanted, canFind, searching, setSearching, onClose
     setBusy(keyOf(s)); setErr(null);
     let key;
     try { ({ key } = await api.post(`${baseOf(f)}/subtitles/${lang}`, s)); toast(`${name} subtitles added.`); } catch (e) { setErr(e); setBusy(null); return; }
-    const v = f.stream ? null : await api.get(subtitleURL(f, key)).catch(() => null);
+    const v = await api.get(subtitleURL(f, key)).catch(() => null);
     onDone({ key, lang }, v);
   };
   if (!canFind) {
@@ -395,16 +401,16 @@ function SearchTab({ f, first, wanted, canFind, searching, setSearching, onClose
 }
 
 // StreamSubtitles finds one for a torrent that comes in, or takes your own file.
-// onAdded gets its key.
+// onAdded gets which one it is, and of a found one also what it says.
 export function StreamSubtitles({ f, wanted, canFind, onClose, onAdded }) {
   const [searching, setSearching] = useState(false);
   const [adding, setAdding] = useState(false);
   return (
     <Modal title={words.title} about={f.path} class="picker releases-picker subtitles" onClose={onClose}
       tools={canFind && <button type="button" class="plain" title={strings.releases.otherWords} aria-expanded={searching} onClick={() => setSearching(!searching)}><Icon name="search" size={16} />{strings.releases.search}</button>}>
-      <SearchTab f={f} first={wanted[0] || 'en'} wanted={wanted} canFind={canFind} searching={searching} setSearching={setSearching} onClose={onClose} onDone={(item) => onAdded(item.key)} />
+      <SearchTab f={f} first={wanted[0] || 'en'} wanted={wanted} canFind={canFind} searching={searching} setSearching={setSearching} onClose={onClose} onDone={onAdded} />
       <div class="picker-foot"><button type="button" onClick={() => setAdding(true)}><Icon name="plus" size={16} />{words.addOwn}</button></div>
-      {adding && <AddOwn f={f} wanted={wanted} onDone={onAdded} onClose={() => setAdding(false)} />}
+      {adding && <AddOwn f={f} wanted={wanted} onDone={(key, lang) => onAdded({ key, lang })} onClose={() => setAdding(false)} />}
     </Modal>
   );
 }
