@@ -9,7 +9,7 @@ qBittorrent, in the place of Sonarr, Radarr, Prowlarr, Bazarr and Jellyseerr.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp">
-  <img alt="Home: go on watching, and what comes this week" src="docs/images/home-light.webp">
+  <img alt="Home: go on watching, and what is coming up" src="docs/images/home-light.webp">
 </picture>
 
 [Quick start](#quick-start) · [Documentation](#documentation)

@@ -290,6 +290,7 @@ data class CalendarEntry(
     val episodes: Int = 0,
     val episodeTitle: String = "",
     val posterPath: String = "",
+    val backdropPath: String = "",
     val hasFile: Boolean = false,
     val resolution: String = "",
     val monitored: Boolean = false,

@@ -1,4 +1,4 @@
-// This week: what lands when, then Discover: what is popular to request.
+// Coming up: the next titles by month, then Discover: what is popular to request.
 import { useEffect, useState } from 'preact/hooks';
 import { api, can, img } from './api.js';
 import { useFetch, useList, useParam, usePatience, usePhone } from './hooks.js';
@@ -9,82 +9,77 @@ import { Track, trackOf } from './activity.jsx';
 import { PlayerButton } from './play-on.jsx';
 import { ContinueWatching, useContinue } from './watching.jsx';
 import { requested, RequestSeries } from './monitor.jsx';
-import { strings } from './strings.js';
-import { addDays, clock, dlEpisodes, downloadOf, epCode, finish, finishText, haveLabel, inTrouble, iso, isPaused, progressLabel } from './format.js';
+import { fill, strings } from './strings.js';
+import { COLUMNS, comingUp, downloadAbout } from './coming-up.js';
+import { addDays, epCode, finishOn, haveLabel, iso, progressLabel, today } from './format.js';
 
 export const entryLabel = (e) => e.kind === 'episode'
   ? (e.episodes > 1 ? `${epCode(e.season)} · ${e.episodes} episodes` : `${epCode(e.season, e.episode)}${e.episodeTitle ? ` · ${e.episodeTitle}` : ''}`)
   : e.kind === 'digital' ? 'Digital / Blu-ray release' : 'In cinemas';
 
-// Coming is how far the download d of an entry is, along the bottom of its
-// card. In a column of the week there is only room for short words.
-function Coming({ e, d }) {
-  const list = useList();
-  const t = finish(d);
-  const label = !list && t && iso(t) !== iso(new Date()) && !isPaused(d) ? `${t.toLocaleDateString('en-GB', { weekday: 'short' })} ${clock(t)}` : finishText(d);
-  return <Track {...trackOf(d)} label={label} text={progressLabel(e, d, !list)} />;
-}
+const dateOf = (s) => new Date(`${s}T12:00:00`);
+const DayOf = ({ date }) => (date === today() ? <>{strings.time.today}</> : <>{dateOf(date).toLocaleDateString('en-GB', { weekday: 'short' })} <span>{dateOf(date).getDate()}</span></>);
+const State = ({ e, d }) => (e.hasFile && d ? <span class="small">{haveLabel(e)}</span> : e.hasFile ? <Badge status="available" />
+  : !e.monitored && !d ? <span class="small muted">{strings.status.autoOff}</span> : null);
 
-function Slot({ href, poster, time, title, sub, live, held, state, bar }) {
+// ComingCard is a title with its picture, and along the bottom how far its
+// download is. In half the width of a phone there is only room for a small time in it.
+function ComingCard({ x: { date, e, d }, half }) {
+  const of = e || d;
   return (
-    <a class={`slot ${live ? 'live' : ''} ${held ? 'held' : ''} ${bar ? 'with-bar' : ''}`} href={href}>
-      {poster && <img src={img(poster)} alt="" loading="lazy" />}
-      <span class="slot-text">
-        {time && <b class="slot-time">{time}</b>}
-        <strong>{title}</strong>
-        <span class="small muted">{sub}</span>
-        {state}
+    <a class="coming-card" href={`#/media/${of.mediaId}`}>
+      <h4><DayOf date={date} /></h4>
+      <span class="coming-box">
+        <img src={img(of.backdropPath || of.posterPath, 'w780')} alt="" loading="lazy" />
+        <span class="coming-text">
+          <strong>{e ? e.title : d.mediaTitle || d.title}</strong>
+          <span class="small muted">{e ? entryLabel(e) : downloadAbout(d)}</span>
+          {e && <State e={e} d={d} />}
+        </span>
+        {d && <Track {...trackOf(d)} low={half} label={finishOn(d, date)} text={e ? progressLabel(e, d, true) : undefined} />}
       </span>
-      {bar}
     </a>
   );
 }
 
-// Week draws the seven days. What follows it (children) waits until they are
-// filled in, so it isn't pushed down.
-function Week({ tools, children }) {
-  const start = new Date();
-  const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
-  const first = iso(days[0]);
-  const { data, error } = useFetch(`/calendar?from=${first}&to=${iso(days[6])}`, 60000, { keep: true });
+const ComingRow = ({ x: { date, e } }) => (
+  <a class="coming-row" href={`#/media/${e.mediaId}`}>
+    <Thumb path={e.posterPath} />
+    <span class="grow"><strong>{e.title}</strong><span class="small muted">{entryLabel(e)}</span><State e={e} /></span>
+    <b><DayOf date={date} /></b>
+  </a>
+);
+
+const AHEAD = 365; // days
+
+// ComingUp draws the next titles to come, by month. What follows it (children)
+// waits until they are filled in, so it isn't pushed down.
+function ComingUp({ tools, children }) {
+  const now = new Date();
+  const { data, error } = useFetch(`/calendar?from=${iso(now)}&to=${iso(addDays(now, AHEAD))}`, 60000, { keep: true });
   const { data: dls, error: dlError } = useFetch(can('manage_downloads') ? '/downloads?status=downloading,queued' : null, 10000);
-  const entries = data?.entries || [];
-  // What comes today and downloads now is one card.
-  const coming = new Map(entries.filter((e) => e.date === first).map((e) => [e, downloadOf(e, dls || [])]));
-  const running = (dls || []).filter((d) => ![...coming.values()].includes(d)).map((d) => ({ d, t: finish(d) }));
-  const on = (k) => running.filter(({ t }) => (t ? iso(t) === k : k === first)).sort((a, b) => (a.t || Infinity) - (b.t || Infinity));
   const ready = usePatience() || ((data || error) && (dls || dlError || !can('manage_downloads')));
-  // In a list, today comes in full and each day after it keeps to a few lines.
-  const list = useList();
+  const wide = !useList();
+  const { months, more } = comingUp(data?.entries || [], dls || [], wide, now);
+  const room = COLUMNS - months.reduce((n, m) => n + m.cards.length, 0);
+  const share = (n) => (wide ? { flex: `${n} ${n} ${(n - 1) * 16}px` } : null); // every card is equally wide
   return (
     <>
-      <div class="page-head week-head"><h1>{strings.home.thisWeek}</h1>{tools}</div>
+      <div class="page-head coming-head"><h1>{strings.home.comingUp}</h1><span>{wide && <a href="#/calendar">{strings.pages.calendar}</a>}{tools}</span></div>
       <Error error={error} />
-      <div class="week">
-        {days.map((d, i) => {
-          const k = iso(d);
-          const live = ready ? on(k) : [];
-          const items = ready ? entries.filter((e) => e.date === k) : [];
-          const shown = list && i > 0 ? items.slice(0, live.length ? 1 : 2) : items;
-          return (
-            <div key={k} class={`week-day ${i === 0 ? 'today' : ''} ${live.length + items.length ? '' : 'empty'}`}>
-              <h2>{d.toLocaleDateString('en-GB', { weekday: 'short' })} <span>{d.getDate()}</span></h2>
-              {live.slice(0, 4).map(({ d: x }, j) => (
-                <Slot key={'d' + x.id} live held={isPaused(x) || (inTrouble(x) && !finish(x))} href={`#/media/${x.mediaId}`} poster={(j < 2 || (list && i > 0)) && x.posterPath} time={finishText(x).replace('Tomorrow ', '')}
-                  title={x.mediaTitle || x.title} sub={[dlEpisodes(x), `${Math.floor(x.progress * 100)}%`].filter(Boolean).join(', ')} />
-              ))}
-              {live.length > 4 && <a class="small" href="#/downloads">{live.length - 4} more in Downloads</a>}
-              {shown.map((e, j) => (
-                <Slot key={j} href={`#/media/${e.mediaId}`} poster={e.posterPath} title={e.title} sub={entryLabel(e)} bar={coming.get(e) && <Coming e={e} d={coming.get(e)} />}
-                  state={e.hasFile && coming.get(e) ? <span class="small">{haveLabel(e)}</span> : e.hasFile ? <Badge status="available" /> : !e.monitored && !coming.get(e) ? <span class="small muted">Auto-download off</span> : null} />
-              ))}
-              {shown.length < items.length && <a class="small" href="#/calendar">{items.length - shown.length} more in the calendar</a>}
-              {!ready && <span class="slot skel" />}
-              {ready && !live.length && !items.length && <p class="muted small">{data ? 'Nothing planned' : ''}</p>}
-            </div>
-          );
-        })}
+      <div class={`coming ${months.length > 2 ? 'many' : ''}`}>
+        {!ready ? <section class="grow"><h3 class="month">&nbsp;</h3><div class="coming-cards">{Array.from({ length: wide ? COLUMNS : 2 }, (_, i) => <i key={i} class="skel" />)}</div></section>
+          : months.map(({ month, weeks, cards, rows }) => (
+            <section key={month} style={share(cards.length)}>
+              <h3 class="month">{dateOf(`${month}-01`).toLocaleDateString('en-GB', { month: 'long' })}{weeks > 0 && <span>{fill(strings.home.inWeeks, { n: weeks })}</span>}</h3>
+              {cards.length > 0 && <div class="coming-cards">{cards.map((x, i) => <ComingCard key={x.e ? `e${x.e.mediaId}` : `d${x.d.id}`} x={x} half={!wide && !(cards.length % 2 && i === 0)} />)}</div>}
+              {rows.map((x) => <ComingRow key={x.e.mediaId} x={x} />)}
+            </section>
+          ))}
+        {ready && wide && months.length > 0 && room > 0 && <div style={share(room)} />}
+        {ready && data && !months.length && <p class="muted small">{strings.home.nothing}</p>}
       </div>
+      {ready && more > 0 && <a class="small coming-more" href="#/downloads">{fill(strings.home.moreInDownloads, { n: more })}</a>}
       {ready && children}
     </>
   );
@@ -158,7 +153,7 @@ export function Home() {
   return (
     <section class="full home">
       <ContinueWatching {...going} />
-      <Week tools={!going.data?.length && !(going.loading && can('watch')) && <PlayerButton />}>
+      <ComingUp tools={!going.data?.length && !(going.loading && can('watch')) && <PlayerButton />}>
         <div class="page-head discover-head">
           <h1>{strings.home.discover}</h1>
           <Seg label="Type" value={type} onChange={pick} options={[['movie', 'Movies'], ['tv', 'Series']]} />
@@ -171,7 +166,7 @@ export function Home() {
             {i === 0 ? <Ranked row={row} reload={reload} /> : <Scroller name={row.key}>{row.results.map((r) => <HitCard key={r.type + r.tmdbId} r={r} />)}</Scroller>}
           </div>
         ))}
-      </Week>
+      </ComingUp>
     </section>
   );
 }

@@ -50,6 +50,7 @@ data class Download(
     val mediaTitle: String = "",
     val mediaType: String = "",
     val posterPath: String = "",
+    val backdropPath: String = "",
     val mediaYear: Int = 0,
     val tmdbId: Long = 0,
     val auto: Boolean = false,

@@ -23,7 +23,9 @@ type CalendarEntry struct {
 	Episodes   int    `json:"episodes,omitempty"` // >1 when a whole batch drops the same day
 	EpTitle    string `json:"episodeTitle,omitempty"`
 	PosterPath string `json:"posterPath"`
-	HasFile    bool   `json:"hasFile"`
+	// BackdropPath is the wide picture, for the cards of Home.
+	BackdropPath string `json:"backdropPath"`
+	HasFile      bool   `json:"hasFile"`
 	// Resolution is what its files have, or empty when that differs or nobody knows.
 	Resolution string `json:"resolution,omitempty"`
 	Monitored  bool   `json:"monitored"`
@@ -164,7 +166,7 @@ func (s *Service) Calendar(ctx context.Context, from, to string) ([]CalendarEntr
 				g := groups[k]
 				first := g[0]
 				ce := CalendarEntry{Date: k.date, Kind: "episode", MediaID: m.ID, MediaType: "tv", Title: m.Title,
-					Season: first.Season, Episode: first.Episode, EpTitle: first.Title, PosterPath: m.PosterPath,
+					Season: first.Season, Episode: first.Episode, EpTitle: first.Title, PosterPath: m.PosterPath, BackdropPath: m.BackdropPath,
 					HasFile: true, Monitored: false}
 				for _, e := range g {
 					ce.HasFile = ce.HasFile && e.HasFile
@@ -179,7 +181,7 @@ func (s *Service) Calendar(ctx context.Context, from, to string) ([]CalendarEntr
 				out = append(out, ce)
 			}
 		case "movie":
-			base := CalendarEntry{MediaID: m.ID, MediaType: "movie", Title: m.Title, PosterPath: m.PosterPath,
+			base := CalendarEntry{MediaID: m.ID, MediaType: "movie", Title: m.Title, PosterPath: m.PosterPath, BackdropPath: m.BackdropPath,
 				HasFile: m.HasFile, Monitored: m.Monitored}
 			if in(m.ReleaseDate) {
 				e := base

@@ -792,6 +792,7 @@ type downloadView struct {
 	MediaTitle string        `json:"mediaTitle"`
 	MediaType  string        `json:"mediaType"`
 	PosterPath string        `json:"posterPath"`
+	Backdrop   string        `json:"backdropPath"`
 	MediaYear  int           `json:"mediaYear"`
 	TMDBID     int64         `json:"tmdbId"`
 	Auto       bool          `json:"auto"`           // seer would look for it again
@@ -838,7 +839,7 @@ func (s *Server) downloadViews(ctx context.Context, dls []store.Download) []down
 			m, _ = s.Svc.Store.Media(ctx, d.MediaID)
 			cache[d.MediaID] = m
 		}
-		out = append(out, downloadView{Download: d, MediaTitle: m.Title, MediaType: m.Type, PosterPath: m.PosterPath, MediaYear: m.Year, TMDBID: m.TMDBID, Auto: auto[d.ID]})
+		out = append(out, downloadView{Download: d, MediaTitle: m.Title, MediaType: m.Type, PosterPath: m.PosterPath, Backdrop: m.BackdropPath, MediaYear: m.Year, TMDBID: m.TMDBID, Auto: auto[d.ID]})
 	}
 	// Merge live state (speed, peers, paused) for active torrents.
 	if qc, ok := s.Svc.Torrent().(qbitControls); ok {
