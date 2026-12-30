@@ -170,11 +170,16 @@ func (d Device) profile(q Quality) map[string]any {
 			subtitles = append(subtitles, map[string]any{"Format": f, "Method": "Embed"})
 		}
 	}
+	in, video, audio := "mp4", pieces(piecesVideo, d.Video), pieces(piecesAudio, d.Audio)
+	if d.Mpv {
+		// Its ffmpeg finds nothing any more after a jump in pieces of MP4.
+		in, video, audio = "ts", "h264,hevc", "aac,ac3,eac3,mp3"
+	}
 	return map[string]any{
 		"Name": "seer", "MaxStreamingBitrate": q.bits, "MaxStaticBitrate": q.bits,
 		"DirectPlayProfiles": direct,
-		"TranscodingProfiles": []map[string]any{{"Type": "Video", "Container": "mp4", "Protocol": "hls", "Context": "Streaming",
-			"VideoCodec": pieces(piecesVideo, d.Video), "AudioCodec": pieces(piecesAudio, d.Audio),
+		"TranscodingProfiles": []map[string]any{{"Type": "Video", "Container": in, "Protocol": "hls", "Context": "Streaming",
+			"VideoCodec": video, "AudioCodec": audio,
 			"MaxAudioChannels": string(rune('0' + d.Channels)), "MinSegments": 1, "BreakOnNonKeyFrames": true}},
 		"CodecProfiles":    codecs,
 		"SubtitleProfiles": subtitles,

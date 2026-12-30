@@ -104,7 +104,8 @@ impl Player {
             ("network-timeout", "120"),
             ("tls-verify", "yes"),
             ("tls-ca-file", "/etc/ssl/certs/ca-certificates.crt"),
-            ("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5"),
+            // Not reconnect_streamed: it takes the end of every playlist for a broken connection.
+            ("stream-lavf-o", "reconnect=1,reconnect_delay_max=5"),
             ("demuxer-max-bytes", "256MiB"),
             ("cache-secs", "120"),
             ("hls-bitrate", "max"),

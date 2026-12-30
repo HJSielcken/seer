@@ -158,6 +158,8 @@ func (p *Player) serve(w http.ResponseWriter, r *http.Request, s *session, part 
 		h := &heading{ResponseWriter: w, s: s, part: part}
 		p.pass(h, r, s, address, "video/mp4")
 		h.read()
+	case strings.HasSuffix(part, ".ts"):
+		p.pass(w, r, s, address, "video/mp2t")
 	default:
 		p.pass(w, r, s, address, "video/mp4")
 	}
@@ -259,6 +261,9 @@ func (p *Player) playlist(ctx context.Context, s *session, address string) (stri
 			n = list + "-" + kind + ".mp4"
 		default:
 			n = fmt.Sprintf("%s-%d.mp4", list, len(found))
+			if strings.HasSuffix(u.Path, ".ts") { // mpv looks at the name too
+				n = strings.TrimSuffix(n, ".mp4") + ".ts"
+			}
 		}
 		found[n] = a
 		return n, nil
