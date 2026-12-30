@@ -73,6 +73,18 @@ fun JsonElement?.with(path: String, value: JsonElement): JsonElement {
     return JsonObject(old + (key to if (rest.isEmpty()) value else old[key].with(rest, value)))
 }
 
+/** What to say at a setting that is filled in in .env and so can't be changed here, or nothing. */
+fun JsonElement?.fixed(path: String): String? = ((at("fromEnv") as? JsonObject)?.get(path) as? JsonPrimitive)?.contentOrNull?.let(w::fromEnv)
+
+private fun JsonElement?.envList(path: String) = (at("listsFromEnv") as? JsonObject)?.get(path)
+
+/** What .env puts in the list at [path], which can't be taken out here. */
+fun JsonElement?.kept(path: String): List<String> = envList(path).texts("items")
+
+/** What to say under a list with items from .env, or nothing. [name] is how an item is called. */
+fun JsonElement?.keptBy(path: String, name: (String) -> String = { it }): String? =
+    kept(path).ifEmpty { null }?.let { w.itemsFromEnv(it.joinToString(", ", transform = name), envList(path).text("name")) }
+
 /** Nothing is the same as an empty value here: the server leaves those out. */
 fun sameSetting(a: JsonElement?, b: JsonElement?) = (a ?: JsonNull) == (b ?: JsonNull)
 

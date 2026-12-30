@@ -29,15 +29,40 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function useSetting(path) {
   const { s, saved, set } = useContext(Draft);
   const value = at(s, path);
-  return { value, onChange: (v) => set(path, v), changed: !same(value ?? null, at(saved, path) ?? null) };
+  const variable = saved.fromEnv?.[path]; // what is set in .env can't be changed here
+  return { value, onChange: (v) => set(path, v), changed: !same(value ?? null, at(saved, path) ?? null), fixed: variable && fill(w.fromEnv, { name: variable }) };
+}
+
+// useList is a setting that is a list. What .env puts in it can't be taken out here.
+function useList(path) {
+  const { saved } = useContext(Draft);
+  const { value, ...rest } = useSetting(path);
+  const env = saved.listsFromEnv?.[path];
+  return { ...rest, list: value || [], kept: (v) => !!env?.items.includes(v), from: (name = (v) => v) => env && fill(w.itemsFromEnv, { items: env.items.map(name).join(', '), name: env.name }) };
 }
 
 // ---------------------------------------------------------------- fields
 
+// Tag is one item of a list, with a cross unless it has to stay.
+const Tag = ({ name, kept, onRemove }) => (kept ? <span class="tag">{name}</span>
+  : <button type="button" aria-label={`Remove ${name}`} title={`Remove ${name}`} onClick={onRemove}>{name}<Icon name="x" size={14} /></button>);
+
+const Hints = ({ of }) => of.filter(Boolean).map((x) => <small key={x} class="muted">{x}</small>);
+
 const Label = ({ children, changed }) => <span class="field-label">{children}{changed && <span class="changed">Changed</span>}</span>;
 
 function Field({ path, label, type = 'text', hint, placeholder, unit }) {
-  const { value, onChange, changed } = useSetting(path);
+  const { value, onChange, changed, fixed } = useSetting(path);
+  // No read-only <input>: a TV opens its keyboard for that too.
+  if (fixed) {
+    return (
+      <div class="field">
+        <Label>{label}</Label>
+        <span class="fixed wrap">{type === 'password' ? '••••••••' : value}{unit && ` ${unit}`}</span>
+        <small class="muted">{fixed}</small>
+      </div>
+    );
+  }
   return (
     <label class="field">
       <Label changed={changed}>{label}</Label>
@@ -164,11 +189,11 @@ function Fold({ label, hint, path = [], on, start = false, children }) {
 }
 
 function Toggle({ path, label, hint }) {
-  const { value, onChange, changed } = useSetting(path);
+  const { value, onChange, changed, fixed } = useSetting(path);
   return (
-    <label class="switch">
-      <span><Label changed={changed}>{label}</Label>{hint && <small class="muted">{hint}</small>}</span>
-      <input type="checkbox" role="switch" checked={!!value} onChange={() => onChange(!value)} />
+    <label class={`switch ${fixed ? 'off' : ''}`}>
+      <span><Label changed={changed}>{label}</Label>{(fixed || hint) && <small class="muted">{fixed || hint}</small>}</span>
+      <input type="checkbox" role="switch" disabled={!!fixed} checked={!!value} onChange={() => onChange(!value)} />
     </label>
   );
 }
@@ -187,8 +212,7 @@ function Select({ path, label, options }) {
 
 // Tags edits a list of words. Enter, a comma or leaving the field adds one.
 function Tags({ path, label, hint, placeholder = 'Add' }) {
-  const { value, onChange, changed } = useSetting(path);
-  const list = value || [];
+  const { list, onChange, changed, kept, from } = useList(path);
   const [text, setText] = useState('');
   const add = () => {
     const more = text.split(',').map((x) => x.trim()).filter((x) => x && !list.includes(x));
@@ -199,37 +223,36 @@ function Tags({ path, label, hint, placeholder = 'Add' }) {
     <div class="field wide">
       <Label changed={changed}>{label}</Label>
       <div class="tags">
-        {list.map((v) => <button key={v} type="button" aria-label={`Remove ${v}`} title={`Remove ${v}`} onClick={() => onChange(list.filter((x) => x !== v))}>{v}<Icon name="x" size={14} /></button>)}
+        {list.map((v) => <Tag key={v} name={v} kept={kept(v)} onRemove={() => onChange(list.filter((x) => x !== v))} />)}
         <input aria-label={`Add to ${label}`} placeholder={placeholder} value={text} autocomplete="off" spellcheck={false}
           onInput={(e) => setText(e.currentTarget.value)} onBlur={add}
           onKeyDown={(e) => {
             if (e.isComposing) return;
             if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(); }
-            else if (e.key === 'Backspace' && !text && list.length) onChange(list.slice(0, -1));
+            else if (e.key === 'Backspace' && !text && list.length && !kept(list.at(-1))) onChange(list.slice(0, -1));
           }} />
       </div>
-      {hint && <small class="muted">{hint}</small>}
+      <Hints of={[hint, from()]} />
     </div>
   );
 }
 
 // Languages picks languages by name; the settings keep their codes.
 function Languages({ path, label, hint, special = {} }) {
-  const { value, onChange, changed } = useSetting(path);
-  const list = value || [];
+  const { list, onChange, changed, kept, from } = useList(path);
   const name = (l) => special[l] || languageName(l);
   const rest = [...Object.keys(special), ...[...allLanguages].sort((a, b) => name(a).localeCompare(name(b)))].filter((l) => !list.includes(l));
   return (
     <div class="field wide">
       <Label changed={changed}>{label}</Label>
       <div class="tags">
-        {list.map((l) => <button key={l} type="button" aria-label={`Remove ${name(l)}`} title={`Remove ${name(l)}`} onClick={() => onChange(list.filter((x) => x !== l))}>{name(l)}<Icon name="x" size={14} /></button>)}
+        {list.map((l) => <Tag key={l} name={name(l)} kept={kept(l)} onRemove={() => onChange(list.filter((x) => x !== l))} />)}
         <select aria-label={`Add to ${label}`} value="" onChange={(e) => e.currentTarget.value && onChange([...list, e.currentTarget.value])}>
           <option value="">Add a language</option>
           {rest.map((l) => <option key={l} value={l}>{name(l)}</option>)}
         </select>
       </div>
-      {hint && <small class="muted">{hint}</small>}
+      <Hints of={[hint, from(name)]} />
     </div>
   );
 }
@@ -238,8 +261,7 @@ const RESOLUTIONS = ['2160p', '1080p', '720p', '576p', '480p'];
 
 // Ladder orders the allowed resolutions, best first.
 function Ladder({ path, label, hint }) {
-  const { value, onChange, changed } = useSetting(path);
-  const list = value || [];
+  const { list, onChange, changed, kept, from } = useList(path);
   const move = (i, by) => { const l = [...list]; [l[i], l[i + by]] = [l[i + by], l[i]]; onChange(l); };
   const rest = RESOLUTIONS.filter((r) => !list.includes(r));
   return (
@@ -251,14 +273,14 @@ function Ladder({ path, label, hint }) {
             <b class="grow">{r}</b>
             <button type="button" class="icon plain" disabled={i === 0} aria-label={`Move ${r} up`} onClick={() => move(i, -1)}><Icon name="up" size={16} /></button>
             <button type="button" class="icon plain" disabled={i === list.length - 1} aria-label={`Move ${r} down`} onClick={() => move(i, 1)}><Icon name="down" size={16} /></button>
-            <button type="button" class="icon plain" aria-label={`Do not allow ${r}`} onClick={() => onChange(list.filter((x) => x !== r))}><Icon name="x" size={16} /></button>
+            <button type="button" class="icon plain" disabled={kept(r)} aria-label={`Do not allow ${r}`} onClick={() => onChange(list.filter((x) => x !== r))}><Icon name="x" size={16} /></button>
           </li>
         ))}
       </ol>
       {rest.length > 0 && (
         <div class="tags">{rest.map((r) => <button key={r} type="button" class="add" onClick={() => onChange([...list, r])}><Icon name="plus" size={14} />{r}</button>)}</div>
       )}
-      {hint && <small class="muted">{hint}</small>}
+      <Hints of={[hint, from()]} />
     </div>
   );
 }

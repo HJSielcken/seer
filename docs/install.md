@@ -49,9 +49,10 @@ them into this file instead, copy what they have under `/config` to `./config/je
 
 ### If seer runs already
 
-Nothing changes: your settings are in seer's database, and your own `docker-compose.yml`
-keeps working. To change to this one, stop the containers and move seer's folder to
-`./config/seer`.
+Your settings are in seer's database, and your own `docker-compose.yml` keeps working. To change to
+this one, stop the containers and move seer's folder to `./config/seer`. What is filled in in `.env` goes
+before what you saved in seer, and this file fills in the addresses of Jellyfin and FlareSolverr too: give
+your own in `.env` if they are elsewhere.
 
 ### Chromecasts
 
@@ -129,6 +130,12 @@ again. What was there before stays in the data folder as
 
 ## Environment variables
 
+What you fill in here decides that setting: Settings shows it, with the name of the variable, and doesn't let you
+change it. To change it, edit `.env` and run `docker compose up -d`. Remove the variable to change it in seer
+again. A list, such as `SEER_CHROMECASTS`, `SEER_MOVIE_RESOLUTIONS`, `SEER_TV_RESOLUTIONS` or `SEER_SUBTITLE_LANGUAGES`,
+has both what is in the variable and what you add in Settings, each once. `SEER_SETUP_*` only fills in the account
+of qBittorrent on the first start.
+
 | Variable | Default | |
 |---|---|---|
 | `SEER_SETUP_USER`, `SEER_SETUP_PASSWORD` | `admin` / empty | The account for a new Jellyfin and qBittorrent, see [Running](#running). Empty sets up nothing |
@@ -136,12 +143,12 @@ again. What was there before stays in the data folder as
 | `SEER_DATA_DIR` | `/config` | SQLite database lives here |
 | `SEER_AUTH_USER` / `SEER_AUTH_PASSWORD` | `admin` / empty | Local admin account, next to signing in with Jellyfin. Without this password and without a Jellyfin URL, anyone who can reach seer can use it |
 | `SEER_TRUSTED_PROXY` | empty | Address or range of the reverse proxy in front, comma separated. Its `X-Forwarded-For` then says who the visitor is. Without it, 10 wrong passwords from one visitor lock out everyone behind the proxy for 15 minutes |
-| `SEER_PUBLIC_URL` | empty | How people reach seer, such as `https://seer.example.com`, for the links in emails and webhooks. First start only; later under Settings → General |
-| `SEER_TMDB_API_KEY`, `SEER_QBIT_*`, `SEER_JELLYFIN_*` | | Fill in the settings on the first start. qBittorrent's account is that of `SEER_SETUP_*` unless you say otherwise |
-| `SEER_MOVIES_SAVE_PATH`, `SEER_TV_SAVE_PATH` | empty | Download folders, first start only. Empty uses the folder of the qBittorrent category |
-| `SEER_MOVIES_LIBRARY`, `SEER_TV_LIBRARY` | `/data/Movies`, `/data/Series` | Library folders, first start only |
-| `SEER_JELLYFIN_MAP_FROM`, `SEER_JELLYFIN_MAP_TO` | `/data`, `/data` | Where Jellyfin sees seer's `/data`, first start only |
-| `SEER_CHROMECASTS` | empty | Addresses of TVs that seer doesn't find by itself, comma separated, first start only |
+| `SEER_PUBLIC_URL` | empty | How people reach seer, such as `https://seer.example.com`, for the links in emails and webhooks |
+| `SEER_TMDB_API_KEY`, `SEER_QBIT_*`, `SEER_JELLYFIN_*` | | Where these are, and their keys. Until you say otherwise, qBittorrent's account is that of `SEER_SETUP_*` on the first start |
+| `SEER_MOVIES_SAVE_PATH`, `SEER_TV_SAVE_PATH` | empty | Download folders. Empty uses the folder of the qBittorrent category |
+| `SEER_MOVIES_LIBRARY`, `SEER_TV_LIBRARY` | `/data/Movies`, `/data/Series` | Library folders |
+| `SEER_JELLYFIN_MAP_FROM`, `SEER_JELLYFIN_MAP_TO` | `/data`, `/data` | Where Jellyfin sees seer's `/data` |
+| `SEER_CHROMECASTS` | empty | Addresses of TVs that seer doesn't find by itself, comma separated |
 | `SEER_SENTRY_DSN` | empty | Where the web app and the Android app [report errors](#error-reports). Empty reports nothing |
 | `SEER_DEBUG` | | Verbose logs, with every API call |
 

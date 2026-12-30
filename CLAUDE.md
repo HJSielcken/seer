@@ -49,6 +49,8 @@ request the label `screenshots` does.
   a long press selects it. The popup Manage files, where you choose files too, is only for Clean up; the list uses its question before deleting.
 - Every dialog, drawer and menu is opened with `App.show`, `App.ask` or `MenuBtn`, and looks as `web/src/dialog.jsx` does on a phone.
 - A settings page starts short: what is rarely needed goes in a `Fold` (both apps have one), which opens by itself for Find a setting.
+- What an environment variable fills in can't be changed in Settings, and a list has what is in the variable and what was added (`internal/config/fromenv.go`,
+  where a new variable goes). Both apps show that by `fromEnv` and `listsFromEnv` in `/api/settings`.
 - A page asks the server with `fetch`, which also loads again after any change and only while the app is on the screen.
 - Everything that starts a video goes through `App.play` (`ui/PlayOn.kt`; the web app's is `play` in `web/src/play-on.jsx`), which plays on
   the TV, phone or browser chosen with the cast button, or else on the device itself. So there is no "Play on TV" anywhere, and an LG TV has no cast button.
