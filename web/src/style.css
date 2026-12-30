@@ -1285,6 +1285,8 @@ html:has(.playing) { overflow: hidden; scrollbar-gutter: auto; }
 .remote-volume .timeline { gap: 4px; background: var(--card); border-radius: 3px; }
 .remote-volume .timeline button { width: 60px; min-height: 60px; }
 .remote-volume .timeline input { height: 60px; }
+.remote-volume .timeline input:disabled { opacity: .45; cursor: default; }
+.remote-volume p { margin: 8px 0 0; font-weight: 400; }
 .remote-more { display: flex; margin: 16px 0 0; padding: 6px 0 0; border-top: 1px solid var(--line); }
 @media (max-width: 760px) { .remote { padding-bottom: calc(12px + env(safe-area-inset-bottom)); } }
 .remote-more button { flex: 1 1 0; flex-direction: column; gap: 6px; min-height: 60px; padding: 0 2px; font-size: var(--t1); line-height: 1.2; color: var(--muted); }

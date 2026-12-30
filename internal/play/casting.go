@@ -14,6 +14,7 @@ import (
 
 	"github.com/HJSielcken/seer/internal/cast"
 	"github.com/HJSielcken/seer/internal/store"
+	"github.com/HJSielcken/seer/internal/webos"
 )
 
 var (
@@ -271,15 +272,14 @@ func (c *casting) fixed(st cast.Status) bool {
 func (c *casting) volume(ctx context.Context, conn screen, level float64) error {
 	was := conn.Status().Volume
 	if err := conn.Volume(ctx, level); err != nil {
-		return err
+		return c.refused(err, was)
 	}
 	if math.Abs(min(max(level, 0), 1)-was) < volumeStep {
 		return nil // maybe less than its smallest step
 	}
 	for end := time.Now().Add(volumeTime); conn.Status().Volume == was; {
 		if time.Now().After(end) {
-			c.p.Log.Info("the TV doesn't change its volume", "tv", c.tv.Name, "volume", was)
-			c.p.stuck.Store(c.tv.ID, was)
+			c.keeps(was, nil)
 			return nil
 		}
 		select {
@@ -290,6 +290,21 @@ func (c *casting) volume(ctx context.Context, conn screen, level float64) error 
 	}
 	c.p.stuck.Delete(c.tv.ID)
 	return nil
+}
+
+// refused is for a TV that says no to another volume, as an LG TV can with its sound on
+// the optical output. That is no error: the remote then says that the volume is fixed.
+func (c *casting) refused(err error, was float64) error {
+	if !errors.Is(err, webos.ErrNo) {
+		return err
+	}
+	c.keeps(was, err)
+	return nil
+}
+
+func (c *casting) keeps(was float64, why error) {
+	c.p.Log.Info("the TV doesn't change its volume", "tv", c.tv.Name, "volume", was, "err", why)
+	c.p.stuck.Store(c.tv.ID, was)
 }
 
 const (
@@ -773,7 +788,8 @@ func (c *casting) control(ctx context.Context, action string, v Control) error {
 		}
 		return c.volume(ctx, conn, *v.Volume)
 	case "mute":
-		return conn.Mute(ctx, v.Muted != nil && *v.Muted)
+		was := conn.Status().Volume
+		return c.refused(conn.Mute(ctx, v.Muted != nil && *v.Muted), was)
 	case "next":
 		if s.Next == nil {
 			return errors.New("there is no next episode")

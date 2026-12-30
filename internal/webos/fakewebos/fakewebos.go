@@ -23,6 +23,7 @@ type TV struct {
 	mu     sync.Mutex
 	asked  int
 	volume int
+	keeps  bool // its volume
 	calls  []string
 }
 
@@ -47,6 +48,10 @@ func (t *TV) Calls() []string {
 	defer t.mu.Unlock()
 	return append([]string{}, t.calls...)
 }
+
+// KeepVolume has the TV refuse another volume without having said so, as with its sound on
+// the optical output.
+func (t *TV) KeepVolume(on bool) { t.mu.Lock(); t.keeps = on; t.mu.Unlock() }
 
 func (t *TV) serve(w http.ResponseWriter, r *http.Request) {
 	ws, err := websocket.Accept(w, r, nil)
@@ -98,6 +103,13 @@ func (t *TV) serve(w http.ResponseWriter, r *http.Request) {
 		t.calls = append(t.calls, m.URI)
 		t.mu.Unlock()
 		ok := map[string]any{"returnValue": true}
+		t.mu.Lock()
+		keeps := t.keeps
+		t.mu.Unlock()
+		if keeps && (m.URI == "ssap://audio/setVolume" || m.URI == "ssap://audio/setMute") {
+			say(m.ID, "error", "500 Application error", map[string]any{"returnValue": false})
+			continue
+		}
 		switch m.URI {
 		case "ssap://system.launcher/launch":
 			if !t.Installed {

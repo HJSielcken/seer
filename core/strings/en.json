@@ -1538,6 +1538,7 @@
     "volume": "Volume",
     "quieter": "Quieter",
     "louder": "Louder",
+    "volumeFixed": "Change the volume on the device itself.",
     "endsAt": "Ends at {time}",
     "position": "Position",
     "subtitles": "Subtitles",

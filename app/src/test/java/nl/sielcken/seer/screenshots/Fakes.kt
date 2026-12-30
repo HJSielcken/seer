@@ -32,7 +32,7 @@ import nl.sielcken.seer.ui.VideoState
 private fun resource(name: String) = checkNotNull(object {}.javaClass.getResource("/fixtures/$name")) { name }.readText()
 
 /** A server with invented titles: `fixtures/server.json` has its answers by path. */
-class FakeServer(private val signedIn: Boolean, private val casting: Boolean, private val update: String? = null, private val noTV: Boolean = false, private val byTV: Boolean = false) : HttpTransport {
+class FakeServer(private val signedIn: Boolean, private val casting: Boolean, private val update: String? = null, private val noTV: Boolean = false, private val byTV: Boolean = false, private val fixed: Boolean = false) : HttpTransport {
     private val answers = Json.parseToJsonElement(resource("server.json")).jsonObject
 
     override suspend fun send(method: String, url: String, body: String?): HttpAnswer {
@@ -42,6 +42,7 @@ class FakeServer(private val signedIn: Boolean, private val casting: Boolean, pr
         if (path == "/update") return HttpAnswer(200, update ?: "{}")
         if (path == "/screens/open") awaitCancellation()
         if (noTV && path == "/cast") return HttpAnswer(200, """{"devices":[],"casts":[]}""")
+        if (fixed && path == "/cast") return HttpAnswer(200, answers["/cast playing"].toString().replace(""""state":"playing"""", """"state":"playing","fixedVolume":true"""))
         if (byTV && path == "/cast") return HttpAnswer(200, answers["/cast playing"].toString().replace(""""state":"playing"""", """"state":"playing","byTV":true"""))
         if (path.endsWith(".vtt")) return HttpAnswer(200, resource("subtitles.vtt"))
         if (path == "/streams") return HttpAnswer(200, """{"id":"s1"}""")

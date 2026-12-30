@@ -228,7 +228,7 @@ A phone or browser of your own that plays something works as a TV does: choose i
 the notification. A browser may want one press on Play on its own page first.
 
 With an amplifier or soundbar behind the TV, that often sets the volume and the TV can't.
-The remote then leaves out its volume, at the latest once you tried it.
+The remote then can't change the volume and says so, at the latest once you tried it.
 
 **Chrome** can also cast by itself: the cast button → Find a TV (or Another TV). That works
 for TVs that seer can't reach, such as at somebody else's home, and those get the video
