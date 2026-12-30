@@ -96,7 +96,8 @@ func (s *Server) searchStreams(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) openStream(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		ID string `json:"id"` // of the release
+		ID      string `json:"id"`      // of the release
+		Instead string `json:"instead"` // the stream that it takes the place of, see play.Control
 	}
 	if !readBody(w, r, &body) {
 		return
@@ -106,7 +107,7 @@ func (s *Server) openStream(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	st, err := s.Play.Streams.Open(currentUser(r).ID, src)
+	st, err := s.Play.Streams.OpenInstead(currentUser(r).ID, src, body.Instead)
 	if err != nil {
 		fail(w, err)
 		return

@@ -86,8 +86,8 @@ class Streams(private val app: App) {
     /** Ends one that nobody watches. */
     internal fun drop(id: String) { app.scope.launch { runCatching { app.client.quiet("DELETE", "/streams/$id", JsonObject(emptyMap())) } } }
 
-    internal suspend fun open(offer: StreamOffer) =
-        app.client.quiet("POST", "/streams", buildJsonObject { put("id", offer.id) }).jsonObject.getValue("id").jsonPrimitive.content
+    internal suspend fun open(offer: StreamOffer, instead: String? = null) =
+        app.client.quiet("POST", "/streams", buildJsonObject { put("id", offer.id); instead?.let { put("instead", it) } }).jsonObject.getValue("id").jsonPrimitive.content
 
     /** Asks how a stream does until it can play, and [tells] it meanwhile. */
     internal suspend fun untilReady(id: String, tells: (StreamStatus) -> Unit) {
@@ -118,9 +118,9 @@ internal fun StreamStarts(status: StreamStatus?, modifier: Modifier = Modifier, 
         Btn(w.another, Modifier.padding(top = 10.dp), onTap = onOther)
     }
 
-/** In the options of the player: how the torrent does, and another one. */
+/** In the options of the player and on the remote: how the torrent does, and another one. */
 @Composable
-internal fun TorrentLine(id: String, onOther: () -> Unit) {
+internal fun TorrentLine(id: String, onOther: ((StreamStatus?) -> Unit)?) {
     val app = LocalApp.current
     var status by remember { mutableStateOf<StreamStatus?>(null) }
     LaunchedEffect(id) {
@@ -134,7 +134,7 @@ internal fun TorrentLine(id: String, onOther: () -> Unit) {
             Txt(status?.release.orEmpty())
             Small(status?.playText.orEmpty())
         }
-        Btn(w.change, onTap = onOther)
+        if (onOther != null) Btn(w.change) { onOther(status) }
     }
 }
 
@@ -143,8 +143,14 @@ internal fun TorrentLine(id: String, onOther: () -> Unit) {
 /** The choice of a torrent for a movie, or for an episode, to play from a second on. */
 fun App.stream(type: String, tmdbId: Long, mediaId: Long, title: String, season: Int, episode: Int, at: Double? = null) = show { sheet -> StreamPicker(sheet, type, tmdbId, mediaId, title, season, episode, at) }
 
+/** Another torrent for what plays on a device: the old one plays until the new one can, and then it goes on with that. */
+internal fun App.anotherOn(device: String, stream: String, of: StreamTitle, onDone: () -> Unit) =
+    show { sheet -> StreamPicker(sheet, of.type, of.tmdbId, of.mediaId, of.title, of.season, of.episode, null, Instead(device, stream, onDone)) }
+
+private class Instead(val device: String, val stream: String, val onDone: () -> Unit)
+
 @Composable
-private fun StreamPicker(sheet: Sheet, type: String, tmdbId: Long, mediaId: Long, title: String, season: Int, episode: Int, at: Double?) {
+private fun StreamPicker(sheet: Sheet, type: String, tmdbId: Long, mediaId: Long, title: String, season: Int, episode: Int, at: Double?, instead: Instead? = null) {
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
     var only by remember { mutableStateOf("") }
@@ -167,20 +173,20 @@ private fun StreamPicker(sheet: Sheet, type: String, tmdbId: Long, mediaId: Long
     val there = if (to?.screen != null) to.id else to?.among(tvs.devices)?.id?.takeIf { !it.startsWith(OWN) } ?: ANY_TV
     val query = listOfNotNull(
         "type=$type&tmdbId=$tmdbId", if (mediaId > 0) "mediaId=$mediaId" else null, if (episode > 0) "season=$season&episode=$episode" else null,
-        if (elsewhere) "on=${escaped(there)}" else "app=true&device=$device",
+        if (instead != null) "on=${escaped(instead.device)}" else if (elsewhere) "on=${escaped(there)}" else "app=true&device=$device",
     ).joinToString("&")
-    val known = to == null || to.screen != null || loaded // which TV that is
+    val known = instead != null || to == null || to.screen != null || loaded // which TV that is
     val found = search<StreamSearch>(if (known) "/streams/search?$query" else null) { it.waiting.isEmpty() }
 
     fun start(offer: StreamOffer) {
         if (busy) return
-        if (elsewhere && to == null) { app.choosePlayer(); return }
+        if (instead == null && elsewhere && to == null) { app.choosePlayer(); return }
         error = null
         busy = true
         job = scope.launch {
             try {
-                val id = app.streams.open(offer)
-                if (!elsewhere) {
+                val id = app.streams.open(offer, instead?.stream)
+                if (instead == null && !elsewhere) {
                     app.streams.from = app.page.route
                     app.playStream(id, at)
                     sheet.close()
@@ -189,7 +195,11 @@ private fun StreamPicker(sheet: Sheet, type: String, tmdbId: Long, mediaId: Long
                 status = null
                 starting = id
                 app.streams.untilReady(id) { status = it }
-                app.playStream(id, at)
+                if (instead == null) app.playStream(id, at)
+                else {
+                    app.client.post("/cast/${escaped(instead.device)}/torrent", buildJsonObject { put("stream", id) })
+                    instead.onDone()
+                }
                 starting = null
                 sheet.close()
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
@@ -216,7 +226,7 @@ private fun StreamPicker(sheet: Sheet, type: String, tmdbId: Long, mediaId: Long
     SheetFrame(
         sheet, w.title, if (episode > 0) "$title, ${episodeCode(season, episode)}" else title, fill = true,
         bar = {
-            Row(
+            if (instead == null) Row(
                 Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(rounded).background(colours.sunk).tap(starting == null) { app.choosePlayer() }.padding(horizontal = 16.dp, vertical = 8.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {

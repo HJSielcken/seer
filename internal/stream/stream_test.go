@@ -147,6 +147,14 @@ func TestPlaces(t *testing.T) {
 	if _, err := e.Open("you", Source{Magnet: magnet(3), Pick: pick}); !errors.As(err, &full) {
 		t.Error("too many at once", err)
 	}
+	if _, err := e.OpenInstead("you", Source{Magnet: magnet(2), Pick: pick}, b.ID); !errors.Is(err, ErrSame) {
+		t.Error("the same in place of itself", err)
+	}
+	if x, err := e.OpenInstead("you", Source{Magnet: magnet(3), Pick: pick}, b.ID); err != nil {
+		t.Error("one in place of what plays", err)
+	} else {
+		e.Close(x.ID)
+	}
 	e.Close(b.ID)
 	if _, err := e.Get(b.ID); err != nil {
 		t.Error("what plays was closed")

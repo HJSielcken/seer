@@ -52,6 +52,8 @@ request the label `screenshots` does.
   the TV, phone or browser chosen with the cast button, or else on the device itself. So there is no "Play on TV" anywhere, and an LG TV has no cast button.
 - A torrent that comes in (`ui/Streams.kt`, `web/src/streams.jsx`) plays through the same: `playStream` beside `play`, and `stream` in place of
   `mediaId`, `season` and `episode` in every call of `/api/play`, `/api/cast` and `/api/move`. Whoever opens one ends it (`DELETE /api/streams/<id>`) when it never played.
+- Another torrent for what plays on a device is the button `torrent` of the remote (`Player.another` in `internal/play/streams.go`), also in the player of the LG TV
+  (`useTorrent` in `web/src/streams.jsx`). It opens beside the old one (`instead` in `POST /api/streams`), and seer checks that the device plays it before it stops that.
 - Subtitles of a stream are read from what has come in (`internal/stream/subtitles.go`), so one inside the video is `live`: every player reads it again now
   and then. One you find or add is only in the memory of the stream, under `/api/streams/<id>/subtitles`, and the dialogs get there with `MediaFile.base` and `baseOf`.
 - What plays goes on on another device through the list Devices (`ui/Devices.kt`, `web/src/devices.jsx`), in the players, the remote and behind the cast button.

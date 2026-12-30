@@ -12,8 +12,9 @@ import { Disconnect, onRemote, player, steers, usePlayer } from './play-on.jsx';
 import { Details, Slider, Subtitles } from './player-parts.jsx';
 import { clock as timeOfDay } from './format.js';
 import { fill, strings } from './strings.js';
+import { useTorrent } from './streams.jsx';
 import { useSubtitleTools } from './subtitle-tools.jsx';
-import { clock, control, qualityOptions, remember, skipAt, skipLabel, trackName, useNow, useTVs } from './playing.js';
+import { clock, control, qualityOptions, remember, skipAt, skipLabel, titlePage, trackName, useNow, useTVs } from './playing.js';
 
 const w = strings.play;
 const states = { loading: w.starting, buffering: w.loading, playing: w.on, paused: w.paused };
@@ -25,7 +26,7 @@ function useRemote(cast, reload) {
   const press = async (action, body) => { try { await control(tv, action, body); reload(); } catch (e) { toast(e.message, true); } };
   const ready = cast.state !== 'loading' && !cast.error && !!cast.play;
   return {
-    now, press, ready, paused: cast.state === 'paused',
+    now, press, ready, reload, paused: cast.state === 'paused',
     toggle: () => press(cast.state === 'paused' ? 'play' : 'pause'),
     seek: (position) => press('seek', { position: Math.max(0, position) }),
   };
@@ -95,6 +96,7 @@ function Remote({ cast, r, onClose }) {
   useEffect(() => setDelay(null), [p?.id, p?.subtitle]);
   const redelay = (next) => { setDelay(next); later(delaying, () => r.press('delay', { subtitle: p.subtitle, delay: next })); };
   const tools = useSubtitleTools({ p, track, changed: (what) => r.press('subtitles', what) });
+  const torrent = useTorrent({ p, on: cast.device.id, change: async (id) => { await control(cast.device.id, 'torrent', { stream: id }); setScreen(''); r.reload(); } });
   const fixed = !!cast.fixedVolume; // then it is still there, with why it does nothing
   const loud = fixed ? cast.volume : volume ?? cast.volume;
   const sound = (to) => {
@@ -119,13 +121,16 @@ function Remote({ cast, r, onClose }) {
 
   const skip = skipAt(p, r.now);
   const both = p?.audioTracks.length > 1; // sound beside the quality
-  const names = { subtitles: w.subtitles, quality: both ? w.options : w.quality, devices: w.devices, details: w.details };
+  const names = { subtitles: w.subtitles, quality: p?.stream ? strings.stream.torrent : both ? w.options : w.quality, devices: w.devices, details: w.details };
   const at = r.ready ? screen : '';
   const button = (label, icon, size, onClick, cls = 'plain', disabled = false) => <button type="button" disabled={disabled} class={`icon ${cls}`} aria-label={label} title={label} onClick={onClick}><Icon name={icon} size={size} /></button>;
   const more = (key, icon, label) => <button type="button" class="plain" data-screen={key} onClick={() => setScreen(key)}><Icon name={icon} size={22} />{label}</button>;
+  const page = p && titlePage(p);
+  const ends = r.ready && !cast.counting && fill(w.endsAt, { time: timeOfDay(new Date(Date.now() + (p.duration - r.now) * 1000)) });
+  const on = goesTo ? `${cast.device.name}. ${fill(w.startsThere, { device: goesTo })}…` : [cast.device.name, ends].filter(Boolean).join(' · ');
   const head = at ? { title: names[at], onBack: back } : {
-    title: p?.title || cast.device.name, label: fill(w.remoteOf, { tv: cast.device.name }),
-    about: p && <>{p.line && <span class="block">{p.line}</span>}<span class="remote-tv"><Icon name="casting" size={16} />{goesTo ? `${cast.device.name}. ${fill(w.startsThere, { device: goesTo })}…` : cast.device.name}</span></>,
+    title: page ? <a href={page} title={fill(w.goTo, { title: p.title })} onClick={onClose}>{p.title}<Icon name="right" size={20} /></a> : p?.title || cast.device.name, label: fill(w.remoteOf, { tv: cast.device.name }),
+    about: p && <>{p.line && <span class="block">{p.line}</span>}<span class="remote-tv"><Icon name="casting" size={16} />{on}</span></>,
   };
   return (
     <>
@@ -135,11 +140,10 @@ function Remote({ cast, r, onClose }) {
       {!r.ready && !cast.error && <p class="muted">{cast.allow ? fill(w.allowHint, { tv: cast.device.name }) : w.startingNow}</p>}
       {r.ready && !at && (
         <>
-          <div class="remote-line">
-            {!cast.counting && <span class="small muted">{fill(w.endsAt, { time: timeOfDay(new Date(Date.now() + (p.duration - r.now) * 1000)) })}</span>}
+          {(p.skips?.length > 0 || cast.counting) && <div class="remote-line">
             {cast.counting && <button type="button" onClick={() => r.press('stay')}>{w.notNow}</button>}
             {skip && <button type="button" class="solid" onClick={() => (skip.last ? r.press('next') : r.seek(skip.end))}><Icon name="skip" size={16} />{skip.last ? w.nextEpisode : skipLabel(skip)}</button>}
-          </div>
+          </div>}
           <Slider value={r.now} max={p.duration} onChange={r.seek} />
           <div class="remote-buttons">
             {button(w.stop, 'stop', 32, () => { onClose(); r.press('stop'); })}
@@ -163,7 +167,7 @@ function Remote({ cast, r, onClose }) {
           </div>
           <div class="remote-more">
             {(p.subtitles.length > 0 || tools.buttons) && more('subtitles', 'subtitle', w.subtitles)}
-            {more('quality', 'tune', w.quality)}
+            {more('quality', 'tune', p.stream ? strings.stream.torrent : w.quality)}
             {more('devices', 'devices', w.devices)}
             {more('details', 'info', strings.common.details)}
           </div>
@@ -175,8 +179,9 @@ function Remote({ cast, r, onClose }) {
       )}
       {at === 'quality' && (
         <>
-          {both && <><h3>{w.sound}</h3><Choice label={w.sound} options={p.audioTracks.map((t) => [t.index, trackName(t)])} value={p.audio} onPick={(audio) => r.press('tracks', { audio })} /><h3>{w.quality}</h3></>}
-          <Choice label={w.quality} options={qualityOptions(p)} value={p.quality} onPick={(quality) => r.press('tracks', { quality })} />
+          {torrent.line}
+          {both && <><h3>{w.sound}</h3><Choice label={w.sound} options={p.audioTracks.map((t) => [t.index, trackName(t)])} value={p.audio} onPick={(audio) => r.press('tracks', { audio })} />{!p.stream && <h3>{w.quality}</h3>}</>}
+          {!p.stream && <Choice label={w.quality} options={qualityOptions(p)} value={p.quality} onPick={(quality) => r.press('tracks', { quality })} />}
         </>
       )}
       {at === 'devices' && (
@@ -188,7 +193,7 @@ function Remote({ cast, r, onClose }) {
       {at === 'details' && <Details p={p} more={[[w.startedBy, cast.user]]} />}
       </div>
     </Modal>
-    {tools.dialog}
+    {tools.dialog}{torrent.dialog}
     </>
   );
 }

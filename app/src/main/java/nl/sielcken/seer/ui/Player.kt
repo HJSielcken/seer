@@ -109,6 +109,7 @@ import nl.sielcken.seer.core.model.Playback
 import nl.sielcken.seer.core.model.SWIPE_PART
 import nl.sielcken.seer.core.model.SeerJson
 import nl.sielcken.seer.core.model.StreamStatus
+import nl.sielcken.seer.core.model.streamRoute
 import nl.sielcken.seer.core.model.Strings
 import nl.sielcken.seer.core.model.SubtitleLook
 import nl.sielcken.seer.core.model.VideoCue
@@ -304,6 +305,7 @@ private class Watch(val app: App, private val scope: CoroutineScope, val mediaId
                 to["muted"]?.jsonPrimitive?.booleanOrNull?.let { app.platform.volume = if (it) 0f else loud }
             }
             "NEXT" -> return { next?.let(onNext) }
+            "TORRENT" -> return { goesOn = true; app.replace(streamRoute(m.getValue("stream").jsonPrimitive.content, position)) }
             "STAY" -> return onStay
             "STOP" -> return { if (!gone) app.back() }
             "TRACKS" -> {

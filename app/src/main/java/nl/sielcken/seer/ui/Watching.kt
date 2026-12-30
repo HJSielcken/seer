@@ -467,14 +467,14 @@ private fun Remote(sheet: Sheet, cast: Cast) {
     if (open == null) {
         val to = app.mover.goesTo(PlaysAt(tv = cast.device.id))
         SheetFrame(sheet, p.title, p.line, under = {
-            Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Icon("casting", 16.dp, color = colours.muted); Small(if (to.isEmpty()) cast.device.name else "${cast.device.name}. ${w.startsThere(to)}…") }
-        }) {
+            Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) { Icon("casting", 16.dp, color = colours.muted); Small(if (to.isNotEmpty()) "${cast.device.name}. ${w.startsThere(to)}…" else if (cast.counting) cast.device.name else "${cast.device.name} · ${w.endsAt(app.format.clock(app.format.now() + (p.duration - now).seconds))}") }
+        }, onTitle = p.route.takeIf { it.isNotEmpty() }?.let { w.goTo(p.title) to { sheet.close(); app.go(it) } }) {
             if (cast.error.isNotEmpty()) ErrorBox(cast.error)
             RemoteControls(sheet, cast, p, control)
             Row(Modifier.fillMaxWidth().padding(top = 16.dp).lineTop(colours.line).padding(top = 6.dp)) {
                 Ink(colours.muted) {
                     if (p.subtitles.isNotEmpty() || (if (p.stream.isEmpty()) p.file != 0L && app.can(Permission.LIBRARY) else app.can(Permission.STREAM))) MoreBtn("subtitle", w.subtitles) { part = RemotePart.SUBTITLES }
-                    MoreBtn("tune", w.quality) { part = RemotePart.QUALITY }
+                    MoreBtn("tune", if (p.stream.isEmpty()) w.quality else Strings.Stream.torrent) { part = RemotePart.QUALITY }
                     MoreBtn("devices", w.devices) { part = RemotePart.DEVICES }
                     MoreBtn("info", Strings.Common.details) { part = RemotePart.DETAILS }
                 }
@@ -484,7 +484,7 @@ private fun Remote(sheet: Sheet, cast: Cast) {
     }
     val back = { part = null }
     app.platform.Back(app.sheets.lastOrNull() === sheet, back)
-    val title = when (open) { RemotePart.SUBTITLES -> w.subtitles; RemotePart.QUALITY -> if (both) w.options else w.quality; RemotePart.DEVICES -> w.devices; RemotePart.DETAILS -> w.details }
+    val title = when (open) { RemotePart.SUBTITLES -> w.subtitles; RemotePart.QUALITY -> if (p.stream.isNotEmpty()) Strings.Stream.torrent else if (both) w.options else w.quality; RemotePart.DEVICES -> w.devices; RemotePart.DETAILS -> w.details }
     key(open) {
         SheetFrame(sheet, title, back = back) {
             when (open) {
@@ -495,12 +495,15 @@ private fun Remote(sheet: Sheet, cast: Cast) {
                     control.press("tracks", buildJsonObject { put("subtitle", i) })
                 }
                 RemotePart.QUALITY -> {
+                    if (p.stream.isNotEmpty()) TorrentLine(p.stream, if (!app.session.streams || !app.can(Permission.STREAM)) null else ({ status ->
+                        status?.title?.let { app.anotherOn(cast.device.id, p.stream, it, back) }
+                    }))
                     if (both) {
                         Part(w.sound)
                         Choices(p.soundChoices, p.audio) { control.press("tracks", buildJsonObject { put("audio", it) }) }
-                        Part(w.quality)
+                        if (p.stream.isEmpty()) Part(w.quality)
                     }
-                    Choices(p.qualityChoices, p.quality) { control.press("tracks", buildJsonObject { put("quality", it) }) }
+                    if (p.stream.isEmpty()) Choices(p.qualityChoices, p.quality) { control.press("tracks", buildJsonObject { put("quality", it) }) }
                 }
                 RemotePart.DEVICES -> {
                     Devices(PlaysAt(tv = cast.device.id), onPick = back)
@@ -514,11 +517,9 @@ private fun Remote(sheet: Sheet, cast: Cast) {
 
 @Composable
 private fun RemoteControls(sheet: Sheet, cast: Cast, p: Playback, control: Control) {
-    val app = LocalApp.current
     val now = control.now
     // As high with a button as without one, so nothing moves when the intro is over.
-    Row(Modifier.fillMaxWidth().heightIn(min = Size.c2), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { if (!cast.counting) Small(w.endsAt(app.format.clock(app.format.now() + (p.duration - now).seconds))) }
+    if (p.skips.isNotEmpty() || cast.counting) Row(Modifier.fillMaxWidth().heightIn(min = Size.c2), Arrangement.spacedBy(8.dp, Alignment.End), Alignment.CenterVertically) {
         if (cast.counting) Btn(w.notNow) { control.press("stay") }
         p.skipAt(now)?.let { skip ->
             Btn(if (skip.last) w.nextEpisode else skip.label, kind = Kind.SOLID, icon = "skip") { if (skip.last) control.press("next") else control.seek(skip.end) }

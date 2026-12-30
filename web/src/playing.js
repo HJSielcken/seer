@@ -8,6 +8,10 @@ import { fill, strings } from './strings.js';
 import { usualLook } from './subtitle-look.js';
 import { onTV } from './webos.js';
 
+// titlePage is the page of what plays: that of the library, or the one of Search for a
+// stream of something the library lacks. The same as Playback.route in core/model.
+export const titlePage = (p) => (p.mediaId ? `#/media/${p.mediaId}` : p.tmdbId ? `#/tmdb/${p.titleType}/${p.tmdbId}` : '');
+
 export { clock, placeSubtitle, skipAt, skipLabel } from './screen.jsx';
 
 // spoken is a time for a screen reader.

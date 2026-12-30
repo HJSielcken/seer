@@ -100,6 +100,7 @@ private fun Modifier.swipeDown(sheet: Sheet) = pointerInput(sheet) {
  * The inside of nearly every sheet: a title with what it is about, [tools] and a button to close it, a part that scrolls
  * and a [foot] that stays. [bar] stays under the head. With [fill] it is as tall as the screen allows. [scroll] off is
  * for a list that scrolls by itself. With [back] it shows a part of what was there, and [under] stands below [about].
+ * [onTitle] is where the title leads to, with what it does in words.
  */
 @Composable
 fun SheetFrame(
@@ -114,12 +115,17 @@ fun SheetFrame(
     big: Boolean = false,
     back: (() -> Unit)? = null,
     under: (@Composable () -> Unit)? = null,
+    onTitle: Pair<String, () -> Unit>? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) = Column(if (fill) Modifier.fillMaxHeight() else Modifier) {
     Row(Modifier.fillMaxWidth().swipeDown(sheet).padding(start = if (back != null) 8.dp else 18.dp, top = 16.dp, end = 10.dp, bottom = 10.dp), Arrangement.spacedBy(if (back != null) 2.dp else 12.dp), if (back != null) Alignment.CenterVertically else Alignment.Top) {
         if (back != null) IconBtn("left", Strings.Common.back, kind = Kind.PLAIN, size = 22.dp, onTap = back)
         Column(Modifier.weight(1f)) {
-            Head(title, (if (back != null) Modifier else Modifier.padding(top = 6.dp, bottom = 4.dp)).semantics { heading() }, if (big) Size.h2 else Size.h3)
+            val head = (if (back != null) Modifier else Modifier.padding(top = 6.dp, bottom = 4.dp)).semantics { heading() }
+            if (onTitle != null) Row(Modifier.tap(label = onTitle.first, onTap = onTitle.second), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                Head(title, head.weight(1f, fill = false), Size.h3)
+                Icon("right", 20.dp, color = colours.muted)
+            } else Head(title, head, if (big) Size.h2 else Size.h3)
             if (!about.isNullOrEmpty()) Small(about)
             under?.invoke()
         }
