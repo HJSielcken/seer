@@ -736,7 +736,7 @@ private fun Playing() {
     Group(f.streams) {
         Toggle("play.stream.enabled", f.streamsOn)
         if (d.now.on("play.stream.enabled")) Fold(f.streamsMore, paths = listOf("bufferMB", "streams", "qbittorrentLimits", "port").map { "play.stream.$it" }) {
-            NumberSetting("play.stream.bufferMB", f.streamsBuffer, f.streamsBufferHint, "MB")
+            NumberSetting("play.stream.bufferMB", f.streamsBuffer, unit = "MB")
             NumberSetting("play.stream.streams", f.streamsMost)
             Toggle("play.stream.qbittorrentLimits", f.streamsLimits, f.streamsLimitsHint)
             NumberSetting("play.stream.port", f.streamsPort, f.streamsPortHint)

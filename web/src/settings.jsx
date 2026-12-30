@@ -512,7 +512,7 @@ function Playing() {
         <Toggle path="play.stream.enabled" label={f.streamsOn} />
         {s.play.stream?.enabled && (
           <Fold label={f.streamsMore} path={['play.stream.bufferMB', 'play.stream.streams', 'play.stream.qbittorrentLimits', 'play.stream.port']}>
-            <Field path="play.stream.bufferMB" label={f.streamsBuffer} type="number" unit="MB" hint={f.streamsBufferHint} />
+            <Field path="play.stream.bufferMB" label={f.streamsBuffer} type="number" unit="MB" />
             <Field path="play.stream.streams" label={f.streamsMost} type="number" />
             <Toggle path="play.stream.qbittorrentLimits" label={f.streamsLimits} hint={f.streamsLimitsHint} />
             <Field path="play.stream.port" label={f.streamsPort} type="number" hint={f.streamsPortHint} />
