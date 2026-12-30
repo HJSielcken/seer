@@ -126,9 +126,11 @@ func TestOpensAppOnLG(t *testing.T) {
 		}
 	}
 	l.tv.KeepVolume(false)
-	if err := l.Control(all, id, "volume", Control{Volume: &louder}); err != nil || l.cast().Fixed {
-		t.Errorf("a volume that changes again = %+v, %v", l.cast(), err)
+	if err := l.Control(all, id, "volume", Control{Volume: &louder}); err != nil {
+		t.Errorf("a volume that changes again = %v", err)
 	}
+	// seer doesn't wait for so small a step: it hears of it from the TV a moment later.
+	until(t, "a volume that changes again", func() bool { c := l.cast(); return c.Volume == .52 && !c.Fixed })
 
 	// Another app comes in front of it, and Play on the phone brings it back.
 	o := l.watcher.Load()
