@@ -352,6 +352,7 @@ func (e *Engine) rest() {
 	if client != nil {
 		client.Close()
 		in.close()
+		e.Log.Info("no streams left, disconnected from the network of torrents")
 	}
 }
 
@@ -379,20 +380,35 @@ func (s *Stream) stop() {
 	if head != nil {
 		_ = head.Close()
 	}
+	stats := s.t.Stats()
 	s.t.Drop()
 	_ = s.memory.close()
-	s.e.Log.Info("stream ended", "release", s.Source.Name)
+	s.e.Log.Info("stream ended", "release", s.Source.Name, "after", time.Since(s.began).Round(time.Second).String(),
+		"downloadedMB", stats.BytesReadData.Int64()>>20, "uploadedMB", stats.BytesWrittenData.Int64()>>20)
 }
 
 // Use tells that something plays the stream, which keeps it until Release.
-func (s *Stream) Use() { s.mu.Lock(); s.users++; s.mu.Unlock() }
+func (s *Stream) Use() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.users++; s.users == 1 {
+		s.t.AllowDataDownload()
+		s.t.AllowDataUpload()
+	}
+}
 
-// Release is for when that is over.
+// Release is for when that is over. What came in stays for a moment, for who goes on
+// after all, but nothing more is fetched or shared: that would only keep the
+// connection busy.
 func (s *Stream) Release() {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.users--
 	s.touched = time.Now()
-	s.mu.Unlock()
+	if s.users == 0 {
+		s.t.DisallowDataDownload()
+		s.t.DisallowDataUpload()
+	}
 }
 
 func (s *Stream) inUse() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.users > 0 }
