@@ -110,4 +110,40 @@ class BackTest {
     @Test fun `a title in the library keeps its rows`() = returns("/tmdb/movie/101", "Similar", "Seven Umbrellas")
     @Test fun `a title not in the library keeps its rows`() = returns("/tmdb/movie/105", "Similar", "Seven Umbrellas")
     @Test fun `a title that changed meanwhile keeps its rows`() = returns("/media/1", "Similar", "Seven Umbrellas") { busy = true }
+
+    /** How far down the page is, once it is scrolled by a swipe or by itself. */
+    private fun depth() = compose.onAllNodes(page).onFirst().fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+
+    @Test fun `the overview of Settings keeps its place`() {
+        val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
+        val platform = FakePlatform(Slow(FakeServer(true, false)), mutableMapOf("server" to "https://seer.example.com"))
+        val app = App(platform, scope, Format(TimeZone.of("Europe/Amsterdam")))
+        app.start()
+        compose.setContent { Seer(app, seerFonts) }
+        settle()
+        compose.runOnUiThread { app.go("/settings") }
+        settle()
+        compose.onAllNodes(page).onFirst().performTouchInput { swipe(center, center - Offset(0f, 700f), 600) }
+        settle()
+        val before = depth()
+        assertTrue("the page did not scroll", before > 0)
+
+        // A section starts at its top, and Back returns to the same place, twice.
+        repeat(2) {
+            compose.onAllNodes(hasText("Email") and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick)
+            settle()
+            assertEquals(0f, depth())
+            compose.runOnUiThread { platform.backs.last()() }
+            settle()
+            assertEquals(before, depth())
+        }
+
+        // Another page over it, after which the settings load anew.
+        compose.runOnUiThread { app.go("/media/1") }
+        settle()
+        compose.runOnUiThread { platform.backs.last()() }
+        settle()
+        assertEquals(before, depth())
+        scope.cancel()
+    }
 }
