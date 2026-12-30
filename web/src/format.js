@@ -118,6 +118,14 @@ export const finishText = (d) => {
   return inTrouble(d) ? 'Stuck' : 'Waiting';
 };
 
+// finishOn is finishText on a card that stands under date: just "10:40", or
+// "Thu 03:03" when it is ready on another day.
+export const finishOn = (d, date) => {
+  const t = d.status === 'completed' || isPaused(d) ? null : finish(d);
+  if (!t) return finishText(d);
+  return iso(t) === date ? clock(t) : `${t.toLocaleDateString('en-GB', { weekday: 'short' })} ${clock(t)}`;
+};
+
 // What a release is, as the server reads it from its name: "4K" and "WEB-DL, x265".
 export const qualityName = (r) => (r.resolution === '2160p' ? '4K' : r.resolution);
 const sources = { bluray: 'Blu-ray', webdl: 'WEB-DL', webrip: 'WEBRip', remux: 'Remux', hdtv: 'HDTV', dvd: 'DVD' };

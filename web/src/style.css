@@ -72,7 +72,6 @@ img { display: block; }
 .skels.ranked > i { height: 66px; margin: 10px 0; }
 .hero-main > h1.skel { max-width: 460px; }
 .hero-main > p.skel { height: 20px; max-width: 620px; }
-.week-day > .slot.skel { height: 170px; background: var(--sunk); }
 
 /* ---- shell ---- */
 .shell { display: flex; min-height: 100vh; }
@@ -263,27 +262,34 @@ button.tag:hover { text-decoration: underline; }
 .info .actions > * { flex: 1 1 auto; padding: 0 12px; }
 .info .title-quality { display: flex; justify-content: space-between; }
 
-/* ---- this week ---- */
+/* ---- coming up ---- */
 /* Discover has the thick line of today under its title. */
-.page-head.week-head { margin-bottom: 16px; }
+.page-head.coming-head { margin-bottom: 16px; }
 .page-head.discover-head { margin: 52px 0 12px; padding-bottom: 16px; border-bottom: 6px solid var(--edge); }
 .discover-head + h3, .discover-head + .row-section > h3 { margin-top: 0; }
-.week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
-.week-day { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.week-day h2 { margin: 0; font-size: var(--h4); line-height: 1; border-top: 2px solid var(--edge); padding-top: 12px; }
-.week-day h2 span { color: var(--muted); margin-left: 4px; }
-.week-day.today h2 { border-top: 6px solid var(--edge); padding-top: 8px; }
-.slot { display: block; background: var(--card); color: var(--text); text-decoration: none; border-radius: 3px; overflow: hidden; }
-.slot > img { width: 100%; height: 92px; object-fit: cover; object-position: center 30%; background: var(--sunk); }
-.slot-text { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px 11px 13px; overflow-wrap: anywhere; }
-.slot-text strong { font-size: var(--t3); line-height: 1.25; }
-.slot-time { font: 700 var(--h3)/1 var(--head); }
-.slot .bar { height: 46px; border-radius: 0; }
-.slot .bar b { font-size: var(--h4); }
-.slot .bar .pct { left: 4px; font-size: var(--t2); }
-.slot:hover strong { text-decoration: underline; }
-.slot.live { background: var(--blue); color: var(--on-blue); }
-.slot.live .muted { color: inherit; }
+.coming-head > span { display: flex; align-items: center; gap: 20px; }
+.coming-head a { font-weight: 600; }
+.coming { display: flex; gap: 40px; }
+.coming section { min-width: 0; }
+.month { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 0 16px; padding-top: 10px; border-top: 6px solid var(--edge); font-size: var(--h2); font-weight: 700; line-height: 1; white-space: nowrap; }
+.coming.many .month { font-size: var(--h3); }
+.month span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font: 400 var(--t3)/1.2 Inter, system-ui, sans-serif; letter-spacing: 0; color: var(--muted); }
+.coming-cards { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; }
+.coming-cards > .skel { height: 230px; }
+.coming-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; color: var(--text); text-decoration: none; }
+.coming-card h4, .coming-row > b { margin: 0; font: 700 var(--h4)/1 var(--head); white-space: nowrap; }
+.coming-card h4 span, .coming-row > b span { color: var(--muted); }
+.coming-box { display: flex; flex-direction: column; flex: 1; background: var(--card); border-radius: 3px; overflow: hidden; }
+.coming-box img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; object-position: center 20%; background: var(--sunk); }
+.coming-text { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px 11px 13px; overflow-wrap: anywhere; }
+.coming-text strong { font-size: var(--t4); line-height: 1.25; }
+.coming-box > .track { margin-top: auto; }
+.coming-box .bar { border-radius: 0; }
+.coming-card:hover strong, .coming-row:hover strong { text-decoration: underline; }
+.coming-row { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--line); color: var(--text); text-decoration: none; }
+.month + .coming-row { padding-top: 0; }
+.coming-row .grow { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.coming-more { display: inline-block; margin-top: 14px; }
 .ranked { list-style: none; padding: 0; margin: 0 0 10px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); column-gap: 48px; }
 .ranked li { display: flex; align-items: center; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); }
 .rank { font: 800 var(--h2)/1 var(--head); width: 42px; text-align: center; flex: none; }
@@ -764,24 +770,14 @@ html:has(dialog[open]) { overflow: hidden; }
 
 /* ---- narrower ---- */
 @media (max-width: 1180px) {
-  .week { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
   .split { grid-template-columns: minmax(0, 1fr); }
   .search-page .preview { display: none; }
   .every { grid-template-columns: 210px minmax(0, 1fr); gap: 28px; }
 }
 @media (max-width: 1000px) {
-  .calendar, .week { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .calendar { grid-template-columns: minmax(0, 1fr); gap: 18px; }
   .day { min-height: 0; padding-bottom: 0; }
-  .day.empty:not(.today), .week-day.empty:not(.today) { display: none; }
-  .slot { display: flex; }
-  .slot.with-bar { flex-wrap: wrap; }
-  .slot > .track { flex: 0 0 100%; }
-  .slot .bar b { font-size: var(--h3); }
-  .slot .bar .pct { left: 8px; font-size: var(--t3); }
-  .slot > img { width: 76px; height: auto; min-height: 84px; }
-  .slot-text { flex: 1; min-width: 0; position: relative; justify-content: center; }
-  .slot.live .slot-text { padding-right: 120px; }
-  .slot-time { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); }
+  .day.empty:not(.today) { display: none; }
   .axis { display: none; }
   .controls { gap: 0 2px; margin: 2px -7px 0; }
   .controls button { padding: 0 7px; }
@@ -811,7 +807,7 @@ html:has(dialog[open]) { overflow: hidden; }
   .tabbar .on { color: var(--side-text); box-shadow: inset 0 3px 0 var(--side-text); }
   .tabbar .count { position: absolute; top: 0; left: calc(50% + 6px); font-size: var(--t1); min-width: 18px; padding: 0 4px; }
   .page-head { margin-bottom: 20px; gap: 14px 20px; }
-  .page-head.week-head { margin-bottom: 12px; }
+  .page-head.coming-head { margin-bottom: 12px; }
   .page-head.discover-head { padding-bottom: 8px; }
   .lead { font-size: var(--t3); }
   .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 10px; }
@@ -934,10 +930,11 @@ button.delete:hover { background: var(--bad); filter: brightness(1.1); }
 /* ---- menu ---- */
 .menu { position: relative; flex: none; }
 .menu-items { display: flex; flex-direction: column; }
-.menu > .menu-items { position: absolute; z-index: 20; right: 0; top: calc(100% + 4px); min-width: 250px; max-width: 340px; padding: 6px; background: var(--card); border: 2px solid var(--edge); border-radius: 3px; }
-.menu > .menu-items.up { top: auto; bottom: calc(100% + 4px); }
-.hero .actions > .menu > .menu-items { right: auto; left: 0; }
-.menu-items > * { display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-height: var(--c2); padding: 6px 12px; border: 0; border-radius: 3px; color: var(--text); font: 600 var(--t3)/1.3 Inter, system-ui, sans-serif; text-align: left; text-decoration: none; }
+/* A popup lies above all of the page, and menu.jsx says where. */
+.menu > .menu-items, .item-menu { position: fixed; z-index: 30; inset: auto; margin: 0; max-height: calc(100vh - 16px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 6px; background: var(--card); color: var(--text); border: 2px solid var(--edge); border-radius: 3px; }
+.menu > .menu-items { min-width: 250px; max-width: 340px; }
+.item-menu { width: 310px; }
+.menu-items > * { display: flex; flex: none; align-items: center; justify-content: flex-start; gap: 12px; min-height: var(--c2); padding: 6px 12px; border: 0; border-radius: 3px; color: var(--text); font: 600 var(--t3)/1.3 Inter, system-ui, sans-serif; text-align: left; text-decoration: none; }
 .menu-items > .danger { color: var(--bad); }
 .menu-items > :hover, .menu-items > :focus-visible { background: var(--sunk); }
 .menu-items > .danger:hover { background: var(--bad-soft); }
@@ -946,7 +943,6 @@ button.delete:hover { background: var(--bad); filter: brightness(1.1); }
 .menu-head > a { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 6px; color: var(--text); text-decoration: none; }
 .menu-head a > .grow { min-width: 0; }
 .menu-head strong, .menu-head .muted { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.item-menu { position: fixed; z-index: 30; width: 310px; padding: 6px; background: var(--card); border: 2px solid var(--edge); border-radius: 3px; }
 .menu-sheet .menu-head { padding: 12px 10px 8px 12px; }
 .menu-sheet { width: 100%; margin: auto 0 0; border-radius: 8px 8px 0 0; padding-bottom: calc(14px + env(safe-area-inset-bottom)); max-height: 85dvh; overflow-y: auto; animation: sheet-in .24s cubic-bezier(.2, .8, .3, 1); }
 .menu-sheet .picker-head { padding: 18px 10px 8px 18px; }
@@ -963,8 +959,6 @@ button.delete:hover { background: var(--bad); filter: brightness(1.1); }
 .track.short { display: flex; align-items: center; gap: 10px; }
 .track.short .pct { font-weight: 700; font-size: var(--t3); }
 .track.short b { font: 700 var(--h3)/1 var(--head); white-space: nowrap; }
-.slot.live.held { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 2px var(--line); }
-.slot.live.held .muted { color: var(--muted); }
 .group-head { margin-top: 28px; }
 /* The buttons of a long question stay in view. */
 .ask > .actions { position: sticky; bottom: -26px; margin: 20px -26px -26px; padding: 14px 26px 26px; background: var(--ground); }
@@ -1049,20 +1043,7 @@ tr.picking { cursor: pointer; }
 
 @media (max-width: 1000px) {
   /* Today in full, the days after it as a short list. */
-  .week { gap: 0; }
-  .week-day:not(.today) { position: relative; gap: 0; border-top: 1px solid var(--line); padding: 4px 0 4px 82px; min-height: 48px; }
-  .week-day:not(.today) h2 { position: absolute; left: 0; top: 13px; border: 0; padding: 0; font-size: var(--h4); }
-  .week-day:not(.today) > a.small { padding: 4px 0 8px; }
-  .week-day:not(.today) .slot { background: none; color: var(--text); }
-  .week-day:not(.today) .slot.live .muted { color: var(--muted); }
-  .week-day:not(.today) .slot { align-items: center; gap: 14px; border-radius: 0; }
-  .week-day:not(.today) .slot > img { width: 44px; height: 66px; min-height: 0; margin: 6px 0; border-radius: 2px; }
-  .week-day:not(.today) .slot-text { padding: 7px 0; gap: 1px; }
-  .week-day:not(.today) .slot.live .slot-text { padding-right: 90px; }
-  .week-day:not(.today) .slot-time { right: 0; font-size: var(--h4); }
-  .week-day.today { margin-bottom: 16px; }
   /* As high as the card, whatever the shape of the picture. */
-  .week-day.today .slot > img { width: 56px; min-height: 78px; contain: size; }
 }
 @media (max-width: 760px) {
   /* Two lines per title: its name, then the rest. */
@@ -1360,8 +1341,17 @@ html:has(.playing) { overflow: hidden; scrollbar-gutter: auto; }
 .title-tools { display: flex; justify-content: space-between; align-items: flex-start; }
 /* The icon itself ends where the page does, and on a phone it is as far from the top as from the side. */
 .player-button { margin-right: -10px; }
-@media (max-width: 760px) { .home { margin-top: -19px; } .home > .week-head:first-child { min-height: 44px; } }
+@media (max-width: 760px) { .home { margin-top: -19px; } .home > .coming-head:first-child { min-height: 44px; } }
 .going-head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-bottom: 14px; }
 .going-head h2 { margin: 0; }
 .nav-group { padding: 14px 12px 4px; font-size: var(--t2); font-weight: 600; color: var(--side-muted); }
 .nav-group:first-child { padding-top: 0; }
+@media (max-width: 1000px) {
+  .coming { flex-direction: column; gap: 26px; }
+  .month { font-size: var(--h3); margin-bottom: 14px; }
+  .coming-cards { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; }
+  /* An odd one out is as wide as the page. */
+  .coming-card:first-child:nth-last-child(odd) { grid-column: 1 / -1; }
+  .coming-card:first-child:nth-last-child(odd) img { aspect-ratio: 21/9; }
+  .coming-text strong { font-size: var(--t3); }
+}

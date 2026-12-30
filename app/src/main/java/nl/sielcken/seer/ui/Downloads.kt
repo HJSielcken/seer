@@ -174,9 +174,9 @@ fun Track(
 }
 
 @Composable
-fun TrackOf(d: Download, modifier: Modifier = Modifier, low: Boolean = false, text: String? = null, shape: Shape = rounded) {
+fun TrackOf(d: Download, modifier: Modifier = Modifier, low: Boolean = false, text: String? = null, label: String? = null, shape: Shape = rounded) {
     val format = LocalApp.current.format
-    Track((d.progress * 100).toInt(), !d.isPaused && format.finish(d) != null, format.finishText(d), "${d.mediaTitle.ifEmpty { d.title }} ${d.episodeLabel}", modifier, low, text ?: "${(d.progress * 100).toInt()}%", shape)
+    Track((d.progress * 100).toInt(), !d.isPaused && format.finish(d) != null, label ?: format.finishText(d), "${d.mediaTitle.ifEmpty { d.title }} ${d.episodeLabel}", modifier, low, text ?: "${(d.progress * 100).toInt()}%", shape)
 }
 
 // ------------------------------------------------------------ what is in one
