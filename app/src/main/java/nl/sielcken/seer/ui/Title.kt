@@ -194,7 +194,7 @@ fun TitleSkeleton() = PageList {
 }
 
 /** A button or a row of the menu. */
-private class TitleButton(val what: TitleAction, val label: String, val hint: String? = null, val lead: Boolean = what.lead, val enabled: Boolean = true, val items: List<MenuItem> = emptyList(), val run: () -> Unit = {})
+private class TitleButton(val what: TitleAction, val label: String, val hint: String? = null, val lead: Boolean = what.lead, val items: List<MenuItem> = emptyList(), val run: () -> Unit = {})
 
 @Composable
 private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, type: String, tmdbId: Long, tmdbError: String?, opened: Boolean, reload: suspend () -> Unit) {
@@ -281,7 +281,6 @@ private fun TitleContent(data: MediaPage?, item: TmdbTitle?, play: PlayInfo?, ty
         if (streams && (toWatch || !split) && (toStream != null || movie && next == null && m?.hasFile != true)) {
             add(TitleButton(TitleAction.STREAM, if (toStream == null) Strings.Stream.title else Strings.Stream.part(episodeCode(toStream.season, toStream.episode))) { stream(toStream) })
         }
-        if (m != null && manages && state?.canSearch == true) add(TitleButton(TitleAction.SEARCH, w.downloadNow, enabled = !state.searching) { act { client.post("/media/$id/search"); w.searchingFor(title) } })
         if (m != null && manages) add(TitleButton(TitleAction.AUTO, w.autoDownload) { monitor() })
         if (m != null && manages && movie && !moviePick) add(TitleButton(TitleAction.PICK, w.pick) { pickMovie() })
         if (m == null && manage) add(TitleButton(TitleAction.ADD, w.addToLibrary) { act { client.post("/library", buildJsonObject { put("type", type); put("tmdbId", tmdbId) }); w.added(title) } })
@@ -434,15 +433,15 @@ private fun TitleButtons(actions: List<TitleButton>, title: String, movie: Boole
     // Of a movie, Auto-download is where Play is and Pick download where Trailer is.
     val rows = if (movie && auto >= 0 && auto < rest.lastIndex) listOf(rest.take(auto), listOf(rest[auto]), rest.drop(auto + 1)).filter { it.isNotEmpty() } else if (rest.isEmpty() && menu.isNotEmpty()) listOf(emptyList()) else rest.chunked(3)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (big != null) Btn(big.label, Modifier.fillMaxWidth(), Kind.PRIMARY, big.what.icon, !busy && big.enabled, onTap = big.run)
-        if (stream != null) Btn(stream.label, Modifier.fillMaxWidth(), icon = stream.what.icon, enabled = !busy && stream.enabled, onTap = stream.run)
+        if (big != null) Btn(big.label, Modifier.fillMaxWidth(), Kind.PRIMARY, big.what.icon, !busy, onTap = big.run)
+        if (stream != null) Btn(stream.label, Modifier.fillMaxWidth(), icon = stream.what.icon, enabled = !busy, onTap = stream.run)
         rows.forEachIndexed { i, row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { a ->
                     if (a.what == TitleAction.AUTO) BtnBox(
                         Modifier.weight(1.4f).semantics { toggleableState = ToggleableState(monitored) }, enabled = !busy, padding = 6.dp, onTap = a.run,
                     ) { Txt(a.label, weight = FontWeight.SemiBold, lines = 1); SwitchMark(monitored, small = true) }
-                    else Btn(a.label, Modifier.weight(1f), icon = a.what.icon, enabled = !busy && a.enabled, padding = 6.dp, onTap = a.run)
+                    else Btn(a.label, Modifier.weight(1f), icon = a.what.icon, enabled = !busy, padding = 6.dp, onTap = a.run)
                 }
                 if (i == rows.lastIndex) MenuBtn(Strings.Common.moreFor(title), menu)
             }
