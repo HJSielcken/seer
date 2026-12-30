@@ -1,0 +1,60 @@
+name: Dependencies
+
+# Merges a pull request of Dependabot (.github/dependabot.yml) when every workflow that runs
+# on it has passed. One that fails stays open: push a fix to its branch and it is merged after all.
+on:
+  workflow_run:
+    workflows: [Test and publish, Android, Chromecast player, Desktop]
+    types: [completed]
+
+permissions:
+  contents: read
+
+# The last workflow to finish merges, so they take turns.
+concurrency:
+  group: dependencies-${{ github.event.workflow_run.head_sha }}
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the merge
+      pull-requests: write
+      actions: write # starts the workflows on main
+    steps:
+      - run: |
+          pr=$(gh api -X GET "repos/$GH_REPO/pulls" -f state=open -f base=main -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" \
+            --jq ".[] | select(.user.login == \"dependabot[bot]\" and .head.sha == \"$SHA\") | .number")
+          if [ -z "$pr" ]; then
+            echo "No open pull request of Dependabot is at $SHA."
+            exit 0
+          fi
+
+          # The last run of each workflow on this commit.
+          runs=$(gh api -X GET "repos/$GH_REPO/actions/runs" -f head_sha="$SHA" -f event=pull_request -F per_page=100 \
+            --jq '.workflow_runs | group_by(.workflow_id) | map(max_by(.run_number)) | .[] | "\(.path) \(.conclusion // .status)"')
+          echo "$runs"
+          if grep -qv ' success$' <<<"$runs"; then
+            echo "Not everything has passed (yet)."
+            exit 0
+          fi
+
+          gh pr merge "$pr" --merge --delete-branch --match-head-commit "$SHA"
+
+          # GitHub starts nothing on main for a merge by a workflow, so what ran on the pull
+          # request is started here: it publishes the image, the debug APK and the player.
+          for workflow in docker android cast desktop; do
+            if grep -q "^.github/workflows/$workflow.yml " <<<"$runs"; then
+              gh workflow run "$workflow.yml" --ref main
+            fi
+          done
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}

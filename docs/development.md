@@ -77,6 +77,16 @@ Until you publish the application, it opens only on TVs whose serial number you 
 console. That takes about 15 minutes; then restart the TV. While it isn't published, Chrome and
 the Android app find only those TVs by themselves. For an image you build yourself there is `--build-arg CAST_APP_ID=…`.
 
+## Updates of packages
+
+Every Monday Dependabot (`.github/dependabot.yml`) opens one pull request with the new versions of all packages:
+Go, npm, Gradle, Cargo and the Docker images, once those are three days old. When its tests pass, the **Dependencies** workflow merges it and starts the
+workflows on `main`, which publish the image and the debug APK. When something fails it stays open: push a fix to
+its branch, and it is merged after all.
+
+Update these by hand: the actions in `.github/workflows`, and what has its version in a script or an address
+(ffmpeg in the `Dockerfile`, Tauri's tool in `.github/scripts/desktop.sh`).
+
 ## Releasing
 
 Run the **Release** workflow by hand on `main` with a version, such as `0.2.0`. It

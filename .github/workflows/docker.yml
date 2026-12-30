@@ -56,6 +56,14 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
 
+  # The images it is built with are updated too, and the tests don't use those.
+  dockerfile:
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build .
+
   # Side by side with the tests, so under the name of the commit only.
   image:
     if: github.event_name != 'pull_request'

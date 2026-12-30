@@ -62,7 +62,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
   screenshots:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'screenshots')
+    # Also with new packages, as those of the screenshots are used nowhere else. Not again after that merge (dependencies.yml).
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.actor != 'github-actions[bot]') ||
+      contains(github.event.pull_request.labels.*.name, 'screenshots') ||
+      github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:
       contents: write # the screenshots, outside the branches
