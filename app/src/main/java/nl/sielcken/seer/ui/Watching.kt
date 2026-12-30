@@ -526,12 +526,13 @@ private fun RemoteControls(sheet: Sheet, cast: Cast, p: Playback, control: Contr
     }
     TimeLine(now, p.duration) { control.seek(it) }
     Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        RoundBtn("stop", w.stop, 26.dp) { sheet.close(); control.press("stop") }
+        RoundBtn("stop", w.stop, 32.dp) { sheet.close(); control.press("stop") }
         RoundBtn("back10", w.back10, 34.dp) { control.seek(now - 10) }
         RoundBtn(if (cast.isPaused) "play" else "pause", if (cast.isPaused) w.play else w.pause, 40.dp, 84.dp, Kind.PRIMARY) { control.toggle() }
         RoundBtn("on30", w.on30, 34.dp) { control.seek(now + 30) }
         val next = p.next
-        if (next == null) Box(Modifier.size(60.dp)) else RoundBtn("skip", w.next(next.title), 28.dp) { control.press("next") }
+        // Also without a next one, so Stop has something opposite it and the row is even.
+        RoundBtn("skip", if (next == null) w.noNext else w.next(next.title), 32.dp, enabled = next != null) { control.press("next") }
     }
     TVVolume(cast, control)
 }

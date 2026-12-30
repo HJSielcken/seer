@@ -142,11 +142,12 @@ function Remote({ cast, r, onClose }) {
           </div>
           <Slider value={r.now} max={p.duration} onChange={r.seek} />
           <div class="remote-buttons">
-            {button(w.stop, 'stop', 26, () => { onClose(); r.press('stop'); })}
+            {button(w.stop, 'stop', 32, () => { onClose(); r.press('stop'); })}
             {button(w.back10, 'back10', 34, () => r.seek(r.now - 10))}
             {button(r.paused ? w.play : w.pause, r.paused ? 'play' : 'pause', 40, r.toggle, 'primary')}
             {button(w.on30, 'on30', 34, () => r.seek(r.now + 30))}
-            {p.next ? button(fill(w.next, { title: p.next.title }), 'skip', 28, () => r.press('next')) : <span />}
+            {/* Also without a next one, so Stop has something opposite it and the row is even. */}
+            {button(p.next ? fill(w.next, { title: p.next.title }) : w.noNext, 'skip', 32, () => r.press('next'), 'plain', !p.next)}
           </div>
           <div class="remote-volume">
             <div>

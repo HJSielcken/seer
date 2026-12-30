@@ -34,7 +34,7 @@ import { fill, strings } from './strings.js';
 
 // Action is a button on a title, or a link that looks like one.
 function Action({ a, primary, busy }) {
-  const cls = primary ? 'primary' : '';
+  const cls = primary ? 'primary' : a.wide ? 'wide' : '';
   const inside = <><Icon name={a.icon} size={16} />{a.label}</>;
   return a.href
     ? <a class={`button ${cls}`} href={a.href} {...(a.href.startsWith('#') ? {} : { target: '_blank', rel: 'noreferrer' })}>{inside}</a>
@@ -356,7 +356,7 @@ export function Title({ from, ...at }) {
     (toWatch || !split) && links?.jellyfin && { label: 'Open in Jellyfin', icon: 'link', words: 'watch play', lead: !watching, href: links.jellyfin },
     review && { label: pending.length > 1 ? 'Review requests' : 'Review request', icon: 'requests', words: 'approve decline', lead: true, href: '#/requests?show=pending' },
     canRequest && { label: requestLabel, icon: 'plus', lead: true, run: request },
-    toStream && (toWatch || !split) && { label: type === 'tv' ? streamPart(toStream) : strings.stream.title, icon: 'play', words: 'watch torrent stream', lead: true, calm: true, run: stream(toStream) },
+    toStream && (toWatch || !split) && { label: type === 'tv' ? streamPart(toStream) : strings.stream.title, icon: 'play', words: 'watch torrent stream', lead: true, calm: true, wide: true, run: stream(toStream) },
     searchable && toManage && { label: strings.title.downloadNow, icon: 'search', words: 'search find missing', lead: true, off: isBusy, run: search },
     m && manage && toManage && { label: `Turn ${m.monitored ? 'off' : 'on'} auto-download`, icon: 'activity', words: 'monitor unmonitor', lead: true, auto: true, run: monitor },
     m && manage && toManage && type === 'movie' && { label: 'Pick download', icon: 'list', words: 'choose release manual search by hand', lead: !moviePick, hidden: moviePick, calm: true, run: () => pick(0, 0) },
