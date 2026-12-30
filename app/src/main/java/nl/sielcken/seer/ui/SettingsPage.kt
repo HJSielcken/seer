@@ -77,10 +77,13 @@ import nl.sielcken.seer.core.model.allLanguages
 import nl.sielcken.seer.core.model.at
 import nl.sielcken.seer.core.model.by
 import nl.sielcken.seer.core.model.failing
+import nl.sielcken.seer.core.model.fixed
 import nl.sielcken.seer.core.model.gigabytes
 import nl.sielcken.seer.core.model.heading
 import nl.sielcken.seer.core.model.icon
 import nl.sielcken.seer.core.model.items
+import nl.sielcken.seer.core.model.kept
+import nl.sielcken.seer.core.model.keptBy
 import nl.sielcken.seer.core.model.key
 import nl.sielcken.seer.core.model.kind
 import nl.sielcken.seer.core.model.label
@@ -254,15 +257,23 @@ fun Group(title: String? = null, content: @Composable ColumnScope.() -> Unit) = 
     Column(verticalArrangement = Arrangement.spacedBy(20.dp), content = content)
 }
 
+/** A setting that is filled in in .env, which only shows what it is. */
+@Composable
+private fun Fixed(label: String, value: String, from: String) = Labelled(label, hint = from) {
+    Txt(value)
+}
+
 @Composable
 private fun TextSetting(path: String, label: String, placeholder: String = "", hint: String? = null, secret: Boolean = false, keyboard: KeyboardType = if (secret) KeyboardType.Password else KeyboardType.Text) {
     val d = LocalDraft.current
+    d.saved.fixed(path)?.let { return Fixed(label, if (secret) "••••••••" else d.saved.text(path), it) }
     Labelled(label, hint = hint, changed = d.changed(path)) { Field(d.now.text(path), { d[path] = it }, placeholder = placeholder, secret = secret, keyboard = keyboard, label = label) }
 }
 
 @Composable
 private fun NumberSetting(path: String, label: String, hint: String? = null, unit: String? = null) {
     val d = LocalDraft.current
+    d.saved.fixed(path)?.let { return Fixed(label, listOfNotNull("${d.saved.number(path).toLong()}", unit).joinToString(" "), it) }
     Labelled(label, hint = hint, changed = d.changed(path)) {
         Field(
             "${d.now.number(path).toLong()}", { text ->
@@ -338,7 +349,8 @@ private fun SizeSetting(kind: String, label: String, least: String, most: String
 @Composable
 private fun Toggle(path: String, label: String, hint: String? = null) {
     val d = LocalDraft.current
-    SwitchRow(label, d.now.on(path), hint = hint, changed = d.changed(path)) { d[path] = it }
+    val fixed = d.saved.fixed(path)
+    SwitchRow(label, d.now.on(path), hint = fixed ?: hint, enabled = fixed == null, changed = d.changed(path)) { d[path] = it }
 }
 
 @Composable
@@ -367,6 +379,15 @@ private fun TagBtn(text: String, icon: String, label: String, dashed: Boolean = 
     }
 }
 
+/** One item of a list, with a cross unless it has to stay. */
+@Composable
+private fun Tag(name: String, kept: Boolean, onRemove: () -> Unit) {
+    if (!kept) return TagBtn(name, "x", w.removeValue(name), onTap = onRemove)
+    Box(Modifier.heightIn(min = Size.c2).clip(rounded).background(colours.card).padding(horizontal = 11.dp), Alignment.Center) { Txt(name, weight = FontWeight.SemiBold) }
+}
+
+private fun hints(vararg of: String?) = of.filter { !it.isNullOrEmpty() }.joinToString("\n")
+
 /** A list of words. Done or a comma adds one. */
 @Composable
 private fun Tags(path: String, label: String, hint: String? = null, placeholder: String = w.add) {
@@ -378,9 +399,10 @@ private fun Tags(path: String, label: String, hint: String? = null, placeholder:
         if (more.isNotEmpty()) d[path] = list + more
         text = ""
     }
-    Labelled(label, hint = hint, changed = d.changed(path)) {
+    val kept = d.saved.kept(path)
+    Labelled(label, hint = hints(hint, d.saved.keptBy(path)), changed = d.changed(path)) {
         Flow(gap = 6.dp) {
-            list.forEach { v -> TagBtn(v, "x", w.removeValue(v)) { d[path] = list - v } }
+            list.forEach { v -> Tag(v, v in kept) { d[path] = list - v } }
             Field(
                 text, { if (it.endsWith(',')) add(it) else text = it }, Modifier.width(150.dp).onFocusChanged { if (!it.isFocused && text.isNotEmpty()) add(text) },
                 placeholder, onAction = { add(text) }, label = w.addTo(label),
@@ -396,9 +418,10 @@ private fun Languages(path: String, label: String, hint: String? = null, special
     val d = LocalDraft.current
     val list = d.now.texts(path)
     fun name(code: String) = special[code] ?: languageName(code)
-    Labelled(label, hint = hint, changed = d.changed(path)) {
+    val kept = d.saved.kept(path)
+    Labelled(label, hint = hints(hint, d.saved.keptBy(path, ::name)), changed = d.changed(path)) {
         Flow(gap = 6.dp) {
-            list.forEach { code -> TagBtn(name(code), "x", w.removeValue(name(code))) { d[path] = list - code } }
+            list.forEach { code -> Tag(name(code), code in kept) { d[path] = list - code } }
             TagBtn(w.addLanguage, "plus", w.addTo(label), dashed = true) {
                 val rest = (special.keys + allLanguages.sortedBy(::name)).filter { it !in list }
                 app.pick(w.addLanguage, rest.map { Triple(it, name(it), null) }, "") { d[path] = list + it }
@@ -414,7 +437,8 @@ private fun Ladder(path: String, label: String, hint: String) {
     val c = colours
     val list = d.now.texts(path)
     fun move(i: Int, by: Int) { d[path] = list.toMutableList().apply { add(i + by, removeAt(i)) } }
-    Labelled(label, hint = hint, changed = d.changed(path)) {
+    val kept = d.saved.kept(path)
+    Labelled(label, hint = hints(hint, d.saved.keptBy(path)), changed = d.changed(path)) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             list.forEachIndexed { i, r ->
                 Ink(if (i == 0) c.onSolid else c.text) {
@@ -425,7 +449,7 @@ private fun Ladder(path: String, label: String, hint: String) {
                         Head(r, Modifier.weight(1f), Size.h4, FontWeight.ExtraBold)
                         IconBtn("up", w.moveUp(r), kind = Kind.PLAIN, size = 16.dp, enabled = i > 0) { move(i, -1) }
                         IconBtn("down", w.moveDown(r), kind = Kind.PLAIN, size = 16.dp, enabled = i < list.lastIndex) { move(i, 1) }
-                        IconBtn("x", f.notAllow(r), kind = Kind.PLAIN, size = 16.dp) { d[path] = list - r }
+                        IconBtn("x", f.notAllow(r), kind = Kind.PLAIN, size = 16.dp, enabled = r !in kept) { d[path] = list - r }
                     }
                 }
             }

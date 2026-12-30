@@ -12,10 +12,6 @@ const ownID = "ABCD1234"
 
 func TestOwnPlayer(t *testing.T) {
 	l, ctx := newLab(t, nil), context.Background()
-	t.Setenv("SEER_CAST_APP", "99999999")
-	if got := l.ownApp(); got != "99999999" {
-		t.Errorf("from the environment: %q", got)
-	}
 	l.settings.Play.CastApp = " abcd1234 "
 	files := &fakeFiles{}
 	l.Files = files
