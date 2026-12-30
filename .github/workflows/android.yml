@@ -70,6 +70,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.build.outputs.id }}
           path: out
+          skip-decompress: true # an APK is a zip too
       - run: .github/scripts/android.sh release
         env:
           GH_TOKEN: ${{ github.token }}
