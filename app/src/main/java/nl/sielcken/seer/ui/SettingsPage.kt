@@ -144,7 +144,11 @@ fun SettingsPage(route: String) {
     }
     app.platform.Back(section != null) { key = ""; found = false }
     val d = draft
-    val scroll = key(key) { rememberLazyListState() }
+    // A section starts at its top, and going back returns to where you were in the overview.
+    val overview = rememberLazyListState()
+    val own = key(key) { rememberLazyListState() }
+    // While the settings load the page is short, which would lose the place.
+    val scroll = if (d == null) rememberLazyListState() else if (section == null) overview else own
     Box(Modifier.fillMaxSize()) {
         PageList(scroll) {
             item {
@@ -162,7 +166,10 @@ fun SettingsPage(route: String) {
                     }
                     if (hits.isEmpty()) Txt(w.notFound, color = colours.muted)
                 }
-                Select(w.section, listOf("" to w.overview) + SettingsSection.entries.map { it.key to it.label }, key, Modifier.padding(top = 12.dp, bottom = 22.dp), strong = true) { key = it; found = false }
+                Select(w.section, listOf("" to w.overview) + SettingsSection.entries.map { it.key to it.label }, key, Modifier.padding(top = 12.dp, bottom = 22.dp), strong = true) {
+                    if (it.isEmpty()) overview.requestScrollToItem(0)
+                    key = it; found = false
+                }
                 Head(section?.label ?: w.overview, Modifier.padding(bottom = 14.dp).semantics { heading() }, Size.h2, FontWeight.ExtraBold)
                 CompositionLocalProvider(LocalDraft provides d, LocalFound provides found) {
                     if (section == null) Overview(system.data) { key = it.key; found = false }

@@ -9,9 +9,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/cookiejar"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -44,8 +46,10 @@ type solution struct {
 func (s *Solver) open(ctx context.Context, u, form string, cookies []*http.Cookie) (solution, error) {
 	timeout := time.Minute
 	if t, ok := ctx.Deadline(); ok {
-		// It gives up just before we do, so that we hear why.
-		timeout = max(time.Until(t)-2*time.Second, time.Second)
+		// It has to give up before we do, or we never hear why. It counts from
+		// when its browser runs, and starting that takes seconds.
+		left := time.Until(t)
+		timeout = max(left-min(left/4, 10*time.Second), time.Second)
 	}
 	in := map[string]any{"cmd": "request.get", "url": u, "maxTimeout": timeout.Milliseconds()}
 	if form != "" {
@@ -105,14 +109,30 @@ func (s *Solver) do(req *http.Request, out any) error {
 	if c == nil {
 		c = http.DefaultClient // ctx has the time limit
 	}
+	// A time limit reads the same whether nothing is there or it is still busy
+	// with the page, so note whether there was a connection.
+	var reached atomic.Bool
+	req = req.WithContext(httptrace.WithClientTrace(req.Context(), &httptrace.ClientTrace{
+		GotConn: func(httptrace.GotConnInfo) { reached.Store(true) },
+	}))
+	start := time.Now()
+	failed := func(err error) error {
+		switch {
+		case !reached.Load():
+			return fmt.Errorf("FlareSolverr can't be reached: %w", err)
+		case errors.Is(err, context.DeadlineExceeded):
+			return fmt.Errorf("FlareSolverr was still busy after %.0f seconds: %w", time.Since(start).Seconds(), err)
+		}
+		return fmt.Errorf("FlareSolverr gave no usable answer: %w", err)
+	}
 	resp, err := c.Do(req)
 	if err != nil {
-		return fmt.Errorf("FlareSolverr: %w", err)
+		return failed(err)
 	}
 	defer resp.Body.Close()
 	// What went wrong is in the JSON, also with status 500.
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(out); err != nil {
-		return fmt.Errorf("FlareSolverr: %s: %w", resp.Status, err)
+		return failed(fmt.Errorf("%s: %w", resp.Status, err))
 	}
 	return nil
 }

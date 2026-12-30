@@ -3,7 +3,7 @@
 import { createContext } from 'preact';
 import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import { api, can } from './api.js';
-import { useFetch, useRefresh } from './hooks.js';
+import { useFetch, useLanding, useRefresh } from './hooks.js';
 import { Check, Error, SaveBar, Skeleton } from './components.jsx';
 import { tvLine } from './device.js';
 import { useCommands } from './commands.js';
@@ -827,6 +827,7 @@ export function Settings({ section }) {
   };
   useCommands([dirty && { label: 'Save settings', icon: 'check', run: submit }, dirty && { label: 'Undo changes to settings', icon: 'x', run: () => setS(saved) }]);
 
+  useLanding(!!s);
   if (!s) return err ? <Error error={err} /> : <Skeleton kind="rows" />;
   return (
     <Draft.Provider value={{ s, saved, set, save, dirty }}>

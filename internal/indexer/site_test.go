@@ -3,6 +3,7 @@ package indexer
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -80,6 +81,57 @@ func TestSolverTrouble(t *testing.T) {
 	}
 	if _, err = (&Site{}).Get(context.Background(), site.URL); err != errChallenge {
 		t.Errorf("without a solver: %v", err)
+	}
+}
+
+// What seer says depends on whether FlareSolverr was there at all.
+func TestSolverTooSlowOrGone(t *testing.T) {
+	var gaveIt, allowed time.Duration
+	done := make(chan struct{})
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			MaxTimeout int64 `json:"maxTimeout"`
+		}
+		json.NewDecoder(r.Body).Decode(&in)
+		gaveIt = time.Duration(in.MaxTimeout) * time.Millisecond
+		<-done
+	}))
+	defer slow.Close()
+	defer close(done)
+	garbage := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		w.Write([]byte("<html>"))
+	}))
+	defer garbage.Close()
+	gone := httptest.NewServer(nil)
+	gone.Close()
+	// Its packets go nowhere: the time limit passes before there is a connection.
+	silent := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}}}
+	for _, c := range []struct {
+		name, want string
+		solver     *Solver
+		limit      time.Duration
+	}{
+		{"slow", "was still busy", &Solver{URL: slow.URL}, 1500 * time.Millisecond},
+		{"silent", "can't be reached", &Solver{URL: "http://flaresolverr:8191", HTTP: silent}, 50 * time.Millisecond},
+		{"gone", "can't be reached", &Solver{URL: gone.URL}, 5 * time.Second},
+		{"garbage", "no usable answer", &Solver{URL: garbage.URL}, 5 * time.Second},
+	} {
+		ctx, cancel := context.WithTimeout(context.Background(), c.limit)
+		_, err := c.solver.open(ctx, "http://site/", "", nil)
+		cancel()
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		if c.name == "slow" {
+			allowed = c.limit
+		}
+	}
+	if gaveIt <= 0 || gaveIt > allowed*3/4 {
+		t.Errorf("FlareSolverr got %s of %s", gaveIt, allowed)
 	}
 }
 
