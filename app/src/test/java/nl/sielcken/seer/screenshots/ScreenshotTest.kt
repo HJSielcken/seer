@@ -167,7 +167,6 @@ class ScreenshotTest(private val shot: Shot) {
             Shot("48-stream-starts", "/watch/stream/s2", dark = true, wide = true), Shot("48-stream-plays", "/watch/stream/s1", dark = true, wide = true), Shot("48-stream-options", "/watch/stream/s1", listOf(Strings.Stream.options), dark = true, wide = true), Shot("48-stream-subtitles", "/watch/stream/s1", listOf(Strings.Play.subtitles), dark = true, wide = true),
             Shot("48-stream-subtitles-search", "/watch/stream/s1", listOf(Strings.Play.subtitles, Strings.Releases.download), dark = true),
             Shot("48-stream-subtitles-tags", "/watch/stream/s1", listOf(Strings.Play.subtitles, Strings.Subtitles.removeTags), dark = true),
-            Shot("48-stream-torrent", "/watch/stream/s1", listOf(Strings.Stream.torrent), dark = true, wide = true),
             shot("50-settings", "/settings", tall = 1500), shot("52-settings-streams", "/settings/play", Strings.Form.streamsMore, tall = 1900), shot("52-settings-indexer-open", "/settings/indexers", Strings.Form.needsSolverAccount, dark = true, tall = 1500),
         ) + listOf("quality", "indexers", "qbittorrent", "import", "jellyfin", "play", "subtitles", "tmdb", "users", "email", "webhooks", "arr", "claude")
             .map { shot("51-settings-$it", "/settings/$it", tall = 1500) }

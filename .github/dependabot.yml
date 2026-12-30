@@ -1,0 +1,70 @@
+# Every Monday one pull request with the updates of all packages. dependencies.yml merges
+# it when it passes. A version has to be out for three days first. The actions in .github/workflows aren't in it, on purpose.
+version: 2
+
+multi-ecosystem-groups:
+  packages:
+    schedule:
+      interval: weekly
+      day: monday
+      time: '04:00'
+      timezone: Europe/Amsterdam
+
+updates:
+  # The server.
+  - package-ecosystem: gomod
+    directory: /
+    patterns: ['*']
+    multi-ecosystem-group: packages
+    cooldown:
+      default-days: 3
+
+  # The web app, also on the TV and the desktop.
+  - package-ecosystem: npm
+    directory: /web
+    patterns: ['*']
+    multi-ecosystem-group: packages
+    cooldown:
+      default-days: 3
+
+  # The Android app and core/.
+  - package-ecosystem: gradle
+    directory: /
+    patterns: ['*']
+    multi-ecosystem-group: packages
+    cooldown:
+      default-days: 3
+    ignore:
+      # The Android that Robolectric asks for by its exact version (gradle/libs.versions.toml).
+      - dependency-name: org.robolectric:android-all-instrumented
+
+  # The desktop app.
+  - package-ecosystem: cargo
+    directory: /desktop
+    patterns: ['*']
+    multi-ecosystem-group: packages
+    cooldown:
+      default-days: 3
+    ignore:
+      # The same ones that tauri uses, so they go up with tauri.
+      - dependency-name: gtk
+      - dependency-name: soup3
+      - dependency-name: webkit2gtk
+
+  # The images the server is built with.
+  - package-ecosystem: docker
+    directory: /
+    patterns: ['*']
+    multi-ecosystem-group: packages
+    cooldown:
+      default-days: 3
+    ignore:
+      # Its version is that of the ffmpeg package in the Dockerfile (noble).
+      - dependency-name: ubuntu
+
+  - package-ecosystem: docker-compose
+    directory: /deploy/fail2ban
+    patterns: ['*']
+    multi-ecosystem-group: packages
+    cooldown:
+      default-days: 3
