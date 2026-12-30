@@ -92,11 +92,15 @@ func TestHeadline(t *testing.T) {
 
 func TestTrouble(t *testing.T) {
 	for raw, want := range map[string]string{
-		"context deadline exceeded":                                "No answer.",
-		"dial tcp: lookup prowlarr on 127.0.0.11:53: no such host": "The address doesn't exist, or seer can't find it.",
-		"dial tcp 10.0.0.2:9696: connect: connection refused":      "seer can't connect.",
-		"HTTP 503 Service Unavailable":                             "Has a problem of its own. Usually works again later.",
-		"something else":                                           "",
+		"context deadline exceeded":                                                                                   "No answer.",
+		"dial tcp: lookup prowlarr on 127.0.0.11:53: no such host":                                                    "The address doesn't exist, or seer can't find it.",
+		"dial tcp 10.0.0.2:9696: connect: connection refused":                                                         "seer can't connect.",
+		"HTTP 503 Service Unavailable":                                                                                "Has a problem of its own. Usually works again later.",
+		`FlareSolverr can't be reached: Post "http://flaresolverr:8191/v1": context deadline exceeded`:                "seer can't reach FlareSolverr.",
+		`FlareSolverr was still busy after 55 seconds: Post "http://flaresolverr:8191/v1": context deadline exceeded`: "FlareSolverr took too long to get past the Cloudflare check.",
+		"FlareSolverr gave no usable answer: 502 Bad Gateway: invalid character '<'":                                  "FlareSolverr gave no usable answer.",
+		"FlareSolverr could not pass the Cloudflare check: Error solving the challenge. Timeout after 45.0 seconds.":  "FlareSolverr can't get past the Cloudflare check.",
+		"something else": "",
 	} {
 		if got := trouble(raw); got != want {
 			t.Errorf("%q: got %q, want %q", raw, got, want)
