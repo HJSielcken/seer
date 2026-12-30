@@ -114,6 +114,9 @@ func (s *Service) Load(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if changed := st.ApplyEnv(); len(changed) > 0 {
+		s.Log.Warn("settings from the environment replace what was saved in seer", "variables", strings.Join(changed, ", "))
+	}
 	s.apply(st)
 	return nil
 }
@@ -146,7 +149,10 @@ func (s *Service) Settings() config.Settings {
 	return s.settings
 }
 
+// SaveSettings keeps the settings, except for those from the environment: they stay
+// as they are there.
 func (s *Service) SaveSettings(ctx context.Context, st config.Settings) error {
+	st.ApplyEnv()
 	if err := s.Store.SaveSettings(ctx, st); err != nil {
 		return err
 	}

@@ -1,5 +1,6 @@
 package nl.sielcken.seer.core.model
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -24,6 +25,21 @@ class SettingsSectionTest {
         assertFalse(s.on("a"))
         assertTrue(s.texts("a").isEmpty() && s.items("a.b").isEmpty())
         assertTrue(sameSetting(s.at("a"), null))
+    }
+
+    @Test fun `what is filled in in env can't be changed here`() {
+        val s = buildJsonObject { put("fromEnv", buildJsonObject { put("tmdb.apiKey", JsonPrimitive("SEER_TMDB_API_KEY")) }) }
+        assertTrue("SEER_TMDB_API_KEY" in s.fixed("tmdb.apiKey")!!)
+        assertEquals(null, s.fixed("tmdb.region"))
+        assertEquals(null, buildJsonObject { }.fixed("tmdb.apiKey")) // an older server
+    }
+
+    @Test fun `items from env stay in a list`() {
+        val list = buildJsonObject { put("name", JsonPrimitive("SEER_CHROMECASTS")); put("items", JsonArray(listOf(JsonPrimitive("10.0.0.2")))) }
+        val s = buildJsonObject { put("listsFromEnv", buildJsonObject { put("play.chromecasts", list) }) }
+        assertEquals(listOf("10.0.0.2"), s.kept("play.chromecasts"))
+        assertEquals("tv 10.0.0.2: set by SEER_CHROMECASTS in .env", s.keptBy("play.chromecasts") { "tv $it" })
+        assertEquals(null, s.keptBy("subtitles.languages"))
     }
 
     @Test fun `finds a section by a word in it`() {
