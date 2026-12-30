@@ -829,10 +829,10 @@ html:has(dialog[open]) { overflow: hidden; }
   .hero-main { display: contents; }
   .hero-main > * { grid-column: 1 / -1; margin: 0; }
   .hero-main > h1 { grid-column: 2; align-self: end; font-size: var(--h2); }
-  .hero .actions, .hero .lead { margin: 0; }
+  .hero .actions, .hero .lead, .hero .where { margin: 0; }
   .hero .actions > :not(.menu) { flex: 1 1 26%; padding: 0 6px; }
-  /* Of a movie, Auto-download is where Play is and Pick download where Trailer is. */
-  .hero .actions.movie > .auto:has(+ button) { flex-basis: 100%; }
+  /* Auto-download is where Play is, on a row of its own, and Pick download where Trailer is. */
+  .hero .actions > .auto:has(+ button) { flex-basis: 100%; }
   .hero .actions > .primary, .hero .actions > .wide { flex-basis: 100%; }
   .missing-search > button { justify-self: stretch; }
   @media (min-width: 360px) { .hero .actions > .auto { gap: 6px; white-space: nowrap; } }

@@ -7,7 +7,7 @@ import { fill, strings } from './strings.js';
 
 const labels = {
   available: 'Ready', partial: strings.status.partial, downloading: 'Downloading',
-  wanted: 'Searching', notfound: 'Not found yet', space: 'No disk space', waiting: 'Waiting for release', unmonitored: 'Not downloaded', pending: 'Waiting for approval', declined: 'Declined',
+  wanted: 'Searching', notfound: strings.status.notfound, space: 'No disk space', waiting: 'Waiting for release', unmonitored: 'Not downloaded', pending: 'Waiting for approval', declined: 'Declined',
 };
 
 export const statusLabel = (status) => labels[status] || status;

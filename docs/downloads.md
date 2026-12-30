@@ -40,7 +40,7 @@ How seer finds a release, and what you can do when it finds the wrong one or non
 
 While nothing is found the title page says so, with how many releases there were,
 why seer took none of them and when it searches again. The library shows it as
-**Not found yet**.
+**No release found**.
 
 **Pick download** on a movie, season or episode shows what the indexers have, the
 best match first, with a link to its page on the site. What doesn't fit your

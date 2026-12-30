@@ -77,8 +77,8 @@ fun BlockedPage() {
     fun unblock(query: String, done: String) = app.launch { app.client.delete("/blocked?$query"); app.toast(done) }
     PageList {
         item {
+            IconBtn("left", Strings.Common.backTo(Strings.Pages.downloads), Modifier.padding(bottom = 18.dp), size = 20.dp) { app.back() }
             PageHead(w.title)
-            Btn(Strings.Pages.downloads, icon = "left") { app.go("/downloads") }
             if (!blocked.data.isNullOrEmpty()) SearchField(typed, w.search, Modifier.padding(top = 14.dp)) { typed = it }
             blocked.error?.let { ErrorBox(it) }
             Box(Modifier.padding(top = 20.dp))

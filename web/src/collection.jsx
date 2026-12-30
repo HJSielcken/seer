@@ -82,7 +82,7 @@ export function Collection({ movieId }) {
       <div class="section-head">
         <div><h2>{c.name}</h2><p class="muted">You have {have} of {plural(c.parts.length, 'movie')}.{c.followedBy ? ` Followed by ${c.followedBy}.` : ''}</p></div>
         <div class="actions">
-          {can('request') && missing.length > 0 && <button class="solid" onClick={() => setRequesting(true)}><Icon name="plus" size={16} />Request missing</button>}
+          {can('request') && missing.length > 0 && <button class="primary" onClick={() => setRequesting(true)}><Icon name="plus" size={16} />Request missing</button>}
           {can('manage_library') && <button aria-pressed={!!c.followedBy} onClick={follow}>{c.followedBy ? 'Stop following' : 'Follow'}</button>}
         </div>
       </div>

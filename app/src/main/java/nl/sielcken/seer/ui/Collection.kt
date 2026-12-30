@@ -65,7 +65,7 @@ fun CollectionPart(movieId: Long) {
             Txt(w.have(c.parts.count { it.status == "available" }, Count.movies(c.parts.size)) + if (followed) w.followedBy(c.followedBy) else "", Modifier.padding(top = 4.dp), color = colours.muted)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (app.can(Permission.REQUEST) && missing.isNotEmpty()) Btn(w.requestMissing, kind = Kind.SOLID, icon = "plus") { app.requestParts(c.name, missing) }
+            if (app.can(Permission.REQUEST) && missing.isNotEmpty()) Btn(w.requestMissing, kind = Kind.PRIMARY, icon = "plus") { app.requestParts(c.name, missing) }
             if (app.can(Permission.LIBRARY)) Btn(if (followed) w.stop else w.follow) { follow() }
         }
     }
