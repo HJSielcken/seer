@@ -135,6 +135,7 @@ type Stream struct {
 	memory  *memory
 	began   time.Time
 	started chan struct{} // closed once it is ready or failed
+	subs    subtitles
 
 	mu      sync.Mutex
 	state   string
@@ -242,8 +243,7 @@ func (e *Engine) start(set config.Stream) error {
 	c.DefaultStorage = newMemory(smallest) // each torrent has its own
 	c.EstablishedConnsPerTorrent = 80
 	c.Seed = false
-	c.NoUpload = set.UploadKB <= 0
-	c.DownloadRateLimiter, c.UploadRateLimiter = e.speed.start(set)
+	c.DownloadRateLimiter, c.UploadRateLimiter = e.speed.start()
 	if e.Change != nil {
 		e.Change(c)
 	}
@@ -474,6 +474,7 @@ func (s *Stream) prepare() error {
 		}
 		return err
 	}
+	s.findSubtitles(all, i, &media)
 	s.mu.Lock()
 	s.media = media
 	s.mu.Unlock()

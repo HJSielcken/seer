@@ -33,6 +33,27 @@ export function parseVTT(text) {
   return cues;
 }
 
+// readCues gets the lines of a subtitle. One in a torrent that comes in (live) has more of
+// them later, so it looks again now and then. It gives what ends that.
+const readAgain = 4000;
+export function readCues(url, live, onCues, failed) {
+  const stop = new AbortController();
+  let timer, last;
+  const read = async () => {
+    try {
+      const res = await fetch(url, { signal: stop.signal });
+      if (!res.ok) throw 0;
+      const text = await res.text();
+      if (text !== last) onCues(parseVTT(last = text));
+    } catch {
+      if (!stop.signal.aborted && last === undefined) { last = ''; failed(); }
+    }
+    if (live && !stop.signal.aborted) timer = setTimeout(read, readAgain);
+  };
+  read();
+  return () => { stop.abort(); clearTimeout(timer); };
+}
+
 const entities = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&nbsp;': '\u00a0', '&lrm;': '', '&rlm;': '' };
 
 // styled makes elements of a cue, which only knows bold, italics and underline.

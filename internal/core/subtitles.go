@@ -302,25 +302,14 @@ func (s *Service) FindSubtitles(ctx context.Context, f store.File, lang, words s
 	if m.Year > 0 {
 		q.Titles = append(q.Titles, strconv.Itoa(m.Year))
 	}
-	sites.SearchEach(ctx, q, func(p subs.Progress) {
-		st = SubtitleSearch{Subtitles: []FoundSubtitle{}, Errors: errStrings(p.Errors), Sites: p.Sites, Waiting: p.Waiting}
-		for _, sub := range subs.Rank(p.Found, subtitleVideo(f)) {
-			blocked, berr := s.Store.SubtitleIDBlocked(ctx, sub.Provider, sub.ID)
-			if berr != nil {
-				err = berr
-			}
-			sub.Blocked = blocked
-			found := FoundSubtitle{Subtitle: sub}
-			found.Source, found.Group = describeSubtitle(sub.Release)
-			st.Subtitles = append(st.Subtitles, found)
+	s.searchSubtitles(ctx, sites, q, subtitleVideo(f), filepath.Base(f.Path), func(state SubtitleSearch, serr error) {
+		if st = state; serr != nil {
+			err = serr
 		}
 		if on != nil && err == nil {
 			on(st)
 		}
 	})
-	for _, e := range st.Errors {
-		s.Log.Warn("subtitle search", "file", filepath.Base(f.Path), "lang", lang, "err", e)
-	}
 	return st, err
 }
 

@@ -303,12 +303,8 @@ type Stream struct {
 	// there can be at once.
 	BufferMB int `json:"bufferMB"`
 	Streams  int `json:"streams"`
-	// DownloadKB is the most that comes in a second; 0 is no limit. UploadKB is how
-	// much others get back meanwhile; 0 is nothing. Both are for all streams together.
-	DownloadKB int `json:"downloadKB"`
-	UploadKB   int `json:"uploadKB"`
-	// QBittorrentLimits has a lower limit of qBittorrent count too, the one it has at that
-	// moment: it can have others at night.
+	// QBittorrentLimits has all streams together keep to the speed limits of qBittorrent,
+	// those it has at that moment: it can have others at night.
 	QBittorrentLimits bool `json:"qbittorrentLimits"`
 	// Port is where others can reach seer for it, when the router lets them; 0 is
 	// any.
@@ -423,7 +419,7 @@ func Default() Settings {
 			Enabled:     true,
 			Cast:        true,
 			Chromecasts: splitList(os.Getenv("SEER_CHROMECASTS")),
-			Stream:      Stream{Enabled: true, BufferMB: 1024, Streams: 2, UploadKB: 512, QBittorrentLimits: true},
+			Stream:      Stream{Enabled: true, BufferMB: 1024, Streams: 2, QBittorrentLimits: true},
 		},
 		SearchIntervalMinutes: 360,
 		FeedIntervalMinutes:   30,

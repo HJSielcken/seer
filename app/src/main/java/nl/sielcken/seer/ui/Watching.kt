@@ -473,7 +473,7 @@ private fun Remote(sheet: Sheet, cast: Cast) {
             RemoteControls(sheet, cast, p, control)
             Row(Modifier.fillMaxWidth().padding(top = 16.dp).lineTop(colours.line).padding(top = 6.dp)) {
                 Ink(colours.muted) {
-                    if (p.subtitles.isNotEmpty() || p.file != 0L && app.can(Permission.LIBRARY)) MoreBtn("subtitle", w.subtitles) { part = RemotePart.SUBTITLES }
+                    if (p.subtitles.isNotEmpty() || (if (p.stream.isEmpty()) p.file != 0L && app.can(Permission.LIBRARY) else app.can(Permission.STREAM))) MoreBtn("subtitle", w.subtitles) { part = RemotePart.SUBTITLES }
                     MoreBtn("tune", w.quality) { part = RemotePart.QUALITY }
                     MoreBtn("devices", w.devices) { part = RemotePart.DEVICES }
                     MoreBtn("info", Strings.Common.details) { part = RemotePart.DETAILS }

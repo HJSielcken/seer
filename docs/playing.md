@@ -83,14 +83,17 @@ torrent: those that play on your device come first, the best of them on top. In 
   few seconds or more.
 - Two streams can run at once. One stops fetching the moment somebody quits, and a minute later it is gone.
 - A stream fills its memory as fast as your connection goes. When that slows down the rest of the house, set
-  **Download at most** in the same place. It keeps to the speed limits of qBittorrent too, also its alternative
-  ones, unless you turn that off. The video needs its bit rate: 8 Mbps is 1000 KB per second.
+  a speed limit in qBittorrent: streams keep to it too, also to its alternative one, unless you turn that off under
+  **Memory, speed and connections**. The video needs its bit rate: 8 Mbps is 1000 KB per second.
 - seer sends the file as it is, so your device has to play it. A name doesn't tell everything: those that
   most likely don't play are at the bottom, and you can still try them.
 - seer connects to others by itself, not through qBittorrent. They see the address of your server, as they do for a
-  download, and get a little back while you watch (512 KB per second, also in Settings). If qBittorrent goes through a
+  download, and get a little back while you watch (at most 512 KB per second). If qBittorrent goes through a
   VPN, a stream doesn't, unless seer does too. To reach more people,
   [open a port](install.md#a-port-for-streams).
+- Under **Subtitles** in the player are those in the video and those that come with the torrent. **Download** finds
+  others, or takes your own `.srt` file. They are gone with the stream. Those in the video come in along with it, so
+  after a jump they can take a few seconds. Subtitles that are pictures, as on a Blu-ray, can't be shown.
 - seer doesn't remember where you were in a stream, and it has no next episode yet.
 - The app for an LG TV can't start one. Start it on your phone or computer, for that TV.
 

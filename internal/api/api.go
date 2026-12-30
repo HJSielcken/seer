@@ -1209,19 +1209,28 @@ func (s *Server) addSubtitle(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var in struct {
-		Data []byte `json:"data"` // base64
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<20)).Decode(&in); err != nil {
-		writeErr(w, http.StatusBadRequest, errors.New("choose a subtitle file of at most 5 MB"))
+	data, ok := subtitleBody(w, r)
+	if !ok {
 		return
 	}
-	key, err := s.Svc.AddSubtitle(r.Context(), f, r.PathValue("lang"), in.Data)
+	key, err := s.Svc.AddSubtitle(r.Context(), f, r.PathValue("lang"), data)
 	if err != nil {
 		subtitleFail(w, err)
 		return
 	}
 	writeJSON(w, map[string]string{"key": key})
+}
+
+// subtitleBody reads the file that somebody adds.
+func subtitleBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
+	var in struct {
+		Data []byte `json:"data"` // base64
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<20)).Decode(&in); err != nil {
+		writeErr(w, http.StatusBadRequest, errors.New("choose a subtitle file of at most 5 MB"))
+		return nil, false
+	}
+	return in.Data, true
 }
 
 func (s *Server) pathFile(w http.ResponseWriter, r *http.Request) (store.File, bool) {

@@ -93,6 +93,43 @@ func timescale(b []byte) int64 { // of mvhd and mdhd alike
 }
 
 func mp4Text(ctx context.Context, r io.ReaderAt, moov []byte, number int64) ([]Cue, error) {
+	list, err := mp4Samples(moov, number)
+	if err != nil {
+		return nil, err
+	}
+	var out []Cue
+	for _, x := range list {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		c, err := x.read(r)
+		if err != nil {
+			return nil, err
+		}
+		if c.Text != "" {
+			out = append(out, c)
+		}
+	}
+	return out, nil
+}
+
+// mp4Sample is where a subtitle is in the file, and when it shows.
+type mp4Sample struct {
+	offset, size int64
+	from, to     time.Duration
+}
+
+func (x mp4Sample) read(r io.ReaderAt) (Cue, error) {
+	b := make([]byte, x.size)
+	if _, err := r.ReadAt(b, x.offset); err != nil {
+		return Cue{}, err
+	}
+	b = b[2:min(2+int(binary.BigEndian.Uint16(b)), len(b))] // styling follows the text
+	return Cue{Timing: srtTiming(x.from, x.to), Text: strings.TrimSpace(Decode(b))}, nil
+}
+
+// mp4Samples lists the subtitles of a track, without the pauses between them.
+func mp4Samples(moov []byte, number int64) ([]mp4Sample, error) {
 	var trak []byte
 	n := int64(-1)
 	children(moov, func(typ string, p []byte) {
@@ -145,12 +182,9 @@ func mp4Text(ctx context.Context, r io.ReaderAt, moov []byte, number int64) ([]C
 	units := func(v int64) time.Duration {
 		return time.Duration(v/scale)*time.Second + time.Duration(v%scale)*time.Second/time.Duration(scale)
 	}
-	var out []Cue
+	var out []mp4Sample
 	i, run := 0, 0
 	for c, offset := range chunks {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
 		for run+1 < len(perChunk) && int(perChunk[run+1][0]) <= c+1 {
 			run++
 		}
@@ -159,14 +193,7 @@ func mp4Text(ctx context.Context, r io.ReaderAt, moov []byte, number int64) ([]C
 				break
 			}
 			if size := sizes[i]; size > 2 && size < 1<<20 { // 2 is an empty text: a pause
-				b := make([]byte, size)
-				if _, err := r.ReadAt(b, offset); err != nil {
-					return nil, err
-				}
-				b = b[2:min(2+int(binary.BigEndian.Uint16(b)), len(b))] // styling follows the text
-				if text := strings.TrimSpace(Decode(b)); text != "" {
-					out = append(out, Cue{Timing: srtTiming(units(at), units(at+int64(durations[i]))), Text: text})
-				}
+				out = append(out, mp4Sample{offset, int64(size), units(at), units(at + int64(durations[i]))})
 			}
 			at += int64(durations[i])
 			offset += int64(sizes[i])
