@@ -1,4 +1,5 @@
 // What you were watching: the row to go on from, and marking what you saw.
+import { useState } from 'preact/hooks';
 import { api, can, img } from './api.js';
 import { useFetch } from './hooks.js';
 import { Scroller } from './components.jsx';
@@ -6,6 +7,10 @@ import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { Menu } from './menu.jsx';
 import { play, PlayerButton, watchHref } from './play-on.jsx';
+import { StreamPicker } from './streams.jsx';
+import { strings } from './strings.js';
+
+const w = strings.play;
 
 // left tells how much of something there is to go, for people.
 export const left = (p) => {
@@ -26,17 +31,21 @@ export const useContinue = () => useFetch(can('watch') ? '/play/continue' : null
 
 // ContinueWatching draws what useContinue gives.
 export function ContinueWatching({ data, reload }) {
-  if (!data?.length) return null;
+  const [streams, setStreams] = useState(null); // what to stream: with its own torrent (begin), or another
+  if (!data?.length && !streams) return null;
   const mark = async (x, watched) => {
-    try { await setWatched(x.mediaId, watched, x.type === 'tv' ? { season: x.season, episode: x.episode } : {}); reload(); } catch (e) { toast(e.message, true); }
+    const part = x.streamed ? { type: x.type, tmdbId: x.tmdbId } : x.type === 'tv' ? { season: x.season, episode: x.episode } : {};
+    try { await setWatched(x.mediaId, watched, part); reload(); } catch (e) { toast(e.message, true); }
   };
+  const goOn = (x, at) => { if (x.streamed) setStreams({ ...x, at, begin: x.stream }); else play(x.mediaId, x, at); };
+  const page = (x) => (x.mediaId ? `#/media/${x.mediaId}` : `#/tmdb/${x.type}/${x.tmdbId}`);
   return (
     <div class="row-section">
-      <div class="going-head"><h2>Continue watching</h2><PlayerButton /></div>
+      <div class="going-head"><h2>{w.goOn}</h2><PlayerButton /></div>
       <Scroller name="continue" class="going">
-        {data.map((x) => (
-          <div class="going-card" key={`${x.mediaId}/${x.season}/${x.episode}`}>
-            <a class="going-play" href={watchHref(x.mediaId, x)} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); play(x.mediaId, x); }} aria-label={`${x.position ? 'Resume' : 'Play'} ${x.title} ${x.line}`}>
+        {(data || []).map((x) => (
+          <div class="going-card" key={`${x.type}/${x.tmdbId}/${x.season}/${x.episode}`}>
+            <a class="going-play" href={x.streamed ? page(x) : watchHref(x.mediaId, x)} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); goOn(x); }} aria-label={`${x.position ? w.resume : w.play} ${x.title} ${x.line}`}>
               <span class="going-picture">
                 {(x.backdrop || x.poster) && <img src={img(x.backdrop || x.poster, 'w500')} alt="" loading="lazy" />}
                 <Icon name="play" size={26} />
@@ -44,16 +53,18 @@ export function ContinueWatching({ data, reload }) {
               {x.position > 0 && <WatchedPart p={x} />}
             </a>
             <div class="going-foot">
-              <a class="grow" href={`#/media/${x.mediaId}`}><strong>{x.title}</strong><span class="muted small">{[x.line, x.position ? left(x) : x.type === 'tv' ? 'Next episode' : ''].filter(Boolean).join(', ')}</span></a>
+              <a class="grow" href={page(x)}><strong>{x.title}</strong><span class="muted small">{[x.line, x.position ? left(x) : x.type === 'tv' ? w.nextEpisode : ''].filter(Boolean).join(', ')}</span></a>
               <Menu small label={`More for ${x.title}`} items={[
-                x.position > 0 && { label: 'Play from the start', icon: 'play', run: () => play(x.mediaId, x, 0) },
-                { label: 'Mark as watched', icon: 'check', run: () => mark(x, true) },
-                x.type === 'movie' && { label: 'Remove from this row', icon: 'x', run: () => mark(x, false) },
+                x.position > 0 && { label: w.fromStart, icon: 'play', run: () => goOn(x, 0) },
+                x.stream && { label: strings.stream.another, icon: 'list', run: () => setStreams(x) },
+                { label: w.markSeen, icon: 'check', run: () => mark(x, true) },
+                (x.type === 'movie' || x.streamed) && { label: w.forget, icon: 'x', run: () => mark(x, false) },
               ]} />
             </div>
           </div>
         ))}
       </Scroller>
+      {streams && <StreamPicker {...streams} onClose={() => setStreams(null)} />}
     </div>
   );
 }

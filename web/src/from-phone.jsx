@@ -144,7 +144,7 @@ export function WatchOnTV({ mediaId, season, episode, stream, at }) {
     return () => removeEventListener('keydown', key);
   }, [starts]);
   if (starts) {
-    return <div class="player"><div class="player-starts"><StreamStarts status={status} onOther={() => anotherTorrent(status?.title, Math.floor(now.at || 0), true)} /></div></div>;
+    return <div class="player"><div class="player-starts"><StreamStarts status={status} onOther={() => anotherTorrent(status?.title, now.at, true)} /></div></div>;
   }
   if (now.alone) return <Player stream={now.stream} mediaId={now.mediaId} season={now.season} episode={now.episode} at={now.at} failed={now.error} />;
   return (

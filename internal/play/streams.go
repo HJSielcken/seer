@@ -29,7 +29,8 @@ type UnfitError struct{ Why string }
 func (e UnfitError) Error() string { return e.Why }
 
 // startStream makes a playback of a torrent. It has the same remote, can move to
-// another device and so on, but nothing of it is kept in Jellyfin.
+// another device and so on, but where somebody is in it is kept by seer (streamed.go), not in
+// Jellyfin.
 func (p *Player) startStream(ctx context.Context, u store.User, r Request, tv, base string) (*session, error) {
 	st, err := p.Streams.Get(r.Stream)
 	if err != nil {
@@ -99,6 +100,8 @@ func (p *Player) startStream(ctx context.Context, u store.User, r Request, tv, b
 	}
 	if r.Position != nil {
 		s.Position = max(*r.Position, 0)
+	} else if x, ok := p.streamedOf(ctx, u.ID, t); ok && x.Title.Season == t.Season && x.Title.Episode == t.Episode {
+		s.Position = x.Position // also with another torrent
 	}
 	if s.Duration > 0 && s.Position > s.Duration-5 {
 		s.Position = 0

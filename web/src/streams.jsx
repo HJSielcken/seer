@@ -154,15 +154,17 @@ function Row({ r, open, onToggle, go }) {
 }
 
 // StreamPicker is the choice of a torrent for a movie, or for an episode. instead is for
-// another one on a device that plays one (useTorrent).
-export function StreamPicker({ type, tmdbId, mediaId, title, season = 0, episode = 0, at, instead, onClose }) {
+// another one on a device that plays one (useTorrent). begin is the release to go on with at
+// once: you only choose when that doesn't work. Without at it goes on where you were.
+export function StreamPicker({ type, tmdbId, mediaId, title, season = 0, episode = 0, at, instead, begin, onClose }) {
   const [only, setOnly] = useState('');
   const [sort, setSort] = useState('best');
   const [open, setOpen] = useState('');
   const [showUnfit, setShowUnfit] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
-  const [starting, setStarting] = useState(null); // {id, status}: for another device it starts here
+  const [starting, setStarting] = useState(begin ? {} : null); // {id, status}: for another device it starts here
+  const [looks, setLooks] = useState(!begin);
   const here = useRef(true), opened = useRef('');
   useEffect(() => () => { here.current = false; if (opened.current) drop(opened.current); }, []);
 
@@ -181,7 +183,7 @@ export function StreamPicker({ type, tmdbId, mediaId, title, season = 0, episode
   else if (instead) params.set('on', instead.on);
   else if (elsewhere) params.set('on', isScreen(to?.id) ? to.id : there?.id || fromChrome); else params.set('device', JSON.stringify(thisDevice(false, true)));
   const known = isSelf ? !!self : instead || !to || isScreen(to.id) || loaded; // which TV that is
-  const { data, error, loading } = useSearch(known ? `/streams/search?${params}` : null);
+  const { data, error, loading } = useSearch(known && looks ? `/streams/search?${params}` : null);
 
   const start = async (r) => {
     if (busy) return;
@@ -190,7 +192,7 @@ export function StreamPicker({ type, tmdbId, mediaId, title, season = 0, episode
     try {
       const { id } = await api.quiet('POST', '/streams', { id: r.id, instead: instead?.stream });
       if (!here.current) { drop(id); return; }
-      if (!instead && !to) { came = true; onClose(); playStream(id, at); return; }
+      if (!instead && !to) { came = /^#\/(tmdb|media)\//.test(location.hash); onClose(); playStream(id, at); return; }
       opened.current = id;
       setStarting({ id });
       const goes = () => here.current && opened.current === id;
@@ -200,9 +202,10 @@ export function StreamPicker({ type, tmdbId, mediaId, title, season = 0, episode
     if (!here.current) return;
     if (opened.current) drop(opened.current);
     opened.current = '';
-    setStarting(null); setBusy(false);
+    setLooks(true); setStarting(null); setBusy(false);
   };
-  const other = () => { drop(opened.current); opened.current = ''; setStarting(null); setBusy(false); };
+  useEffect(() => { if (begin) start({ id: begin }); }, []);
+  const other = () => { if (opened.current) drop(opened.current); opened.current = ''; setLooks(true); setStarting(null); setBusy(false); };
 
   const all = data?.releases || [];
   const fit = all.filter((r) => !r.unfit), unfit = all.filter((r) => r.unfit);

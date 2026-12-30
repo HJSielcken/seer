@@ -103,4 +103,4 @@ fun firstToStream(seasons: List<SeasonSummary>, today: String): Episode? =
     if (seasons.any { s -> s.season_number == 1 && s.air_date.orEmpty().let { it.isNotEmpty() && it <= today } }) Episode(season = 1, episode = 1) else null
 
 /** The page of the player for a stream, as [watchRoute]. */
-fun streamRoute(id: String, at: Double? = null, move: String? = null) = "/watch/stream/$id" + if (move != null) "?move=$move" else if (at == null || at < 1) "" else "?at=${at.toInt()}"
+fun streamRoute(id: String, at: Double? = null, move: String? = null) = "/watch/stream/$id" + if (move != null) "?move=$move" else if (at == null) "" else "?at=${at.toInt()}"

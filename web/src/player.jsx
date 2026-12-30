@@ -222,7 +222,7 @@ export function Player({ mediaId, season, episode, stream, at, move: brought, fa
   // go starts another episode.
   const go = (n) => { now.current.next = true; onward = now.current.bright; location.replace(`#/watch/${mediaId}/${n.season}/${n.episode}`); };
 
-  const other = () => anotherTorrent(now.current.title, Math.floor(video.current?.currentTime || at || 0), !brought);
+  const other = () => anotherTorrent(now.current.title, video.current?.currentTime || at, !brought);
 
   const file = stream || `${mediaId}/${season || ''}/${episode || ''}`;
   const delaying = useRef(Promise.resolve()); // the delay that is being saved

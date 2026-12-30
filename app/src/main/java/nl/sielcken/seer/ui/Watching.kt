@@ -126,6 +126,11 @@ suspend fun App.markWatched(mediaId: Long, watched: Boolean, season: Int? = null
     client.put("/play/watched", buildJsonObject { put("mediaId", mediaId); put("watched", watched); if (season != null) put("season", season); if (episode != null) put("episode", episode) })
 }
 
+/** The same for a title that is streamed: on to its next episode, or out of [ContinueWatching]. */
+private suspend fun App.markStreamed(type: String, tmdbId: Long, watched: Boolean) {
+    client.put("/play/watched", buildJsonObject { put("type", type); put("tmdbId", tmdbId); put("watched", watched) })
+}
+
 /** How far you are, as a thin line. */
 @Composable
 fun WatchedPart(part: Double, modifier: Modifier = Modifier, height: Dp = 4.dp) = Box(modifier.fillMaxWidth().height(height).clip(rounded).background(colours.track)) {
@@ -136,18 +141,20 @@ fun WatchedPart(part: Double, modifier: Modifier = Modifier, height: Dp = 4.dp) 
 @Composable
 fun ContinueWatching(list: List<Continuing>) {
     val app = LocalApp.current
-    fun mark(x: Continuing, watched: Boolean) = app.launch { if (x.type == MOVIE) app.markWatched(x.mediaId, watched) else app.markWatched(x.mediaId, watched, x.season, x.episode) }
+    fun mark(x: Continuing, watched: Boolean) = app.launch { if (x.streamed) app.markStreamed(x.type, x.tmdbId, watched) else if (x.type == MOVIE) app.markWatched(x.mediaId, watched) else app.markWatched(x.mediaId, watched, x.season, x.episode) }
+    fun stream(x: Continuing, begin: String?, at: Double? = null) = app.stream(x.type, x.tmdbId, x.mediaId, x.title, x.season, x.episode, at, begin)
+    fun goOn(x: Continuing, at: Double? = null) { if (x.streamed) stream(x, x.stream.ifEmpty { null }, at) else app.play(x.mediaId, x.season, x.episode, at) }
     Column(Modifier.padding(bottom = 26.dp), Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             SectionTitle(w.goOn, Modifier.weight(1f))
             PlayerBtn()
         }
         Scroller("continue", list, 232.dp) { x ->
-            LoadAhead("/media/${x.mediaId}")
+            LoadAhead(x.route)
             Column {
                 Box(
                     Modifier.fillMaxWidth().aspectRatio(16 / 9f).clip(rounded).background(colours.sunk)
-                        .tap(label = "${if (x.position > 0) w.resume else w.play} ${x.title} ${x.line}") { app.play(x.mediaId, x.season, x.episode) },
+                        .tap(label = "${if (x.position > 0) w.resume else w.play} ${x.title} ${x.line}") { goOn(x) },
                     Alignment.Center,
                 ) {
                     Picture(tmdbPicture(x.backdrop.ifEmpty { x.poster }, "w500"), Modifier.fillMaxSize())
@@ -157,14 +164,15 @@ fun ContinueWatching(list: List<Continuing>) {
                     }
                 }
                 Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(4.dp)) {
-                    Column(Modifier.weight(1f).tap { app.go("/media/${x.mediaId}") }) {
+                    Column(Modifier.weight(1f).tap { app.go(x.route) }) {
                         Strong(x.title, lines = 1)
                         Small(x.about, lines = 1)
                     }
                     MenuBtn(Strings.Common.moreFor(x.title), listOf(
-                        if (x.position > 0) MenuItem(w.fromStart, "play") { app.play(x.mediaId, x.season, x.episode, 0.0) } else null,
+                        if (x.position > 0) MenuItem(w.fromStart, "play") { goOn(x, 0.0) } else null,
+                        if (x.stream.isNotEmpty()) MenuItem(Strings.Stream.another, "list") { stream(x, null) } else null,
                         MenuItem(w.markSeen, "check") { mark(x, true) },
-                        if (x.type == MOVIE) MenuItem(w.forget, "x") { mark(x, false) } else null,
+                        if (x.type == MOVIE || x.streamed) MenuItem(w.forget, "x") { mark(x, false) } else null,
                     ), small = true)
                 }
             }

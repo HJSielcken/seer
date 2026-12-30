@@ -38,7 +38,12 @@ data class PlayInfo(val items: List<WatchProgress> = emptyList(), val next: Watc
 data class Continuing(
     val mediaId: Long, val type: String, val season: Int = 0, val episode: Int = 0, val title: String = "", val line: String = "",
     val poster: String = "", val backdrop: String = "", val position: Double = 0.0, val duration: Double = 0.0,
+    val tmdbId: Long = 0,
+    /** It is a torrent that you stream. [stream] is the release to go on with, or empty when you have to choose one. */
+    val streamed: Boolean = false, val stream: String = "",
 ) {
+    /** The page of the title. */
+    val route get() = if (mediaId > 0) "/media/$mediaId" else "/tmdb/$type/$tmdbId"
     val part get() = if (duration > 0) position / duration else 0.0
     val about get() = listOf(line, if (position > 0) timeLeft(position, duration) else if (type == MOVIE) "" else w.nextEpisode).filter { it.isNotEmpty() }.joinToString(", ")
 }

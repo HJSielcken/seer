@@ -72,7 +72,7 @@ class Streams(private val app: App) {
     /** What the page of a title should choose another torrent for, and from which second to go on. */
     internal var asked by mutableStateOf<Pair<StreamTitle, Double?>?>(null)
         private set
-    internal var from = "" // the page behind the player
+    internal var from = "" // the page behind the player, when it is that of a title
 
     /** Gives the page of a title what is [asked] of it, once. */
     internal fun take(type: String, tmdbId: Long) = asked?.takeIf { it.first.type == type && it.first.tmdbId == tmdbId }?.also { asked = null }
@@ -86,8 +86,8 @@ class Streams(private val app: App) {
     /** Ends one that nobody watches. */
     internal fun drop(id: String) { app.scope.launch { runCatching { app.client.quiet("DELETE", "/streams/$id", JsonObject(emptyMap())) } } }
 
-    internal suspend fun open(offer: StreamOffer, instead: String? = null) =
-        app.client.quiet("POST", "/streams", buildJsonObject { put("id", offer.id); instead?.let { put("instead", it) } }).jsonObject.getValue("id").jsonPrimitive.content
+    internal suspend fun open(release: String, instead: String? = null) =
+        app.client.quiet("POST", "/streams", buildJsonObject { put("id", release); instead?.let { put("instead", it) } }).jsonObject.getValue("id").jsonPrimitive.content
 
     /** Asks how a stream does until it can play, and [tells] it meanwhile. */
     internal suspend fun untilReady(id: String, tells: (StreamStatus) -> Unit) {
@@ -140,8 +140,12 @@ internal fun TorrentLine(id: String, onOther: ((StreamStatus?) -> Unit)?) {
 
 // ------------------------------------------------------------ choosing one
 
-/** The choice of a torrent for a movie, or for an episode, to play from a second on. */
-fun App.stream(type: String, tmdbId: Long, mediaId: Long, title: String, season: Int, episode: Int, at: Double? = null) = show { sheet -> StreamPicker(sheet, type, tmdbId, mediaId, title, season, episode, at) }
+/**
+ * The choice of a torrent for a movie, or for an episode, to play from a second on, or else from where you were. [begin] is
+ * the release to go on with at once: you only choose when that doesn't work.
+ */
+fun App.stream(type: String, tmdbId: Long, mediaId: Long, title: String, season: Int, episode: Int, at: Double? = null, begin: String? = null) =
+    show { sheet -> StreamPicker(sheet, type, tmdbId, mediaId, title, season, episode, at, begin = begin) }
 
 /** Another torrent for what plays on a device: the old one plays until the new one can, and then it goes on with that. */
 internal fun App.anotherOn(device: String, stream: String, of: StreamTitle, onDone: () -> Unit) =
@@ -150,7 +154,7 @@ internal fun App.anotherOn(device: String, stream: String, of: StreamTitle, onDo
 private class Instead(val device: String, val stream: String, val onDone: () -> Unit)
 
 @Composable
-private fun StreamPicker(sheet: Sheet, type: String, tmdbId: Long, mediaId: Long, title: String, season: Int, episode: Int, at: Double?, instead: Instead? = null) {
+private fun StreamPicker(sheet: Sheet, type: String, tmdbId: Long, mediaId: Long, title: String, season: Int, episode: Int, at: Double?, instead: Instead? = null, begin: String? = null) {
     val app = LocalApp.current
     val scope = rememberCoroutineScope()
     var only by remember { mutableStateOf("") }
@@ -162,6 +166,8 @@ private fun StreamPicker(sheet: Sheet, type: String, tmdbId: Long, mediaId: Long
     // For another device it starts here.
     var starting by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf<StreamStatus?>(null) }
+    var begins by remember { mutableStateOf(begin != null) }
+    var looks by remember { mutableStateOf(begin == null) }
     var job by remember { mutableStateOf<Job?>(null) }
     DisposableEffect(Unit) { onDispose { starting?.let(app.streams::drop) } }
 
@@ -176,18 +182,18 @@ private fun StreamPicker(sheet: Sheet, type: String, tmdbId: Long, mediaId: Long
         if (instead != null) "on=${escaped(instead.device)}" else if (elsewhere) "on=${escaped(there)}" else "app=true&device=$device",
     ).joinToString("&")
     val known = instead != null || to == null || to.screen != null || loaded // which TV that is
-    val found = search<StreamSearch>(if (known) "/streams/search?$query" else null) { it.waiting.isEmpty() }
+    val found = search<StreamSearch>(if (known && looks) "/streams/search?$query" else null) { it.waiting.isEmpty() }
 
-    fun start(offer: StreamOffer) {
+    fun start(release: String) {
         if (busy) return
         if (instead == null && elsewhere && to == null) { app.choosePlayer(); return }
         error = null
         busy = true
         job = scope.launch {
             try {
-                val id = app.streams.open(offer, instead?.stream)
+                val id = app.streams.open(release, instead?.stream)
                 if (instead == null && !elsewhere) {
-                    app.streams.from = app.page.route
+                    app.streams.from = app.page.route.takeIf { it.startsWith("/tmdb/") || it.startsWith("/media/") }.orEmpty()
                     app.playStream(id, at)
                     sheet.close()
                     return@launch
@@ -207,10 +213,13 @@ private fun StreamPicker(sheet: Sheet, type: String, tmdbId: Long, mediaId: Long
                 starting?.let(app.streams::drop)
                 starting = null
                 busy = false
+                begins = false
+                looks = true
             }
         }
     }
-    fun other() { job?.cancel(); starting?.let(app.streams::drop); starting = null; busy = false }
+    fun other() { job?.cancel(); starting?.let(app.streams::drop); starting = null; busy = false; begins = false; looks = true }
+    LaunchedEffect(Unit) { if (begin != null) start(begin) }
 
     val data = found.data
     val (fit, unfit) = data?.releases.orEmpty().partition { it.unfit.isEmpty() }
@@ -227,7 +236,7 @@ private fun StreamPicker(sheet: Sheet, type: String, tmdbId: Long, mediaId: Long
         sheet, w.title, if (episode > 0) "$title, ${episodeCode(season, episode)}" else title, fill = true,
         bar = {
             if (instead == null) Row(
-                Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(rounded).background(colours.sunk).tap(starting == null) { app.choosePlayer() }.padding(horizontal = 16.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(rounded).background(colours.sunk).tap(starting == null && !begins) { app.choosePlayer() }.padding(horizontal = 16.dp, vertical = 8.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
                 Icon(if (to != null) "casting" else "devices", 20.dp)
@@ -237,13 +246,13 @@ private fun StreamPicker(sheet: Sheet, type: String, tmdbId: Long, mediaId: Long
                 }
                 Txt(w.change, color = colours.link)
             }
-            if (starting == null) {
+            if (starting == null && !begins) {
                 if (qualities.size > 1) Chips(listOf("" to Strings.Common.all) + qualities.map { it to it }, only, counts = mapOf("" to fit.size) + fit.groupingBy { it.quality }.eachCount()) { only = it; opened = "" }
                 if (data != null && data.sites > 0 && found.error == null) SearchStatus(data.sites, waiting, failed)
             }
         },
     ) {
-        if (starting != null) { StreamStarts(status) { other() }; return@SheetFrame }
+        if (starting != null || begins) { StreamStarts(status) { other() }; return@SheetFrame }
         (found.error ?: error)?.let { ErrorBox(it) }
         if (found.waiting) Waiting(Strings.Common.searching)
         if (done) WentWrong(data.errors)
@@ -259,7 +268,7 @@ private fun StreamPicker(sheet: Sheet, type: String, tmdbId: Long, mediaId: Long
                 Fit(best)
             }
             Small(best.title)
-            Go(best, !busy) { start(best) }
+            Go(best, !busy) { start(best.id) }
         }
         val row: @Composable (StreamOffer) -> Unit = { o ->
             OfferRow(o.quality.ifEmpty { "?" }, opened == o.id, o.unfit.isNotEmpty(), { opened = if (opened == o.id) "" else o.id }, {
@@ -271,7 +280,7 @@ private fun StreamPicker(sheet: Sheet, type: String, tmdbId: Long, mediaId: Long
                     Small(o.title)
                     Sites(o, r.from)
                 }
-                Go(o, !busy) { start(o) }
+                Go(o, !busy) { start(o.id) }
             }
         }
         if (others.isNotEmpty()) {

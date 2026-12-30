@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -299,7 +300,11 @@ func (s *Service) StreamSource(ctx context.Context, id string) (stream.Source, e
 			return stream.Source{}, err
 		}
 	}
-	out := stream.Source{Name: r.Title, Magnet: r.Magnet, Title: x.title, Pick: func(l []stream.File) (int, error) { return pickFile(l, r, x.title) }}
+	kept, err := json.Marshal(r)
+	if err != nil {
+		return stream.Source{}, err
+	}
+	out := stream.Source{ID: id, Kept: kept, Name: r.Title, Magnet: r.Magnet, Title: x.title, Pick: func(l []stream.File) (int, error) { return pickFile(l, r, x.title) }}
 	if out.Magnet != "" {
 		return out, nil
 	}
@@ -315,6 +320,70 @@ func (s *Service) StreamSource(ctx context.Context, id string) (stream.Source, e
 	}
 	out.Magnet = "magnet:?xt=urn:btih:" + url.QueryEscape(r.InfoHash) + "&dn=" + url.QueryEscape(r.Title)
 	return out, nil
+}
+
+// StreamAgain has StreamSource know a release of longer ago, by the ID it gave then.
+func (s *Service) StreamAgain(ctx context.Context, id string, t stream.Title, kept []byte) error {
+	if _, ok := s.streams.get(id); ok {
+		return nil
+	}
+	var r release.Release
+	if err := json.Unmarshal(kept, &r); err != nil {
+		return err
+	}
+	if m, err := s.Store.MediaByTMDB(ctx, t.Type, t.TMDBID); err == nil {
+		t.MediaID = m.ID
+	} else {
+		t.MediaID = 0
+	}
+	s.streams.add(id, streamable{r, t, s.Now()})
+	return nil
+}
+
+// NextStream is the episode after the one somebody streamed, with the day it airs. id is
+// what the same torrent is known by for that one, "" when it isn't in there. The title is
+// empty when there is no next one.
+func (s *Service) NextStream(ctx context.Context, t stream.Title, kept []byte) (next stream.Title, airs, id string, err error) {
+	if t.Type != "tv" {
+		return next, "", "", nil
+	}
+	m, err := s.Store.MediaByTMDB(ctx, t.Type, t.TMDBID)
+	if errors.Is(err, store.ErrNotFound) {
+		m, err = store.Media{Type: t.Type, TMDBID: t.TMDBID, Title: t.Name, PosterPath: t.Poster, BackdropPath: t.Backdrop}, nil
+	}
+	if err != nil {
+		return next, "", "", err
+	}
+	for _, season := range []int{t.Season, t.Season + 1} {
+		eps, err := s.episodesOf(ctx, m, season)
+		if season > t.Season && err != nil {
+			break // there is none after this one
+		}
+		if err != nil {
+			return next, "", "", err
+		}
+		first := 0
+		for _, e := range eps {
+			if e.Season == season && (season > t.Season || e.Episode > t.Episode) && (first == 0 || e.Episode < first) {
+				first, airs = e.Episode, e.AirDate
+			}
+		}
+		if first > 0 {
+			next = titleOf(m, season, first, eps)
+			break
+		}
+	}
+	if next.TMDBID == 0 || airs == "" {
+		return stream.Title{}, "", "", nil
+	}
+	var r release.Release
+	if json.Unmarshal(kept, &r) == nil && r.Episode == 0 {
+		in := release.Parse(r.Title)
+		if slices.Contains(in.Seasons, next.Season) && (len(in.Episodes) == 0 || slices.Contains(in.Episodes, next.Episode)) {
+			id = streamID(r, next)
+		}
+	}
+	return next, airs, id, nil
 }
 
 // TorrentLimits are the speed limits that qBittorrent keeps to now, in bytes a second. 0

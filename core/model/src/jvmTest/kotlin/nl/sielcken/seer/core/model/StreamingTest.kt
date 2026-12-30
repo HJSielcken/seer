@@ -45,7 +45,8 @@ class StreamingTest {
     }
 
     @Test fun `the player of a stream has a page of its own`() {
-        assertEquals("/watch/stream/s1", streamRoute("s1", .4))
+        assertEquals("/watch/stream/s1", streamRoute("s1"))
+        assertEquals("/watch/stream/s1?at=0", streamRoute("s1", .0)) // from the start, and not where you were
         assertEquals("/watch/stream/s1?at=61", streamRoute("s1", 61.8))
         assertEquals("/watch/stream/s1?move=m", streamRoute("s1", 61.8, "m"))
     }
