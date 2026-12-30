@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -36,6 +37,7 @@ func (s *Server) playRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/play/{id}/delay", s.delaySubtitle)
 	mux.HandleFunc("POST /api/play/{id}/subtitles", s.playSubtitles)
 	mux.HandleFunc("POST /api/play/{id}/stop", s.stopPlay)
+	mux.HandleFunc("GET /api/play/orders/{id}", s.playOrders)
 	mux.HandleFunc("GET /api/play/{id}/{part...}", func(w http.ResponseWriter, r *http.Request) {
 		s.Play.Serve(w, r, currentUser(r), r.PathValue("id"), r.PathValue("part"))
 	})
@@ -48,7 +50,7 @@ func (s *Server) playRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/move/{id}", s.videoMoved)
 	mux.HandleFunc("GET /api/playing", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.Play.Watching(s.from(r))) })
 	mux.HandleFunc("DELETE /api/playing/{id}", s.endPlaying)
-	mux.HandleFunc("GET /api/cast", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.Play.TVs()) })
+	mux.HandleFunc("GET /api/cast", s.casts)
 	mux.HandleFunc("POST /api/cast", s.startCast)
 	mux.HandleFunc("POST /api/cast/{device}/{action}", s.controlCast)
 	// For a browser or app that casts by itself, see play.Link.
@@ -254,11 +256,12 @@ func (s *Server) playSubtitles(w http.ResponseWriter, r *http.Request) {
 func (s *Server) stopPlay(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Position *float64 `json:"position"`
+		Next     bool     `json:"next"` // the next episode starts there
 	}
 	if !readBody(w, r, &body) {
 		return
 	}
-	if err := s.Play.Stop(r.Context(), currentUser(r), r.PathValue("id"), body.Position); err != nil {
+	if err := s.Play.Stop(r.Context(), currentUser(r), r.PathValue("id"), body.Position, body.Next); err != nil {
 		fail(w, err)
 		return
 	}
@@ -297,7 +300,8 @@ func (s *Server) moveVideo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := currentUser(r)
-	if (body.From.TV != "" || body.To.TV != "") && !u.Can(store.PermCast) || body.To.TV == "" && !u.Can(store.PermWatch) && !u.Can(store.PermCast) || body.To.Screen != "" && !u.Can(store.PermWatch) {
+	fromScreen := play.IsScreen(body.From.TV)
+	if fromScreen && !u.Can(store.PermWatch) || (body.From.TV != "" && !fromScreen || body.To.TV != "") && !u.Can(store.PermCast) || body.To.TV == "" && !u.Can(store.PermWatch) && !u.Can(store.PermCast) || body.To.Screen != "" && !u.Can(store.PermWatch) {
 		writeErr(w, http.StatusForbidden, errors.New("you may not play there"))
 		return
 	}
@@ -414,6 +418,27 @@ func (s *Server) playOnTV(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"key": key})
 }
 
+// casts is what plays on the TVs, and on the other phones and browsers of who asks.
+func (s *Server) casts(w http.ResponseWriter, r *http.Request) {
+	u := currentUser(r)
+	if !u.Can(store.PermCast) && !u.Can(store.PermWatch) {
+		writeErr(w, http.StatusForbidden, errors.New("you don't have permission for that"))
+		return
+	}
+	writeJSON(w, s.Play.CastsFor(u, r.URL.Query().Get("self")))
+}
+
+// playOrders is what the player of a phone or browser asks all the time, see play.Steer.
+func (s *Server) playOrders(w http.ResponseWriter, r *http.Request) {
+	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
+	list, err := s.Play.OrdersHere(r.Context(), currentUser(r), r.PathValue("id"), after)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, map[string]any{"orders": list})
+}
+
 func (s *Server) castOrders(w http.ResponseWriter, r *http.Request) {
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	list, err := s.Play.Orders(r.Context(), currentUser(r), r.PathValue("key"), after)
@@ -441,7 +466,14 @@ func (s *Server) controlCast(w http.ResponseWriter, r *http.Request) {
 	if !readBody(w, r, &v) {
 		return
 	}
-	if err := s.Play.Control(r.Context(), r.PathValue("device"), r.PathValue("action"), v); err != nil {
+	device, action := r.PathValue("device"), r.PathValue("action")
+	do := s.Play.Control
+	if play.IsScreen(device) {
+		do = func(ctx context.Context, device, action string, v play.Control) error {
+			return s.Play.Steer(ctx, currentUser(r), device, action, v)
+		}
+	}
+	if err := do(r.Context(), device, action, v); err != nil {
 		fail(w, err)
 		return
 	}

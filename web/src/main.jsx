@@ -161,7 +161,7 @@ function Shell({ route, auth, logout, children }) {
         </div>}
       </aside>
       <main tabindex={-1}>{children}</main>
-      {can('cast') && <CastBars />}
+      {(can('cast') || can('watch')) && !onTV && <CastBars />}
       <nav class="tabbar" aria-label="Pages">
         {tabs.map((p) => <NavLink key={p.path} page={p} route={route} count={count(p)} />)}
         {moreButton}
@@ -240,7 +240,7 @@ function App() {
     <>
       <Shell route={nav} auth={auth} logout={logout}>{page}</Shell>
       <PaletteHost me={me} loginRequired={auth.loginRequired} logout={logout} />
-      {can('cast') && !onTV && <PlayersHost />}
+      {(can('cast') || can('watch')) && !onTV && <PlayersHost />}
       <Overlays />
       {onTV && <SelectPicker />}
     </>

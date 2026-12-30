@@ -1,10 +1,12 @@
 // What the player and the bar of a TV have in common.
 import { useEffect, useState } from 'preact/hooks';
 import { api, can, img } from './api.js';
+import { myID } from './device.js';
 import { useFetch } from './hooks.js';
 import { languageName } from './format.js';
 import { fill, strings } from './strings.js';
 import { usualLook } from './subtitle-look.js';
+import { onTV } from './webos.js';
 
 export { clock, placeSubtitle, skipAt, skipLabel } from './screen.jsx';
 
@@ -79,12 +81,15 @@ export const delayText = (d) => fill(strings.play.seconds, { n: `${d > 0 ? '+' :
 // want it.
 export const canMove = (track) => !!track && !track.image;
 
-// ---------------------------------------------------------------- TVs
+// ---------------------------------------------------------------- TVs, and other phones and browsers
 
-// useTVs follows what is on the TVs. Everybody on the page shares one question.
+// castPath is what plays on the TVs, and on the other phones and browsers of who asks.
+export const castPath = () => `/cast?self=${myID()}`;
+
+// useTVs follows what is on them. Everybody on the page shares one question.
 export function useTVs() {
   const [busy, setBusy] = useState(false);
-  const { data, reload } = useFetch(can('cast') ? '/cast' : null, busy ? 2000 : 15000);
+  const { data, reload } = useFetch(can('cast') || (can('watch') && !onTV) ? castPath() : null, busy ? 2000 : 15000);
   const casts = data?.casts || [];
   useEffect(() => setBusy(casts.length > 0), [casts.length > 0]);
   return { devices: data?.devices || [], casts, off: !!data?.off, reload };

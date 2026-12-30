@@ -150,14 +150,7 @@ func (c *casting) state() Cast {
 	defer c.mu.Unlock()
 	out := Cast{TV: TV{c.tv.ID, c.tv.Name, c.p.modelOf(c.tv), c.kind(), c.tv.Host()}, State: "loading", User: c.user.Name, Error: c.error, Allow: c.allow, ByTV: c.byTV}
 	if c.s != nil {
-		c.s.mu.Lock()
-		pb := c.s.Playback
-		c.s.mu.Unlock()
-		pb.URL = "" // only for the TV
-		pb.Subtitles = append([]Track{}, pb.Subtitles...)
-		for i := range pb.Subtitles {
-			pb.Subtitles[i].URL = ""
-		}
+		pb := c.s.shown()
 		out.Playback, out.Position = &pb, pb.Position
 	}
 	if c.conn != nil {
@@ -176,6 +169,19 @@ func (c *casting) state() Cast {
 		}
 	}
 	return out
+}
+
+// shown is the playback for a remote: without the addresses, which are only for what plays it.
+func (s *session) shown() Playback {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	pb := s.Playback
+	pb.URL = ""
+	pb.Subtitles = append([]Track{}, pb.Subtitles...)
+	for i := range pb.Subtitles {
+		pb.Subtitles[i].URL = ""
+	}
+	return pb
 }
 
 // kind is what plays on the TV. c is locked.

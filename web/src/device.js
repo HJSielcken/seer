@@ -26,3 +26,19 @@ export function deviceLine(kind, on = '') {
 
 // tvLine is that of a TV, under its name.
 export const tvLine = (tv) => deviceLine(tv.kind, tv.model === tv.name ? '' : tv.model);
+
+let made = '';
+// myID is how seer knows this browser among the others.
+export function myID() {
+  try { made ||= localStorage.getItem('seer.device') || ''; } catch { /* without it a new one each time */ }
+  if (!made) {
+    made = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    try { localStorage.setItem('seer.device', made); } catch { /* the same */ }
+  }
+  return made;
+}
+
+// The id of a phone or browser that has seer open starts with this among what Play goes to
+// and what plays, where TVs are too.
+export const onScreen = 'screen:';
+export const isScreen = (id) => !!id?.startsWith(onScreen);

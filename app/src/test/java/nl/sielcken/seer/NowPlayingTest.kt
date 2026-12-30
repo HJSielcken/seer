@@ -2,6 +2,8 @@ package nl.sielcken.seer
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import nl.sielcken.seer.core.client.HttpAnswer
 import nl.sielcken.seer.core.client.HttpTransport
 import nl.sielcken.seer.core.model.Cast
@@ -76,6 +78,29 @@ class NowPlayingTest {
         assertEquals("Chromecast", state.about(TV("tv", "Kitchen", kind = "chromecast")))
         app.playing.heard(state)
         assertTrue(platform.told.isEmpty())
+    }
+
+    /** Another phone or browser has the same notification as a TV, for who is connected with it. */
+    @Test
+    fun aBrowser() {
+        val server = object : HttpTransport by nobody {
+            override suspend fun send(method: String, url: String, body: String?) =
+                HttpAnswer(200, if (url.endsWith("/auth/me")) """{"user":{"id":"u1","permissions":["watch"]},"loginRequired":true}""" else "{}")
+        }
+        val platform = FakePlatform(server, mutableMapOf("server" to "http://seer"))
+        val scope = CoroutineScope(Dispatchers.Unconfined + Job())
+        val app = App(platform, scope)
+        app.start()
+        assertTrue(app.can("watch"))
+        val state = CastState(emptyList(), listOf(cast("Firefox").copy(device = TV("screen:b1", "Firefox"), byTV = true)))
+        app.playing.heard(state)
+        assertTrue(platform.told.isEmpty())
+        assertEquals(state.casts, state.steered(ChosenTV("screen:b1", "Firefox", 0)))
+        assertEquals("another browser with that name", emptyList<Cast>(), state.steered(ChosenTV("screen:b2", "Firefox", 0)))
+        app.player.choose(TV("screen:b1", "Firefox"))
+        app.playing.heard(state)
+        assertEquals(PlayingTV("screen:b1", .4), platform.told.single().first!!.tv)
+        scope.cancel()
     }
 
     @Test

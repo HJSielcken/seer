@@ -97,12 +97,12 @@ import nl.sielcken.seer.core.model.with
 
 private val w = Strings.Play
 
-/** The TVs there are, and what is on them. */
+/** The TVs there are, and what is on them and on the other phones and browsers of this person. */
 @Composable
 fun tvs(): CastState {
     val app = LocalApp.current
     var busy by remember { mutableStateOf(false) }
-    val heard = fetch<CastState>(if (app.can(Permission.CAST)) "/cast" else null, if (busy) 2_000 else 15_000).data
+    val heard = fetch<CastState>(app.castPath, if (busy) 2_000 else 15_000).data
     val state = heard ?: CastState()
     LaunchedEffect(heard, app.player.tv) { heard?.let(app.playing::heard) }
     val nearby by app.platform.tvs.nearby
@@ -110,6 +110,9 @@ fun tvs(): CastState {
     LaunchedEffect(state.casts.isEmpty()) { busy = state.casts.isNotEmpty() }
     return if (app.can(Permission.CAST)) state.copy(devices = state.with(nearby)) else state
 }
+
+/** Where to ask what plays elsewhere: not on this phone itself. */
+internal val App.castPath get() = if (can(Permission.CAST) || can(Permission.WATCH)) "/cast?self=${mover.id}" else null
 
 /** The languages and the quality somebody chose last are for the next title too. */
 internal enum class Remembered { SOUND, SUBTITLES, QUALITY, FILL }
@@ -369,7 +372,7 @@ fun TimeLine(position: Double, duration: Double, buffered: Double = 0.0, onVideo
 
 // ------------------------------------------------------------ on a TV
 
-/** What can be done with a TV that plays. */
+/** What can be done with a TV, phone or browser that plays. */
 private class Control(val app: App, val cast: Cast, val now: Double) {
     private val tv = cast.device.id
     fun press(action: String, body: JsonObject = JsonObject(emptyMap())) = app.launch { app.client.post("/cast/$tv/$action", body) }
@@ -390,7 +393,7 @@ private fun counting(cast: Cast): Double {
     return if (all > 0) minOf(now, all) else now
 }
 
-/** A bar for each TV that plays something, on every page. */
+/** A bar for each device that plays something, on every page. */
 @Composable
 fun CastBars() = Column { tvs().steered(LocalApp.current.player.tv).forEach { cast -> key(cast.device.id) { CastBar(cast) } } }
 
@@ -422,7 +425,7 @@ private fun CastBar(cast: Cast) {
     }
 }
 
-/** The whole remote of a TV. It closes when the TV stops. */
+/** The whole remote of a TV, phone or browser. It closes when that stops. */
 internal fun App.remote(tv: String, onClosed: () -> Unit = {}) = show(onClosed = onClosed) { sheet ->
     val state = tvs()
     val cast = state.casts.find { it.device.id == tv }

@@ -39,7 +39,7 @@ func TestPlayInAppOnTV(t *testing.T) {
 	if _, err := l.Seen(ctx, kid, p.ID, Report{Position: 1300}); err != nil || !l.jf.has("position kid film 1300") {
 		t.Errorf("position not saved: %v %v", err, l.jf.calls)
 	}
-	if err := l.Stop(ctx, kid, p.ID, nil); err != nil {
+	if err := l.Stop(ctx, kid, p.ID, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	if code, _ := get("master.m3u8"); code != http.StatusNotFound {

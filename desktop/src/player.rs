@@ -1,5 +1,5 @@
 // The video, which mpv draws under the page. The page is see-through while it plays and has the
-// controls, so they are the same ones as in a browser. web/src/mpv.js is the other side of this.
+// controls, so they are the same ones as in a browser. web/src/desktop.js is the other side of this.
 use crate::mpv::{self, Mpv, Render};
 use gtk::gio;
 use gtk::glib;
@@ -81,6 +81,8 @@ impl Player {
         let log = std::env::var("SEER_MPV_LOG").unwrap_or_default();
         let mpv = Mpv::new(&[
             ("log-file", &log),
+            // For the processor alone the fine way is too much, and its scaling can stay black.
+            ("profile", if graphics_card() { "default" } else { "fast" }),
             ("vo", "libmpv"),
             ("hwdec", "auto-safe"),
             // Nothing of the mpv that somebody uses by itself.
@@ -185,7 +187,7 @@ impl Player {
             }
             let (wayland, display) = display();
             // Without a graphics card, as in a virtual machine, libva crashes on Wayland.
-            let display = if std::path::Path::new("/dev/dri").exists() { display } else { std::ptr::null_mut() };
+            let display = if graphics_card() { display } else { std::ptr::null_mut() };
             match Render::new(&mpv, wayland, display, on_update) {
                 Ok(r) => RENDER.set(Some(r)),
                 Err(e) => eprintln!("seer: mpv can't draw: {e}"),
@@ -215,6 +217,10 @@ impl Player {
         AREA.set(Some(area));
         Ok(())
     }
+}
+
+fn graphics_card() -> bool {
+    std::path::Path::new("/dev/dri").exists()
 }
 
 /// Whether this is Wayland, and mpv's way to it.

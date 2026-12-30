@@ -88,7 +88,8 @@ export class MpvVideo extends EventTarget {
       return;
     }
     // What mpv says just after a jump may still be of before.
-    if (this.#aim && (Math.abs(s.time - this.#aim.to) < 2 || Date.now() > this.#aim.until)) this.#aim = null;
+    const there = this.#aim && s.ready && (Math.abs(s.time - this.#aim.to) < 2 || Date.now() > this.#aim.until);
+    if (there) this.#aim = null;
     if (!this.#aim) this.#time = s.time;
     if (s.ready && !was.ready) this.#say('loadedmetadata', 'loadeddata');
     if (s.ended && !was.ended) {
@@ -100,7 +101,7 @@ export class MpvVideo extends EventTarget {
     // Something else than this page paused it.
     if (s.ready && s.paused !== was.paused && s.paused !== this.#paused && was.paused !== undefined && !s.ended) { this.#paused = s.paused; this.#say(s.paused ? 'pause' : 'play'); }
     if (s.waiting !== was.waiting) this.#say(s.waiting ? 'waiting' : 'canplay', ...(!s.waiting && !s.paused ? ['playing'] : []));
-    this.#say('timeupdate');
+    this.#say('timeupdate', ...(there ? ['seeked'] : []));
     if (s.buffered !== was.buffered) this.#say('progress');
   }
 

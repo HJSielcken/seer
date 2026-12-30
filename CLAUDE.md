@@ -48,15 +48,18 @@ request the label `screenshots` does.
 - A page asks the server with `fetch`, which also loads again after any change and only while the app is on the screen.
 - Everything that starts a video goes through `App.play` (`ui/PlayOn.kt`; the web app's is `play` in `web/src/play-on.jsx`), which plays on
   the TV, phone or browser chosen with the cast button, or else on the device itself. So there is no "Play on TV" anywhere, and an LG TV has no cast button.
-- What plays goes on on another device through the list Devices (`ui/Devices.kt`, `web/src/devices.jsx`), in the players, the remote and, while the
-  TV of this device plays, behind the cast button. seer does the moving (`internal/play/move.go`, `/api/move`): the old device plays on until the new one
-  says that it plays, so what fails changes nothing. From then on the old one gets a 409 and can't save its position any more. Keep both rules.
+- What plays goes on on another device through the list Devices (`ui/Devices.kt`, `web/src/devices.jsx`), in the players, the remote and behind the cast button.
+  It is one list with one look everywhere: while something plays, the device you pick takes it over, and when nothing plays, Play goes there from then on.
+  seer does the moving (`internal/play/move.go`, `/api/move`): the old device pauses at once, and stops when the new one says that it plays. When that
+  fails it stays where it was, paused. Once it is moved the old one gets a 409 and can't save its position any more. Keep these rules.
   Phones and browsers are in the list while seer is on their screen, as they ask `/api/screens/open` all the time; a TV isn't one of those.
-  The list behind the cast button on Home has the same devices: a chosen phone or browser is `screen:<id>` (`ChosenTV.SCREEN`, `onScreen`), and Play
-  starts there with a move without a `from` (`Mover.send`, `sendTo`).
+  A chosen phone or browser is `screen:<id>` (`ChosenTV.SCREEN`, `onScreen`), and Play starts there with a move without a `from` (`Mover.send`, `sendTo`).
+- A phone or browser that plays has the same bar, remote and notification as a TV, for who is connected with it (`internal/play/steer.go`): it is in
+  `/api/cast?self=<own id>` as `screen:<id>`, and its player asks `/api/play/orders/<playback>` what to do and tells how it is doing with its progress
+  (`Watch.steer` in `ui/Player.kt`, the same in `web/src/player.jsx`). A new button on the remote needs an order there, in both players.
 - A click outside a panel of the player closes it, also beside the buttons in the bars, and doesn't pause the video.
 - The media notification is `PlayingService.kt`. It shows what `PlayingNews` (`ui/NowPlaying.kt`) tells it: the video on the phone, or
-  the TV this person plays on, whoever casts to it. The web app's side is `showPlaying` in `web/src/playing.js`, which
+  the TV, phone or browser this person plays on or is connected with, whoever casts to it. The web app's side is `showPlaying` in `web/src/playing.js`, which
   can't show a TV.
 - `app/shared.keystore` is public on purpose, so every build installs over the last one.
 - The workflow is `.github/workflows/android.yml`; what it does is in `.github/scripts/android.sh`.

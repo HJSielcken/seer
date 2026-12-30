@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,12 +15,13 @@ import (
 
 // A video moves to another device in one way, whatever the two devices are:
 //
-//  1. Somebody picks a device in the list. Where the video plays now, it plays on.
+//  1. Somebody picks a device in the list. Where the video plays now, it pauses at once.
 //  2. The new device gets the video, from where it is at that moment.
 //  3. Only once it really plays there, the old one stops. Its last position is saved
 //     first, and from then on only the new device says where the video is.
 //
-// So when the new device is off, can't play it or never answers, nothing is lost.
+// So when the new device is off, can't play it or never answers, nothing is lost: the old one
+// stays where it is, paused, and goes on when somebody presses Play there.
 // seer does all of this itself: the device that asked may lose its connection.
 
 var (
@@ -157,10 +159,36 @@ func (s *session) now() float64 {
 	return at
 }
 
+// pausesIn is how long a move waits for the old device to pause.
+const pausesIn = 3 * time.Second
+
+// pause has the video stand still where it plays now, so that it goes on from there. The
+// player of a phone or browser that asks for the move itself already did that.
+func (m *move) pause(ctx context.Context, p *Player) {
+	ctx, cancel := context.WithTimeout(ctx, pausesIn)
+	defer cancel()
+	var err error
+	if m.from != nil {
+		if conn, _ := m.from.link(); conn != nil && conn.Status().Player != "PAUSED" {
+			err = conn.Pause(ctx)
+		}
+	} else {
+		p.mu.Lock()
+		s := p.sessions[m.play]
+		p.mu.Unlock()
+		if s != nil && s.listens() && s.steer.Status().Player != "PAUSED" {
+			err = s.steer.Pause(ctx)
+		}
+	}
+	if err != nil {
+		p.Log.Info("the old device did not pause for the new one", "err", err)
+	}
+}
+
 // request is what the new device has to play: what plays on the old one now. When
 // that is gone, it is what it was.
 func (m *move) request(p *Player) Request {
-	if c := m.from; c != nil {
+	if c := m.from; c != nil { // paused, but somebody can go on or jump there meanwhile
 		select {
 		case <-c.over:
 		default:
@@ -235,6 +263,19 @@ func (p *Player) move(id string) *move {
 // Move has a video go on on another device. It returns at once: Moved tells how it goes.
 func (p *Player) Move(ctx context.Context, u store.User, r MoveRequest) (Moving, error) {
 	m := &move{id: newID(), user: u, state: moveWaits, more: make(chan struct{}), at: time.Now()}
+	if id, ok := strings.CutPrefix(r.From.TV, onScreen); ok { // the remote of a phone or browser asks
+		s := p.playsOn(u, id)
+		if s == nil {
+			return Moving{}, ErrNoPlay
+		}
+		if r.To.Screen == id {
+			return Moving{}, errSame
+		}
+		s.mu.Lock()
+		on := s.Subtitle
+		s.mu.Unlock()
+		r.From, r.Wish.Subtitle = Place{Play: s.ID}, &on
+	}
 	starts := r.From == Place{}
 	switch {
 	case starts && r.To.Screen != "" && r.Wish.MediaID > 0:
@@ -273,7 +314,6 @@ func (p *Player) Move(ctx context.Context, u store.User, r MoveRequest) (Moving,
 		}
 		m.from = c
 	}
-	wish := m.request(p)
 	var screen *openScreen
 	if r.To.Screen != "" {
 		if screen = p.openScreen(u, r.To.Screen); screen == nil {
@@ -284,6 +324,10 @@ func (p *Player) Move(ctx context.Context, u store.User, r MoveRequest) (Moving,
 		m.to = d.Name
 	}
 	m.tv = r.To.TV
+	if !starts {
+		m.pause(ctx, p)
+	}
+	wish := m.request(p)
 	p.mu.Lock()
 	var instead []*casting
 	for _, x := range p.moves { // they picked another device while the first one starts
@@ -504,10 +548,11 @@ var errNotOpen = errors.New("seer is no longer open there")
 
 // Screen is a phone or browser in the list of devices.
 type Screen struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Kind  string `json:"kind"`
-	Title string `json:"title,omitempty"` // what it plays now
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Kind   string `json:"kind"`
+	Title  string `json:"title,omitempty"` // what it plays now
+	Paused bool   `json:"paused,omitempty"`
 }
 
 // OpenOn is what a phone or browser says of itself.
@@ -563,7 +608,13 @@ func (p *Player) openScreen(u store.User, id string) *openScreen {
 // Screens lists where somebody has seer open, but for the one that asks.
 func (p *Player) Screens(u store.User, self string) []Screen {
 	p.mu.Lock()
-	list, plays := []*openScreen{}, map[string]string{}
+	type plays struct {
+		title  string
+		paused bool
+	}
+	list, on := []*openScreen{}, map[string]plays{}
+	steered := p.steered(u)
+	titleThere := func(s *session) plays { s.mu.Lock(); defer s.mu.Unlock(); return plays{s.Title, s.paused} }
 	for _, s := range p.open {
 		if s.user == u.ID && s.ID != self {
 			list = append(list, s)
@@ -572,7 +623,7 @@ func (p *Player) Screens(u store.User, self string) []Screen {
 	for _, s := range p.sessions {
 		s.mu.Lock()
 		if s.TV == "" && s.from.Session != "" && time.Since(s.seen) < 3*saveEvery {
-			plays[s.from.Session] = s.Title
+			on[s.from.Session] = plays{s.Title, s.paused}
 		}
 		s.mu.Unlock()
 	}
@@ -583,7 +634,18 @@ func (p *Player) Screens(u store.User, self string) []Screen {
 			s.mu.Lock()
 			from := s.From.Session
 			s.mu.Unlock()
-			out = append(out, Screen{s.ID, s.name(), s.kind(), plays[from]})
+			x := on[from]
+			if s := steered[s.ID]; s != nil {
+				x = titleThere(s)
+			}
+			delete(steered, s.ID)
+			out = append(out, Screen{s.ID, s.name(), s.kind(), x.title, x.paused})
+		}
+	}
+	// One that plays on behind another tab or app doesn't wait for a video, and can be steered.
+	for id, s := range steered {
+		if x := titleThere(s); id != self {
+			out = append(out, Screen{id, s.nameThere(), s.kind(), x.title, x.paused})
 		}
 	}
 	slices.SortFunc(out, func(a, b Screen) int { return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID)) })

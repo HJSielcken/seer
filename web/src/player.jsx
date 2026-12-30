@@ -16,7 +16,7 @@ import { watchStart } from './starting.js';
 import { follow } from './stuck.js';
 import { useSubtitleTools } from './subtitle-tools.jsx';
 import { desktop, isFull, leaveFull, MpvVideo, mpvPlayer, onFull, thisComputer } from './desktop.js';
-import { deviceName } from './device.js';
+import { deviceName, ios, myID } from './device.js';
 import { fill as fillIn, strings } from './strings.js';
 import { onTV, remoteKey, tvPlayer } from './webos.js';
 
@@ -214,6 +214,7 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
   const back = () => { if (history.length > 1) history.back(); else location.hash = `#/media/${mediaId}`; };
   // It goes on on another device.
   const moved = () => { if (now.current.gone || now.current.moved) return; now.current.moved = true; back(); };
+  // go starts another episode.
   const go = (n) => { now.current.next = true; onward = now.current.bright; location.replace(`#/watch/${mediaId}/${n.season}/${n.episode}`); };
 
   const file = `${mediaId}/${season || ''}/${episode || ''}`;
@@ -227,7 +228,7 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
       await delaying.current; // or the new one still has the old delay
       const wish = old ? { audio: old.audio < 0 ? undefined : old.audio, subtitle: now.current.subtitle, quality: old.quality, position: video.current.currentTime || old.position, instead: old.id } : { ...choices(), position: at };
       if (coming.current) wish.move = coming.current;
-      const next = await api.quiet('POST', '/play', { mediaId, season, episode, device: onTV ? await tvPlayer(less.current > 0) : thisDevice(unplayable.has(file)), ...wish, ...more });
+      const next = await api.quiet('POST', '/play', { mediaId, season, episode, here: onTV ? undefined : myID(), device: onTV ? await tvPlayer(less.current > 0) : thisDevice(unplayable.has(file)), ...wish, ...more });
       if (now.current.gone) { api.quiet('POST', `/play/${next.id}/stop`, {}).catch(() => {}); return; }
       if (old) api.quiet('POST', `/play/${old.id}/stop`, {}).catch(() => {});
       now.current.last = { position: next.position, paused: true };
@@ -277,6 +278,13 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
     }).stop;
   }, []);
 
+  // steered is what the remote on another device shows of this player.
+  const steered = () => {
+    const v = video.current;
+    const player = v.readyState === 0 ? 'LOADING' : v.paused ? 'PAUSED' : v.readyState < 3 ? 'BUFFERING' : 'PLAYING';
+    return { status: { player, position: v.currentTime, volume: v.volume, muted: v.muted, fixed: ios, counting: !!now.current.offers }, subtitle: now.current.subtitle };
+  };
+
   // Telling seer where it is, so it goes on from there on any screen.
   const tell = (stop, keepalive) => {
     const { p } = now.current, v = video.current;
@@ -285,12 +293,14 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
     let body = now.current.last;
     if (!p || !body) return;
     // The other device stops once it plays here. A browser may want a press on Play first.
+    if (stop) body = { ...body, next: !!now.current.next };
+    else if (v && !onTV) body = { ...body, steered: steered() };
     if (coming.current && !stop && v) body = { ...body, plays: !v.paused && v.readyState > 2, tap: v.paused };
     if (keepalive) fetch(`/api/play/${p.id}/${stop ? 'stop' : 'progress'}`, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
     else api.quiet('POST', `/play/${p.id}/progress`, body).then((said) => {
       // Somebody changed the text of a subtitle, such as Claude.
       if (body.plays && now.current.p?.id === p.id) { coming.current = undefined; choosePlayer(null); }
-      // It played on there while it started here.
+      // The other one stood somewhere else when it stopped.
       if (said?.position && video.current) seek(said.position);
       if (said?.subtitles && now.current.p?.id === p.id && !now.current.gone) now.current.changed({});
     }).catch((e) => {
@@ -310,6 +320,39 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
     document.addEventListener('visibilitychange', hide);
     return () => { clearInterval(t); removeEventListener('pagehide', leave); document.removeEventListener('visibilitychange', hide); tell(true, true); now.current.gone = true; };
   }, []);
+
+  // Another device of the same person can steer this player (internal/play/steer.go). It asks for
+  // orders for as long as it is open, and does what they say as if somebody pressed its buttons.
+  useEffect(() => {
+    if (!p || onTV) return undefined;
+    let over = false, asking;
+    const did = (id, error) => api.quiet('POST', `/play/${p.id}/progress`, { ...now.current.last, steered: { ...steered(), done: id, error } }).catch(() => {});
+    (async () => {
+      for (let after = 0; !over;) {
+        asking = new AbortController();
+        const late = setTimeout(() => asking.abort(), 40000); // a computer that slept may never hear the end of a call
+        try {
+          const res = await fetch(`/api/play/orders/${p.id}?after=${after}`, { signal: asking.signal });
+          if (over) return;
+          if (res.status === 409) { moved(); return; }
+          if (res.status === 410) { video.current.pause(); setError((await res.json()).error); return; }
+          if (res.status >= 400 && res.status < 500) return; // the next playback asks again
+          if (!res.ok) throw new Error(res.statusText);
+          for (const { id, message } of (await res.json()).orders) {
+            after = id;
+            let error = '', then;
+            try { then = await now.current.order(message); } catch (e) { error = `${e.name} ${e.message}`; }
+            if (over || !video.current) return;
+            if (video.current.readyState) now.current.last = { position: video.current.currentTime, paused: video.current.paused };
+            await did(id, error);
+            if (over) return;
+            then?.();
+          }
+        } catch { if (!over) await new Promise((r) => { setTimeout(r, 2000); }); } finally { clearTimeout(late); }
+      }
+    })();
+    return () => { over = true; asking?.abort(); };
+  }, [p?.id]);
 
   // What changed while it was paused shows right away.
   useEffect(() => { if (!state.paused) tell(); }, [state.paused]);
@@ -459,8 +502,41 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
   const lastSubtitle = useRef(-1);
   if (subtitle >= 0) lastSubtitle.current = subtitle;
 
-  // What another device goes on with. It plays on here until it does.
+  // What another device goes on with. Here it pauses at once.
   const onNow = () => ({ position: video.current?.currentTime || p.position, paused: !!video.current?.paused, audio: p.audio >= 0 ? p.audio : undefined, subtitle });
+
+  // order does what the remote on another device asks. What closes this player comes back, for
+  // after the answer.
+  now.current.order = async (m) => {
+    const v = video.current;
+    switch (m.type) {
+      case 'PLAY':
+        if (ended && p.next) return () => go(p.next);
+        await Promise.race([v.play(), new Promise((r) => { setTimeout(r, 1000); })]); // it can take a while to load
+        break;
+      case 'PAUSE': v.pause(); break;
+      case 'SEEK': seek(m.currentTime); break;
+      case 'SET_VOLUME':
+        if (m.volume.level !== undefined) { v.volume = m.volume.level; v.muted = false; }
+        if (m.volume.muted !== undefined) v.muted = m.volume.muted;
+        break;
+      case 'NEXT': return () => p.next && go(p.next);
+      case 'STAY': if (ended) return back; setDeclined(true); break;
+      case 'STOP': return back;
+      case 'TRACKS':
+        if (m.audio !== undefined || m.quality) {
+          if (m.quality === 'original') unplayable.delete(file);
+          return () => start({ ...(m.audio !== undefined && { audio: m.audio }), ...(m.quality && { quality: m.quality }), ...(m.subtitle !== undefined && { subtitle: m.subtitle }) });
+        }
+        pickSubtitle(m.subtitle);
+        break;
+      case 'SUBTITLES': await changed({ key: m.key, same: m.same }); break;
+      case 'STYLE': clearTimeout(saving.current); setStyle(m.style); break;
+      case 'DELAY': setP((old) => ({ ...old, subtitles: old.subtitles.map((t) => (t.index === m.subtitle ? { ...t, delay: m.delay } : t)) })); break;
+      default: throw new Error('this page is too old for that');
+    }
+    return undefined;
+  };
 
   const onEnded = () => { tell(); setActive(true); if (p.next) setEnded(true); else back(); };
 
@@ -541,6 +617,14 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
   }, [part?.start, state.paused, past]);
 
   const offered = !!skippable?.last && !declined; // the next episode, while the credits run
+  now.current.offers = !!p?.next && (ended || offered);
+  // The remote shows at once what somebody does here.
+  const [jumps, setJumps] = useState(0);
+  useEffect(() => {
+    if (!p || onTV || coming.current) return undefined;
+    const t = setTimeout(() => tell(), 300);
+    return () => clearTimeout(t);
+  }, [p?.id, jumps, state.waiting, state.volume, state.muted, subtitle, now.current.offers]);
   const dismiss = offered ? () => setDeclined(true) : skippable && !skippable.last && !past ? () => setPast('back') : null;
 
   const covers = !onTV && fill && box.width > box.height;
@@ -564,7 +648,8 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
   const events = {
     onPlay: read, onPause: () => { read(); tell(); },
     onTimeUpdate: read, onWaiting: read, onPlaying: () => { read(); if (coming.current) tell(); },
-    onCanPlay: read, onProgress: read, onVolumeChange: read, onEnded,
+    onCanPlay: read, onProgress: read, onVolumeChange: read,
+    onSeeked: () => { read(); setJumps((n) => n + 1); }, onEnded,
   };
 
   // The bars don't pause the video, but beside their buttons is outside the panel too.
@@ -594,7 +679,7 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
       )}
       <div class="player-top" onClick={bar} inert={!shown}>
         <button type="button" class="icon plain" aria-label="Back" title="Back" onClick={back}><Icon name="left" size={26} /></button>
-        <div class="grow"><strong>{p?.title}</strong>{(goesTo || p?.line) && <span class="small">{goesTo ? fillIn(strings.play.startsOn, { device: goesTo }) : p.line}</span>}</div>
+        <div class="grow"><strong>{p?.title}</strong>{(goesTo || p?.line) && <span class="small">{goesTo ? fillIn(strings.play.startingOn, { device: goesTo }) : p.line}</span>}</div>
         {p && button('Playback details', 'info', 'details')}
         {p && button(strings.play.devices, 'devices', 'devices')}
       </div>
@@ -650,7 +735,7 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
             [strings.play.decoder, desktop && video.current && (video.current.decoder ? strings.play.byCard : strings.play.byProcessor)],
             ['Frames', frames && frames.totalVideoFrames > 0 && `${frames.droppedVideoFrames} of ${frames.totalVideoFrames} skipped`],
           ]} />}
-          {panel === 'devices' && <Devices from={{ play: p.id }} state={onNow} onPick={() => setPanel('')} done={moved} />}
+          {panel === 'devices' && <Devices from={{ play: p.id }} state={onNow} onPick={() => setPanel('')} done={moved} onMove={() => video.current?.pause()} />}
         </div>
       )}
       {p?.next && (ended || offered)

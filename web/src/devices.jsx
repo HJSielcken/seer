@@ -1,17 +1,19 @@
-// The list of devices, to have what plays go on on another one: this one, a TV, or a
-// phone or browser that has seer open. The same as ui/Devices.kt in the app.
+// The list of devices: this one, the TVs, and the phones and browsers that have seer open. It is
+// the same list in the player, the remote and behind the cast button. What plays goes on on the
+// device you pick; when nothing plays, that is where Play goes. The same as ui/Devices.kt in the app.
 //
-// seer does the moving (internal/play/move.go). The old device plays on until the new one
-// really plays, so a TV that is off or a phone that went away changes nothing.
+// seer does the moving (internal/play/move.go). The old device pauses at once, and stops when the
+// new one really plays. So with a TV that is off or a phone that went away it is still there, paused.
 import { useEffect, useState } from 'preact/hooks';
 import { api, changes, may } from './api.js';
-import { castHere, chrome, connectHere, letGo, load } from './chromecast.js';
+import { castHere, chrome, connectHere, letGo, load, needsHTTPS } from './chromecast.js';
 import { Choice } from './choice.jsx';
 import { desktop } from './desktop.js';
-import { deviceName } from './device.js';
+import { deviceName, isScreen, myID, onScreen } from './device.js';
 import { ask, toast } from './dialog.jsx';
 import { useFetch } from './hooks.js';
 import { aboutTV, choosePlayer, fromChrome } from './play-on.jsx';
+import { castPath } from './playing.js';
 import { fill, strings } from './strings.js';
 import { onTV } from './webos.js';
 
@@ -19,17 +21,6 @@ const w = strings.play;
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 
 // ---------------------------------------------------------------- this device
-
-let made = '';
-// myID is how seer knows this browser among the others.
-export function myID() {
-  try { made ||= localStorage.getItem('seer.device') || ''; } catch { /* without it a new one each time */ }
-  if (!made) {
-    made = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
-    try { localStorage.setItem('seer.device', made); } catch { /* the same */ }
-  }
-  return made;
-}
 
 const shown = () => (document.hidden ? new Promise((r) => { document.addEventListener('visibilitychange', r, { once: true }); }).then(shown) : null);
 
@@ -99,6 +90,8 @@ async function follow(id, name, { goes, failed, done }) {
   }
 }
 
+const refresh = () => { changes.count++; changes.listeners.forEach((f) => f()); }; // the bars show it at once
+
 let sent = ''; // the last one that sendTo started
 // sendTo starts a movie or an episode on a phone or browser that has seer open.
 export async function sendTo(screen, name, { mediaId, season, episode, position }) {
@@ -107,7 +100,7 @@ export async function sendTo(screen, name, { mediaId, season, episode, position 
     const { id } = await api.quiet('POST', '/move', { to: { screen }, mediaId, season, episode, position });
     sent = id;
     toast(fill(w.startingOn, { device: name }));
-    await follow(id, name, { goes: () => sent === id, failed, done: () => {} });
+    await follow(id, name, { goes: () => sent === id, failed, done: refresh });
   } catch (e) { failed(e.message); }
 }
 
@@ -136,9 +129,9 @@ async function moveTo(from, to, state, done) {
     goes: () => moving === mine, // or another device was chosen
     failed: stays,
     done: () => {
-      if (!onTV) choosePlayer(to.device || to.chrome ? { id: to.device || fromChrome, name: to.name } : null);
+      if (!onTV) choosePlayer({ id: to.device || (to.screen ? onScreen + to.screen : fromChrome), name: to.name });
       done?.();
-      changes.count++; changes.listeners.forEach((f) => f()); // the bars show it at once
+      refresh();
     },
   });
   if (moving === mine) setMoving(null);
@@ -147,52 +140,64 @@ async function moveTo(from, to, state, done) {
 // ---------------------------------------------------------------- the list
 
 // OpenThere says how a phone or browser gets in the list.
-export const OpenThere = () => may('watch') && <p class="muted small devices-hint">{w.openThere}</p>;
+const OpenThere = () => may('watch') && <p class="muted small devices-hint">{w.openThere}</p>;
 
 // useScreens gives the other phones and browsers that have seer open.
-export const useScreens = () => useFetch(may('watch') ? `/screens?self=${myID()}` : null, 5000).data || [];
-export const aboutScreen = (s) => [w[s.kind], s.title && fill(w.playsNow, { title: s.title })].filter(Boolean).join('\n');
+const useScreens = () => useFetch(may('watch') ? `/screens?self=${myID()}` : null, 5000).data || [];
+const aboutScreen = (s) => [w[s.kind], s.title && fill(s.paused ? w.pausedNow : w.playsNow, { title: s.title })].filter(Boolean).join('\n');
 
-// Devices lists where what plays can go on, with where it is now ticked. onPick comes when
-// somebody chose, and done once it plays there.
-export function Devices({ from, state, onPick, done }) {
-  const { data: tvs } = useFetch(may('cast') ? '/cast' : null, 5000);
+// Devices is that list, with a tick at where it plays now (from), or else at what Play goes to
+// (chosen). from is as in moveTo, and state tells how it plays here. While something plays, onPick
+// comes when somebody chose, onMove when it has to pause here and done once it plays there. When nothing does, onPick gets the
+// device, or null for this one, and whether something plays there.
+export function Devices({ from, state, chosen, onPick, onMove, done }) {
+  const { data: tvs } = useFetch(may('cast') || may('watch') ? castPath() : null, 5000);
   const screens = useScreens();
   const casts = tvs?.casts || [];
-  const here = !from.device;
+  const playsHere = !!from && !from.device;
   // Chrome only asks for a TV right after a press, so its script comes first.
   const [ready, setReady] = useState(false);
-  const canChrome = !onTV && !!tvs && !tvs.off && chrome();
+  const canChrome = !onTV && may('cast') && !!tvs && !tvs.off && chrome();
   useEffect(() => { if (canChrome) load().then(() => setReady(true), () => {}); }, [canChrome]);
   // The app on a TV isn't in its own list.
-  const devices = (tvs?.devices || []).filter((d) => !from.link || !casts.some((c) => c.device.id === d.id && c.play && from.content?.includes(c.play.id)));
+  const devices = (tvs?.devices || []).filter((d) => !from?.link || !casts.some((c) => c.device.id === d.id && c.play && from.content?.includes(c.play.id)));
   const rows = [
-    ...(here || may('watch') ? [{ key: here ? 'now' : 'here', name: w.thisDevice, about: onTV ? w.webos : w.browser, to: { here: true } }] : []),
+    ...(playsHere || may('watch') ? [{ key: 'here', name: w.thisDevice, about: onTV ? w.webos : w.browser, to: { here: true } }] : []),
     ...devices.map((d) => ({
-      key: d.id === from.device ? 'now' : `tv ${d.id}`, name: d.name, about: aboutTV(d, casts), to: { device: d.id },
+      key: d.id, name: d.name, about: aboutTV(d, casts), to: { device: d.id },
       on: casts.find((c) => c.device.id === d.id && c.play && !c.error)?.play.title,
     })),
-    ...screens.map((s) => ({ key: `screen ${s.id}`, name: s.name, about: aboutScreen(s), to: { screen: s.id }, on: s.title })),
-    ...(ready ? [{ key: 'chrome', name: devices.length ? w.anotherTV : w.findTV, about: w.chromeLooks, to: { chrome: true } }] : []),
+    ...screens.map((s) => ({ key: onScreen + s.id, name: s.name, about: aboutScreen(s), to: { screen: s.id }, on: s.title })),
   ];
+  let at = from ? from.device || 'here' : 'here';
+  if (!from && chosen) {
+    at = (rows.find((r) => r.key === chosen.id) || (!isScreen(chosen.id) && rows.find((r) => r.to.device && r.name === chosen.name)))?.key;
+    // One that isn't in the list now is still what Play goes to.
+    if (!at) rows.splice(1, 0, { key: at = 'chosen', name: chosen.name });
+  }
+  if (ready) rows.push({ key: 'chrome', name: devices.length ? w.anotherTV : w.findTV, about: w.chromeLooks, to: { chrome: true } });
   const pick = async (key) => {
     const { name, to, on } = rows.find((r) => r.key === key);
-    if (key === 'now') { onPick(); return; }
+    if (from && key === at) { onPick(); return; }
+    if (!from && !to?.chrome) { onPick(key === 'here' ? null : key === 'chosen' ? chosen : { id: key, name }, !!on); return; }
     if (on && !await ask({ title: fill(w.replaceSure, { device: name }), text: fill(w.replaceText, { title: on }), options: [{ label: w.play, value: true, kind: 'primary' }] })) return;
-    if (!to.chrome) { onPick(); moveTo(from, { ...to, name }, state, done); return; }
+    if (!to.chrome) { onPick(); onMove?.(); moveTo(from, { ...to, name }, state, done); return; }
     try {
       const found = await connectHere();
-      onPick();
-      if (!found) return;
+      if (!found) { if (from) onPick(); return; }
       // seer casts to a TV it finds itself, as that goes on without this page.
       const known = devices.find((d) => d.name === found && !d.id.startsWith('link-'));
       if (known) await letGo(true);
+      if (!from) { onPick(known || { id: fromChrome, name: found }, !!known && casts.some((c) => c.device.id === known.id)); return; }
+      onPick();
+      onMove?.();
       moveTo(from, known ? { device: known.id, name: known.name } : { chrome: true, name: found }, state, done);
     } catch (e) { toast(e.message, true); }
   };
   return (
     <>
-      <Choice label={w.devices} options={rows.map((r) => [r.key, r.name, r.about])} value="now" onPick={pick} />
+      {rows.length > 0 && <Choice label={w.devices} options={rows.map((r) => [r.key, r.name, r.about])} value={at} onPick={pick} />}
+      {may('cast') && !!tvs && !tvs.off && !devices.length && !screens.length && <p class="muted">{w.noTV}{needsHTTPS() && ` ${w.needsHTTPS}`}</p>}
       <OpenThere />
     </>
   );
