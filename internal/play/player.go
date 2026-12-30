@@ -204,11 +204,14 @@ type Next struct {
 
 // Playback is something that plays, for the screen that plays it.
 type Playback struct {
-	ID          string   `json:"id"`
-	MediaID     int64    `json:"mediaId"`
-	Season      int      `json:"season"`
-	Episode     int      `json:"episode"`
-	Stream      string   `json:"stream,omitempty"` // see Request.Stream
+	ID      string `json:"id"`
+	MediaID int64  `json:"mediaId"`
+	Season  int    `json:"season"`
+	Episode int    `json:"episode"`
+	Stream  string `json:"stream,omitempty"` // see Request.Stream
+	// TitleType (movie or tv) and TMDBID are of what a stream is of, which may not be in the library.
+	TitleType   string   `json:"titleType,omitempty"`
+	TMDBID      int64    `json:"tmdbId,omitempty"`
 	Title       string   `json:"title"`
 	Line        string   `json:"line"` // of an episode: "S01E02 Name"
 	Poster      string   `json:"poster"`

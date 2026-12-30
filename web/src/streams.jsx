@@ -15,7 +15,7 @@ import { useTVs } from './playing.js';
 import { Sites, WentWrong } from './releases.jsx';
 import { isStreamable, readyFor } from './streaming.js';
 import { fill, strings } from './strings.js';
-import { onTV } from './webos.js';
+import { onTV, tvPlayer } from './webos.js';
 
 const w = strings.stream;
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -81,9 +81,23 @@ export function TorrentLine({ id, onOther }) {
   return (
     <div class="torrent-line">
       <span class="grow"><span class="wrap">{s?.release}</span><span class="muted small block">{ready}</span></span>
-      <button type="button" onClick={onOther}>{w.change}</button>
+      {onOther && <button type="button" onClick={() => onOther(s)}>{w.change}</button>}
     </div>
   );
+}
+
+// useTorrent is that line for what plays on another device, or in the player of an LG TV, with
+// the dialog it opens. on is the device in the list of devices, or nothing for the TV this is.
+// The old torrent plays until the new one can, and then change(id) has it go on with that.
+export function useTorrent({ p, on, change, onOpen, onClose }) {
+  const [title, setTitle] = useState(null);
+  if (!p?.stream) return {};
+  const mayChange = session.streams && can('stream');
+  const close = () => { setTitle(null); onClose?.(); };
+  return {
+    line: <TorrentLine id={p.stream} onOther={mayChange && ((s) => { if (s) { setTitle(s.title); onOpen?.(); } })} />,
+    dialog: title && <StreamPicker {...title} instead={{ on, stream: p.stream, change }} onClose={close} />,
+  };
 }
 
 // ---------------------------------------------------------------- another one
@@ -134,13 +148,14 @@ function Row({ r, open, onToggle, go }) {
         <span class="grow"><strong>{kind(r)}</strong><span class="muted small block">{size(r)}</span>{(r.unfit || r.few) && <Fit r={r} />}</span>
         <Icon name={open ? 'open' : 'right'} />
       </button>
-      {open && <div class="offer-more"><p class="muted small wrap">{r.title}<br />{strings.releases.from} <Sites r={r} /></p>{go(r)}</div>}
+      {open && <div class="offer-more"><p class="muted small wrap">{r.title}{!onTV && <><br />{strings.releases.from} <Sites r={r} /></>}</p>{go(r)}</div>}
     </div>
   );
 }
 
-// StreamPicker is the choice of a torrent for a movie, or for an episode.
-export function StreamPicker({ type, tmdbId, mediaId, title, season = 0, episode = 0, at, onClose }) {
+// StreamPicker is the choice of a torrent for a movie, or for an episode. instead is for
+// another one on a device that plays one (useTorrent).
+export function StreamPicker({ type, tmdbId, mediaId, title, season = 0, episode = 0, at, instead, onClose }) {
   const [only, setOnly] = useState('');
   const [sort, setSort] = useState('best');
   const [open, setOpen] = useState('');
@@ -151,6 +166,10 @@ export function StreamPicker({ type, tmdbId, mediaId, title, season = 0, episode
   const here = useRef(true), opened = useRef('');
   useEffect(() => () => { here.current = false; if (opened.current) drop(opened.current); }, []);
 
+  const [self, setSelf] = useState(null); // what the TV this is can play
+  const isSelf = !!instead && !instead.on;
+  useEffect(() => { if (isSelf) tvPlayer(false).then(setSelf); }, [isSelf]);
+
   const to = usePlayer();
   const { devices, loaded } = useTVs();
   const there = to && (devices.find((d) => d.id === to.id) || devices.find((d) => d.name === to.name));
@@ -158,23 +177,24 @@ export function StreamPicker({ type, tmdbId, mediaId, title, season = 0, episode
   const params = new URLSearchParams({ type, tmdbId });
   if (mediaId) params.set('mediaId', mediaId);
   if (type === 'tv') { params.set('season', season); params.set('episode', episode); }
-  if (elsewhere) params.set('on', isScreen(to?.id) ? to.id : there?.id || fromChrome); else params.set('device', JSON.stringify(thisDevice(false, true)));
-  const known = !to || isScreen(to.id) || loaded; // which TV that is
+  if (instead) { if (instead.on) params.set('on', instead.on); else params.set('device', JSON.stringify(self)); }
+  else if (elsewhere) params.set('on', isScreen(to?.id) ? to.id : there?.id || fromChrome); else params.set('device', JSON.stringify(thisDevice(false, true)));
+  const known = instead ? !isSelf || !!self : !to || isScreen(to.id) || loaded; // which TV that is
   const { data, error, loading } = useSearch(known ? `/streams/search?${params}` : null);
 
   const start = async (r) => {
     if (busy) return;
-    if (elsewhere && !to) { openPlayers(); return; }
+    if (!instead && elsewhere && !to) { openPlayers(); return; }
     setErr(null); setBusy(true);
     try {
-      const { id } = await api.quiet('POST', '/streams', { id: r.id });
+      const { id } = await api.quiet('POST', '/streams', { id: r.id, instead: instead?.stream });
       if (!here.current) { drop(id); return; }
-      if (!to) { came = true; onClose(); playStream(id, at); return; }
+      if (!instead && !to) { came = true; onClose(); playStream(id, at); return; }
       opened.current = id;
       setStarting({ id });
       const goes = () => here.current && opened.current === id;
       if (!await untilReady(id, (status) => setStarting({ id, status }), goes)) return;
-      if (await playStream(id, at)) { opened.current = ''; if (here.current) onClose(); return; }
+      if (instead ? (await instead.change(id), true) : await playStream(id, at)) { opened.current = ''; if (here.current) onClose(); return; }
     } catch (e) { if (here.current) setErr(e); }
     if (!here.current) return;
     if (opened.current) drop(opened.current);
@@ -197,13 +217,14 @@ export function StreamPicker({ type, tmdbId, mediaId, title, season = 0, episode
 
   return (
     <Modal title={w.title} about={`${title}${episode ? `, ${epCode(season, episode)}` : ''}`} class="picker releases-picker" onClose={onClose}>
-      <div class="picker-bar">
+      {/* A TV opens no other sites, so they are left out there. */}
+      {!instead && <div class="picker-bar">
         <button type="button" class="plays-on" disabled={!!starting} onClick={() => openPlayers()}>
           <Icon name={to ? 'casting' : 'devices'} size={20} />
           <span class="grow"><span class="muted small block">{w.playsOn}</span><strong>{to?.name || (elsewhere ? w.chooseDevice : strings.play.thisDevice)}</strong></span>
           <span class="link">{w.change}</span>
         </button>
-      </div>
+      </div>}
       {starting ? <StreamStarts status={starting.status} onOther={other} /> : <>
         {qualities.length > 1 && (
           <div class="picker-bar"><Seg label={strings.play.quality} value={only} onChange={(v) => { setOnly(v); setOpen(''); }}
@@ -217,7 +238,7 @@ export function StreamPicker({ type, tmdbId, mediaId, title, season = 0, episode
           {best && (
             <div class="best">
               <div class="best-head"><b>{quality(best) || '?'}</b><span class="tag have">{only ? fill(w.bestIn, { quality: only }) : w.best}</span></div>
-              <div><strong>{kind(best)}</strong><span class="muted small block">{size(best)} · <Sites r={best} /></span><Fit r={best} /></div>
+              <div><strong>{kind(best)}</strong><span class="muted small block">{size(best)}{!onTV && <> · <Sites r={best} /></>}</span><Fit r={best} /></div>
               <span class="muted small wrap">{best.title}</span>
               {go(best)}
             </div>

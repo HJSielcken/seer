@@ -73,7 +73,8 @@ Keys: space or `k` play and pause, arrows and `j` `l` go back and on, `f` full s
 **Stream** on the page of a movie, series or episode that isn't in the library plays a torrent
 while it comes in, in the browser, the Android app, the app for Linux and on a TV. You choose the
 torrent: those that play on your device come first, the best of them on top. In the player,
-**Torrent** shows how it does and lets you take another one, from where you are.
+**Torrent** shows how it does and lets you take another one, from where you are. The remote and the
+app on an LG TV have it too: there the old one plays until the new one can. A Chromecast has it only on the remote.
 
 - People need the permission **Stream**, besides **Watch** or **Play on TV**. Administrators
   have it. Settings → Playing turns it off for everybody.

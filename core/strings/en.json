@@ -1549,6 +1549,7 @@
     "louder": "Louder",
     "volumeFixed": "Change the volume on the device itself.",
     "endsAt": "Ends at {time}",
+    "goTo": "Go to {title}",
     "position": "Position",
     "subtitles": "Subtitles",
     "options": "Sound and quality",

@@ -25,6 +25,7 @@ let video; // the element
 let players; // plays, pauses and seeks
 let say = () => {}; // tells seer something
 let useTools = () => ({}); // the buttons to download a subtitle, where the page has them
+let useTorrent = () => ({}); // how the torrent that plays does, and the choice of another one: the same
 let Devices = null; // the list to go on on another device: the page of a Chromecast isn't signed in
 let loaded = false; // whether there is a picture of the video that was asked for last
 
@@ -62,7 +63,7 @@ async function lookAtTime() {
 
 // connect tells which element the video is in, and what plays it.
 export function connect(to) {
-  ({ video, players, say, useTools = useTools, Devices = null } = to);
+  ({ video, players, say, useTools = useTools, useTorrent = useTorrent, Devices = null } = to);
   video.addEventListener('loadeddata', () => { loaded = true; });
   for (const e of ['loadeddata', 'seeked', 'playing']) video.addEventListener(e, lookAtTime);
 }
@@ -304,10 +305,15 @@ function Playing({ p }) {
     onOpen: () => { goesOn.current = !video.paused; players.pause(); },
     onClose: () => { if (goesOn.current) players.play(); },
   });
+  const torrent = useTorrent({
+    p, change: (id) => ask('torrent', { stream: id }),
+    onOpen: () => { goesOn.current = !video.paused; players.pause(); },
+    onClose: () => { if (goesOn.current) players.play(); },
+  });
   const setDelay = (delay) => change('delay', { subtitles: p.subtitles.map((t) => (t === track ? { ...t, delay } : t)) }, { subtitle: p.subtitle, delay });
 
   const pauses = paused ? words.play : words.pause;
-  const names = { subtitles: words.subtitles, options: words.options, details: words.details, devices: words.devices };
+  const names = { subtitles: words.subtitles, options: p.stream ? strings.stream.torrent : words.options, details: words.details, devices: words.devices };
   const tabbed = panel === 'subtitles' && p.subtitles?.length > 0;
   const close = <button type="button" class="icon plain" aria-label="Close" onClick={() => setPanel('')}><Icon name="x" /></button>;
   const button = (name, icon, does, size = 24, more = '') => <button type="button" class={`icon plain ${more}`} aria-label={name} onClick={does}><Icon name={icon} size={size} /></button>;
@@ -323,7 +329,7 @@ function Playing({ p }) {
 
   return (
     <>
-    {tools.dialog}
+    {tools.dialog}{torrent.dialog}
     <div class={`player ${shown ? '' : 'idle'}`} onClick={tap} onPointerMove={point}>
       {p.style && <Subtitle p={p} lift={shown && panel !== 'subtitles' ? (240 / page) * 100 : 0} example={panel === 'subtitles' && (canMove(track) || (!track && tab !== 'choose'))} />}
       <div class="tv-over" style={{ zoom: innerHeight / page }}>
@@ -345,7 +351,7 @@ function Playing({ p }) {
               <span class="grow" />
               {canMove(track) && button(strings.tv.subtitleDelay, 'clock', () => { setTab('adjust'); setPanel('subtitles'); })}
               {p.subtitles && opens('subtitle', 'subtitles')}
-              {p.qualities && opens('tune', 'options')}
+              {(p.stream ? torrent.line || p.audioTracks?.length > 1 : p.qualities) && opens('tune', 'options')}
             </div>
           </div>
         )}
@@ -358,9 +364,10 @@ function Playing({ p }) {
             )}
             {panel === 'options' && (
               <>
+                {torrent.line}
                 {p.audioTracks?.length > 1 && <><h3>Sound</h3><Choice label="Sound" options={p.audioTracks.map((t) => [t.index, trackName(t)])} value={p.audio} onPick={(audio) => { ask('tracks', { audio }); setPanel(''); }} /></>}
-                <h3>Quality</h3>
-                <Choice label="Quality" options={qualityOptions(p)} value={p.quality} onPick={(quality) => { ask('tracks', { quality }); setPanel(''); }} />
+                {!p.stream && <><h3>Quality</h3>
+                <Choice label="Quality" options={qualityOptions(p)} value={p.quality} onPick={(quality) => { ask('tracks', { quality }); setPanel(''); }} /></>}
               </>
             )}
             {panel === 'devices' && <Devices onPick={() => setPanel('')} />}

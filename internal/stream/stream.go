@@ -50,6 +50,9 @@ var (
 	errSlow    = errors.New("the start of the video didn't come in")
 )
 
+// ErrSame is for another torrent that is the one that plays.
+var ErrSame = errors.New("that is the torrent that plays now")
+
 // FullError is for when enough others are streaming.
 type FullError struct{ Max int }
 
@@ -157,7 +160,11 @@ type Stream struct {
 func newID() string { return strings.ToLower(rand.Text()) }
 
 // Open starts a stream and returns at once: Status tells how it goes.
-func (e *Engine) Open(by string, src Source) (*Stream, error) {
+func (e *Engine) Open(by string, src Source) (*Stream, error) { return e.OpenInstead(by, src, "") }
+
+// OpenInstead opens one that takes the place of another, which plays until this one can.
+// So for a moment there can be one more than there may be.
+func (e *Engine) OpenInstead(by string, src Source, instead string) (*Stream, error) {
 	set := e.Settings()
 	if !set.Enabled {
 		return nil, ErrOff
@@ -182,15 +189,22 @@ func (e *Engine) Open(by string, src Source) (*Stream, error) {
 	defer e.mu.Unlock()
 	// What this person opened before and doesn't watch makes place.
 	most := max(set.Streams, 1)
+	room := most
+	if old := e.streams[instead]; old != nil && old.inUse() {
+		if old.t.InfoHash() == spec.InfoHash {
+			return nil, ErrSame
+		}
+		room++
+	}
 	for id, s := range e.streams {
 		// The same torrent again is after a browser that crashed, or on another device.
 		again := s.By == by && s.t.InfoHash() == spec.InfoHash
-		if again || !s.inUse() && (s.By == by || len(e.streams) >= most) {
+		if again || !s.inUse() && (s.By == by || len(e.streams) >= room) {
 			delete(e.streams, id)
 			s.stop()
 		}
 	}
-	if len(e.streams) >= most {
+	if len(e.streams) >= room {
 		return nil, FullError{most}
 	}
 	limit := max(int64(set.BufferMB)<<20, smallest)

@@ -13,6 +13,8 @@ import { Devices } from './devices.jsx';
 import { attach, Player } from './player.jsx';
 import { choices, remember } from './playing.js';
 import { follow } from './stuck.js';
+import { toast } from './dialog.jsx';
+import { useTorrent } from './streams.jsx';
 import { useSubtitleTools } from './subtitle-tools.jsx';
 import { begin, connect, hear, onKey, Screen } from './tv-player.jsx';
 import { addresses, model, tvPlayer } from './webos.js';
@@ -191,7 +193,7 @@ function play(video, id, own) {
     if (!own || !dropped || !what) { leave(); return; }
     over = true;
     own.lost({
-      mediaId: what.mediaId, season: what.season, episode: what.episode, at: ready ? video.currentTime : place, paused: video.paused,
+      stream: what.stream, mediaId: what.mediaId, season: what.season, episode: what.episode, at: ready ? video.currentTime : place, paused: video.paused,
       audio: what.audio >= 0 ? what.audio : undefined, subtitle: what.subtitle, quality: what.quality,
     });
   }
@@ -216,7 +218,7 @@ function play(video, id, own) {
     tell({ said: { type, ...more } });
   };
   const TheDevices = ({ onPick }) => <Devices from={{ link: id, content }} onPick={onPick} />;
-  connect({ video, say, useTools: useSubtitleTools, Devices: TheDevices, players: {
+  connect({ video, say, useTools: useSubtitleTools, useTorrent, Devices: TheDevices, players: {
     play: () => video.play().catch(() => {}), pause: () => video.pause(), seek: (t) => { video.currentTime = t; },
   } });
 
@@ -230,7 +232,7 @@ function play(video, id, own) {
     seen = place;
     what = media.customData;
     // Loading the page again plays this one.
-    if (own && /^#\/watch\//.test(location.hash)) history.replaceState(history.state, '', `#/watch/${what.mediaId}/${what.season}/${what.episode}`);
+    if (own && !what.stream && /^#\/watch\//.test(location.hash)) history.replaceState(history.state, '', `#/watch/${what.mediaId}/${what.season}/${what.episode}`);
     begin(media, location.origin);
     const mine = content;
     let gone = () => {}, was = false; // whether it played before
@@ -291,6 +293,7 @@ function play(video, id, own) {
         case 'SEEK': video.currentTime = message.currentTime; break;
         case 'SEER':
           if (message.message.type === 'FAILED' && own) { failing = message.message; break; }
+          if (message.message.type === 'REFUSED') { toast(message.message.error, true); break; }
           if (message.message.type === 'SHOW') what = { ...what, ...message.message };
           hear(message.message);
           break;

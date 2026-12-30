@@ -1273,9 +1273,11 @@ html:has(.playing) { overflow: hidden; scrollbar-gutter: auto; }
 .picker-head.back h2 { margin: 0; }
 .picker-head.back > :last-child { margin-left: auto; }
 .remote-tv { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+/* The title leads to its page. */
+.remote .picker-head h2 a { display: inline-flex; align-items: center; gap: 4px; color: inherit; text-decoration: none; }
+.remote .picker-head h2 .ic { flex: none; color: var(--muted); }
 /* As high with a button as without one, so nothing moves when the intro is over. */
 .remote-line { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: var(--c2); }
-.remote-line .small { margin-right: auto; }
 .remote-buttons { display: flex; justify-content: space-between; align-items: center; margin: 12px 0 14px; }
 .remote-buttons > * { width: 60px; min-height: 60px; }
 .remote-buttons > .primary { width: 84px; min-height: 84px; }

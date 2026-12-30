@@ -64,7 +64,7 @@ func TestStreamHereAndOnTV(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !p.Direct || p.Stream != id || p.MediaID != 0 || p.Title != "Elsewhere" || p.Line != "S01E02 Second" || p.Position != 12 || p.Type != "video/mp4" || p.Subtitles == nil || p.Next != nil {
+	if !p.Direct || p.Stream != id || p.MediaID != 0 || p.Title != "Elsewhere" || p.TitleType != "tv" || p.TMDBID != 9 || p.Line != "S01E02 Second" || p.Position != 12 || p.Type != "video/mp4" || p.Subtitles == nil || p.Next != nil {
 		t.Errorf("%+v", p)
 	}
 	if _, err := exec.LookPath("ffmpeg"); err == nil && (p.Duration < 59 || p.Resolution != "720p" || len(p.AudioTracks) != 1 || p.Details.File.Container != "MP4") {
@@ -121,6 +121,64 @@ func TestStreamHereAndOnTV(t *testing.T) {
 	l.Streams.Close(id)
 	if _, err := l.Start(ctx, kid, Request{Stream: id}); !errors.Is(err, stream.ErrGone) {
 		t.Error(err)
+	}
+}
+
+func TestAnotherTorrent(t *testing.T) {
+	t.Parallel()
+	l, ctx := newLab(t, nil), context.Background()
+	_, tvID := l.newTV(t)
+	a, _ := l.torrent(t, "A.Show.S01E02.mp4")
+	at := 12.0
+	if err := l.Cast(ctx, kid, tvID, Request{Stream: a, Position: &at}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "it plays", func() bool { return l.cast().State == "playing" })
+	b, _ := l.torrent(t, "A.Show.S01E02.720p.mp4")
+	if err := l.Control(ctx, tvID, "torrent", Control{Stream: "nothing"}); !errors.Is(err, stream.ErrGone) {
+		t.Error(err)
+	}
+	if c := l.cast(); c.State != "playing" || c.Playback.Stream != a {
+		t.Errorf("one that isn't there stopped it: %+v", c)
+	}
+	if err := l.Control(ctx, tvID, "torrent", Control{Stream: b}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the other one plays", func() bool { c := l.cast(); return c.State == "playing" && c.Playback.Stream == b })
+	if c := l.cast(); c.Position < 12 || c.Position > 20 {
+		t.Error("it goes on at", c.Position)
+	}
+	l.Streams.Close(a)
+	if _, err := l.Streams.Get(a); err == nil {
+		t.Error("the first is still in use")
+	}
+}
+
+// A phone or browser gets the order when it plays the other one, and else it goes on.
+func TestAnotherTorrentOnBrowser(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("ffmpeg"); err != nil {
+		t.Skip("no ffmpeg")
+	}
+	l, ctx := newLab(t, nil), context.Background()
+	a, _ := l.torrent(t, "A.Show.S01E02.mp4")
+	p, err := l.Start(ctx, kid, Request{Stream: a, Here: phoneID, Device: Device{Name: "Firefox", Containers: []string{"mp4"}, Video: []string{"h264"}, Audio: []string{"aac"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	x := l.plays(p)
+	until(t, "it is in the list", func() bool { c := l.there(phoneID); return c != nil && c.State == "playing" })
+	b, _ := l.torrent(t, "A.Show.S01E02.720p.mkv")
+	var unfit UnfitError
+	if err := l.Steer(ctx, kid, onScreen+phoneID, "torrent", Control{Stream: b}); !errors.As(err, &unfit) {
+		t.Error("it doesn't play mkv", err)
+	}
+	c, _ := l.torrent(t, "A.Show.S01E02.720p.mp4")
+	if err := l.Steer(ctx, kid, onScreen+phoneID, "torrent", Control{Stream: c}); err != nil {
+		t.Fatal(err)
+	}
+	if m := <-x.did; m["type"] != "TORRENT" || m["stream"] != c {
+		t.Error(m)
 	}
 }
 

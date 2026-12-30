@@ -141,10 +141,15 @@ data class Playback(
     val next: PlayNext? = null, val details: PlayDetails = PlayDetails(), val bars: Bars = Bars(), val style: SubtitleLook = SubtitleLook(), val skips: List<PlaySkip> = emptyList(),
     /** The torrent that comes in, when it is one and not a file of the library. */
     val stream: String = "",
+    /** What a stream is of, which may not be in the library. */
+    val titleType: String = "", val tmdbId: Long = 0,
     /** seer's own number of the file, or 0 when it doesn't have it. */
     val file: Long = 0,
 ) {
     val name get() = "$title $line".trim()
+
+    /** The page of what plays: that of the library, or the one of Search for a stream of something the library lacks. The web app's is `titlePage`. */
+    val route get() = if (mediaId > 0) "/media/$mediaId" else if (tmdbId > 0) "/tmdb/$titleType/$tmdbId" else ""
 
     /** What happens to the video on its way. */
     val howSent: String get() {

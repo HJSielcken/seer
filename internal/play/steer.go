@@ -253,6 +253,14 @@ func (p *Player) Steer(ctx context.Context, u store.User, device, action string,
 			m["quality"] = *v.Quality
 		}
 		return do(m)
+	case "torrent":
+		s.mu.Lock()
+		d, app := s.Screen, s.App
+		s.mu.Unlock()
+		if _, err := p.another(ctx, s, v.Stream, d, app, name); err != nil {
+			return err
+		}
+		return do(map[string]any{"type": "TORRENT", "stream": v.Stream})
 	case "subtitles":
 		return do(map[string]any{"type": "SUBTITLES", "key": v.Key, "same": v.Same})
 	case "style":

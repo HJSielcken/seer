@@ -537,6 +537,7 @@ export function Player({ mediaId, season, episode, stream, at, move: brought, fa
         if (m.volume.muted !== undefined) v.muted = m.volume.muted;
         break;
       case 'NEXT': return () => p.next && go(p.next);
+      case 'TORRENT': return () => { now.current.next = true; onward = now.current.bright; location.replace(`#/watch/stream/${m.stream}?at=${Math.floor(video.current?.currentTime || 0)}`); };
       case 'STAY': if (ended) return back; setDeclined(true); break;
       case 'STOP': return back;
       case 'TRACKS':

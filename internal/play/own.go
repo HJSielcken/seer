@@ -71,6 +71,7 @@ type ownVideo struct {
 	Season    int     `json:"season"`
 	Episode   int     `json:"episode"`
 	File      int64   `json:"file,omitempty"`
+	Stream    string  `json:"stream,omitempty"`
 	Subtitles []Track `json:"subtitles"`
 	Subtitle  int     `json:"subtitle"`
 	Style     Style   `json:"style"`
@@ -99,7 +100,7 @@ type ownVideo struct {
 func (s *session) own() ownVideo {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	v := ownVideo{MediaID: s.MediaID, Season: s.Season, Episode: s.Episode, File: s.File, Subtitles: s.Subtitles, Subtitle: s.Subtitle, Style: s.Style, Bars: s.Bars, Skips: s.Skips, Next: s.Next,
+	v := ownVideo{MediaID: s.MediaID, Season: s.Season, Episode: s.Episode, File: s.File, Stream: s.Stream, Subtitles: s.Subtitles, Subtitle: s.Subtitle, Style: s.Style, Bars: s.Bars, Skips: s.Skips, Next: s.Next,
 		Audio: s.Audio, AudioTracks: s.AudioTracks, Quality: s.Quality, Qualities: s.Qualities, Converts: s.Converts,
 		Resolution: s.Resolution, HDR: s.HDR, Width: s.Width, Height: s.Height, On: s.On, Details: s.Details}
 	if s.Backdrop != "" {
@@ -116,7 +117,7 @@ func (s *session) show(ctx context.Context, conn screen) error {
 
 // fromTV are the buttons of seer's own player that seer has to do something for.
 // It pauses and jumps by itself.
-var fromTV = []string{"tracks", "style", "delay", "subtitles", "stop"}
+var fromTV = []string{"tracks", "style", "delay", "subtitles", "torrent", "stop"}
 
 // said takes in what seer's own player says: to go on with the next episode, that
 // somebody doesn't want that yet, or what they chose with the remote of the TV.
@@ -160,6 +161,9 @@ func (c *casting) said(b json.RawMessage) {
 		go func() {
 			if err := c.control(context.Background(), m.Action, m.Control); err != nil {
 				c.p.Log.Warn("a button on the TV failed", "tv", c.tv.Name, "button", m.Action, "err", err)
+				if conn, _ := c.link(); conn != nil && m.Action == "torrent" { // they wait for it
+					_ = conn.Say(context.Background(), map[string]any{"type": "REFUSED", "error": err.Error()})
+				}
 			}
 		}()
 		return

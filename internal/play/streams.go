@@ -40,6 +40,7 @@ func (p *Player) startStream(ctx context.Context, u store.User, r Request, tv, b
 	t, src := st.Source.Title, st.Media()
 	s := &session{UserID: u.ID, UserName: u.Name, Item: "stream:" + st.ID, TV: tv, Screen: r.Device, App: r.App, from: r.From, moved: r.Move, seen: time.Now(), stream: st}
 	s.ID, s.Stream, s.MediaID, s.Season, s.Episode, s.Title, s.Line, s.Poster, s.Backdrop = newID(), st.ID, t.MediaID, t.Season, t.Episode, t.Name, t.Line, t.Poster, t.Backdrop
+	s.TitleType, s.TMDBID = t.Type, t.TMDBID
 	s.On = cmp.Or(tv, r.Device.name())
 	s.Source, s.Direct, s.Type, s.Quality, s.Qualities = src.Path, true, contentType(src.Container), qualities[0].Name, []string{qualities[0].Name}
 	s.Duration, s.Subtitle, s.Subtitles, s.Audio, s.AudioTracks = src.Seconds(), -1, []Track{}, -1, []Track{}
@@ -89,6 +90,25 @@ func (p *Player) startStream(ctx context.Context, u store.User, r Request, tv, b
 	st.Use()
 	p.add(s)
 	return s, nil
+}
+
+// another is the torrent with which a device goes on after the one that plays there now,
+// once it is sure that the device plays it.
+func (p *Player) another(ctx context.Context, s *session, id string, d Device, app bool, name string) (*stream.Stream, error) {
+	if s.stream == nil {
+		return nil, errControl
+	}
+	st, err := p.Streams.Get(id)
+	if err != nil {
+		return nil, err
+	}
+	if err := st.Started(ctx); err != nil {
+		return nil, err
+	}
+	if _, why := fits(d, app, st.Media()); why != "" {
+		return nil, UnfitError{named(why, name)}
+	}
+	return st, nil
 }
 
 // streamTracks are the subtitles in the video of a stream.
@@ -291,7 +311,13 @@ func (p *Player) DeviceOf(u store.User, id string) (d Device, app bool, err erro
 	}
 	tv, ok := p.device(id)
 	if !ok {
-		return Device{}, false, ErrNoTV
+		p.mu.Lock()
+		c := p.casts[id] // one that a phone or browser casts to itself
+		p.mu.Unlock()
+		if c == nil {
+			return Device{}, false, ErrNoTV
+		}
+		tv = c.tv
 	}
 	d = tvDevice(p.modelOf(tv), sendBest)
 	if lg, ok := p.lg.at(tv.Host(), ""); ok && len(lg.Device.Containers) > 0 {

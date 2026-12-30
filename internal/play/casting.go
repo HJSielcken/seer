@@ -746,6 +746,7 @@ type Control struct {
 	Delay    *float64 `json:"delay"` // of Subtitle
 	Key      string   `json:"key"`   // see Changed
 	Same     bool     `json:"same"`
+	Stream   string   `json:"stream"` // another torrent, in place of the one that plays
 }
 
 var errControl = errors.New("seer doesn't know that button")
@@ -806,6 +807,8 @@ func (c *casting) control(ctx context.Context, action string, v Control) error {
 		return conn.Say(ctx, map[string]any{"type": "STAY"})
 	case "tracks":
 		return c.tracks(ctx, v)
+	case "torrent":
+		return c.torrent(ctx, s, v.Stream)
 	case "subtitles":
 		return c.resubtitle(ctx, Changed{Key: v.Key, Same: v.Same})
 	case "style":
@@ -873,6 +876,27 @@ func (c *casting) tracks(ctx context.Context, v Control) error {
 		}
 	}
 	c.p.keepCasts()
+	return nil
+}
+
+// torrent goes on with another torrent, from where it is. One that the TV can't play
+// changes nothing.
+func (c *casting) torrent(ctx context.Context, s *session, id string) error {
+	st, err := c.p.another(ctx, s, id, c.playable(sendBest), false, c.tv.Name)
+	if err != nil {
+		return err
+	}
+	lang := func(l []Track, index int) *string { t, _ := byIndex(l, index); return &t.Lang }
+	c.mu.Lock()
+	c.way = sendBest
+	c.mu.Unlock()
+	c.again(func(r *Request) {
+		t := st.Source.Title
+		r.Stream, r.MediaID, r.Season, r.Episode, r.Paused = st.ID, t.MediaID, t.Season, t.Episode, false
+		// The tracks have other numbers in another file.
+		r.AudioLang, r.SubtitleLang, r.Audio, r.Subtitle = lang(s.AudioTracks, s.Audio), lang(s.subtitles(), s.Subtitle), nil, nil
+		r.Quality = ""
+	})
 	return nil
 }
 

@@ -46,7 +46,7 @@ private const val FIRST = "first: "
 /** What to draw: the page at [route], after tapping what is called [taps], one after the other. */
 data class Shot(
     val name: String, val route: String, val taps: List<String> = emptyList(), val dark: Boolean = false, val tall: Int = 0,
-    val signedIn: Boolean = true, val casting: Boolean = false, val wide: Boolean = false, val update: String? = null, val onTV: Boolean = false, val noTV: Boolean = false, val byTV: Boolean = false, val fixed: Boolean = false,
+    val signedIn: Boolean = true, val casting: Boolean = false, val wide: Boolean = false, val update: String? = null, val onTV: Boolean = false, val noTV: Boolean = false, val byTV: Boolean = false, val fixed: Boolean = false, val streaming: Boolean = false,
 ) {
     override fun toString() = name
 }
@@ -74,7 +74,7 @@ class ScreenshotTest(private val shot: Shot) {
         if (shot.wide) RuntimeEnvironment.setQualifiers("+w891dp-h411dp-land")
         val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
         val clock = object : Clock { override fun now() = Instant.parse("2026-12-24T09:12:00Z") }
-        val platform = FakePlatform(FakeServer(shot.signedIn, shot.casting, shot.update, shot.noTV, shot.byTV, shot.fixed), mutableMapOf("server" to "https://seer.example.com"))
+        val platform = FakePlatform(FakeServer(shot.signedIn, shot.casting, shot.update, shot.noTV, shot.byTV, shot.fixed, shot.streaming), mutableMapOf("server" to "https://seer.example.com"))
         if (shot.onTV) platform.write("player", SeerJson.encodeToString(ChosenTV("tv1", "Living room", clock.now().toEpochMilliseconds())))
         val app = App(platform, scope, Format(TimeZone.of("Europe/Amsterdam"), clock))
         app.use(if (shot.dark) ThemeChoice.DARK else ThemeChoice.LIGHT)
@@ -112,6 +112,9 @@ class ScreenshotTest(private val shot: Shot) {
             Shot("04-tv-remote", "/", listOf(Strings.Play.on("Living room")), casting = true),
             Shot("04-tv-remote-dark", "/", listOf(Strings.Play.on("Living room")), casting = true, dark = true),
             Shot("04-tv-remote-volume-fixed", "/", listOf(Strings.Play.on("Living room")), casting = true, fixed = true),
+            Shot("04-tv-remote-stream", "/", listOf(Strings.Play.on("Living room")), casting = true, streaming = true, dark = true),
+            Shot("04-tv-remote-torrent", "/", listOf(Strings.Play.on("Living room"), Strings.Stream.torrent), casting = true, streaming = true, dark = true),
+            Shot("04-tv-remote-torrents", "/", listOf(Strings.Play.on("Living room"), Strings.Stream.torrent, Strings.Stream.change), casting = true, streaming = true, dark = true),
             Shot("04-tv-remote-subtitles", "/", listOf(Strings.Play.on("Living room"), Strings.Play.subtitles), casting = true),
             Shot("04-tv-remote-devices", "/", listOf(Strings.Play.on("Living room"), Strings.Play.devices), casting = true, onTV = true),
             Shot("04-tv-remote-quality", "/", listOf(Strings.Play.on("Living room"), Strings.Play.quality), casting = true),
