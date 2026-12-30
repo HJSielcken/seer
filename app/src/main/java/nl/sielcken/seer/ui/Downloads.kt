@@ -478,8 +478,9 @@ fun DownloadsPage(route: String) {
     val view = if (counts.getValue(filter) > 0) filter else DownloadFilter.ALL
     PageList {
         item {
-            PageHead(Page.DOWNLOADS.label, if (list != null && list.isEmpty()) w.nothing else null)
-            Btn(Strings.Blocked.title, Modifier.padding(bottom = 16.dp)) { app.go("/downloads/blocked") }
+            PageHead(Page.DOWNLOADS.label, if (list != null && list.isEmpty()) w.nothing else null) {
+                Btn(Strings.Blocked.title) { app.go("/downloads/blocked") }
+            }
         }
         item {
             transfer.data?.takeIf { it.connection_status.isNotEmpty() }?.let { t ->

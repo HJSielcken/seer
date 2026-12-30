@@ -3,10 +3,11 @@
 import { useState } from 'preact/hooks';
 import { api } from './api.js';
 import { useFetch, useParam } from './hooks.js';
-import { Drawer, Error, SearchField, Skeleton, Thumb } from './components.jsx';
+import { BackButton, Drawer, Error, SearchField, Skeleton, Thumb } from './components.jsx';
 import { ask, toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
 import { ago, plural } from './format.js';
+import { fill, strings } from './strings.js';
 
 function byTitle(list) {
   const out = new Map();
@@ -36,9 +37,9 @@ export function Blocked() {
   };
   return (
     <section class="narrow">
+      <BackButton label={fill(strings.common.backTo, { page: strings.pages.downloads })} href="#/downloads" />
       <div class="page-head">
-        <h1>Blocked downloads</h1>
-        <div class="actions"><a class="button" href="#/downloads"><Icon name="left" size={16} />Downloads</a></div>
+        <h1>{strings.blocked.title}</h1>
         {data?.length > 0 && <SearchField label="Search blocked downloads" placeholder="Search by title, name or reason" value={q} onChange={setQ} />}
       </div>
       <Error error={error} />

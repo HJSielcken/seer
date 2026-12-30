@@ -367,6 +367,9 @@ export function Title({ from, ...at }) {
     m && manage && toManage && { label: strings.title.remove, icon: 'trash', danger: true, words: 'delete', run: remove },
   ].filter(Boolean) : [];
   const buttons = actions.filter((a) => a.lead);
+  // Stream is as wide as the big one, and stands right under it.
+  const wideAt = buttons.findIndex((a) => a.wide);
+  if (wideAt > 1) buttons.splice(1, 0, ...buttons.splice(wideAt, 1));
   const others = actions.filter((a) => !a.lead);
 
   useCommands([

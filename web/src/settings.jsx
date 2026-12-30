@@ -570,7 +570,7 @@ function UsersSection() {
         <div class="field wide">
           <Label changed={changed}>New users can</Label>
           <div class="checks-inline">
-            {[['watch', 'Watch'], ['cast', strings.users.castName], ['request', 'Request'], ['auto_approve', 'Auto-approve'], ['manage_requests', 'Manage requests'], ['manage_library', 'Manage library'], ['manage_downloads', 'Manage downloads'], ['manage_settings', 'Manage settings'], ['manage_users', 'Manage users']].map(([k, l]) => (
+            {[['watch', 'Watch'], ['cast', strings.users.castName], ['stream', strings.users.stream], ['request', 'Request'], ['auto_approve', 'Auto-approve'], ['manage_requests', 'Manage requests'], ['manage_library', 'Manage library'], ['manage_downloads', 'Manage downloads'], ['manage_settings', 'Manage settings'], ['manage_users', 'Manage users']].map(([k, l]) => (
               <Check key={k} label={l} checked={v.includes(k)} onChange={(on) => onChange(on ? [...v, k] : v.filter((x) => x !== k))} />
             ))}
           </div>
@@ -717,7 +717,7 @@ function stateOf(key, s, system) {
     case 'import': return !system ? ['off', 'Checking…'] : disk ? ['bad', `${disk.path}: ${disk.error}`] : full ? ['bad', `${full.path} is nearly full, so downloads wait`]
       : system.disks?.length ? ['ok', `${s.paths.moviesLibrary || 'No movies folder'}, ${s.paths.tvLibrary || 'no series folder'}`] : ['bad', 'No folders yet'];
     case 'subtitles': return s.subtitles.enabled ? checked : ['off', 'Off'];
-    case 'play': return s.play?.enabled ? ['on', s.play.cast ? 'In the browser and on TVs' : 'In the browser'] : ['off', 'Off'];
+    case 'play': return s.play?.enabled ? ['on', s.play.cast ? w.playBoth : w.playOwn] : ['off', 'Off'];
     case 'users': return ['on', s.users?.weeklyLimit ? `${count(s.users.weeklyLimit, 'request')} a week` : 'No weekly limit'];
     case 'email': return s.notify?.email?.enabled ? ['on', `On, through ${s.notify.email.host || 'no server yet'}`] : ['off', 'Off'];
     case 'webhooks': return hooks ? ['on', `${hooks} set up`] : ['off', 'None'];

@@ -829,7 +829,7 @@ html:has(dialog[open]) { overflow: hidden; }
   .hero-main { display: contents; }
   .hero-main > * { grid-column: 1 / -1; margin: 0; }
   .hero-main > h1 { grid-column: 2; align-self: end; font-size: var(--h2); }
-  .hero .actions, .hero .lead { margin: 0; }
+  .hero .actions, .hero .lead, .hero .where { margin: 0; }
   .hero .actions > :not(.menu) { flex: 1 1 26%; padding: 0 6px; }
   /* Of a movie, Auto-download is where Play is and Pick download where Trailer is. */
   .hero .actions.movie > .auto:has(+ button) { flex-basis: 100%; }
