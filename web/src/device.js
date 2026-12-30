@@ -1,3 +1,4 @@
+import { desktop } from './desktop.js';
 import { fill, strings } from './strings.js';
 import { onTV } from './webos.js';
 
@@ -7,6 +8,7 @@ export const ios = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platfor
 // deviceName is such as "Firefox on Linux".
 export function deviceName() {
   if (onTV) return 'LG TV';
+  if (desktop?.computer) return desktop.computer;
   const ua = navigator.userAgent;
   const os = /iPad/.test(ua) || (ios && !/iPhone/.test(ua)) ? 'iPad' : /iPhone/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android'
     : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'Mac' : /Linux|CrOS/.test(ua) ? 'Linux' : '';

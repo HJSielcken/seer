@@ -15,6 +15,7 @@ import { lookOf } from './subtitle-look.js';
 import { watchStart } from './starting.js';
 import { follow } from './stuck.js';
 import { useSubtitleTools } from './subtitle-tools.jsx';
+import { desktop, isFull, leaveFull, MpvVideo, mpvPlayer, onFull, thisComputer } from './desktop.js';
 import { deviceName } from './device.js';
 import { fill as fillIn, strings } from './strings.js';
 import { onTV, remoteKey, tvPlayer } from './webos.js';
@@ -30,10 +31,11 @@ const plays = (type) => !!Source?.isTypeSupported?.(type) || (!Source && !!docum
 const unplayable = new Set();
 
 function thisDevice(simple) {
+  if (desktop && !simple) return mpvPlayer();
   const video = { h264: 'avc1.640028', hevc: 'hvc1.2.4.L153.B0', av1: 'av01.0.08M.10', vp9: 'vp09.00.40.08' };
   const audio = { aac: 'mp4a.40.2', mp3: 'mp4a.69', opus: 'opus', flac: 'flac', ac3: 'ac-3', eac3: 'ec-3' };
   const pick = (all, kind) => Object.keys(all).filter((k) => plays(`${kind}/mp4; codecs="${all[k]}"`));
-  if (simple) return { name: deviceName(), containers: ['mp4'], video: ['h264'], audio: ['aac'], hdr: false };
+  if (simple) return { name: deviceName(), ...(desktop && thisComputer()), containers: ['mp4'], video: ['h264'], audio: ['aac'], hdr: false };
   return {
     name: deviceName(),
     containers: ['mp4', plays('video/webm; codecs="vp9,opus"') && 'webm'].filter(Boolean),
@@ -48,6 +50,7 @@ function thisDevice(simple) {
 // play what it got. own is for a browser that reads
 // playlists itself: LG's player does, and hls.js is what is left when that fails.
 export async function attach(video, p, failed, own) {
+  if (video.open) return video.open(p, failed); // mpv
   const native = () => {
     video.src = p.url;
     const at = () => { video.currentTime = p.position; };
@@ -149,8 +152,27 @@ const onPhone = () => matchMedia('(hover: none) and (pointer: coarse)').matches 
 
 // The whole page, so the next episode stays on the whole screen.
 async function fillScreen() {
+  if (desktop) { await desktop.fullScreen(true); return; }
   await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
   await window.screen.orientation?.lock?.('landscape');
+}
+
+// Mpv is the place of the video in the app for Linux: mpv draws it under the page, which is
+// see-through from when there is a picture. The rest is as with a <video>.
+function Mpv({ into, fill, ...on }) {
+  const events = useRef();
+  events.current = on;
+  useLayoutEffect(() => {
+    const video = new MpvVideo(), root = document.documentElement;
+    const names = Object.keys(on).map((k) => [k.slice(2).toLowerCase(), () => events.current[k]()]);
+    names.forEach(([name, f]) => video.addEventListener(name, f));
+    const shows = () => root.classList.toggle('see-through', video.readyState > 0);
+    ['loadeddata', 'emptied'].forEach((name) => video.addEventListener(name, shows));
+    into.current = video;
+    return () => { names.forEach(([name, f]) => video.removeEventListener(name, f)); root.classList.remove('see-through'); into.current = null; };
+  }, []);
+  useEffect(() => { into.current.fill = fill; }, [fill]);
+  return null;
 }
 
 // How much of the height of the screen a swipe takes to go from dark to bright,
@@ -177,7 +199,7 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
   const [bars, setBars] = useState({ top: 0, bottom: 0 });
   const [subtitle, setSubtitle] = useState(-1);
   const [ended, setEnded] = useState(false);
-  const [full, setFull] = useState(!!document.fullscreenElement);
+  const [full, setFull] = useState(isFull);
   const [declined, setDeclined] = useState(false); // the next episode, during these credits
   const [past, setPast] = useState(''); // why the button to skip this part went: 'time' or 'back'
   const [fill, setFill] = useState(filled);
@@ -294,7 +316,7 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
 
   // Looking for black bars in the video.
   useEffect(() => {
-    if (!p || onTV) return; // a page can't see what LG's player shows
+    if (!p || onTV || desktop) return; // a page can't see what LG's player shows, nor mpv
     const look = findBars();
     const t = setInterval(() => {
       const b = video.current && !video.current.paused && look(video.current);
@@ -309,8 +331,7 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
   useEffect(() => {
     const size = new ResizeObserver(([e]) => setBox({ width: e.contentRect.width, height: e.contentRect.height }));
     size.observe(screen.current);
-    const onFull = () => setFull(!!document.fullscreenElement);
-    document.addEventListener('fullscreenchange', onFull);
+    const offFull = onFull(() => setFull(isFull()));
     document.body.classList.add('playing');
     onward = null;
     // Only right after a press, and an iPhone never lets a page do it.
@@ -320,9 +341,9 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
     awake();
     document.addEventListener('visibilitychange', awake);
     return () => {
-      size.disconnect(); document.removeEventListener('fullscreenchange', onFull); document.removeEventListener('visibilitychange', awake);
+      size.disconnect(); offFull(); document.removeEventListener('visibilitychange', awake);
       document.body.classList.remove('playing'); lock?.release();
-      if (document.fullscreenElement && !now.current.next) document.exitFullscreen().catch(() => {});
+      if (isFull() && !now.current.next) leaveFull().catch(() => {});
     };
   }, []);
 
@@ -350,7 +371,7 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
   const [aim, steer] = useAim(video, seek, p?.duration);
   useEffect(() => (p ? showPlaying(p, { skip, seek, next: () => go(p.next) }) : undefined), [p?.id]);
   const fullscreen = () => {
-    if (document.fullscreenElement) document.exitFullscreen();
+    if (isFull()) leaveFull();
     else fillScreen().catch(() => {});
   };
   const toggleFill = () => { setFill(!fill); remember('fill', fill ? '' : '1'); };
@@ -459,7 +480,7 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
       PageUp: () => restyle({ ...style, position: Math.min(90, style.position + 2) }), PageDown: () => restyle({ ...style, position: Math.max(0, style.position - 2) }),
       z: toggleFill, s: skippable && (() => { if (skippable.last) go(p.next); else seek(skippable.end); }),
       g: canMove(track) && (() => setDelay(cleanDelay(delay - stepDelay))), h: canMove(track) && (() => setDelay(cleanDelay(delay + stepDelay))),
-      Escape: () => { if (dismiss) dismiss(); else if (panel) setPanel(''); else if (!document.fullscreenElement) back(); },
+      Escape: () => { if (dismiss) dismiss(); else if (panel) setPanel(''); else if (!isFull()) back(); else if (desktop) leaveFull(); }, // a browser does that itself
     }[e.key];
     if (!does) return;
     e.preventDefault();
@@ -540,6 +561,12 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
     if (e.pointerType === 'touch') { if (active && !state.paused) { clearTimeout(hiding.current); setActive(false); } else wake(); } else if (p) toggle();
   };
 
+  const events = {
+    onPlay: read, onPause: () => { read(); tell(); },
+    onTimeUpdate: read, onWaiting: read, onPlaying: () => { read(); if (coming.current) tell(); },
+    onCanPlay: read, onProgress: read, onVolumeChange: read, onEnded,
+  };
+
   // The bars don't pause the video, but beside their buttons is outside the panel too.
   const bar = (e) => { e.stopPropagation(); if (panel && !e.target.closest('button, input')) setPanel(''); };
 
@@ -547,7 +574,8 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
     <>
     {tools.dialog}
     <div class={`player ${shown ? '' : 'idle'}`} ref={screen} onPointerDown={swipe} onPointerMove={(e) => { if (e.pointerType !== 'touch' && Date.now() - awayAt.current > 1500) wake(); }} onClick={tap}>
-      <video ref={video} class={covers ? 'fill' : ''} playsInline crossOrigin={onTV ? undefined : 'use-credentials'} onPlay={read} onPause={() => { read(); tell(); }} onTimeUpdate={read} onWaiting={read} onPlaying={() => { read(); if (coming.current) tell(); }} onCanPlay={read} onProgress={read} onVolumeChange={read} onEnded={onEnded} />
+      {desktop ? <Mpv into={video} fill={covers} {...events} />
+        : <video ref={video} class={covers ? 'fill' : ''} playsInline crossOrigin={onTV ? undefined : 'use-credentials'} {...events} />}
       {!error && <Subtitle text={text} style={style} bars={screenBars(box, video.current, bars, covers, p)} box={box} onMove={move}
         lift={shown && panel !== 'subtitles' ? Math.min(40, ((onTV ? 240 : 108) / box.height) * 100) : 0} />}
       {bright < 1 && <div class="player-dark" style={{ opacity: (1 - bright) * 0.9 }} />}
@@ -598,7 +626,7 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
             {button('Subtitles', 'subtitle', 'subtitles')}
             {button(strings.play.options, 'tune', 'options')}
             {!onTV && <button type="button" class="icon plain player-fill" aria-label={fill ? strings.play.whole : strings.play.fill} title={fill ? strings.play.whole : strings.play.fill} onClick={toggleFill}><Icon name={fill ? 'fit' : 'fill'} size={24} /></button>}
-            {!onTV && document.fullscreenEnabled && <button type="button" class="icon plain" aria-label={full ? strings.play.leaveFull : strings.play.full} title={full ? strings.play.leaveFull : strings.play.full} onClick={fullscreen}><Icon name={full ? 'small' : 'full'} size={24} /></button>}
+            {!onTV && (desktop || document.fullscreenEnabled) && <button type="button" class="icon plain" aria-label={full ? strings.play.leaveFull : strings.play.full} title={full ? strings.play.leaveFull : strings.play.full} onClick={fullscreen}><Icon name={full ? 'small' : 'full'} size={24} /></button>}
           </div>
         </div>
       )}
@@ -619,6 +647,7 @@ export function Player({ mediaId, season, episode, at, move: brought, failed }) 
           {panel === 'details' && <Details p={p} more={[
             ['Shown as', video.current?.videoWidth > 0 && `${video.current.videoWidth}x${video.current.videoHeight}`],
             ['Ready', `${Math.max(0, Math.round(state.buffered - state.time))} seconds ahead`],
+            [strings.play.decoder, desktop && video.current && (video.current.decoder ? strings.play.byCard : strings.play.byProcessor)],
             ['Frames', frames && frames.totalVideoFrames > 0 && `${frames.droppedVideoFrames} of ${frames.totalVideoFrames} skipped`],
           ]} />}
           {panel === 'devices' && <Devices from={{ play: p.id }} state={onNow} onPick={() => setPanel('')} done={moved} />}

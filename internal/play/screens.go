@@ -17,6 +17,7 @@ import (
 const (
 	Android    = "android"
 	Browser    = "browser"
+	Desktop    = "desktop" // the app for Linux
 	WebOS      = "webos"
 	Chromecast = "chromecast"
 )
@@ -32,6 +33,8 @@ func (s *session) kind() string {
 	switch {
 	case s.TV != "":
 		return Chromecast
+	case s.Screen.Kind == Desktop:
+		return Desktop
 	case s.Screen.OpenLink:
 		return WebOS
 	case s.App:

@@ -7,6 +7,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { api, changes, may } from './api.js';
 import { castHere, chrome, connectHere, letGo, load } from './chromecast.js';
 import { Choice } from './choice.jsx';
+import { desktop } from './desktop.js';
 import { deviceName } from './device.js';
 import { ask, toast } from './dialog.jsx';
 import { useFetch } from './hooks.js';
@@ -50,7 +51,7 @@ export function useOpenHere(on) {
         asking = new AbortController();
         const late = setTimeout(stop, 40000); // a computer that slept may never hear the end of a call
         try {
-          const res = await fetch('/api/screens/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: myID(), name: deviceName(), got }), signal: asking.signal });
+          const res = await fetch('/api/screens/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: myID(), name: deviceName(), kind: desktop ? 'desktop' : undefined, got }), signal: asking.signal });
           if (!res.ok) throw Object.assign(new Error(res.statusText), { status: res.status });
           const { move } = await res.json();
           if (move && move.id !== got && !over) {

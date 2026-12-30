@@ -5,6 +5,7 @@ import { useState } from 'preact/hooks';
 import { Spinner } from './components.jsx';
 import { PasswordForm, SignInCode, useQuickConnect } from './signin.jsx';
 import { strings } from './strings.js';
+import { desktop } from './desktop.js';
 import { onTV, otherAddress } from './webos.js';
 
 const words = strings.signIn;
@@ -31,7 +32,7 @@ export function WideLogin({ onDone, jellyfin }) {
         <footer>
           <span class="muted">{location.host}</span>
           {quick && <button type="button" onClick={swap}>{typing ? words.useQuickConnect : words.usePassword}</button>}
-          {onTV && <button type="button" onClick={otherAddress}>{words.otherAddress}</button>}
+          {(onTV || desktop) && <button type="button" onClick={otherAddress}>{words.otherAddress}</button>}
         </footer>
       </div>
     </div>

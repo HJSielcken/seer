@@ -1246,7 +1246,7 @@ type Watching struct {
 	User     string  `json:"user"`
 	TV       string  `json:"tv"`   // "" for a browser or the app
 	App      bool    `json:"app"`  // the Android app
-	Kind     string  `json:"kind"` // android, browser, webos or chromecast
+	Kind     string  `json:"kind"` // android, browser, desktop, webos or chromecast
 	On       string  `json:"on"`   // the name of the device, "" when nobody knows
 	Here     bool    `json:"here"` // it is the device that asks
 	MediaID  int64   `json:"mediaId"`

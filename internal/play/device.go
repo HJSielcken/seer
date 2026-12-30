@@ -22,6 +22,12 @@ type Device struct {
 	// itself, without the cookie of the page. The address is the key then, as it
 	// is for a TV seer casts to.
 	OpenLink bool `json:"openLink"`
+	// Kind is Desktop for the app for Linux, which has OpenLink too: mpv has no
+	// cookies either.
+	Kind string `json:"kind"`
+	// Mpv is for when mpv plays it: it takes every file, with any of its tracks, and
+	// draws subtitles that are pictures by itself.
+	Mpv bool `json:"mpv"`
 	// pieces is for a TV that takes long to open a file: it gets the same picture
 	// and sound in pieces, see opensSlowly.
 	pieces bool
@@ -62,6 +68,9 @@ func (d Device) clean() Device {
 		d.Audio = []string{"aac"}
 	}
 	d.Channels = min(max(d.Channels, 2), 8)
+	if d.Kind != Desktop {
+		d.Kind = ""
+	}
 	return d
 }
 
@@ -115,6 +124,9 @@ func (d Device) profile(q Quality) map[string]any {
 		}
 		return all[0]
 	}
+	if d.Mpv {
+		direct = []map[string]any{{"Type": "Video"}} // any
+	}
 	every := []condition{}
 	if height > 0 {
 		// Wide movies have fewer lines, so the width tells.
@@ -148,16 +160,24 @@ func (d Device) profile(q Quality) map[string]any {
 		codec("av1", colours), codec("vp9", colours), codec("vp8"),
 		// Browsers and TVs only play the first sound track of a file.
 		map[string]any{"Type": "VideoAudio", "Conditions": []condition{{"Equals", "IsSecondaryAudio", "false", false}}})
+	// Text comes from seer as a file of its own. Pictures go into the video.
+	subtitles := []map[string]any{{"Format": "vtt", "Method": "External"}, {"Format": "pgssub", "Method": "Encode"},
+		{"Format": "dvdsub", "Method": "Encode"}, {"Format": "dvbsub", "Method": "Encode"}, {"Format": "xsub", "Method": "Encode"}}
+	if d.Mpv {
+		// Only the size counts, and Dolby Vision that this mpv may not show.
+		codecs = []map[string]any{{"Type": "Video", "Conditions": append(slices.Clone(every), colours)}}
+		for _, f := range []string{"pgssub", "dvdsub", "dvbsub", "xsub"} {
+			subtitles = append(subtitles, map[string]any{"Format": f, "Method": "Embed"})
+		}
+	}
 	return map[string]any{
 		"Name": "seer", "MaxStreamingBitrate": q.bits, "MaxStaticBitrate": q.bits,
 		"DirectPlayProfiles": direct,
 		"TranscodingProfiles": []map[string]any{{"Type": "Video", "Container": "mp4", "Protocol": "hls", "Context": "Streaming",
 			"VideoCodec": pieces(piecesVideo, d.Video), "AudioCodec": pieces(piecesAudio, d.Audio),
 			"MaxAudioChannels": string(rune('0' + d.Channels)), "MinSegments": 1, "BreakOnNonKeyFrames": true}},
-		"CodecProfiles": codecs,
-		// Text comes from seer as a file of its own. Pictures go into the video.
-		"SubtitleProfiles": []map[string]any{{"Format": "vtt", "Method": "External"}, {"Format": "pgssub", "Method": "Encode"},
-			{"Format": "dvdsub", "Method": "Encode"}, {"Format": "dvbsub", "Method": "Encode"}, {"Format": "xsub", "Method": "Encode"}},
+		"CodecProfiles":    codecs,
+		"SubtitleProfiles": subtitles,
 	}
 }
 

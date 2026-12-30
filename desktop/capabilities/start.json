@@ -1,0 +1,6 @@
+{
+  "identifier": "start",
+  "description": "What the first page may ask, which wants to know where seer is. What seer's own pages may ask is in src/main.rs.",
+  "windows": ["main"],
+  "permissions": ["allow-start", "allow-find", "allow-open"]
+}

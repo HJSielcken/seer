@@ -1175,6 +1175,8 @@ div.offer-head { display: flex; align-items: center; }
 html:has(.playing) { overflow: hidden; scrollbar-gutter: auto; }
 .player { position: fixed; inset: 0; z-index: 30; background: var(--video); color: var(--on-video); overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; }
 .player.idle { cursor: none; }
+/* The app for Linux: mpv draws the video under the page (desktop.js). */
+.see-through, .see-through body, .see-through .player { background: transparent; }
 .player video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .player video.fill { object-fit: cover; }
 .player-dark { position: absolute; inset: 0; background: var(--video); pointer-events: none; }
