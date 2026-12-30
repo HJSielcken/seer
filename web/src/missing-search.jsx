@@ -1,6 +1,7 @@
 // What came of the search for something that is missing: why there is nothing yet.
 import { Icon } from './icons.jsx';
 import { plural } from './format.js';
+import { strings } from './strings.js';
 
 // The server's reasons (internal/release and internal/core), as they follow a
 // number: "3 with too few seeders". Those not listed read well as they are.
@@ -47,7 +48,7 @@ export function MissingSearch({ state, outcome, onPick }) {
   const { found, failed } = outcome;
   return (
     <div class="missing-search">
-      <h3>{found ? 'Nothing fits your settings' : failed.length ? 'Nothing found' : 'No site has this yet'}</h3>
+      <h3>{found ? 'Nothing fits your settings' : failed.length ? 'Nothing found' : strings.missing.noSite}</h3>
       {found > 0 ? <span>{summary(outcome)}</span> : failed.length > 0 && <span>No answer from {failed.join(' and ')}.</span>}
       {found > 0 && onPick && <button class="primary" onClick={onPick}><Icon name="list" size={16} />Pick download</button>}
     </div>
