@@ -55,6 +55,13 @@ class FormatTest {
         assertEquals(pack, episode.copy(episodes = 2).downloadIn(listOf(one, pack)))
     }
 
+    @Test fun `the speed limits of qBittorrent`() {
+        assertEquals("↓ 8 MB/s, ↑ 1.5 MB/s for all streams", Transfer(dl_rate_limit = 8 shl 20, up_rate_limit = 1536 shl 10).limitsNow())
+        assertEquals("↓ no limit, ↑ 500 KB/s for all streams", Transfer(up_rate_limit = 500 shl 10).limitsNow())
+        assertEquals("qBittorrent has no limits now", Transfer().limitsNow())
+        assertEquals("For all streams together", null.limitsNow())
+    }
+
     @Test fun `sizes and lengths`() {
         assertEquals("7.6 GB", bytes(8_200_000_000))
         assertEquals("1:52:12", clock(6732.0))

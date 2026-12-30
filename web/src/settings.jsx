@@ -14,7 +14,7 @@ import { Backup } from './backup.jsx';
 import { Address, Connections } from './claude.jsx';
 import { GROUPS, SECTIONS } from './settings-sections.js';
 import { allLanguages } from './subtitle.jsx';
-import { languageName } from './format.js';
+import { languageName, limitsNow } from './format.js';
 import { fill, strings } from './strings.js';
 import { last, limit, place, size, text as sizes } from './size-range.js';
 
@@ -510,6 +510,7 @@ function Jellyfin() {
 function Playing() {
   const { s, dirty } = useContext(Draft);
   const { data } = useFetch(can('cast') ? '/cast' : null, 5000);
+  const { data: transfer } = useFetch(can('manage_downloads') ? '/transfer' : null, 10000);
   return (
     <>
       <Group title={f.tvs}>
@@ -536,7 +537,7 @@ function Playing() {
           <Fold label={f.streamsMore} path={['play.stream.bufferMB', 'play.stream.streams', 'play.stream.qbittorrentLimits', 'play.stream.port']}>
             <Field path="play.stream.bufferMB" label={f.streamsBuffer} type="number" unit="MB" />
             <Field path="play.stream.streams" label={f.streamsMost} type="number" />
-            <Toggle path="play.stream.qbittorrentLimits" label={f.streamsLimits} hint={f.streamsLimitsHint} />
+            <Toggle path="play.stream.qbittorrentLimits" label={f.streamsLimits} hint={limitsNow(transfer)} />
             <Field path="play.stream.port" label={f.streamsPort} type="number" hint={f.streamsPortHint} />
           </Fold>
         )}

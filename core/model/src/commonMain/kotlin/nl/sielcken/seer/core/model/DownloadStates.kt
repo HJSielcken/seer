@@ -1,8 +1,23 @@
 package nl.sielcken.seer.core.model
 
 private val w = Strings.Downloads
+private const val MB = 1L shl 20
 
 fun speed(bytes: Long): String = "${bytes(bytes).ifEmpty { "0 B" }}/s"
+
+/** The speed limits qBittorrent keeps to now, for under the switch that has streams keep to them too. */
+fun Transfer?.limitsNow(): String {
+    val f = Strings.Form
+    if (this == null) return f.streamsLimitsHint
+    if (dl_rate_limit <= 0 && up_rate_limit <= 0) return f.streamsLimitsNone
+    fun limit(n: Long) = when {
+        n <= 0 -> f.noSpeedLimit
+        n < MB -> speed(n)
+        else -> fixed(n / MB.toDouble(), 1).removeSuffix(".0") + " MB/s"
+    }
+    return f.streamsLimitsNow(limit(dl_rate_limit), limit(up_rate_limit))
+}
+
 fun sizeOr0(bytes: Long): String = bytes(bytes).ifEmpty { "0 B" }
 
 private val states = mapOf(
