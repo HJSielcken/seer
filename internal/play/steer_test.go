@@ -187,3 +187,22 @@ func TestSteerWithoutCasting(t *testing.T) {
 		t.Error("who may not watch sees it")
 	}
 }
+
+// The app for Linux gets a link too, as mpv has no cookies, but its page can be steered.
+func TestSteerDesktop(t *testing.T) {
+	t.Parallel()
+	l := newLab(t, nil)
+	x := l.plays(l.here(t, Request{Here: phoneID, Device: Device{Name: "laptop", Kind: Desktop, OpenLink: true, Mpv: true}}))
+	until(t, "it is in the list", func() bool { c := l.there(phoneID); return c != nil && c.TV.Kind == Desktop && c.TV.Name == "laptop" })
+	if err := l.Steer(context.Background(), kid, onScreen+phoneID, "pause", Control{}); err != nil {
+		t.Fatal(err)
+	}
+	if m := <-x.did; m["type"] != "PAUSE" {
+		t.Errorf("pause does %v", m)
+	}
+	// An LG TV has a remote of its own.
+	l.here(t, Request{Here: laptopID, Device: Device{Name: "LG TV", OpenLink: true}})
+	if l.playsOn(kid, laptopID) != nil {
+		t.Error("the page on an LG TV waits for orders")
+	}
+}

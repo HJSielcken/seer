@@ -96,6 +96,20 @@ as the player of this app: what they share is in `web/src/player-parts.jsx`, `st
   `internal/play/lg.go`), and so does the phone (`CastState.with`). seer opens the app over the network (`internal/webos`) and casts when that fails.
 - What is only for a TV and its remote has no counterpart in the Android app.
 
+## The app for Debian and Ubuntu
+
+`desktop/` (Tauri) only asks for the address of seer and opens the web app there, as `webos/` does, so nearly every change is one of
+the web app and needs no new package. `desktop` in `web/src/desktop.js` tells whether the page is in it. mpv draws under the page
+(`desktop/src/player.rs`), which is see-through while it plays (`.see-through` in `style.css`), and `MpvVideo` acts as the `<video>`
+of `player.jsx`: what the player uses of a `<video>` has to be there too, also its events.
+
+- An older package opens a newer web app, and the other way round: add to `src/page.js`, and don't change or remove what is in it.
+- mpv has no cookies, so it gets `/play/<id>` addresses (`openLink`), but unlike an LG TV its page is steered as a browser is (`steerable`).
+- For mpv Jellyfin converts to pieces of MPEG-TS: ffmpeg can't jump in the ones of MP4.
+- The page gets the commands of the window only on the address that somebody filled in, and mpv plays only `/play/` there. Keep it so.
+- The package is built only when `desktop/`, its script or its workflow changes; a release takes the last one along otherwise.
+- What is only for this app has no counterpart in the Android app, but its kind (`desktop`) is in `Devices.kt` too.
+
 ## Errors in Sentry
 
 Both apps report their errors to the Sentry project in the server's `SEER_SENTRY_DSN`, which `/api/auth/me` hands them.

@@ -137,6 +137,31 @@ subtitles, the next episode and the buttons on the TV are the same as for any TV
 - When playing on TVs is off in the settings, or seer doesn't know the address of the TV, the app on
   the TV plays by itself and phones don't see it.
 
+## The app for Debian and Ubuntu
+
+A browser plays few kinds of files, so for a film in 4K with HDR or Dolby sound Jellyfin often
+has to convert. The app for Linux opens the web app of your own seer in a window of its own, and
+mpv plays the videos there: the original file, with every kind of sound, every sound track and
+subtitles made of pictures. The graphics card decodes it where it can. On a screen without
+HDR mpv turns HDR into normal colours.
+
+1. Get `seer_<version>_amd64.deb` from the
+   [releases](https://github.com/HJSielcken/seer/releases). It needs Ubuntu 24.04 or
+   Debian 13, or newer, on a computer with an Intel or AMD processor.
+2. `sudo apt install ./seer_<version>_amd64.deb`, which gets mpv and WebKit too.
+3. Open seer from the menu and fill in the address of your seer. Sign in as in a browser.
+
+The pages come from your server, so the app is always as new as that. Install a new one only
+when a release has a `.deb` with another number.
+
+- It looks and works as the web app does, with the same keys, and `F11` or `f` for the full screen.
+- It is in the list **Devices** like a phone or browser: steer it from there, and have what plays go on on it or elsewhere.
+- Under Quality you can still pick a lower one, for a slow connection. Then Jellyfin converts.
+- Before mpv 0.42, which Debian 13 and Ubuntu 24.04 and 26.04 don't have yet, Jellyfin also
+  converts Dolby Vision without HDR10 in the same file (profile 5), as its colours would be wrong.
+- **Playback details** say whether the graphics card or the processor decodes the video.
+- When a video doesn't play, `SEER_MPV_LOG=/tmp/mpv.log seer` in a terminal writes down what mpv says of it.
+
 ## Who watches what
 
 **Playing now**, under System, tells what each device plays with, and on which one: Browser on

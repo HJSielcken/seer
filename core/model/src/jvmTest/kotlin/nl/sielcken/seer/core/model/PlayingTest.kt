@@ -48,6 +48,7 @@ class PlayingTest {
     @Test fun `a device says what it plays with, and on what`() {
         assertEquals("Android", deviceLine(DeviceKind.ANDROID))
         assertEquals("Browser on harmen-pc", deviceLine(DeviceKind.BROWSER, "harmen-pc"))
+        assertEquals("Desktop app", deviceLine(DeviceKind.of("desktop")))
         fun tv(kind: String, model: String) = TV("1", "Living room", model, kind = kind).about
         assertEquals("webOS on OLED55C34LA", tv("webos", "OLED55C34LA"))
         assertEquals("webOS", tv("webos", "webOS TV"))

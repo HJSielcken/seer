@@ -162,7 +162,7 @@ export function Devices({ from, state, chosen, onPick, onMove, done }) {
   // The app on a TV isn't in its own list.
   const devices = (tvs?.devices || []).filter((d) => !from?.link || !casts.some((c) => c.device.id === d.id && c.play && from.content?.includes(c.play.id)));
   const rows = [
-    ...(playsHere || may('watch') ? [{ key: 'here', name: w.thisDevice, about: onTV ? w.webos : w.browser, to: { here: true } }] : []),
+    ...(playsHere || may('watch') ? [{ key: 'here', name: w.thisDevice, about: desktop ? w.desktop : onTV ? w.webos : w.browser, to: { here: true } }] : []),
     ...devices.map((d) => ({
       key: d.id, name: d.name, about: aboutTV(d, casts), to: { device: d.id },
       on: casts.find((c) => c.device.id === d.id && c.play && !c.error)?.play.title,

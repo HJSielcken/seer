@@ -17,7 +17,7 @@ export function deviceName() {
 }
 
 // deviceLine tells what a device plays with, and on what: "Browser on harmen-pc". kind
-// is android, browser, webos or chromecast. The same as deviceLine in Devices.kt.
+// is android, browser, desktop, webos or chromecast. The same as deviceLine in Devices.kt.
 export function deviceLine(kind, on = '') {
   const word = strings.play[kind] || strings.play.chromecast;
   if (!on.toLowerCase().includes(word.toLowerCase())) return on ? fill(strings.play.kindOn, { kind: word, name: on }) : word;
