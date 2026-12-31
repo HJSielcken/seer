@@ -21,7 +21,7 @@ Put what both need in one place instead of writing it twice:
 | The quality of a title, a season or an episode | The server keeps it, and `internal/core/quality.go` says what follows what: an episode its season, a season the series, the series Settings. `core/model`: `Quality` in `Requests.kt` and `seasonQuality` in `TitleState.kt`; the web app's copies are `QualityDialog` in `web/src/components.jsx` and `qualityItem` in `web/src/title.jsx` |
 | What can be streamed, and how a torrent that comes in does | `core/model`: `Streaming.kt`. The web app's copies are `web/src/streaming.js` and `web/src/streams.jsx`; the server says what a device plays (`Unfit` in `internal/play/streams.go`) |
 | What a device plays with ("webOS on OLED55C34LA") | `core/model`: `Devices.kt`. The web app's copy is `deviceLine` in `web/src/device.js`, and the server tells the kind and the name (`internal/play/screens.go`) |
-| What is in Coming up on Home, and under which month | `core/model`: `ComingUp.kt`. The web app's copy is `web/src/coming-up.js`, which shows only cards on a wide screen |
+| What is in Coming up on Home, and under which month | `core/model`: `ComingUp.kt`. The web app's copy is `web/src/coming-up.js`, which shows only cards on a wide screen, and more of them on a wider window (`useColumns`) |
 | What the card at the top of a title says while nothing of it is here | `core/model`: `standing` in `TitleState.kt`. The web app's copy is `standing` in `web/src/missing-search.jsx` |
 | Files of a title by folder | `core/model`: `FileTree.kt`. The web app's copy is `web/src/file-tree.js` |
 | The words and states of a move to another device | `core/model`: `Moving` and `OpenScreen` in `Playing.kt`. The web app reads the answers of the server as they are (`web/src/devices.jsx`) |
@@ -31,6 +31,8 @@ Put what both need in one place instead of writing it twice:
 A title opens complete, in the view it stays in: to watch what can be played, else to manage. Both apps have the pages of the
 titles in view at hand for that, with their answers and the pictures at the top (`web/src/ahead.js`; the app's `ui/Ahead.kt`). What
 the page of a title asks for when it opens goes in both, and in the app a new list of titles calls `LoadAhead`.
+
+The pages of the web app are as wide as the window: grids and rows show more on a wide one. Only what you fill in (`.narrow`, `.every`) and long text stay narrow.
 
 Not all of the web app reads `en.json` yet. Move a text there when you touch it.
 

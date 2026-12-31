@@ -36,7 +36,7 @@ export function Blocked() {
     }
   };
   return (
-    <section class="narrow">
+    <section>
       <BackButton label={fill(strings.common.backTo, { page: strings.pages.downloads })} href="#/downloads" />
       <div class="page-head">
         <h1>{strings.blocked.title}</h1>

@@ -37,7 +37,7 @@ export function HiddenPanel() {
 export function Hidden() {
   const { data, error } = useFetch('/hidden');
   return (
-    <section class="narrow">
+    <section>
       <BackButton label={fill(strings.common.backTo, { page: strings.pages.profile })} href="#/profile" />
       <div class="page-head"><h1>{w.title}</h1><p class="lead">{w.about}</p></div>
       <Error error={error} />

@@ -104,6 +104,20 @@ export const useWide = () => useMedia(wide);
 // useList is true where the calendar is a list of days instead of a grid.
 export const useList = () => useMedia(list);
 
+// useColumns is how many cards fit beside each other in Coming up on Home: four
+// on a computer, more on a wider window, and 0 where the page is a list.
+const columnsNow = () => (list.matches ? 0 : Math.max(4, Math.floor((innerWidth - 310) / 440)));
+export function useColumns() {
+  const [n, set] = useState(columnsNow);
+  useEffect(() => {
+    const on = () => set(columnsNow());
+    on();
+    addEventListener('resize', on);
+    return () => removeEventListener('resize', on);
+  }, []);
+  return n;
+}
+
 // usePhone is true where the pages are in a bar at the bottom.
 export const usePhone = () => useMedia(phone);
 
