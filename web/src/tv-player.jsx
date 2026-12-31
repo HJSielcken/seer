@@ -269,6 +269,7 @@ function Playing({ p }) {
       wake();
       return true;
     }
+    if (e.key === ' ' && !ended) { wake(); if (!e.repeat) toggle(); return true; } // of a keyboard: whichever button you are at
     const button = on?.matches('button') && !on.closest('[inert]') ? on : null;
     if (isOK(e)) {
       wake();

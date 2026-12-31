@@ -3,7 +3,7 @@
 import { onTV, leave, remoteKey } from './webos.js';
 
 const things = 'a[href]:not(.logo), button:not(:disabled, [tabindex="-1"]), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]';
-const typed = 'textarea, input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color])';
+export const typed = 'textarea, input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color])';
 
 const box = (el) => el.getBoundingClientRect();
 const isShown = (el) => { const b = box(el); return b.width > 0 && b.height > 0 && !el.closest('[inert]') && getComputedStyle(el).visibility !== 'hidden'; };

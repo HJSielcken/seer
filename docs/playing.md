@@ -64,9 +64,11 @@ Everybody else only sees what there is to watch or request.
   leave the app the video pauses; from the notification it goes on, as sound.
 - System shows what is playing and can stop it.
 
-Keys: space or `k` play and pause, arrows and `j` `l` go back and on, `f` full screen, `z` fill the screen,
+Keys: space or `k` play and pause, whichever button you are at, arrows and `j` `l` go back and on, `f` full screen, `z` fill the screen,
 `m` sound, `c` subtitles, `+` `-` their size, Page Up and Page Down their height,
-`g` `h` earlier and later, `n` next episode, `s` skip, `i` details.
+`g` `h` earlier and later, `n` next episode, `s` skip, `i` details. With a mouse, a click on the picture
+pauses and a double click is for the full screen. In the Android app, which always fills the screen, a double tap
+goes back or on, and space on a keyboard works too.
 
 ## Streaming a torrent
 
