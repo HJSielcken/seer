@@ -14,7 +14,8 @@ const sentry = authToken && sentryVitePlugin({
 
 export default defineConfig({
   plugins: [preact(), sentry],
-  build: { outDir: 'dist', emptyOutDir: false, sourcemap: authToken ? 'hidden' : false },
+  // An LG TV with webOS 24 has Chrome 108, and Vite's own choice goes up with every major version.
+  build: { target: ['chrome107', 'edge107', 'firefox104', 'safari16'], outDir: 'dist', emptyOutDir: false, sourcemap: authToken ? 'hidden' : false },
   // core/strings is shared with the Android app.
   server: { fs: { allow: ['..'] }, proxy: { '/api': 'http://localhost:8484' } },
 });
