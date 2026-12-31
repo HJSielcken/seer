@@ -1,7 +1,7 @@
 // Coming up: the next titles by month, then Discover: what is popular to request.
 import { useEffect, useState } from 'preact/hooks';
 import { api, can, img } from './api.js';
-import { useFetch, useList, useParam, usePatience, usePhone } from './hooks.js';
+import { useFetch, useColumns, useParam, usePatience, usePhone } from './hooks.js';
 import { Badge, Error, HitCard, Scroller, Seg, Skeleton, Thumb } from './components.jsx';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
@@ -10,7 +10,7 @@ import { PlayerButton } from './play-on.jsx';
 import { ContinueWatching, useContinue } from './watching.jsx';
 import { requested, RequestSeries } from './monitor.jsx';
 import { fill, strings } from './strings.js';
-import { COLUMNS, comingUp, downloadAbout } from './coming-up.js';
+import { comingUp, downloadAbout } from './coming-up.js';
 import { addDays, epCode, finishOn, haveLabel, iso, progressLabel, today } from './format.js';
 
 export const entryLabel = (e) => e.kind === 'episode'
@@ -59,16 +59,16 @@ function ComingUp({ tools, children }) {
   const { data, error } = useFetch(`/calendar?from=${iso(now)}&to=${iso(addDays(now, AHEAD))}`, 60000, { keep: true });
   const { data: dls, error: dlError } = useFetch(can('manage_downloads') ? '/downloads?status=downloading,queued' : null, 10000);
   const ready = usePatience() || ((data || error) && (dls || dlError || !can('manage_downloads')));
-  const wide = !useList();
-  const { months, more } = comingUp(data?.entries || [], dls || [], wide, now);
-  const room = COLUMNS - months.reduce((n, m) => n + m.cards.length, 0);
+  const columns = useColumns(), wide = columns > 0;
+  const { months, more } = comingUp(data?.entries || [], dls || [], columns, now);
+  const room = columns - months.reduce((n, m) => n + m.cards.length, 0);
   const share = (n) => (wide ? { flex: `${n} ${n} ${(n - 1) * 16}px` } : null); // every card is equally wide
   return (
     <>
       <div class="page-head coming-head"><h1>{strings.home.comingUp}</h1><span>{wide && <a href="#/calendar">{strings.pages.calendar}</a>}{tools}</span></div>
       <Error error={error} />
       <div class={`coming ${months.length > 2 ? 'many' : ''}`}>
-        {!ready ? <section class="grow"><h3 class="month">&nbsp;</h3><div class="coming-cards">{Array.from({ length: wide ? COLUMNS : 2 }, (_, i) => <i key={i} class="skel" />)}</div></section>
+        {!ready ? <section class="grow"><h3 class="month">&nbsp;</h3><div class="coming-cards">{Array.from({ length: columns || 2 }, (_, i) => <i key={i} class="skel" />)}</div></section>
           : months.map(({ month, weeks, cards, rows }) => (
             <section key={month} style={share(cards.length)}>
               <h3 class="month">{dateOf(`${month}-01`).toLocaleDateString('en-GB', { month: 'long' })}{weeks > 0 && <span>{fill(strings.home.inWeeks, { n: weeks })}</span>}</h3>
