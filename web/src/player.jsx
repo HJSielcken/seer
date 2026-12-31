@@ -2,6 +2,7 @@
 // subtitles.
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { api, can } from './api.js';
+import { typed } from './arrows.js';
 import { Choice } from './choice.jsx';
 import { toast } from './dialog.jsx';
 import { Icon } from './icons.jsx';
@@ -562,10 +563,16 @@ export function Player({ mediaId, season, episode, stream, at, move: brought, fa
 
   const onEnded = () => { tell(); setActive(true); if (p.next) setEnded(true); else back(); };
 
+  // Space plays and pauses whichever button you are at, as you clicked that one before. Only
+  // with an error, or once the video ended, there is nothing to pause and it presses the button.
+  const isSpace = (e) => e.key === ' ' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.target.matches?.(typed) && !!p && !error && !ended;
+  const spaced = useRef(false); // some browsers press the button when space comes up
+  const space = (e) => { e.preventDefault(); spaced.current = true; wake(); if (!e.repeat) toggle(); };
   const key = (e) => {
     if (document.querySelector('dialog[open]')) return; // the keys are for what is over the player
     if (e.key === 'Tab') wake(8000);
-    if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.('input[type=text]')) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.matches?.(typed)) return;
+    if (isSpace(e)) { space(e); return; }
     const onButton = e.target.matches?.('button, a, input[type=checkbox]');
     const range = e.target.matches?.('input[type=range]');
     const does = {
@@ -606,6 +613,7 @@ export function Player({ mediaId, season, episode, stream, at, move: brought, fa
       does();
       return;
     }
+    if (isSpace(e)) { space(e); return; } // of a keyboard on the TV
     if (panel && panel !== 'details') return;
     if (!p || error || ended) return;
     if (way && (line || (!shown && !on?.closest?.('.up-next')))) { steer(way, e.repeat); does(); return; }
@@ -616,6 +624,11 @@ export function Player({ mediaId, season, episode, stream, at, move: brought, fa
   const latest = useRef(key);
   latest.current = onTV ? remote : key;
   useEffect(() => { const on = (e) => latest.current(e); addEventListener('keydown', on, onTV); return () => removeEventListener('keydown', on, onTV); }, []);
+  useEffect(() => {
+    const up = (e) => { if (e.key === ' ' && spaced.current) { spaced.current = false; e.preventDefault(); } };
+    addEventListener('keyup', up);
+    return () => removeEventListener('keyup', up);
+  }, []);
 
   const cues = useCues(p, subtitle);
   const time = state.time - delay;
@@ -660,9 +673,15 @@ export function Player({ mediaId, season, episode, stream, at, move: brought, fa
   const button = (name, icon, more) => (
     <button type="button" class="icon plain" aria-label={name} title={name} aria-expanded={more ? panel === more : undefined} onClick={() => { if (onTV) setTab('choose'); setPanel(panel === more ? '' : more); }}><Icon name={icon} size={24} /></button>
   );
-  // Clicking the picture shows the controls on a touch screen, and pauses with a mouse.
+  // Clicking the picture shows the controls on a touch screen, and pauses with a mouse. That
+  // happens at once, so the second click of a double one, for the full screen, undoes it.
+  const clicked = useRef(null); // what the first click did
   const tap = (e) => {
     if (swiped.current) { swiped.current = false; return; }
+    const mouse = e.pointerType !== 'touch' && !onTV, first = clicked.current;
+    clicked.current = null;
+    if (mouse && first && e.detail % 2 === 0) { if (first.toggled) toggle(); fullscreen(); return; }
+    if (mouse) clicked.current = { toggled: !panel && !!p };
     if (panel) { setPanel(''); return; }
     if (e.pointerType === 'touch') { if (active && !state.paused) { clearTimeout(hiding.current); setActive(false); } else wake(); } else if (p) toggle();
   };

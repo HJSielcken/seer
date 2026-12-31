@@ -21,6 +21,10 @@ interface Platform {
     @Composable
     fun Back(enabled: Boolean, onBack: () -> Unit)
 
+    /** Runs [onSpace] for space on a keyboard while [enabled], whichever button has the focus. */
+    @Composable
+    fun Space(enabled: Boolean, onSpace: () -> Unit)
+
     /** Whether the app is on the screen: only then it asks the server for news. */
     val visible: State<Boolean>
 

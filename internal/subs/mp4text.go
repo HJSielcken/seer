@@ -13,8 +13,8 @@ import (
 var errMP4Table = errors.New("mp4: the subtitle track can't be read")
 
 // MP4Text reads the subtitles of a text track (tx3g) of an MP4. Its index
-// says where every subtitle is, so little of the file is read. Styling is
-// left out.
+// says where every subtitle is, so little of the file is read. Of the
+// styling only italics stay.
 func MP4Text(ctx context.Context, path string, t Track) ([]Cue, error) {
 	if !t.Text() {
 		return nil, ErrNotText
@@ -124,8 +124,28 @@ func (x mp4Sample) read(r io.ReaderAt) (Cue, error) {
 	if _, err := r.ReadAt(b, x.offset); err != nil {
 		return Cue{}, err
 	}
-	b = b[2:min(2+int(binary.BigEndian.Uint16(b)), len(b))] // styling follows the text
-	return Cue{Timing: srtTiming(x.from, x.to), Text: strings.TrimSpace(Decode(b))}, nil
+	end := min(2+int(binary.BigEndian.Uint16(b)), len(b)) // styling follows the text
+	return Cue{Timing: srtTiming(x.from, x.to), Text: strings.TrimSpace(italics(Decode(b[2:end]), findBox(b[end:], "styl")))}, nil
+}
+
+// italics marks what is in italics as an SRT does. styl has a count, and then
+// from which character to which one, the font and how it looks (12 bytes).
+func italics(text string, styl []byte) string {
+	if len(styl) < 2 {
+		return text
+	}
+	chars := []rune(text)
+	var out strings.Builder
+	at := 0
+	for b := styl[2:]; len(b) >= 12; b = b[12:] {
+		from, to := int(binary.BigEndian.Uint16(b)), min(int(binary.BigEndian.Uint16(b[2:])), len(chars))
+		if b[6]&2 == 0 || from < at || from >= to {
+			continue
+		}
+		out.WriteString(string(chars[at:from]) + "<i>" + string(chars[from:to]) + "</i>")
+		at = to
+	}
+	return out.String() + string(chars[at:])
 }
 
 // mp4Samples lists the subtitles of a track, without the pauses between them.

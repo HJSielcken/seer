@@ -118,6 +118,7 @@ var subtitleHandlers = map[string]bool{"sbtl": true, "text": true, "subt": true,
 
 func moovTracks(moov []byte) []Track {
 	var out []Track
+	chapters := chapterTracks(moov)
 	n := int64(-1)
 	children(moov, func(typ string, trak []byte) {
 		if typ != "trak" {
@@ -157,7 +158,7 @@ func moovTracks(moov []byte) []Track {
 				}
 			}
 		})
-		if !subtitleHandlers[handler] {
+		if !subtitleHandlers[handler] || chapters[trackID(trak)] {
 			return
 		}
 		if bcp != "" {
@@ -172,6 +173,33 @@ func moovTracks(moov []byte) []Track {
 		out = append(out, Track{Language: lang, Codec: codec, Name: name, Forced: forced, Lines: mp4Lines(trak, codec), number: n})
 	})
 	return out
+}
+
+// chapterTracks are the IDs of the tracks with the names of the chapters. Those
+// are text too, but no subtitles: ffprobe and Jellyfin don't list them as such.
+func chapterTracks(moov []byte) map[uint32]bool {
+	out := map[uint32]bool{}
+	children(moov, func(typ string, trak []byte) {
+		if typ != "trak" {
+			return
+		}
+		for ids := findBox(trak, "tref/chap"); len(ids) >= 4; ids = ids[4:] {
+			out[binary.BigEndian.Uint32(ids)] = true
+		}
+	})
+	return out
+}
+
+func trackID(trak []byte) uint32 {
+	tkhd := findBox(trak, "tkhd")
+	off := 12
+	if len(tkhd) > 0 && tkhd[0] == 1 { // times are 64-bit
+		off = 20
+	}
+	if len(tkhd) < off+4 {
+		return 0
+	}
+	return binary.BigEndian.Uint32(tkhd[off:])
 }
 
 // mdhdLanguage decodes the packed ISO 639-2/T code of an mdhd box.

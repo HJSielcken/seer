@@ -565,6 +565,8 @@ private fun PlayerScreen(watch: Watch) {
         }
     }
 
+    app.platform.Space(app.sheets.isEmpty() && p != null && watch.error == null && !watch.ended) { wake(); watch.toggle() }
+
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
         val width = maxWidth
         val height = maxHeight
