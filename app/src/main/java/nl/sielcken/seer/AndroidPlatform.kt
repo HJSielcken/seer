@@ -8,9 +8,13 @@ import android.content.Intent
 import android.media.AudioManager
 import android.net.Uri
 import android.provider.Settings
+import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
@@ -77,6 +81,25 @@ class AndroidPlatform(private val context: Context, private val http: OkHttpClie
 
     @Composable
     override fun Back(enabled: Boolean, onBack: () -> Unit) = BackHandler(enabled, onBack)
+
+    private var onSpace: (() -> Unit)? = null
+
+    @Composable
+    override fun Space(enabled: Boolean, onSpace: () -> Unit) {
+        val now by rememberUpdatedState(onSpace)
+        DisposableEffect(enabled) {
+            val space = { now() }
+            if (enabled) this@AndroidPlatform.onSpace = space
+            onDispose { if (this@AndroidPlatform.onSpace === space) this@AndroidPlatform.onSpace = null }
+        }
+    }
+
+    /** Whether space was for [Space]. Also when it comes up, as that is what presses a button. */
+    fun onKey(event: KeyEvent): Boolean {
+        val does = onSpace?.takeIf { event.keyCode == KeyEvent.KEYCODE_SPACE && event.hasNoModifiers() } ?: return false
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) does()
+        return true
+    }
 
     /** The calls to the server at [server], with its session cookie. */
     private fun client(server: String): OkHttpClient {

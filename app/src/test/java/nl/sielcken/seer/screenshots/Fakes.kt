@@ -83,6 +83,9 @@ class FakePlatform(private val server: HttpTransport, private val kept: MutableM
         }
     }
 
+    @Composable
+    override fun Space(enabled: Boolean, onSpace: () -> Unit) = Unit
+
     /** What the Back button does: the last one there is goes first, as on a phone. */
     val backs = mutableListOf<() -> Unit>()
 

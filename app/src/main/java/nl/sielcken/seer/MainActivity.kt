@@ -3,6 +3,7 @@ package nl.sielcken.seer
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -40,6 +41,9 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         open(intent)
     }
+
+    // Before Compose, which would press the button that has the focus.
+    override fun dispatchKeyEvent(event: KeyEvent) = seer.platform.onKey(event) || super.dispatchKeyEvent(event)
 
     override fun onStart() { super.onStart(); seer.platform.visible.value = true }
     override fun onStop() { seer.platform.visible.value = false; super.onStop() }
