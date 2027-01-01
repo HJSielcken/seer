@@ -2,8 +2,8 @@
 Categories={{categories}}
 Comment={{comment}}
 Exec={{exec}}
-StartupWMClass=seer
+StartupWMClass=seer-desktop
 Icon={{icon}}
-Name={{name}}
+Name=seer
 Terminal=false
 Type=Application

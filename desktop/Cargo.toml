@@ -1,5 +1,8 @@
 [package]
-name = "seer"
+# Not "seer": Debian and Ubuntu have a package and a command of that name, for genomes, and apt
+# put that one in the place of this app, which was called so up to 0.3.0. The package has no
+# Conflicts with the old one: apt solves that by installing the one for genomes.
+name = "seer-desktop"
 version = "0.0.1"
 description = "seer in a window of its own, where mpv plays the videos"
 edition = "2021"

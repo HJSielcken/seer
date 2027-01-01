@@ -161,8 +161,8 @@ fn hostname() -> String {
 }
 
 fn main() {
-    // By this name the desktop finds the icon of the window: seer.desktop.
-    gtk::glib::set_prgname(Some("seer"));
+    // By this name the desktop finds the icon of the window: seer-desktop.desktop.
+    gtk::glib::set_prgname(Some("seer-desktop"));
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(w) = app.get_webview_window("main") {
