@@ -175,6 +175,9 @@ subtitles, the next episode and the buttons on the TV are the same as for any TV
 - Where you were is kept for who pressed Play on the phone, not for who is signed in on the TV.
 - When the network drops or seer restarts, the video plays on from what the TV already has, and goes
   on from the same place once seer is back. Phones can steer it again within seconds.
+- A TV that waits long for a video after a pause or a jump may get it with a detour, such as Cloudflare
+  and a proxy. nginx lets go of a paused video after a minute (`send_timeout`). Have the TV use the address of
+  seer in your own network: press **Other address** while the app on the TV connects.
 - When playing on TVs is off in the settings, or seer doesn't know the address of the TV, the app on
   the TV plays by itself and phones don't see it.
 

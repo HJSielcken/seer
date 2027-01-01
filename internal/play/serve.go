@@ -114,7 +114,7 @@ func (f *fetching) log(log *slog.Logger, r *http.Request, part string, asked tim
 	if !f.first.IsZero() {
 		wait = seconds(f.first)
 	}
-	log.Info("the TV asked for", "tv", f.s.On, "part", part, "range", r.Header.Get("Range"), "at", asked.UTC().Format("15:04:05.0"),
+	log.Info("the TV asked for", "tv", f.s.On, "part", part, "range", r.Header.Get("Range"), "cloudflare", r.Header.Get("Cf-Ray") != "", "at", asked.UTC().Format("15:04:05.0"),
 		"wait", wait, "seconds", seconds(time.Now()), "bytes", f.bytes, "stopped", r.Context().Err() != nil)
 }
 
