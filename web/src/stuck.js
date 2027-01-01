@@ -1,11 +1,22 @@
 // LG's player can stop in the middle of a video without an error: it shows a still
 // picture, or it is paused and Play does nothing. This tells seer about every pause and
 // stop, for the player of the app on an LG TV (player.jsx) and for what a phone sends
-// there (from-phone.jsx), as nobody can look inside a TV. It does nothing about them by
-// itself: only when somebody pressed Play and nothing happens, it loads the video again.
+// there (from-phone.jsx), as nobody can look inside a TV.
+//
+// It only does something about them for somebody who pressed Play or jumped:
+// - A proxy such as nginx lets go of a connection that takes nothing for a minute, and a
+//   paused TV takes nothing. LG's player then may ask for the whole file from the start and
+//   read all of it up to where it was, which takes minutes. After a jump it asks for the
+//   right part. So Play after a long pause jumps a second back.
+// - When the video stands still soon after Play or a jump with nothing ready, it jumps a
+//   second back too, and when that doesn't help it loads the video again. Each once.
 const patience = 6; // seconds that Play may do nothing
 const enough = 5; // seconds of the video that are ready, or it waits for those
 const most = 60; // things to tell of one video
+const dropped = 45000; // milliseconds of a pause after which the connection may be gone
+const soon = 60; // seconds after Play or a jump in which a stop has to do with that
+const empty = 4; // seconds that it may stand still then with nothing ready
+const longer = 12; // the same, once it jumped for that
 
 const lately = 1000; // milliseconds in which a button causes something
 
@@ -17,6 +28,10 @@ export function follow(video, { tell, again }) {
   let last = -1, still = 0; // where it was, and for how many seconds
   let trying = false; // somebody pressed Play and it doesn't move yet
   let told = 0;
+  let moved = false; // it has played since it was loaded
+  let since = 0; // when it was paused
+  let armed = 0, tried = 0; // seconds left of soon, and what was done since: 1 jumped, 2 loaded
+  let own = false; // the jump that comes is from here
 
   const place = () => { const t = Math.floor(video.currentTime); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
   const ready = () => {
@@ -36,20 +51,52 @@ export function follow(video, { tell, again }) {
     if (video.ended || !video.readyState) return;
     // By the TV itself, right after Play: that is no pause somebody wanted.
     if (document.hidden || pressed()) trying = false;
+    since = Date.now();
     say(`paused by ${cause()}`);
   };
-  const plays = () => { if (!video.readyState) return; trying = pressed(); still = 0; say(`play by ${cause()}`); };
+  const jump = (why) => { say(`${why}, so it jumps a second back`); own = true; video.currentTime = Math.max(0, video.currentTime - 1); };
+  const arm = () => { armed = soon; tried = 0; };
+  const plays = () => {
+    if (!video.readyState) return;
+    trying = pressed(); still = 0;
+    say(`play by ${cause()}`);
+    if (!moved) return;
+    arm();
+    // Only a file is one long answer: pieces are asked for one by one.
+    if (since && Date.now() - since > dropped && !/\.m3u8/.test(video.currentSrc)) jump('the pause was long');
+    since = 0;
+  };
+  // A jump changes the time too, but that isn't playing.
+  const jumps = () => {
+    last = video.currentTime;
+    if (own) { own = false; return; }
+    if (!moved) return;
+    still = 0;
+    say('jumped');
+    arm();
+  };
+  const loads = () => { moved = false; own = false; since = 0; last = -1; };
 
   const look = () => {
     const now = video.currentTime;
+    if (armed) armed--;
     if (now !== last || !video.readyState || video.ended || document.hidden || (video.paused && !trying)) {
-      if (now !== last && last >= 0 && video.readyState) trying = false;
+      if (now !== last && last >= 0 && video.readyState && !video.paused) { trying = false; moved = true; }
       if (still >= 3 && now !== last && video.readyState) say(`goes on after ${still} seconds`);
       last = now; still = 0;
       return;
     }
     still++;
     if (still === 3) say('stands still');
+    if (!video.paused && moved && video.readyState < 3 && ready() < 3 && (armed || tried)) { // a second back may be ready
+      if (!tried && still >= empty) { tried = 1; still = 0; jump('nothing comes in'); return; }
+      if (tried === 1 && still >= longer) {
+        tried = 2; still = 0; trying = false;
+        say('still nothing comes in, so the video is loaded again');
+        again();
+        return;
+      }
+    }
     if (still < patience || !trying || (ready() < enough && !video.paused)) return; // it may only wait for more of the video
     say('Play did nothing, so the video is loaded again');
     still = 0; trying = false; last = -1;
@@ -60,6 +107,8 @@ export function follow(video, { tell, again }) {
   addEventListener('click', click, true);
   video.addEventListener('pause', paused);
   video.addEventListener('play', plays);
+  video.addEventListener('seeking', jumps);
+  video.addEventListener('emptied', loads);
   const t = setInterval(look, 1000);
   const stop = () => {
     clearInterval(t);
@@ -67,6 +116,8 @@ export function follow(video, { tell, again }) {
     removeEventListener('click', click, true);
     video.removeEventListener('pause', paused);
     video.removeEventListener('play', plays);
+    video.removeEventListener('seeking', jumps);
+    video.removeEventListener('emptied', loads);
   };
   return { stop, by };
 }

@@ -106,7 +106,8 @@ as the player of this app: what they share is in `web/src/player-parts.jsx`, `st
   read-only field too. Enter on that keyboard sends no form by itself.
 - LG's own player plays the video. It doesn't send cookies, so it gets `/play/<id>` addresses (`openLink`).
 - LG's player can get stuck without an error. `stuck.js` has seer log each pause and stop of both players, with the cause ("the video
-  on the TV"). It never picks a simpler version, and loads the video again only when somebody pressed Play and nothing happens.
+  on the TV"). It never picks a simpler version. Only after somebody pressed Play or jumped it helps: a second back after a long
+  pause or when nothing comes in, as a proxy drops a paused connection after a minute, and then the video loaded again, once.
 - webOS 24 is Chrome 108, 25 is 120 and 26 is 132: don't use what is newer.
 - What somebody started on the TV itself has `byTV` in `/api/cast`. The apps name it in the list of TVs, and show its bar and remote only to who chose that TV
   (`steers` in `play-on.jsx`, `CastState.steered`).
