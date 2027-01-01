@@ -132,6 +132,7 @@ of `player.jsx`: what the player uses of a `<video>` has to be there too, also i
 - For mpv Jellyfin converts to pieces of MPEG-TS: ffmpeg can't jump in the ones of MP4.
 - The page gets the commands of the window only on the address that somebody filled in, and mpv plays only `/play/` there. Keep it so.
 - The package is built only when `desktop/`, its script or its workflow changes; a release takes the last one along otherwise.
+- What a browser does by itself has to be made here: the full screen, and Alt+← and Alt+→ for back and forward (`desktop.js`).
 - What is only for this app has no counterpart in the Android app, but its kind (`desktop`) is in `Devices.kt` too.
 
 ## Errors in Sentry

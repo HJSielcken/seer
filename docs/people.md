@@ -76,7 +76,7 @@ event ticked gets everything, so this too.
 
 ## Search, commands and theme
 
-- **Ctrl+K** searches your library and TMDB, **Ctrl+Shift+K** opens the
+- **Ctrl+K** searches your library and TMDB, **F1** or **Ctrl+Shift+K** opens the
   commands (pages, actions, settings and whatever the open page can do). Use
   Cmd on a Mac. Typing `>` in search also switches to commands.
 - Search lists what you have first, then everything else on TMDB.

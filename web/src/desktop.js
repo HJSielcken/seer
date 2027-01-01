@@ -34,6 +34,20 @@ export function onFull(f) {
   return () => { listeners.delete(f); document.removeEventListener('fullscreenchange', f); };
 }
 
+// ---------------------------------------------------------------- back and forward
+
+// Alt with left and right goes through the pages, as browsers do by themselves. Before the
+// first page is the one that asks for the address (desktop/start), so back stops there: only
+// that first page has no from (useRoute in hooks.js).
+if (desktop) {
+  addEventListener('keydown', (e) => {
+    const way = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (!way || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault(); // also for a slider
+    if (!e.repeat && (way > 0 || history.state?.from)) history.go(way);
+  });
+}
+
 // ---------------------------------------------------------------- the video
 
 let count = 0; // of the videos, to tell news of the one before apart

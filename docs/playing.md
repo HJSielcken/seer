@@ -196,6 +196,7 @@ The pages come from your server, so the app is always as new as that. Install a 
 when a release has a `.deb` with another number.
 
 - It looks and works as the web app does, with the same keys, and `F11` or `f` for the full screen.
+  `Alt+←` and `Alt+→` go back and forward through the pages.
 - It is in the list **Devices** like a phone or browser: steer it from there, and have what plays go on on it or elsewhere.
 - Under Quality you can still pick a lower one, for a slow connection. Then Jellyfin converts.
 - Before mpv 0.42, which Debian 13 and Ubuntu 24.04 and 26.04 don't have yet, Jellyfin also
