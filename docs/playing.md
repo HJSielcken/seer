@@ -186,14 +186,18 @@ mpv plays the videos there: the original file, with every kind of sound, every s
 subtitles made of pictures. The graphics card decodes it where it can. On a screen without
 HDR mpv turns HDR into normal colours.
 
-1. Get `seer_<version>_amd64.deb` from the
+1. Get `seer-desktop_<version>_amd64.deb` from the
    [releases](https://github.com/HJSielcken/seer/releases). It needs Ubuntu 24.04 or
    Debian 13, or newer, on a computer with an Intel or AMD processor.
-2. `sudo apt install ./seer_<version>_amd64.deb`, which gets mpv and WebKit too.
+2. `sudo apt install ./seer-desktop_<version>_amd64.deb`, which gets mpv and WebKit too.
 3. Open seer from the menu and fill in the address of your seer. Sign in as in a browser.
 
 The pages come from your server, so the app is always as new as that. Install a new one only
 when a release has a `.deb` with another number.
+
+The package was called `seer` up to 0.3.0. Debian and Ubuntu have another program by that name, which
+`apt upgrade` put in its place. So once, before you install `seer-desktop`, run `sudo apt remove seer`,
+which takes away whichever of the two you have. Your address and sign-in stay.
 
 - It looks and works as the web app does, with the same keys, and `F11` or `f` for the full screen.
   `Alt+←` and `Alt+→` go back and forward through the pages.
@@ -202,7 +206,7 @@ when a release has a `.deb` with another number.
 - Before mpv 0.42, which Debian 13 and Ubuntu 24.04 and 26.04 don't have yet, Jellyfin also
   converts Dolby Vision without HDR10 in the same file (profile 5), as its colours would be wrong.
 - **Playback details** say whether the graphics card or the processor decodes the video.
-- When a video doesn't play, `SEER_MPV_LOG=/tmp/mpv.log seer` in a terminal writes down what mpv says of it.
+- When a video doesn't play, `SEER_MPV_LOG=/tmp/mpv.log seer-desktop` in a terminal writes down what mpv says of it.
 
 ## Who watches what
 

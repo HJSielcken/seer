@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "seer",
+  "productName": "seer-desktop",
   "identifier": "nl.sielcken.seer",
   "build": { "frontendDist": "start" },
   "app": { "windows": [], "security": { "csp": "default-src 'self' ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'" } },

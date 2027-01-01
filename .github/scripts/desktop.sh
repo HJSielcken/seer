@@ -9,7 +9,7 @@ case "$1" in
     last=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
     git fetch --quiet --depth=1 origin tag "$last"
     if git diff --quiet "$last" HEAD -- desktop .github/scripts/desktop.sh &&
-      gh release download "$last" --repo "$GITHUB_REPOSITORY" --pattern 'seer_*.deb' --dir out; then
+      gh release download "$last" --repo "$GITHUB_REPOSITORY" --pattern 'seer-desktop_*.deb' --dir out; then
       echo "The package of $last is still the same."
       echo "same=true" >>"$GITHUB_OUTPUT"
     fi
