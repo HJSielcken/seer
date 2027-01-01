@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 import { bytes, can } from './api.js';
 import { useFetch, useParam, useParams } from './hooks.js';
 import { Badge, betterChoices, Card, Error, isLeftAlone, qualityName, Rating, SearchField, Seg, Skeleton, Switch, Thumb, typeName } from './components.jsx';
@@ -6,6 +6,7 @@ import { Modal } from './dialog.jsx';
 import { BulkBar, useChange } from './library-bulk.jsx';
 import { isPlayable, useLibraryMenu } from './library-menu.jsx';
 import { pressable } from './press.js';
+import { findTitles } from './find.js';
 import { day, plural } from './format.js';
 import { fill, strings } from './strings.js';
 import { onTV } from './webos.js';
@@ -53,7 +54,7 @@ const hasQuality = (quality, m) => (quality === 'settings' ? !qualityKey(m) : qu
 const qualityLabel = (key) => (key.includes(',') ? qualityName(key.split(',')) : fill(strings.quality.only, { quality: key }));
 const qualityWords = (quality) => ({ settings: w.qualityAsInSettings, own: w.qualityOwn }[quality] || qualityLabel(quality));
 
-const matches = (f, words) => (m) => (!onlyPlayable(f) || isPlayable(m))
+const matches = (f) => (m) => (!onlyPlayable(f) || isPlayable(m))
   && (!f.type || m.type === f.type)
   && (!f.status || statuses[f.status][1](m))
   && (!f.genre || m.genres?.includes(f.genre))
@@ -63,8 +64,7 @@ const matches = (f, words) => (m) => (!onlyPlayable(f) || isPlayable(m))
   && (!f.to || (m.year > 0 && m.year <= Number(f.to)))
   && (!f.monitor || !!m.monitored === (f.monitor === 'on'))
   && (!f.subtitles || m.missingSubtitles)
-  && (!f.letter || letterOf(m.title) === f.letter)
-  && (!words || `${m.title}\n${m.originalTitle}`.toLowerCase().includes(words));
+  && (!f.letter || letterOf(m.title) === f.letter);
 
 const describe = (f) => [
   f.type && (f.type === 'tv' ? 'Series' : 'Movies'),
@@ -145,13 +145,13 @@ export function Library() {
   filter.letter = simple && letters.includes(letter) ? letter : '';
   const playable = onlyPlayable(filter);
   const sort = sorts[param('sort')] ? param('sort') : 'added';
-  const words = q.trim().toLowerCase();
-  const all = data || [];
-  const items = all.filter(matches(filter, words)).sort(sorts[sort][1]);
+  // Looked for in all titles, so a typo is only guessed at when nothing has the words, also not behind the filter.
+  const found = useMemo(() => (q.trim() ? findTitles(data || [], q) : data || []), [data, q]);
+  const items = found.filter(matches(filter)).sort(sorts[sort][1]);
   const chosen = describe(filter);
   const more = chosen.length - (filter.type ? 1 : 0);
   // How many titles each type has within the other filters.
-  const n = (type) => data?.filter(matches({ ...filter, type }, words)).length;
+  const n = (type) => data && found.filter(matches({ ...filter, type })).length;
 
   const manage = can('manage_library');
   const toggle = (id) => setPicked(picked?.includes(id) ? picked.filter((x) => x !== id) : [...(picked || []), id]);
@@ -189,7 +189,7 @@ export function Library() {
           {Object.entries(sorts).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}
         </select>
       </div>
-      {simple && data && <Letters value={filter.letter} onChange={setLetter} has={new Set(all.filter(matches({ ...filter, letter: '' }, words)).map((m) => letterOf(m.title)))} />}
+      {simple && data && <Letters value={filter.letter} onChange={setLetter} has={new Set(found.filter(matches({ ...filter, letter: '' })).map((m) => letterOf(m.title)))} />}
       <div class="library-line">
         <span class="muted">{data && plural(items.length, 'title')}</span>
         {!simple && <Switch label={w.onlyPlayable} checked={playable} onChange={(on) => change(on ? { show: '', status: '' } : { show: 'all' })} />}
@@ -237,7 +237,7 @@ export function Library() {
         onAll={() => setPicked(items.map((m) => m.id))} onNone={() => setPicked([])} onStop={() => setPicked(null)} />}
       {menus}
       {dialog}
-      {filtering && <FilterDialog items={all} value={filter} onApply={(f) => { change(f); setFiltering(false); }} onClose={() => setFiltering(false)} />}
+      {filtering && <FilterDialog items={data || []} value={filter} onApply={(f) => { change(f); setFiltering(false); }} onClose={() => setFiltering(false)} />}
     </section>
   );
 }

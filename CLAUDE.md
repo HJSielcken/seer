@@ -23,6 +23,7 @@ Put what both need in one place instead of writing it twice:
 | What a device plays with ("webOS on OLED55C34LA") | `core/model`: `Devices.kt`. The web app's copy is `deviceLine` in `web/src/device.js`, and the server tells the kind and the name (`internal/play/screens.go`) |
 | What is in Coming up on Home, and under which month | `core/model`: `ComingUp.kt`. The web app's copy is `web/src/coming-up.js`, which shows only cards on a wide screen, and more of them on a wider window (`useColumns`) |
 | What the card at the top of a title says while nothing of it is here | `core/model`: `standing` in `TitleState.kt`. The web app's copy is `standing` in `web/src/missing-search.jsx` |
+| How titles are found by what you type, also with a typo | `core/model`: `Find.kt`. The web app's copy is `web/src/find.js` (`FindTest` runs both). Commands and settings use `match` in `Format.kt` and `format.js` |
 | Files of a title by folder | `core/model`: `FileTree.kt`. The web app's copy is `web/src/file-tree.js` |
 | The words and states of a move to another device | `core/model`: `Moving` and `OpenScreen` in `Playing.kt`. The web app reads the answers of the server as they are (`web/src/devices.jsx`) |
 | Icons | `core/model`: `SeerIcons.kt`, the same as `web/src/icons.jsx` (`SyncTest` compares every shape). What CSS draws itself, such as the arrow of a select, uses `--open`, `--check` and `--x` in `style.css` |

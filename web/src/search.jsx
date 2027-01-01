@@ -3,7 +3,7 @@ import { img } from './api.js';
 import { useFetch, useParam } from './hooks.js';
 import { Badge, Error, Filters, HitCard, Skeleton, Spinner, Thumb, recommendedTitle, typeName } from './components.jsx';
 import { Icon } from './icons.jsx';
-import { inLibrary } from './format.js';
+import { inLibrary } from './find.js';
 import { onTV } from './webos.js';
 
 const recent = () => { try { return JSON.parse(localStorage.getItem('recentSearches')) || []; } catch { return []; } };
@@ -33,13 +33,13 @@ addEventListener('click', (e) => {
 });
 
 // libraryFirst puts what you have above the rest of the results. Titles from
-// the library don't wait for TMDB.
+// the library don't wait for TMDB. found is null while there is no answer yet.
 export function libraryFirst(library, term, found) {
   const key = (r) => r.type + r.tmdbId;
   const status = new Map(library.map((m) => [key(m), m.status]));
-  const mine = inLibrary(library, term.toLowerCase()).slice(0, 10).map((m) => ({ ...m, voteAverage: m.rating }));
+  const mine = inLibrary(library, term, found || [], !found).slice(0, 10).map((m) => ({ ...m, voteAverage: m.rating }));
   const shown = new Set(mine.map(key));
-  const rest = found.filter((r) => !shown.has(key(r)));
+  const rest = (found || []).filter((r) => !shown.has(key(r)));
   // TMDB also knows other names of what you have.
   return [...mine, ...rest.filter((r) => status.has(key(r))), ...rest.filter((r) => !status.has(key(r)))];
 }
@@ -84,7 +84,7 @@ export function Search({ route, initial }) {
 
   const { data, error, loading } = useFetch(term ? `/discover/search?type=${type}&q=${encodeURIComponent(term)}` : null, 0, { keep: true });
   const { data: library } = useFetch('/library', 60000);
-  const results = libraryFirst((library || []).filter((m) => !type || m.type === type), term, data?.results || []);
+  const results = libraryFirst((library || []).filter((m) => !type || m.type === type), term, data || error ? data?.results || [] : null);
   const cur = results[Math.min(sel, results.length - 1)];
   const open = (r) => { remember(term); location.hash = `#/tmdb/${r.type}/${r.tmdbId}`; };
   const onKey = (e) => {

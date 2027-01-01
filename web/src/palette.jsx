@@ -7,7 +7,8 @@ import { api } from './api.js';
 import { allCommands } from './commands.js';
 import { Badge, Thumb, recommendedTitle, typeName } from './components.jsx';
 import { Modal, toast } from './dialog.jsx';
-import { inLibrary, match } from './format.js';
+import { inLibrary } from './find.js';
+import { match } from './format.js';
 import { Icon } from './icons.jsx';
 
 export const mac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -70,7 +71,7 @@ function Palette({ mode, setMode, close, ...ctx }) {
   const go = (hash) => () => { location.hash = hash; };
   let items;
   if (search) {
-    const mine = inLibrary(library, q).slice(0, 6);
+    const mine = inLibrary(library, q, hits.list, hits.q !== q).slice(0, 6);
     const known = new Set(mine.map((m) => m.type + m.tmdbId));
     items = [
       ...(q ? [] : recommended?.results || []).slice(0, 6)

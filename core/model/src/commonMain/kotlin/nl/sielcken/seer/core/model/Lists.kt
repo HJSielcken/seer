@@ -20,14 +20,14 @@ fun yearText(year: Int): String = if (year > 0) "$year" else ""
 
 /**
  * The results of a search with what you have first. Titles of the library don't wait for TMDB, which also knows other
- * names of what you have.
+ * names of what you have. [found] is null while there is no answer yet.
  */
-fun libraryFirst(library: List<Media>, words: String, found: List<Found>): List<Found> {
+fun libraryFirst(library: List<Media>, words: String, found: List<Found>?): List<Found> {
     val status = library.associate { (it.type to it.tmdbId) to it.status }
-    val mine = library.matching(words).take(10).map {
+    val mine = library.matching(words, found.orEmpty(), waiting = found == null).take(10).map {
         Found(it.type, it.tmdbId, it.title, it.year, it.overview, it.posterPath, it.backdropPath, it.rating, it.id, it.status)
     }
     val shown = mine.mapTo(mutableSetOf()) { it.type to it.tmdbId }
-    val rest = found.filter { (it.type to it.tmdbId) !in shown }
+    val rest = found.orEmpty().filter { (it.type to it.tmdbId) !in shown }
     return mine + rest.sortedBy { (it.type to it.tmdbId) !in status }
 }

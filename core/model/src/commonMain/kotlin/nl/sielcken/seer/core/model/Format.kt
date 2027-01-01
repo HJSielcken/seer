@@ -274,8 +274,3 @@ fun match(query: String, label: String, words: String = ""): Int {
     if (!q.split(Regex("\\s+")).all { it in all }) return 0
     return if (l.startsWith(q)) 4 else if (q in l) 3 else 2
 }
-
-/** The titles you have by what you type, best match first. */
-fun List<Media>.matching(query: String): List<Media> =
-    if (query.isBlank()) emptyList()
-    else map { match(query, it.title, it.originalTitle) to it }.filter { it.first > 0 }.sortedByDescending { it.first }.map { it.second }
