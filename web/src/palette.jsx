@@ -1,6 +1,6 @@
-// Search (Ctrl+K) and the command palette (Ctrl+Shift+K). One dialog with two
-// modes: typing ">" in search switches to commands, which also covers
-// browsers that keep Ctrl+Shift+K for themselves.
+// Search (Ctrl+K) and the command palette (F1 or Ctrl+Shift+K). One dialog with two
+// modes: typing ">" in search switches to commands. F1 also covers browsers
+// that keep Ctrl+Shift+K for themselves.
 import { Fragment } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { api } from './api.js';
@@ -22,11 +22,14 @@ export function PaletteHost(props) {
   useEffect(() => {
     setOpen = (m) => { setMode(m); setN((x) => x + 1); };
     const on = (e) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 'k') return;
+      const ctrl = e.ctrlKey || e.metaKey;
+      const f1 = e.key === 'F1' && !ctrl && !e.altKey && !e.shiftKey;
+      if (!f1 && (!ctrl || e.altKey || e.key.toLowerCase() !== 'k')) return;
       // A question on screen comes first.
       if (document.querySelector('dialog[open]:not(.palette)')) return;
       e.preventDefault();
-      const want = e.shiftKey ? 'command' : 'search';
+      if (f1 && e.repeat) return;
+      const want = f1 || e.shiftKey ? 'command' : 'search';
       setMode((cur) => (cur === want ? null : want));
       setN((x) => x + 1);
     };

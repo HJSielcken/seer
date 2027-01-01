@@ -255,7 +255,7 @@ export function Player({ mediaId, season, episode, stream, at, move: brought, fa
   useEffect(() => {
     if (!failed) start();
     // Loading the page again goes on from where you are, not from here.
-    if (at !== undefined || brought) history.replaceState(null, '', location.hash.split('?')[0]);
+    if (at !== undefined || brought) history.replaceState(history.state, '', location.hash.split('?')[0]);
   }, []);
 
   // The video of this playback.
