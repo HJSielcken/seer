@@ -229,7 +229,7 @@ private fun PickTitle(sheet: Sheet, q: MoveQuestion, onPick: (MovePlace) -> Unit
     LaunchedEffect(typed) { delay(350); term = typed.trim() }
     val answer = fetch<FoundPage>(if (term.isEmpty()) null else "/discover/search?hidden=1&q=${escaped(term)}", keep = true)
     val library = fetchList<Media>("/library?hidden=1")
-    val found = if (term.isEmpty()) emptyList() else libraryFirst(library.data.orEmpty(), term, answer.data?.results.orEmpty()).filter { single || it.type == SERIES }
+    val found = if (term.isEmpty()) emptyList() else libraryFirst(library.data.orEmpty(), term, if (answer.waiting) null else answer.data?.results.orEmpty()).filter { single || it.type == SERIES }
     // The year in the file name tells titles with the same name apart.
     val results = found.sortedByDescending { known.second != 0 && it.year == known.second }
     SheetFrame(

@@ -52,7 +52,7 @@ function PickTitle({ files, from, single, onPick }) {
   const { data, error, loading } = useFetch(term ? `/discover/search?hidden=1&q=${encodeURIComponent(term)}` : null, 0, { keep: true });
   const { data: library } = useFetch('/library?hidden=1');
   const isFrom = (r) => r.type === from.type && r.tmdbId === from.tmdbId;
-  const found = term ? libraryFirst(library || [], term, data?.results || []).filter((r) => single || r.type === 'tv') : [];
+  const found = term ? libraryFirst(library || [], term, data || error ? data?.results || [] : null).filter((r) => single || r.type === 'tv') : [];
   // The year in the file name tells titles with the same name apart.
   const results = [...found.filter((r) => known.year && r.year === known.year), ...found.filter((r) => !known.year || r.year !== known.year)];
   return (

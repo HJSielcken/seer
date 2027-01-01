@@ -99,9 +99,8 @@ data class LibraryFilter(
     val words: List<String> get() = listOfNotNull(if (type.isEmpty()) null else if (type == SERIES) Strings.Types.series else Strings.Types.movies) + more
 }
 
-/** The titles that fit, in order. [words] are looked for in the titles. */
+/** The titles that fit, in order. [words] are looked for in all titles, so a typo is only guessed at when nothing has them, also not behind the filter. */
 fun List<Media>.shown(filter: LibraryFilter, words: String, sort: LibrarySort): List<Media> {
-    val q = words.trim()
-    val list = filter { filter.fits(it) && (q.isEmpty() || it.title.contains(q, true) || it.originalTitle.contains(q, true)) }
+    val list = (if (words.isBlank()) this else findTitles(words)).filter(filter::fits)
     return if (sort.order == null) list else list.sortedWith(sort.order)
 }

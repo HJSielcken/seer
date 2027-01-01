@@ -86,8 +86,8 @@ fun SearchPage() {
     }
     val found = fetch<FoundPage>(if (term.isEmpty()) null else "/discover/search?type=$type&q=${escaped(term)}", keep = true)
     val library = fetchList<Media>("/library", 60_000)
-    val results = remember(library.data, found.data, term, type) {
-        if (term.isEmpty()) emptyList() else libraryFirst(library.data.orEmpty().filter { type.isEmpty() || it.type == type }, term, found.data?.results.orEmpty())
+    val results = remember(library.data, found.data, found.waiting, term, type) {
+        if (term.isEmpty()) emptyList() else libraryFirst(library.data.orEmpty().filter { type.isEmpty() || it.type == type }, term, if (found.waiting) null else found.data?.results.orEmpty())
     }
     val recommended = fetch<FoundPage>(if (term.isEmpty()) "/discover/recommended?type=$type" else null, keep = true)
 

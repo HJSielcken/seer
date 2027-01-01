@@ -165,7 +165,3 @@ export function match(q, label, words = '') {
   if (!q.split(/\s+/).every((w) => all.includes(w))) return 0;
   return l.startsWith(q) ? 4 : l.includes(q) ? 3 : 2;
 }
-
-// inLibrary finds the titles you have by what you type, best match first.
-export const inLibrary = (library, q) => (!q ? [] : library.map((m) => [match(q, m.title, m.originalTitle), m])
-  .filter(([s]) => s).sort((a, b) => b[0] - a[0]).map(([, m]) => m));
