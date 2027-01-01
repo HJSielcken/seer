@@ -91,11 +91,20 @@ data class StreamStatus(
 /** An episode that is out and that the library lacks. [today] is an ISO date. */
 fun Episode.isStreamable(today: String) = !hasFile && season > 0 && airDate.isNotEmpty() && airDate <= today
 
-/** The first one of those after what you watched last. [played] has what of the series you watched, as in [PlayInfo]. */
+/**
+ * The first one of those after what you watched last, but only when it is the next one to watch: not while the library
+ * has one before it that you haven't seen to the end. [played] has what of the series you watched, as in [PlayInfo].
+ */
 fun nextToStream(episodes: List<Episode>, played: List<WatchProgress>, today: String): Episode? {
     val order = compareBy<Pair<Int, Int>>({ it.first }, { it.second })
     val last = played.filter { it.played || it.position > 0 }.map { it.season to it.episode }.maxWithOrNull(order) ?: (0 to 0)
-    return episodes.filter { it.isStreamable(today) && order.compare(it.season to it.episode, last) > 0 }.minWithOrNull(compareBy({ it.season }, { it.episode }))
+    val seen = played.filter { it.isSeen }.map { it.season to it.episode }.toSet()
+    val first = episodes.filter { it.isStreamable(today) && order.compare(it.season to it.episode, last) > 0 }.minWithOrNull(compareBy({ it.season }, { it.episode })) ?: return null
+    val waits = episodes.any {
+        val at = it.season to it.episode
+        it.hasFile && it.season > 0 && order.compare(at, last) >= 0 && order.compare(at, first.season to first.episode) < 0 && at !in seen
+    }
+    return if (waits) null else first
 }
 
 /** For a series that isn't in the library, of which only the seasons are known. */

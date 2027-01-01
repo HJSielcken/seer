@@ -5,12 +5,16 @@ import { strings } from './strings.js';
 // isStreamable is for an episode that is out and that the library lacks.
 export const isStreamable = (e) => !e.hasFile && e.season > 0 && !!e.airDate && e.airDate <= today();
 
-// nextToStream is the first one of those after what you watched last. played has what of
-// the series you watched, as in /play/info.
+// nextToStream is the first one of those after what you watched last, but only when it is the next
+// one to watch: not while the library has one before it that you haven't seen to the end. played has
+// what of the series you watched, as in /play/info.
 export function nextToStream(episodes, played = []) {
   const order = (e) => e.season * 10000 + e.episode;
   const last = Math.max(-1, ...played.filter((x) => x.played || x.position > 0).map(order));
-  return episodes.filter((e) => isStreamable(e) && order(e) > last).sort((a, b) => order(a) - order(b))[0];
+  const seen = new Set(played.filter((x) => x.played && !x.position).map(order));
+  const first = episodes.filter((e) => isStreamable(e) && order(e) > last).sort((a, b) => order(a) - order(b))[0];
+  const waits = first && episodes.some((e) => e.hasFile && e.season > 0 && order(e) >= last && order(e) < order(first) && !seen.has(order(e)));
+  return waits ? undefined : first;
 }
 
 // firstToStream is for a series that isn't in the library, of which only the seasons are known.

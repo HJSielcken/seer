@@ -17,9 +17,19 @@ class StreamingTest {
         fun next(vararg played: WatchProgress) = nextToStream(all, played.toList(), today)?.let { it.season to it.episode }
         assertEquals(1 to 1, next())
         assertEquals(1 to 1, next(WatchProgress(1, 2))) // not started
-        assertEquals(1 to 3, next(WatchProgress(1, 2, position = 30.0), WatchProgress(1, 1, played = true)))
+        assertEquals(1 to 3, next(WatchProgress(1, 2, played = true), WatchProgress(1, 1, played = true)))
         assertEquals(2 to 1, next(WatchProgress(1, 3, played = true)))
         assertEquals(null, next(WatchProgress(2, 1, played = true)))
+    }
+
+    @Test fun `nothing to stream while the library has one to watch first`() {
+        val all = listOf(episode(0, 1, file = true), episode(7, 10, file = true), episode(7, 11, file = true), episode(7, 12, file = true), episode(8, 1))
+        fun next(vararg played: WatchProgress) = nextToStream(all, played.toList(), today)?.let { it.season to it.episode }
+        assertEquals(null, next())
+        assertEquals(null, next(WatchProgress(7, 11, position = 30.0)))
+        assertEquals(null, next(WatchProgress(7, 11, played = true)))
+        assertEquals(null, next(WatchProgress(7, 12, position = 30.0, played = true))) // watching it again
+        assertEquals(8 to 1, next(WatchProgress(7, 12, played = true))) // also when you skipped some
     }
 
     @Test fun `a series that isn't in the library starts with its first episode`() {

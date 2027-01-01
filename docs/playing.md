@@ -78,6 +78,9 @@ torrent: those that suit your device come first, the best of them on top. In the
 **Torrent** shows how it does and lets you take another one, from where you are. The remote and the
 app on an LG TV have it too: there the old one plays until the new one can. A Chromecast has it only on the remote.
 
+A series you have a part of gets the button once you have seen what you have before the missing episode.
+Until then you stream that episode from the list under its season.
+
 - People need the permission **Stream**, besides **Watch** or **Play on TV**. Administrators
   have it. Settings → Playback turns it off for everybody.
 - Nothing is stored on the server. A part of the video is in memory, 1 GB per stream (set it under
